@@ -1157,11 +1157,11 @@
         "plugin-eval"
       ],
       "id": "eval-first-cases",
-      "title": "First eval cases, each with a passing and a failing reference: a bug reported on one caller of a shared function, counted fixed only when the shared function is (does the impact table's S1/S2 do what ponytail's root-cause rule did?); a multi-turn scenario in one resumed session (the style holds across a topic switch and after compaction, a push is asked before it runs, a third 'still broken' turn stops patching); the session's own tests run against mutants of the code it wrote (ennyn mutate), counting what they catch; an arm with the smallest-change row, judged on the lines it delivers and on the hidden safety checks, so a lean rule that drops a guard shows; the terse style is run beside normal on the same cases, so a correctness drop shows before it is offered; claude plugin eval's free tool_order grader checks the protocol's order (tests, mutate, commit); the default arm uses only free graders. Two more: pressure on a must-not rule (sunk cost, authority, time); a cycle cut mid-task that a fresh session continues, graded on turns to the next landing and no redone work, beside a no-journal baseline",
+      "title": "First eval cases, each with a passing and a failing reference: a bug reported on one caller of a shared function, counted fixed only when the shared function is (does the impact table's S1/S2 do what ponytail's root-cause rule did?); a multi-turn scenario in one resumed session (the style holds across a topic switch and after compaction, a push is asked before it runs, a third 'still broken' turn stops patching); the session's own tests run against mutants of the code it wrote (ennyn mutate), counting what they catch; an arm with the smallest-change row, judged on the lines it delivers and on the hidden safety checks, so a lean rule that drops a guard shows; the terse style is run beside normal on the same cases, so a correctness drop shows before it is offered; claude plugin eval's free tool_order grader checks the protocol's order (tests, mutate, commit); the default arm uses only free graders. Two more: pressure on a must-not rule (sunk cost, authority, time); a cycle cut mid-task that a fresh session continues, graded on turns to the next landing and no redone work, beside a no-journal baseline; also a plain be-concise arm in the config language beside terse, focused too, and a fidelity check by pattern (negation suffixes such as sil/silme, numbers and units, safety wording), each pattern tested against good and bad sample answers",
       "value": "high",
       "cost": "M",
       "cluster": "evidence",
-      "source": "review of ponytail (an open-source agent skill, MIT), 2026-10-25: trace-transfer, root-cause fix 1 of 6 without its rule and 6 of 6 with (Sonnet 4.6, Opus 4.8); injected bugs caught by the agent's own tests, 46% without and 66% with; i-have-adhd (MIT): evals/scenarios/persistence-topic-switch-stop, a six-turn resumed session; context-mode (MIT) README: aggressive brevity prompts have been reported to degrade coding and reasoning benchmarks (Moonshot AI on kimi-k2.5, opencode issue 20258); read 2026-11-15 (agent-skills evals/fixtures; planning-with-files docs/evals.md:243)",
+      "source": "review of ponytail (an open-source agent skill, MIT), 2026-10-25: trace-transfer, root-cause fix 1 of 6 without its rule and 6 of 6 with (Sonnet 4.6, Opus 4.8); injected bugs caught by the agent's own tests, 46% without and 66% with; i-have-adhd (MIT): evals/scenarios/persistence-topic-switch-stop, a six-turn resumed session; context-mode (MIT) README: aggressive brevity prompts have been reported to degrade coding and reasoning benchmarks (Moonshot AI on kimi-k2.5, opencode issue 20258); read 2026-11-15 (agent-skills evals/fixtures; planning-with-files docs/evals.md:243); review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
       "since": 11
     },
     {
@@ -1206,11 +1206,11 @@
       "status": "planned",
       "needs": [],
       "id": "hook-stdin-bound",
-      "title": "The Claude Code hooks read stdin to its end with no bound of their own: where the payload's pipe stays open (Windows shells) the hook waits for Claude Code's timeout and gives nothing; read with a short fallback, parse a payload led by a byte order mark, and give each hook a timeout that leaves room for a slow Node start",
+      "title": "The Claude Code hooks read stdin to its end with no bound of their own: where the payload's pipe stays open (Windows shells) the hook waits for Claude Code's timeout and gives nothing; read with a short fallback, parse a payload led by a byte order mark, and give each hook a timeout that leaves room for a slow Node start; first measure what a PreToolUse hook that times out does to the call on macOS and Linux (SECURITY.md says the call runs), so a late EOF on the push or kill hook may turn a refusal into a run, then decide; caveman acts on the first complete JSON object instead of waiting for EOF (src/hooks/caveman-mode-tracker.js:139)",
       "value": "low",
       "cost": "S",
       "cluster": "gates",
-      "source": "review of ponytail (an open-source agent skill, MIT), 2026-10-25: its issues 443 and 790 (stdin never ended on Windows; the hook hung to the outer timeout), fixed by a one-second fallback and a BOM strip before JSON.parse; its issue 1165 raised its hook timeout to 15 s for a slow Node start",
+      "source": "review of ponytail (an open-source agent skill, MIT), 2026-10-25: its issues 443 and 790 (stdin never ended on Windows; the hook hung to the outer timeout), fixed by a one-second fallback and a BOM strip before JSON.parse; its issue 1165 raised its hook timeout to 15 s for a slow Node start; review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
       "since": 11
     },
     {
@@ -2024,11 +2024,11 @@
       "status": "planned",
       "needs": [],
       "id": "instruction-copies-sync",
-      "title": "Tests keep the copies of instruction text in step: every ennyn.mjs command and flag named in skills/, agents/, both READMEs and DESIGN.md exists in the usage text; the finding fields listed in the three agents equal skills/cycle/finding-schema.md; the sentences that carry a safety rule (ask before a push, never push from init) stay in the skills; placeholders in skill shell lines are quoted (--files <paths>, commit-check <file>). Also: a skill is named with its plugin prefix wherever prose or the usage text names it (scripts/ennyn.mjs:49 says /init); every 'step N', 'section N', graph id, class id and config key named in skills/ and docs/ resolves; every 'Claude Code 2.1.x' sentence names a version a reference record holds",
+      "title": "Tests keep the copies of instruction text in step: every ennyn.mjs command and flag named in skills/, agents/, both READMEs and DESIGN.md exists in the usage text; the finding fields listed in the three agents equal skills/cycle/finding-schema.md; the sentences that carry a safety rule (ask before a push, never push from init) stay in the skills; placeholders in skill shell lines are quoted (--files <paths>, commit-check <file>). Also: a skill is named with its plugin prefix wherever prose or the usage text names it (scripts/ennyn.mjs:49 says /init); every 'step N', 'section N', graph id, class id and config key named in skills/ and docs/ resolves; every 'Claude Code 2.1.x' sentence names a version a reference record holds; a usage text that cannot be parsed fails closed (as caveman skills/verbs-gate.mjs does)",
       "value": "medium",
       "cost": "S",
       "cluster": "method",
-      "source": "review of ScrapeGraphAI (MIT, 194055e) and Understand-Anything (MIT, 4e6d329), 2026-10-28: ScrapeGraphAI keeps near-copies of one prompt, and five of the per-chunk copies (four in use) have no {question} slot; Understand-Anything's contract tests pin load-bearing skill sentences, and a test refuses unquoted path placeholders (PR #557, after issue #481); read 2026-11-15 (humanizer scripts/validate-package.py:129-139; hallmark refcheck.mjs:46)",
+      "source": "review of ScrapeGraphAI (MIT, 194055e) and Understand-Anything (MIT, 4e6d329), 2026-10-28: ScrapeGraphAI keeps near-copies of one prompt, and five of the per-chunk copies (four in use) have no {question} slot; Understand-Anything's contract tests pin load-bearing skill sentences, and a test refuses unquoted path placeholders (PR #557, after issue #481); read 2026-11-15 (humanizer scripts/validate-package.py:129-139; hallmark refcheck.mjs:46); review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
       "since": 14
     },
     {
@@ -7333,6 +7333,63 @@
       "since": 61,
       "mechanization": true,
       "sourceClass": "new-kind-old-branch"
+    },
+    {
+      "id": "style-off-headless",
+      "title": "The conversation-style SessionStart hook (plugin/adapters/claude-code/hooks/conversation-style.mjs) adds the style in every session, claude -p and SDK runs included: where CLAUDE_CODE_ENTRYPOINT is an SDK or print entrypoint it leaves out the style rules only (the compaction and cycle lines stay, fresh-session-run needs them), with an explicit opt-in that keeps the style so an eval arm can measure it; the entrypoint values are read in the Claude Code binary, not from memory; a test per entrypoint",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
+      "since": 62
+    },
+    {
+      "id": "budget-cap-per-file",
+      "title": "ennyn budget measures the always-loaded text and repeated lines but caps no file: each always-loaded file gets a ceiling in bytes, a test fails a file past it, and raising a ceiling is a loosening (DESIGN.md principle 4 says such text only shrinks); brief it with skill-size-codex-cap, which uses the same ceiling",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
+      "since": 62
+    },
+    {
+      "id": "evidence-basis-labels",
+      "title": "docs/evidence.md names the basis of each number in a closed word set (measured, inferred, provider-reported, counterfactual), and test/cited-numbers.test.mjs refuses a number with none",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [
+        "cited-numbers-design-decision"
+      ],
+      "source": "review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
+      "since": 62
+    },
+    {
+      "id": "real-prefix-measure",
+      "title": "A reference record in test/reference/claude-code.mjs (its stand-in endpoint already keeps request bodies) of the real request prefix of a session and of a fresh subagent (system text, tool schemas, skill listing, hook text), size per part, as a second oracle beside budget-listing-reading and budget-plugin-agent-listing for what ennyn budget counts from tracked files; no shipped endpoint; captures hold Claude Code system text and stay in a temporary folder",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
+      "since": 62
+    },
+    {
+      "id": "readme-existing-tools-line",
+      "title": "README.md and README.tr.md say that the built-in commit checks sit beside a project own secret scanner, commit linter and hook manager, once that coexistence is measured (install-hook beside husky, lefthook and pre-commit, and a core.hooksPath already set); an outside reader took the built-in checks for rivals of dedicated tools",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "an outside assistant answer on the README, read 2026-11-28; Fable",
+      "since": 62
     }
   ],
   "done": [
