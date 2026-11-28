@@ -7404,7 +7404,7 @@
     },
     {
       "id": "readme-team-use-note",
-      "title": "README says how Ennyn sits in a team, once measured: the commit hook lives in each clone .git/hooks, so it may not reach a teammate commits at all; the graph JSON under merges of two branches; whether anything runs in CI; beside or instead of an issue tracker. Readers leading a team could not tell",
+      "title": "README says how Ennyn sits in a team, once measured: the commit hook lives in each clone .git/hooks, so it may not reach a teammate commits at all; the graph JSON under merges of two branches; whether anything runs in CI; beside or instead of an issue tracker. Readers leading a team could not tell; and how to get past a gate that refuses wrongly in a hurry (No setting turns a gate off worried a team lead and a security reader; the bypass marker and its listing exist)",
       "status": "planned",
       "value": "low",
       "cost": "S",
@@ -7428,13 +7428,46 @@
     },
     {
       "id": "readme-security-answers-links",
-      "title": "README answers a security reviewer first questions by link only: what the metrics and findings logs hold (no code, no secrets?), release signing and provenance (SECURITY.md), hooks inert in a project with no Ennyn config",
+      "title": "README answers a security reviewer first questions by link only: what the metrics and findings logs hold (no code, no secrets?), release signing and provenance (SECURITY.md), hooks inert in a project with no Ennyn config; and that Ennyn sends no telemetry (a security reader found no such statement)",
       "status": "planned",
       "value": "low",
       "cost": "S",
       "cluster": "distribution",
       "needs": [],
       "source": "blind README reads on four personas, 2026-11-28 (round 2), Fable",
+      "since": 62
+    },
+    {
+      "id": "readme-terms-before-use",
+      "title": "README uses gate, impact table, work graph, mutants, convergence, mechanization and legacy audit before the glossary defines them (three of four blind readers stumbled): each term is said plainly where it first appears, or the glossary moves above its first use, and the README word count does not grow",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "blind README reads on four personas, 2026-11-28 (round 3)",
+      "since": 62
+    },
+    {
+      "id": "readme-day-to-day-use",
+      "title": "README says how Ennyn sits in ordinary work, once read from the skills: whether the agent can be prompted as usual between cycles with only the hook on, where the first graph tasks come from and how to add one, how to undo what init wrote, and that init commit types replace the project own commit rules",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "blind README reads on four personas, 2026-11-28 (round 3)",
+      "since": 62
+    },
+    {
+      "id": "readme-install-warning",
+      "title": "The install sentence on where to get Ennyn (only from github.com/boranb/ennyn; the real thing has no binaries) still reads to two blind readers as a counterfeit warning: say it as what installing fetches, or move it to SECURITY.md, inside readme-security-lists-design-decision",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "blind README reads on four personas, 2026-11-28 (round 3)",
       "since": 62
     }
   ],
