@@ -29,7 +29,8 @@ import { HOOK_READ_ENV, gitError, gitRun } from "../../core/git.mjs";
 import { asciiJson, t } from "../../core/i18n.mjs";
 
 /**
- * Claude Code 2.1.310's models with a 1M window, by the ids a transcript's `message.model` holds.
+ * Claude Code 2.1.310's models with a 1M window (`test/reference/precompact.json`), by the ids a transcript's
+ * `message.model` holds.
  * test/reference/precompact.mjs holds it to the binary. A model not here passes, a 200K model too: its ceiling, 100K,
  * is idle compaction's own floor, so no reachable idle compaction of one is ever under it. A 1M variant of a 200K model
  * (`[1m]`, which no transcript line shows) passes the same way.
@@ -41,8 +42,8 @@ export const HEADROOM = 100_000;
 
 /**
  * How long the session's transcripts must have been quiet. Idle compaction fires at a fraction of the prompt cache's
- * hour after the last request: 0.9 by default, never under 0.5 (2.1.310: the clamp in `i7t`, the keepalive path's
- * floor), so never sooner than this. A later start only makes the rule pass more.
+ * hour after the last request: 0.9 by default, never under 0.5 (Claude Code 2.1.310: the clamp in `i7t`, the keepalive
+ * path's floor; `test/reference/precompact.json`), so never sooner than this. A later start only makes the rule pass more.
  */
 export const IDLE_GAP_MS = 30 * 60_000;
 
@@ -59,7 +60,7 @@ export const GIT_CALLS = 4;
 /**
  * How long after its start the hook first reads the transcript. Claude Code 2.1.310 writes the transcript from a queue
  * every 100 ms (FLUSH_INTERVAL_MS): read at once, the hook can miss the prompt or reply that shows the session is
- * in use.
+ * in use (not by a test: no record).
  */
 export const SETTLE_MS = 300;
 
@@ -76,7 +77,8 @@ const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
 /**
  * What Claude Code writes after a turn's last reply with no new turn behind it (2.1.310: this repository's 937 turn
- * ends and the lab's). The `hook_` kinds are what a project's Stop hook leaves there: `hook_success`,
+ * ends and the lab's) (not by a test: no record). The `hook_` kinds are what a project's Stop hook leaves there:
+ * `hook_success`,
  * `hook_system_message`, `hook_non_blocking_error` and `hook_stopped_continuation` measured on the real CLI,
  * `hook_error_during_execution` and `hook_cancelled` read in the same generator of the binary. The rest of the family
  * stays out: `hook_blocking_error` sends the turn on, `hook_additional_context` and `hook_deferred_tool` belong to a
@@ -182,7 +184,9 @@ export function listed(text) {
 /**
  * What every git call of the hook is given, on top of core/git.mjs, whose every call runs no file-system monitor and,
  * from git 2.38, reads no bare-looking folder a clone brought in as a repository (a lower git, the floor too, does):
- * nothing here may run the repository's code or reach a network. Takes no optional lock (a merge may be under way). No
+ * nothing here may run the repository's code or reach a network (`test/cli.test.mjs`
+ * "cli: a bare-looking folder a clone brought in"). Takes no optional lock (a
+ * merge may be under way). No
  * promisor fetch and no replaced object (HOOK_READ_ENV); a git that does not read that yet (the floor does not) starts
  * a fetch, and GIT_ALLOW_PROTOCOL stops it before any transport.
  */
@@ -207,7 +211,9 @@ export const within = (top, dir) => dir === top || dir.startsWith(top.endsWith(s
 /**
  * The top of the tree `cwd` lies in, when that tree is the session's. `core.worktree` or a `.git` file can point git at
  * another repository, and below git 2.38 a clone's bare-looking folder is enough: those names are not this session's
- * to give. So the top is `cwd` or above it; `cwd` lies outside its own git dir, as every bare-looking folder is found by
+ * to give (`test/compact-boundary.test.mjs` "compaction corpus: a tree that is not the session's"). So the top is
+ * `cwd` or above it; `cwd` lies outside its own git dir, as every
+ * bare-looking folder is found by
  * walking up from the session, whatever its `commondir` file names; and a git dir that is another tree's `.git`, no
  * linked worktree of it, is that tree's. A git dir kept apart under another name passes, a submodule's and a linked
  * worktree's too. So what can write the `.git` entry itself, which no commit can, can still make another repository read
@@ -225,7 +231,9 @@ function ownTop(cwd) {
 
 /**
  * The git dir of `cwd`, a real path. Throws when git does not name one: no repository, and from git 2.38 a bare-looking
- * folder. git prints it absolute, or `.` in the folder itself, so a `cwd` spelled through a link reads the same.
+ * folder (`test/compact-boundary.test.mjs` "compaction: a session inside its own git dir"). git prints it absolute,
+ * or `.` in the folder itself, so a `cwd` spelled through
+ * a link reads the same.
  * @param {string} cwd
  */
 export const gitDirOf = (cwd) => real(resolve(cwd, asked(["rev-parse", "--git-dir"], cwd).replace(/\n$/, "")));

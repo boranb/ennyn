@@ -112,7 +112,7 @@ const REFERENCE_RUN = fileURLToPath(new URL("./reference-run.mjs", import.meta.u
  * SIGTERM on and a worker to clean up (a lock file, a temporary folder), and short beside the limit (120 s by default).
  * Measured with a 2 s limit (npm 10.9.9, Node 22.23.4, macOS): a worker that removes its lock on SIGTERM, under
  * `npm run`, a shell script without `exec` or alone, was gone with its lock removed and the run ended 60 to 108 ms
- * after the limit; one that ignores SIGTERM was gone 2.06 to 2.08 s after it.
+ * after the limit; one that ignores SIGTERM was gone 2.06 to 2.08 s after it (not by a test: no record).
  */
 export const REFERENCE_GRACE_MS = 2000;
 /** What the runner itself gets past the limit and the grace before it is killed: its start and its own end. */

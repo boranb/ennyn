@@ -581,8 +581,10 @@ const shellWord = (s) => (s.startsWith("-") || s.includes("\0") ? null : /^[\w.:
 
 /**
  * Instruction files Claude Code loads in every session; checked on disk, as CLAUDE.local.md is never tracked. When
- * the top holds none of them with text, AGENTS.md and .claude/AGENTS.md load in their place (2.1.310; 2.1.207 reads
- * neither): at the top in every session, and below on demand in a folder that holds none of its own.
+ * the top holds none of them with text, AGENTS.md and .claude/AGENTS.md load in their place (2.1.310,
+ * `test/setup.test.mjs` "agent setup: AGENTS.md loads in place";
+ * 2.1.207 reads neither (not by a test: no record)): at the top in every session, and below on demand in a folder
+ * that holds none of its own.
  */
 const ALWAYS_FILES = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"];
 /** Files other agents read; Claude Code does not (AGENTS.md aside), but a rule in them still contradicts the cycle. */

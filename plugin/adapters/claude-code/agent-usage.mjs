@@ -43,11 +43,13 @@ export const FOLDER_KEEP = 200;
 export const SUBAGENT_ENTRIES = 100_000;
 /**
  * The built-in agent types of Claude Code 2.1.310 (its binary's agent definitions with `source: "built-in"`, with
- * `web-fetch`, named by a variable there, and `teammate`, the type a built-in teammate takes when it names none). A record
- * written before the `isBuiltIn` flag (2.1.301, 2.1.306, some of 2.1.312) is read by this list.
+ * `web-fetch`, named by a variable there, and `teammate`, the type a built-in teammate takes when it names none) (not
+ * by a test: no record). A record
+ * written before the `isBuiltIn` flag (2.1.301, 2.1.306, some of 2.1.312) is read by this list (not by a test: no
+ * record).
  */
 export const BUILT_IN = ["general-purpose", "Explore", "Plan", "statusline-setup", "claude-code-guide", "claude", "fork", "worker", "workflow-subagent", "comment-thread-analyst", "web-fetch", "teammate"];
-/** The aliases the Agent call takes (Claude Code 2.1.310's schema). */
+/** The aliases the Agent call takes (Claude Code 2.1.310's schema) (not by a test: no record). */
 export const ALIASES = ["opus", "sonnet", "haiku", "fable"];
 
 /** A model as a transcript or a file may name it: an alias, an id, a provider's id. */
@@ -68,12 +70,13 @@ export class TranscriptError extends Error {}
 /** @param {unknown} e @param {string} what */
 const unreadable = (e, what) => new TranscriptError(`${what} could not be read (${/** @type {NodeJS.ErrnoException} */ (e)?.code ?? "error"})`);
 
-/** Claude Code's config folder, in NFC as Claude Code 2.1.310 takes it; an empty CLAUDE_CONFIG_DIR is none. @param {NodeJS.ProcessEnv} env */
+/** Claude Code's config folder, in NFC as Claude Code 2.1.310 takes it; an empty CLAUDE_CONFIG_DIR is none (not by a
+ * test: no record). @param {NodeJS.ProcessEnv} env */
 export const claudeConfigDir = (env = process.env) => (env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")).normalize("NFC");
 
 /**
  * The folder name CLAUDE_CODE_PROJECT_DIR_NAME gives, as Claude Code 2.1.310 takes it: only with a config folder set,
- * of letters, digits, `_` and `-`, at most 64, and no device name of Windows; else null.
+ * of letters, digits, `_` and `-`, at most 64, and no device name of Windows; else null (not by a test: no record).
  * @param {NodeJS.ProcessEnv} env
  */
 export function namedFolder(env = process.env) {
@@ -148,7 +151,8 @@ export function newestSession(folder) {
 
 /**
  * The session `ennyn agents` reads when none is given: the one that runs the command, which Claude Code 2.1.310 names
- * in CLAUDE_CODE_SESSION_ID to the processes it starts. With no such variable, or one that is no session id, the
+ * in CLAUDE_CODE_SESSION_ID to the processes it starts (not by a test: no record). With no such variable, or one that
+ * is no session id, the
  * newest, with why (`unset`, `malformed`); a running session whose transcript is not in `folder` is `missing`, with
  * no transcript: the newest would be another session's.
  * @param {string} folder @param {NodeJS.ProcessEnv} [env]
@@ -488,7 +492,8 @@ export function agentUsage({ transcript: given, tops, configDir, read }) {
     else if (call && type !== null && meta?.isBuiltIn === true) ask = { asked: "default", from: null };
     else if (call && type !== null && here) {
       const models = [...new Set(definitions().get(type) ?? [])];
-      // A record from before the flag (2.1.301 to some of 2.1.312): a built-in name no file takes is the built-in.
+      // A record from before the flag (2.1.301 to some of 2.1.312): a built-in name no file takes is the built-in
+      // (not by a test: no record).
       if (!models.length && meta?.isBuiltIn === undefined && BUILT_IN.includes(type)) ask = { asked: "default", from: null };
       else if (models.length === 1 && models[0] === null) ask = { asked: "default", from: null };
       else if (models.length === 1 && model(models[0])) ask = { asked: /** @type {string} */ (models[0]), from: "file" };

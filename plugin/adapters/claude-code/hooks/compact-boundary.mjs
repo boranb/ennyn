@@ -61,7 +61,9 @@ function logLine(v, trigger, session, now) {
  * bare-looking folder is found by walking up from the session, so a session inside its own git dir is in a folder a
  * commit brought, and what the common dir holds is the commit's, on any git: that folder's `commondir` file can name
  * any folder, so this asks of the git dir and of the session's own folder, and no flag decides it, as a git below 2.38
- * reads such a folder as a repository. A git that names no git dir here means no log. A project above no folder of the
+ * reads such a folder as a repository (`test/compact-boundary.test.mjs`
+ * "compaction: a session inside its own git dir"). A git that names no git dir here means no log. A
+ * project above no folder of the
  * session is another repository, reached by `core.worktree`.
  * @param {string} started the session's folder @param {string} projectDir @param {string} stateDir @param {string} line
  */

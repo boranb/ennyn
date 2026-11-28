@@ -3,10 +3,11 @@
  * that was measured, which this test resolves (graph node measured-claim-names-cell, class
  * claim-outruns-evidence).
  *
- * Read: DESIGN.md, SECURITY.md, docs/*.md, and the leading comment block of every .mjs file under core/,
- * checks/, metrics/, impact/, plan/, setup/, side-copy/, adapters/ and scripts/. A unit is a paragraph, a list
- * item with its continuation lines or a table row (in a comment block, a paragraph); fenced code, headings and
- * HTML comments are none. A sentence ends at ".", "?" or "!" before a space or the end, and a table cell at "|",
+ * Read: README.md, README.tr.md, DESIGN.md, SECURITY.md, docs/*.md, every .md file under plugin/skills/, and
+ * every comment of every .mjs file under core/, checks/, metrics/, impact/, plan/, setup/, side-copy/, adapters/
+ * and scripts/: the leading block and each comment after it, a block or a run of line comments (strings,
+ * template text and regular expression literals are no comment). A unit is a paragraph, a list item with its
+ * continuation lines or a table row (in a comment, a paragraph); fenced code, headings and HTML comments are none. A sentence ends at ".", "?" or "!" before a space or the end, and a table cell at "|",
  * outside code spans and parentheses.
  *
  * A version claim, read with whitespace (a line break, a no-break space) as one space and with code spans, link
@@ -15,15 +16,15 @@
  *   sentence or earlier in its unit, or with an x part or a leading v ("2.1.330", "2.56", "2.1.x", "v0.1"),
  *   wherever it stands: after its program, after "version", in parentheses, in bold, in a list or a range, or
  *   sentences after the program;
- * - a one-part version right after a program of PROGRAMS, its possessive or "version" between ("Node 22",
- *   "npm 10", "Windows' 11", "husky 6 to 8").
+ * - a one-part version right after a program of PROGRAMS, its possessive (English or Turkish) or "version"
+ *   between ("Node 22", "npm 10", "Windows' 11", "Node'un 22", "husky 6 to 8").
  * Its program is the nearest one named before it in the sentence, else the last named earlier in the unit, else
  * none; "node" in lower case names Node only right before a version (elsewhere it is the graph's word). No word
  * beside a version ("measured", "in", "on", "since") decides: a word list may decide only in the safe direction.
  * The forms that are no claim, each in the reject corpus: a two-part number before a unit or size word that
  * starts no verb phrase (%, ×, "times the", s, ms, min, MB, bytes, "per cent", "per CPU", million), or whose first
- * part is 0 (a fraction: no program here has a version 0.x); after a sign or "=" ("+0.08", "ρ=0.14"); an arXiv
- * id; a four-part address ("127.0.0.1"); a two-part number in a unit that names no program ("a median 2.5"); a
+ * part is 0 (a fraction: no program here has a version 0.x); after a sign, "=" or "§" ("+0.08", "ρ=0.14", "§6.2");
+ * an arXiv id; a four-part address ("127.0.0.1"); a two-part number in a unit that names no program ("a median 2.5"); a
  * one-part number before a unit. Three parts are a version whatever follows ("2.1.330 times out"). A sentence
  * that claims nothing measured (advice, an outside report, a project's own release) is on ALLOW by its place,
  * with why. Not read: a one-part version after a program the list does not name, a program misspelled.
@@ -44,7 +45,9 @@
  * written or as its family (a test gated on that version, or one whose comments say it was measured there): a
  * test runs whatever version the machine has, so a body that only names the program holds no version. Its limit:
  * a version in a comment of the body is taken as said, not run.
- * An open range ("2.1 and later", "2.38+", "≥ 2.38") is held by nothing: it is written as a limit or allowed.
+ * An open range ("2.1 and later", "2.38+", "≥ 2.38", in Turkish "2.34 ya da üstü", "2.38'den itibaren") is held by
+ * nothing: it is written as a limit or allowed. Those words decide only in the safe direction: a Turkish sentence
+ * whose range words the list misses is still a claim, and fails unless a pointer holds its version.
  * Or the sentence writes its limit, outside code spans, as "(not by a test: <where>)", <where> starting with
  * "no record" (nothing kept says how it was seen), a cycle from 1 up ("cycle 22": that cycle's commits hold the
  * measurement) or a code span naming a file under test/ (a record, the Linux run's script). A limit covers the
@@ -83,6 +86,25 @@ const ALLOW = [
   { file: "docs/modules.md", at: "a drive letter's case and an 8.3 name are one folder on Windows", why: "an 8.3 name is the short file-name form, no version" },
   { file: "docs/related-work.md", at: "did nothing from v1.65.0 until v2.2.4", why: "another project's releases, from its public history, an outside report" },
   { file: "docs/related-work.md", at: "Secondary sources report it fixed in Claude Code 2.1.179", why: "an outside report the sentence gives as one, beside the changelog that does not say it; no measurement is claimed" },
+  { file: "README.md", at: "![Node 22+]", why: "the badge of a support statement: package.json's engines" },
+  { file: "README.md", at: "Early days (0.1.x).", why: "Ennyn's own release, no program measured" },
+  { file: "README.md", at: "The config format may still change before 1.0.", why: "Ennyn's own release, no program measured" },
+  { file: "README.md", at: "The CLI needs Node 22 or later and git 2.34 or later", why: "a support statement: package.json's engines and the floor image the release step runs" },
+  { file: "README.md", at: "It needs Node 22 and git 2.34 or newer for now.", why: "a support statement: package.json's engines and the floor image the release step runs" },
+  { file: "README.md", at: "Ennyn runs on Linux and macOS, and on Windows through WSL", why: "the release step dates each platform's last whole-suite run by hand (CLAUDE.md, Release); no file in the repository records it, and the README holds no measurement prose" },
+  { file: "README.md", at: "On macOS 27.2 (Node 22.23.4, git 2.56.0) the whole suite last passed", why: "the release step dates each platform's last whole-suite run by hand (CLAUDE.md, Release); no file in the repository records it, and the README holds no measurement prose" },
+  { file: "README.md", at: "On native Windows (Git for Windows 2.47.1, Git Bash, PowerShell 7)", why: "a hand measurement on Windows the sentence dates and names by commit, with SECURITY.md's account of it; the README holds no measurement prose" },
+  { file: "README.tr.md", at: "![Node 22+]", why: "the badge of a support statement: package.json's engines" },
+  { file: "README.tr.md", at: "Proje henüz erken aşamada (0.1.x).", why: "Ennyn's own release, no program measured" },
+  { file: "README.tr.md", at: "Config formatı 1.0'a kadar değişebilir.", why: "Ennyn's own release, no program measured" },
+  { file: "README.tr.md", at: "CLI, Node 22 ya da üstünü ve git 2.34 ya da üstünü ister", why: "a support statement: package.json's engines and the floor image the release step runs" },
+  { file: "README.tr.md", at: "Şimdilik Node 22 ve git 2.34 ya da daha yenisi gerekiyor.", why: "a support statement: package.json's engines and the floor image the release step runs" },
+  { file: "README.tr.md", at: "Ennyn Linux'ta ve macOS'ta, Windows'ta da WSL üzerinden çalışır", why: "the release step dates each platform's last whole-suite run by hand (CLAUDE.md, Release); no file in the repository records it, and the README holds no measurement prose" },
+  { file: "README.tr.md", at: "macOS 27.2'de (Node 22.23.4, git 2.56.0) takımın tamamı", why: "the release step dates each platform's last whole-suite run by hand (CLAUDE.md, Release); no file in the repository records it, and the README holds no measurement prose" },
+  { file: "README.tr.md", at: "Doğrudan Windows'ta (Git for Windows 2.47.1, Git Bash, PowerShell 7)", why: "a hand measurement on Windows the sentence dates and names by commit, with SECURITY.md's account of it; the README holds no measurement prose" },
+  { file: "plugin/checks/deps.mjs", at: "as npm writes one for a registry package (semver 2.0", why: "the semver specification's version, no program measured" },
+  { file: "plugin/core/git.mjs", at: "(\"git version 2.39.5 (Apple", why: "samples of the version words git prints, which the parser reads; no behaviour is claimed" },
+  { file: "plugin/skills/init/new-project.md", at: "read in pnpm 12.16.1's changelog", why: "an outside report the sentence names as one: pnpm's changelog, its settings not run" },
 ];
 
 /** Programs a one-part version may follow; the longer name first, so "Git for Windows 10" is not "Git". */
@@ -91,13 +113,13 @@ const PROGRAMS = ["Claude Code", "Git for Windows", "Windows PowerShell", "Power
 const NAMED = new RegExp(String.raw`(?<![\w.-])(${[...PROGRAMS, "gits"].join("|").replace(/\./g, "\\.")}|node(?= v?\d))(?![\w-])`, "g");
 /** The one name a program goes by. @param {string} name */
 const canon = (name) => ({ Git: "git", gits: "git", "Node.js": "Node", node: "Node", Husky: "husky" })[name] ?? name;
-/** A dot-parted number: not inside a word, a path, an address or a signed number; a hyphen between two is a range. */
-const DOTTED = /(?<![A-Za-z0-9.\/@#:=+−~±])(?<!(?<!\d)-)v?\d+(?:\.(?:\d+|x))+(?:p\d+)?(?![A-Za-z0-9\/]|-(?!\d)|\.\d)/g;
-const ONE_PART = new RegExp(String.raw`(?<![\w.-])(?:${PROGRAMS.join("|").replace(/\./g, "\\.")})(?: |\*\*|['’]s?)*(?:version |v)?(\d+(?:(?:,? and |, | to | or | through |[–-])\d+)*)(?![\w.-]|\.\d)`, "g");
-/** What makes a two-part number no version: a unit or a size word after it that starts no verb phrase. */
-const UNIT = /^\s?(?:%|×|times (?:the|as|more|less|larger|smaller|faster|slower)\b|s\b|ms\b|min\b|h\b|[KMGT]i?B\b|bytes?\b|per cent\b|per (?:logical )?CPU\b|percent\b|seconds?\b|minutes?\b|hours?\b|million\b|billion\b|thousand\b)/;
+/** A dot-parted number: not inside a word, a path, an address, a section number or a signed number; a hyphen between two is a range. */
+const DOTTED = /(?<![A-Za-z0-9.\/@#§:=+−~±])(?<!(?<!\d)-)v?\d+(?:\.(?:\d+|x))+(?:p\d+)?(?![A-Za-z0-9\/]|-(?!\d)|\.\d)/g;
+const ONE_PART = new RegExp(String.raw`(?<![\w.-])(?:${PROGRAMS.join("|").replace(/\./g, "\\.")})(?: |\*\*|['’](?:s|n?[ıiuü]n)?)*(?:version |v)?(\d+(?:(?:,? and |, | to | or | through |[–-])\d+)*)(?![\w.-]|\.\d)`, "g");
+/** What makes a two-part number no version: a unit or a size word after it that starts no verb phrase; a word ends at a letter of any script, so "s" is no unit before "sürümü". */
+const UNIT = new RegExp(String.raw`^\s?(?:%|×|times (?:the|as|more|less|larger|smaller|faster|slower)\b|s\b|ms\b|min\b|h\b|[KMGT]i?B\b|bytes?\b|per cent\b|per (?:logical )?CPU\b|percent\b|seconds?\b|minutes?\b|hours?\b|million\b|billion\b|thousand\b)`.replace(/\\b/g, String.raw`(?![\p{L}\p{N}_])`), "u");
 /** An open range after a version, or before it. */
-const OPEN_AFTER = /^\**\s?(?:\+(?!\d)|and later\b|or later\b|and newer\b|or newer\b|and above\b|or above\b)/;
+const OPEN_AFTER = /^\**\s?(?:\+(?!\d)|and later\b|or later\b|and newer\b|or newer\b|and above\b|or above\b|(?:['’]\p{L}+ )?(?:ya da|veya|ve) (?:daha )?(?:üst|yeni|sonra|ileri)\p{L}*|['’]\p{L}+ (?:itibaren|sonra)(?!\p{L}))/u;
 const OPEN_BEFORE = /(?:≥|>=)\s?$/;
 /** The written limit, in a sentence with its code spans blank: its <where> is checked apart. */
 const LIMIT = /\(not by a test: ([^()]*(?:\([^()]*\)[^()]*)*)\)/;
@@ -237,29 +259,188 @@ function units(text) {
   return out;
 }
 
+/** Words after which a slash starts a regular expression literal, not a division. */
+const BEFORE_REGEX = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await"]);
+/** What a slash may follow either as a division or as a regular expression literal: a closing parenthesis or brace, a literal. After `]` and a postfix `++` or `--` it divides. */
+const AMBIGUOUS = new Set([")", "}"]);
+
 /**
- * The paragraphs of a module's leading comment block (after a shebang), with their lines; a module whose first
- * text is no `/*` comment has none.
+ * The comments of a module, each a block (`/* … *\/`) or a run of line comments (`//`) with only white space
+ * before each on its line, with the line each starts on. Strings, template text (not its `${…}` code) and
+ * regular expression literals are skipped: a slash starts a literal after an operator, an opening bracket, a
+ * comma, a semicolon, the start or a keyword of BEFORE_REGEX, and divides after a name, a number, `]` or a postfix
+ * `++` or `--` (no literal can follow those). After one of
+ * AMBIGUOUS no token reader can tell without parsing: the scan takes it as a division, and a module that holds such
+ * a slash is also read raw (rawComments): every `//` and `/*` it holds starts a possible comment, unless the scan
+ * already read that text. Every comment starts at one of them, so there an error reads more text, never less. The
+ * limit: a slash after a name, a number, an operator or a keyword of BEFORE_REGEX is read by that
+ * rule alone and the raw read does not start for it (a literal on a line after a name with no semicolon between,
+ * `a\n/re/`, is read as a division). A shebang line is none.
+ * @param {string} text
+ * @returns {{ line: number, lines: string[] }[]}
+ */
+function commentBlocks(text) {
+  const src = text.replace(/\r\n/g, "\n");
+  /** @type {{ ambiguous: boolean, read: number[][] }} */
+  const met = { ambiguous: false, read: [] };
+  const read = scanComments(src, met);
+  const unread = (/** @type {{ from: number, end: number }} */ c) => !met.read.some(([from, end]) => from <= c.from && c.end <= end);
+  return [...read, ...(met.ambiguous ? rawComments(src).filter(unread) : [])].sort((a, b) => a.line - b.line);
+}
+
+/**
+ * Every place a comment may start in the raw text, read as one: each `//` to the end of its line and each `/*`
+ * to the next `*\/`, overlapping, strings and literals not skipped. Each comment of the module starts at one of
+ * them and is read whole from it, so this misses none; it also reads text that is no comment.
+ * @param {string} src
+ * @returns {{ line: number, lines: string[], from: number, end: number }[]}
+ */
+function rawComments(src) {
+  /** @type {{ line: number, lines: string[], from: number, end: number }[]} */
+  const out = [];
+  const eol = (/** @type {number} */ at) => (src.indexOf("\n", at) < 0 ? src.length : src.indexOf("\n", at));
+  for (const m of src.matchAll(/\/(?=[/*])/g)) {
+    const at = /** @type {number} */ (m.index);
+    const line = src.slice(0, at).split("\n").length;
+    if (src[at + 1] === "/") {
+      // The run of own-line `//` lines after an own-line one joins it, as the scan joins them.
+      let end = eol(at);
+      const lines = [src.slice(at + 2, end).replace(/^ /, "")];
+      const own = /^[ \t]*$/.test(src.slice(src.lastIndexOf("\n", at - 1) + 1, at));
+      for (let next = own && /^[ \t]*\/\/ ?(.*)/.exec(src.slice(end + 1, eol(end + 1))); end < src.length && next; next = /^[ \t]*\/\/ ?(.*)/.exec(src.slice(end + 1, eol(end + 1)))) {
+        lines.push(next[1]);
+        end = eol(end + 1);
+      }
+      out.push({ line, lines, from: at, end });
+    } else {
+      const close = src.indexOf("*/", at + 2);
+      const body = src.slice(at + 2, close < 0 ? src.length : close).replace(/^\*(?!\/)/, "");
+      out.push({ line, lines: body.split("\n").map((l) => l.replace(/^\s*\*(?!\/)/, "").trim()), from: at, end: close < 0 ? src.length : close + 2 });
+    }
+  }
+  return out;
+}
+
+/**
+ * The scan of a module's comments, a slash after one of AMBIGUOUS taken as a division.
+ * @param {string} src
+ * @param {{ ambiguous: boolean, read: number[][] }} met `ambiguous` set when such a slash is met; `read` gets where each comment lies
+ * @returns {{ line: number, lines: string[] }[]}
+ */
+function scanComments(src, met) {
+  /** @type {{ line: number, lines: string[], from: number, end: number, run: boolean }[]} */
+  const out = [];
+  const lineAt = (/** @type {number} */ i) => src.slice(0, i).split("\n").length;
+  /** @type {number[]} open braces of each template `${` the scan is inside */
+  const templates = [];
+  let i = src.startsWith("#!") ? src.indexOf("\n") : 0;
+  if (i < 0) return [];
+  let prev = "";
+  /** Skip template text from i (after a backtick or a closing brace) to its end or its next `${`. */
+  const template = () => {
+    while (i < src.length) {
+      if (src[i] === "\\") i += 2;
+      else if (src[i] === "`") return void (i++, (prev = ")"));
+      else if (src[i] === "$" && src[i + 1] === "{") return void ((i += 2), templates.push(0), (prev = "{"));
+      else i++;
+    }
+  };
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c)) {
+      i++;
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "/") {
+      const end = src.indexOf("\n", i) < 0 ? src.length : src.indexOf("\n", i);
+      const own = /^[ \t]*$/.test(src.slice(src.lastIndexOf("\n", i - 1) + 1, i));
+      const body = src.slice(i + 2, end).replace(/^ /, "");
+      const last = out.at(-1);
+      if (own && last?.run && lineAt(i) === lineAt(last.end) + 1) last.lines.push(body), (last.end = end);
+      else out.push({ line: lineAt(i), lines: [body], from: i, end, run: own });
+      i = end;
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "*") {
+      const close = src.indexOf("*/", i + 2);
+      const end = close < 0 ? src.length : close + 2;
+      const body = src.slice(i + 2, close < 0 ? src.length : close).replace(/^\*(?!\/)/, "");
+      out.push({ line: lineAt(i), lines: body.split("\n").map((l) => l.replace(/^\s*\*(?!\/)/, "").trim()), from: i, end, run: false });
+      i = end;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      for (i++; i < src.length && src[i] !== c && src[i] !== "\n"; i++) if (src[i] === "\\") i++;
+      i++;
+      prev = ")";
+      continue;
+    }
+    if (c === "`") {
+      i++;
+      template();
+      continue;
+    }
+    const ambiguous = c === "/" && AMBIGUOUS.has(prev);
+    if (ambiguous) met.ambiguous = true;
+    if (c === "/" && !ambiguous && prev !== "++" && prev !== "--" && (prev === "" || /[(,=:[!&|?{};+\-*%<>~^]/.test(prev) || BEFORE_REGEX.has(prev))) {
+      let cls = false;
+      for (i++; i < src.length && src[i] !== "\n"; i++) {
+        if (src[i] === "\\") i++;
+        else if (src[i] === "[") cls = true;
+        else if (src[i] === "]") cls = false;
+        else if (src[i] === "/" && !cls) break;
+      }
+      for (i++; /[a-z]/.test(src[i] ?? ""); i++);
+      prev = ")";
+      continue;
+    }
+    if (c === "{" && templates.length) templates[templates.length - 1]++;
+    if (c === "}" && templates.length) {
+      if (templates[templates.length - 1] === 0) {
+        templates.pop();
+        i++;
+        template();
+        continue;
+      }
+      templates[templates.length - 1]--;
+    }
+    const word = /^[\w$]+/.exec(src.slice(i, i + 64))?.[0];
+    if (word) {
+      prev = word;
+      i += word.length;
+    } else if ((c === "+" || c === "-") && src[i + 1] === c) {
+      prev = c + c;
+      i += 2;
+    } else {
+      prev = c;
+      i++;
+    }
+  }
+  met.read.push(...out.map((b) => [b.from, b.end]));
+  return out.map(({ line, lines }) => ({ line, lines }));
+}
+
+/**
+ * The paragraphs of a module's comments, each with its line: a blank line of a comment ends a paragraph, and
+ * so does the comment's end.
  * @param {string} text
  * @returns {{ line: number, text: string }[]}
  */
-function header(text) {
-  const m = /^(#![^\n]*\n)?(\s*)\/\*\*?([\s\S]*?)\*\//.exec(text.replace(/\r\n/g, "\n"));
-  if (!m) return [];
-  const first = (m[1] ? 1 : 0) + (m[2].match(/\n/g) ?? []).length + 1;
+function comments(text) {
   /** @type {{ line: number, text: string }[]} */
   const out = [];
-  /** @type {{ line: number, text: string } | null} */
-  let cur = null;
-  m[3].split("\n").forEach((raw, i) => {
-    const line = raw.replace(/^\s*\* ?/, "");
-    if (!line.trim()) {
-      if (cur) out.push(cur);
-      cur = null;
-    } else if (cur) cur.text += `\n${line}`;
-    else cur = { line: first + i, text: line };
-  });
-  if (cur) out.push(cur);
+  for (const block of commentBlocks(text)) {
+    /** @type {{ line: number, text: string } | null} */
+    let cur = null;
+    block.lines.forEach((line, i) => {
+      if (!line.trim()) {
+        if (cur) out.push(cur);
+        cur = null;
+      } else if (cur) cur.text += `\n${line}`;
+      else cur = { line: block.line + i, text: line };
+    });
+    if (cur) out.push(cur);
+  }
   return out;
 }
 
@@ -384,7 +565,7 @@ function check(root, files, allow = []) {
   const used = new Set();
   for (const file of files) {
     const text = readFileSync(join(root, file), "utf8");
-    for (const u of file.endsWith(".md") ? units(text) : header(text)) {
+    for (const u of file.endsWith(".md") ? units(text) : comments(text)) {
       let before = "";
       for (const s of sentences(u.text)) {
         const claims = claimsIn(s, before);
@@ -442,18 +623,22 @@ function scope(root) {
     .filter((f) => f.endsWith(".md"))
     .map((f) => `docs/${f}`);
   const modules = ["core", "checks", "metrics", "impact", "plan", "setup", "side-copy", "adapters", "scripts"].map((d) => `plugin/${d}`).flatMap(walk);
-  return ["DESIGN.md", "SECURITY.md", ...docs, ...modules].sort();
+  /** @param {string} dir @returns {string[]} */
+  const md = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? md(`${dir}/${e.name}`) : e.name.endsWith(".md") ? [`${dir}/${e.name}`] : []));
+  return ["README.md", "README.tr.md", "DESIGN.md", "SECURITY.md", ...docs, ...md("plugin/skills"), ...modules].sort();
 }
 
-test("measured claims: every sentence in DESIGN.md, SECURITY.md, docs and module headers that names a program at a version names where it was measured", (t) => {
+test("measured claims: every sentence in DESIGN.md, SECURITY.md, the READMEs, docs, the skills and module comments that names a program at a version names where it was measured", (t) => {
   const files = scope(ROOT);
-  assert.ok(files.includes("docs/modules.md") && files.includes("plugin/core/git.mjs") && files.length > 40, `the scope read ${files.length} files`);
+  const want = ["README.md", "README.tr.md", "docs/modules.md", "plugin/skills/cycle/task-brief.md", "plugin/skills/init/new-project.md", "plugin/core/git.mjs"];
+  assert.ok(want.every((f) => files.includes(f)) && files.length > 50, `the scope read ${files.length} files`);
   const problems = check(ROOT, files, ALLOW);
   for (const p of problems) t.diagnostic(p);
   assert.equal(problems.length, 0, `${problems.length} sentences or pointers fail: the diagnostics name each`);
 });
 
 test("measured claims: what counts as a version claim", () => {
+  const root0 = mkdtempSync(join(tmpdir(), "claims-scan-"));
   const read = (/** @type {string} */ text, before = "") => claimsIn(text, before).map((c) => `${c.program ?? "-"} ${c.version}${c.open ? "+" : ""}`);
   /** @type {[string, string[]][]} */
   const accept = [
@@ -500,6 +685,15 @@ test("measured claims: what counts as a version claim", () => {
     ["Husky 9 runs it.", ["husky 9"]],
     ["git reads it in 2024.05 builds.", ["git 2024.05"]],
     ["the 1-minute load over 1.5 on macOS hosts", ["- 1.5"]],
+    // Turkish: a possessive between, an open range, a suffix after the version.
+    ["Node'un 22 sürümü gizler", ["Node 22"]],
+    ["git'in 2.38 sürümü reddeder", ["git 2.38"]],
+    ["CLI, Node 22 ya da üstünü ve git 2.34 ya da üstünü ister", ["Node 22+", "git 2.34+"]],
+    ["git 2.34 ya da daha yenisi gerekiyor", ["git 2.34+"]],
+    ["git 2.38'den itibaren reddeder", ["git 2.38+"]],
+    ["git 2.38 ve sonrası reddeder", ["git 2.38+"]],
+    ["Claude Code 2.1.310'da ölçüldü", ["Claude Code 2.1.310"]],
+    ["git 2.56.0 ölçüldü, sürüm notu yok", ["git 2.56.0"]],
   ];
   for (const [text, want] of accept) assert.deepEqual(read(text), want, text);
   assert.deepEqual(read("Measured on 2.1.330.", "Claude Code stops it. "), ["Claude Code 2.1.330"], "a program of an earlier sentence of the unit");
@@ -534,6 +728,7 @@ test("measured claims: what counts as a version claim", () => {
     "`test/a.test.mjs` \"husky 9.1.7's stub\" names it",
     "arXiv 2503.15223 on git",
     "a change of -0.14 on git",
+    "OpenSSH reads RFC 4880 §6.2 armor",
   ];
   for (const text of reject) assert.deepEqual(read(text), [], text);
   assert.deepEqual(
@@ -542,14 +737,88 @@ test("measured claims: what counts as a version claim", () => {
     "fenced code, headings and comments are no unit",
   );
   assert.deepEqual(
-    header("#!/usr/bin/env node\n/**\n * First, git 2.34.1 does it.\n *\n * Second\n * line.\n */\n/** not the header, git 2.56.0 */\n"),
+    comments("#!/usr/bin/env node\n/**\n * First, git 2.34.1 does it.\n *\n * Second\n * line.\n */\n/** after the header, git 2.56.0 */\n"),
     [
       { line: 3, text: "First, git 2.34.1 does it." },
       { line: 5, text: "Second\nline." },
+      { line: 8, text: "after the header, git 2.56.0" },
     ],
-    "the leading block alone, by paragraph, with its lines",
+    "the leading block by paragraph, and a block after it, with their lines",
   );
-  assert.deepEqual(header('import x from "y";\n/** git 2.34.1 */\n'), [], "a module whose first text is code has no header");
+  assert.deepEqual(comments('import x from "y";\n/** git 2.34.1 */\n'), [{ line: 2, text: "git 2.34.1" }], "a comment after code, in a module whose first text is code");
+  assert.deepEqual(
+    comments("const a = 1; // git 2.38 trailing\n  // run one,\n  // git 2.56.0\n  //\n  // second\nf(); // other\n"),
+    [
+      { line: 1, text: "git 2.38 trailing" },
+      { line: 2, text: "run one,\ngit 2.56.0" },
+      { line: 5, text: "second" },
+      { line: 6, text: "other" },
+    ],
+    "line comments: a run on lines of their own is one comment, a blank one parts it, a trailing one stands alone",
+  );
+  assert.deepEqual(
+    comments([
+      'const s = "// git 2.34.1 in a string /* nor here */";',
+      "const q = '/* git 2.34.1 */';",
+      String.raw`const t = ${"`"}// git 2.34.1 ${"${"}'a' + ${"`"}/* ${"${"}"//"} */${"`"}} still text // git 2.39.5${"`"};`,
+      String.raw`const r = /\/\/ git 2.34.1 [/*]/g.test(x) ? 1 : 2 / 3 / 4;`,
+      "// the one comment, git 2.56.0",
+    ].join("\n")),
+    [{ line: 5, text: "the one comment, git 2.56.0" }],
+    "strings, template text and regular expression literals hold no comment; a slash after a name or a number divides",
+  );
+  // A slash after a closing bracket, a postfix ++ or --, or a literal: read both ways, so each comment is found,
+  // and what a wrong reading adds is more text, never less (review cells of cycle 62, T3, round 1).
+  /** @type {[string, string][]} */
+  const ambiguous = [
+    ["let i = 0;\nconst a = i++ / 2; // git 2.34.1 postfix", "git 2.34.1 postfix"],
+    ["const k = a-- / 2 // git 2.34.1 postdec\nlabel: /x/.test(s) // git 2.40", "git 2.40"],
+    ["const k = a-- / 2 // git 2.34.1 postdec", "git 2.34.1 postdec"],
+    // A division after a postfix ++ or --, then a slash in a template: a literal reading would hide the next line.
+    ["let i = 0;\nconst a = i++ / 2; const t = `x/`;\n// git 2.34.1 after postfix inc", "git 2.34.1 after postfix inc"],
+    ["let i = 0;\nconst a = i-- / 2; const t = `x/`;\n// git 2.34.1 after postfix dec", "git 2.34.1 after postfix dec"],
+    ['if (x) /a"b/.test(y); // git 2.34.1 regex after paren', "git 2.34.1 regex after paren"],
+    ["if (x) /`/.test(y);\n// git 2.39.5 runs the hook.\nconst c = `t`;\n// git 2.41.0 after.", "git 2.39.5 runs the hook."],
+    ["if (x) /`/.test(y);\n// git 2.39.5 runs the hook.\nconst c = `t`;\n// git 2.41.0 after.", "git 2.41.0 after."],
+    ["if (x) /'/.test(y); // git 2.34.1 quote", "git 2.34.1 quote"],
+    ['const o = {}\n/re/.test("x") // git 2.34.1 after brace', "git 2.34.1 after brace"],
+    ["const v = a[0] / 2; // git 2.34.1 after bracket", "git 2.34.1 after bracket"],
+    ["const w = x.y /2/ 1; // git 2.35 names", "git 2.35 names"],
+    ["const z = `a${ {b:1}.b }c` // git 2.38 in tpl", "git 2.38 in tpl"],
+    ["class A { #p = 1; m() { return this.#p / 2 } } // git 2.34.1 class", "git 2.34.1 class"],
+    ['const u = (a) / 2; f("x/y"); // git 2.36 division then a slash in a string', "git 2.36 division then a slash in a string"],
+    [String.raw`const u = (a) / 2; return /\/* not a comment/.source;` + "\n// git 2.56.0 below", "git 2.56.0 below"],
+    // A division a literal reading would end at a slash in a template: the comment on the next line.
+    ["const u = (a) / 2; const t = `x/`;\n// git 2.36 next line", "git 2.36 next line"],
+    // A division then a literal after a paren: each one-way reading loses the line's comment, the rest of the line holds it.
+    ["const q = (a) / 2 + (b) /'/.source; // git 2.37 both ways", "git 2.37 both ways"],
+    // A division after a closing brace.
+    ['const z = ({} / 2); s = "/"; // git 2.38 after a brace', "git 2.38 after a brace"],
+    // Two ambiguous slashes that need opposite readings, in either order (review cells of cycle 62, T3, round 2).
+    ["if (x) /`/.test(y);\nconst u = (a) / 2; const t = `x/`;\n// git 2.39.5 lost both ways.\nconst c = `t`;\n", "git 2.39.5 lost both ways."],
+    ["const u = (a) / 2; const t = `x/`;\nif (x) /`/.test(y);\n// git 2.39.5 lost?\nconst c = `t`;\n", "git 2.39.5 lost?"],
+  ];
+  for (const [text, want] of ambiguous) assert.ok(comments(text).some((p) => p.text.includes(want)), `${text}: ${JSON.stringify(comments(text))}`);
+  writeFileSync(join(root0, "m.mjs"), "/** Header. */\nlet i = 0;\nexport const a = i++ / 2; // Claude Code 2.1.330 drops it.\nexport function f(x, y) {\n  if (x) /`/.test(y);\n  // git 2.39.5 runs the hook.\n  return y;\n}\n");
+  assert.deepEqual(
+    check(root0, ["m.mjs"]).map((p) => p.replace(/ is held by no test.*$/, "")),
+    ["m.mjs:3: Claude Code 2.1.330", "m.mjs:6: git 2.39.5"],
+    "a module with a division after i++ and a backtick in a literal after a paren: both claims refused",
+  );
+  // Both readings lose the comment after two slashes that need opposite readings; the raw read finds it, a run whole.
+  writeFileSync(join(root0, "m.mjs"), "if (x) /`/.test(y);\nconst u = (a) / 2; const t = `x/`;\n// git 2.39.5 lost both ways.\nconst c = `t`;\n");
+  assert.deepEqual(check(root0, ["m.mjs"]).map((p) => p.replace(/ is held by no test.*$/, "")), ["m.mjs:3: git 2.39.5"], "two opposite readings: the claim refused");
+  writeFileSync(join(root0, "m.mjs"), "if (x) /`/.test(y);\nconst u = (a) / 2; const t = `x/`;\n// git 2.39.5 holds it\n// (not by a test: no record).\nconst c = `t`;\n");
+  assert.deepEqual(check(root0, ["m.mjs"]), [], "the raw read takes a run of line comments whole, so a limit on its next line holds");
+  writeFileSync(join(root0, "m.mjs"), "if (x) /`/.test(y);\nconst u = (a) / 2; const t = `x/`;\n/*\n * git 2.40.1 in a block both readings lose.\n */\nconst c = `t`;\n");
+  assert.deepEqual(check(root0, ["m.mjs"]).map((p) => p.replace(/ is held by no test.*$/, "")), ["m.mjs:4: git 2.40.1"], "the raw read takes a block comment to its end");
+  writeFileSync(join(root0, "m.mjs"), "/** Header. */\nif (x) /`/.test(y);\nconst u = (a) / 2; const t = `x/`;\n// git 2.39.5 after a header.\nconst c = `t`;\n");
+  assert.deepEqual(check(root0, ["m.mjs"]).map((p) => p.replace(/ is held by no test.*$/, "")), ["m.mjs:4: git 2.39.5"], "a comment the scan read earlier in the module skips no later raw one");
+  // What the scan read whole is not read again raw: a `//` inside a comment starts no second, cut-off one.
+  mkdirSync(join(root0, "test"), { recursive: true });
+  writeFileSync(join(root0, "test", "x.test.mjs"), 'test("x: t", () => {}); // git 2.38\n');
+  writeFileSync(join(root0, "m.mjs"), "const v = (a) / 2;\n// Per `test/x.test.mjs` \"x: t\", see https://example.test: git 2.38 refuses it.\n");
+  assert.deepEqual(check(root0, ["m.mjs"]), [], "a comment read whole holds its pointer; the url inside it starts no comment");
   assert.deepEqual(sentences("One (git 2.34.1. Two) three. `a. b` four | five"), ["One (git 2.34.1. Two) three.", " `a. b` four |", " five"]);
 });
 
@@ -729,4 +998,10 @@ test("measured claims: what counts as a pointer, and what the test reads at it",
   assert.equal(check(root, ["docs/u.md"], [{ ...allow, file: "docs/other.md" }]).length, 2, "another file's entry allows nothing here");
   writeFileSync(join(root, "m.mjs"), "/**\n * Measured on git 2.56.0.\n */\nconst x = 1;\n");
   assert.deepEqual(check(root, ["m.mjs"]), ['m.mjs:2: git 2.56.0 is held by no test, record or evidence section the sentence names: "Measured on git 2.56.0."'], "a module header is read, with its line");
+  writeFileSync(join(root, "m.mjs"), "/** A header. */\nconst x = 1;\n\n/**\n * Later, git 2.39.5 does it.\n */\nfunction f() {\n  return x; // git 2.34.1 too\n}\n");
+  assert.deepEqual(
+    check(root, ["m.mjs"]),
+    ['m.mjs:5: git 2.39.5 is held by no test, record or evidence section the sentence names: "Later, git 2.39.5 does it."', 'm.mjs:8: git 2.34.1 is held by no test, record or evidence section the sentence names: "git 2.34.1 too"'],
+    "a comment after the header is read, a block and a line comment, each with its line",
+  );
 });

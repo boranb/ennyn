@@ -34,10 +34,13 @@ export const CREDENTIAL_VARS = /** @type {const} */ (["GITHUB_TOKEN", "GH_TOKEN"
 export const SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB";
 
 /**
- * Whether Claude Code reads the scrub variable as set: 1, true, yes or on, any case, trimmed (2.1.310 and 2.1.319).
+ * Whether Claude Code reads the scrub variable as set: 1, true, yes or on, any case, trimmed (2.1.310 and 2.1.319)
+ * (not by a test: no record).
  * In the process environment it also forces the permission mode to `default` at start, over bypassPermissions,
- * --dangerously-skip-permissions and `permissions.defaultMode` (measured on 2.1.310; the same code is in 2.1.319).
- * Set only in a project file's `env` it did not change the mode (2.1.310); whether it scrubs from there is not measured.
+ * --dangerously-skip-permissions and `permissions.defaultMode` (measured on 2.1.310; the same code is in 2.1.319)
+ * (not by a test: no record).
+ * Set only in a project file's `env` it did not change the mode (2.1.310); whether it scrubs from there is not
+ * measured (not by a test: no record).
  * @param {unknown} v
  */
 export const scrubOn = (v) => typeof v === "string" && ["1", "true", "yes", "on"].includes(v.trim().toLowerCase());

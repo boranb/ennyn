@@ -140,8 +140,12 @@ export function readRecord(data) {
  * beside `data`'s parent, with `<plugin>-<marketplace>` the data directory's own name (measured on Claude Code
  * 2.1.310: `<config>/plugins/data/<plugin>-<marketplace>` and `<config>/plugins/cache/<marketplace>/<plugin>/<version>`,
  * each name with what is not a letter, digit, `_` or `-` made `-`), no part empty, `.` or `..`, and one rootProblem
- * takes (an uninstall marks the version replaced; an install again at that version clears the mark). Measured on 2.1.310: an uninstall deletes the data directory, and an install again makes no record
- * until a session starts. null for anything else: the hook lets the commit through, as with no session.
+ * takes (an uninstall marks the version replaced; an install again at that version clears the mark)
+ * (`test/hook.test.mjs` "hook follows the plugin: with the record gone"). Measured on 2.1.310: an uninstall deletes
+ * the data directory, and an install again makes no record
+ * until a session starts (`test/hook.test.mjs` "hook follows the plugin: with the record gone"). null for anything
+ * else: the hook lets the commit through, as
+ * with no session.
  * @param {string} data @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env
  */
 export function sessionRoot(data, env) {
@@ -163,7 +167,8 @@ const slashed = (s) => s.replace(/\\/g, "/");
 /**
  * Whether a CLI path lies in npm's npx cache, where `npx ennyn` puts the package it fetches:
  * `<cache>/_npx/<hash>/node_modules/ennyn/…` (npm 10.9.9, under any cache folder: `npm_config_cache`, `--cache` or
- * the default). npm removes or replaces that folder (a cache clean, another version under another hash), and a hook
+ * the default) (not by a test: no record). npm removes or replaces that folder (a cache clean, another version under
+ * another hash), and a hook
  * naming it then lets every commit through. Read from the path alone, slashes folded: the env npx sets is the same
  * for a project's own install run through `npx ennyn`, and `npm config get cache` is a child process that fails
  * with no npm on PATH.
@@ -322,13 +327,16 @@ export const BLOCK_ID = /^(?!\.+$)[A-Za-z0-9._-]+$/;
  * (`<config>/plugins/data/<id>`, the config `CLAUDE_CONFIG_DIR` or `~/.claude`), or the one a plugin session names
  * (`ENNYN_PLUGIN_DATA`, which also finds a directory `CLAUDE_CODE_PLUGIN_CACHE_DIR` moved), and then runs what
  * hookScript runs, in a subshell: an exit there ends the block, not the hook, except a refusal, which the hook
- * returns. So the project's own early exits after it (exempt subjects, a marker) skip only the project's checks.
+ * returns (not by a test: no record). So the project's own early exits after it (exempt subjects, a marker) skip only
+ * the project's checks.
  *
  * Git runs a commit-msg hook at the work tree's top, and what the repository holds must not decide the check, so
  * the block trusts nothing under it: PATH loses every empty, relative or in-tree entry, compared as real paths
  * (husky 9 puts `node_modules/.bin` first, and a package with no install script can link a `node` there), filtered
  * and never refused, so a project that depends on the `node` package still commits; nothing left is a PATH naming no
- * directory, as an empty one means the current directory to sh, dash and zsh. A data directory or a record's CLI in
+ * directory, as an empty one means the current directory to sh, dash and zsh (`test/hook.test.mjs`
+ * "block under husky 9.1.7's stub and PATH line"). A data
+ * directory or a record's CLI in
  * the work tree refuses the commit: install-hook's own refusal holds only when it runs. A real path is what the
  * kernel finds, `cd -P` and then /bin/pwd: a logical cd takes `link/..` as text, and the builtin pwd of bash and ksh
  * keeps the spelling it was given (a volume that folds case, a firmlink, `PWD`). node runs with no NODE_OPTIONS or
@@ -618,11 +626,13 @@ export function hookStatus(cwd, env = process.env) {
     const rel = relative(real(top), real(dir));
     const inside = !(rel.startsWith("..") || isAbsolute(rel)) || sameRepository(cwd, dir);
     // husky v9 keeps its stubs in a "_" directory (.husky/_, or one of the project's choosing) next to the
-    // runner it writes there, "h"; a tracked directory named "_" without it is the repository's own.
+    // runner it writes there, "h"; a tracked directory named "_" without it is the repository's own
+    // (`test/hook.test.mjs` "husky's stubs count only while the index holds none").
     const husky = basename(dir) === "_" && (basename(dirname(dir)) === ".husky" || present(join(dir, "h")));
     hooksKind = !inside ? "global" : husky ? "husky" : "repo";
   }
-  // husky v9: .husky/_/commit-msg is a generated stub that runs .husky/commit-msg.
+  // husky v9: .husky/_/commit-msg is a generated stub that runs .husky/commit-msg (`test/hook.test.mjs`
+  // "husky's stubs count only while the index holds none").
   const userPath = hooksKind === "husky" ? join(dirname(dir), "commit-msg") : null;
   const userHook = userPath !== null ? readOrNull(userPath) : null;
   const named = (/** @type {string | null} */ t) => t !== null && namesCheck(t);
@@ -660,7 +670,8 @@ export function hookStatus(cwd, env = process.env) {
  * Whether `dir` (a hooks directory, or what is there of it) lies in a work tree of the repository at `cwd`: the main
  * checkout of a linked worktree, whatever its layout: Claude Code's agent-worktree setup makes a relative value
  * absolute, in the config every worktree shares. git is asked from there, as `git worktree list` cannot say: its
- * first entry is the git directory for a --separate-git-dir repository and for a submodule (2.34.1 and 2.56.0).
+ * first entry is the git directory for a --separate-git-dir repository and for a submodule (2.34.1 and 2.56.0) (not
+ * by a test: no record).
  * `dir` in no repository git reads (no repository, one it refuses) is no repository of this.
  * @param {string} cwd @param {string} dir
  */
@@ -831,7 +842,9 @@ function searchable(dir) {
 
 /**
  * Whether two paths name one directory, compared as the kernel's real paths: on Windows `c:\…` and an 8.3 name are the
- * spelling on disk, which realpathSync's own walk keeps as given (measured, Node 22). False when either is not there,
+ * spelling on disk, which realpathSync's own walk keeps as given (measured, Node 22) (`test/hook.test.mjs`
+ * "hook follows the plugin: a session root spelled another way").
+ * False when either is not there,
  * and when either cannot be looked at (EACCES, EPERM): no proof of one folder, so install-hook names this copy.
  * @param {string} a @param {string} b
  */

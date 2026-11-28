@@ -125,7 +125,8 @@ const CEILING = 65536;
 export const RUNS = /^((ba|z|da|k|c|tc|fi|a|rba)?sh|eval|source|xargs|parallel|watch|trap|alias|su|runuser|script|wsl|flock|pwsh|powershell|cmd|start-process|start|saps)$/i;
 /**
  * ssh's option letters whose value is the rest of the word or the next word, the same in OpenSSH 8.9p1, 9.5p1 and 9.9p1
- * (`ssh -G -<letter> a b` names b as the host); `-P` is one in 9.5p1 and 9.9p1, not in 8.9p1.
+ * (`ssh -G -<letter> a b` names b as the host); `-P` is one in 9.5p1 and 9.9p1, not in 8.9p1
+ * (`test/push-spellings.test.mjs` "push reader: after a wrapper any word stands").
  */
 export const SSH_VALUE = "BbcDEeFIiJLlmOopQRSWw";
 /** Programs that run the rest of their words: after one, any word may stand where a program's name stands. */
@@ -426,7 +427,8 @@ const sshCommand = (words, takes) => {
  * @param {Word[]} words those after ssh's name @param {Cmd} cmd @param {Seen} seen
  */
 function remote(words, cmd, seen) {
-  // `-P` takes a value in OpenSSH 9.5p1 and 9.9p1, none in 8.9p1: both are read.
+  // `-P` takes a value in OpenSSH 9.5p1 and 9.9p1, none in 8.9p1: both are read (`test/push-spellings.test.mjs`
+  // "push reader: after a wrapper any word stands").
   for (const start of new Set([sshCommand(words, SSH_VALUE), sshCommand(words, `${SSH_VALUE}P`)])) {
     // A built word among ssh's own may be options and a destination both: where the command starts is not known.
     if (words.slice(0, start).some((w) => holdsPush(w.text) || (w.built && cmd.push))) return true;

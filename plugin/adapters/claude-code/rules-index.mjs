@@ -180,7 +180,7 @@ function pathsAt(lines, i, rest) {
 }
 
 /**
- * `paths:` value of a front matter block, as Claude Code reads it (2.1.310, test/reference/claude-code.json): of two
+ * `paths:` value of a front matter block, as Claude Code reads it (2.1.310, `test/reference/claude-code.json`): of two
  * top-level `paths:` keys the last, and a block indented as a whole is read at its own indentation; one with a line
  * left of its first is no YAML mapping, so no paths (Claude Code loads that rule in every session).
  * @param {string} frontMatter
@@ -205,7 +205,7 @@ export function parsePaths(frontMatter) {
 }
 
 /**
- * The patterns Claude Code keeps of a rule's `paths` (2.1.310, test/reference/claude-code.json): each item split at
+ * The patterns Claude Code keeps of a rule's `paths` (2.1.310, `test/reference/claude-code.json`): each item split at
  * the commas outside braces and trimmed, its braces expanded (expanded), then of each a trailing `/**` dropped
  * (`src/**` names the folder `src`, `{src/**,lib/**}` both folders), empty ones left out. With none, or only `**`,
  * the rule has no path scope and loads in every session: null.
@@ -371,7 +371,7 @@ const EXPANSION_BYTES = 4 * 1024 * 1024;
 /**
  * A pattern's braces expanded as Claude Code expands them (2.1.310): the first `{…}` holding no `}`, its
  * alternatives split at commas and trimmed, again until none is left; past 1,000 results or 4 MB of text the
- * pattern is kept as written.
+ * pattern is kept as written (not by a test: no record).
  * @param {string} pattern
  */
 function expanded(pattern) {
@@ -460,7 +460,7 @@ function namesPath(c, parts) {
 }
 
 /**
- * Whether a kept pattern (keptPaths) names `relPath` as Claude Code matches it (2.1.310, test/reference/claude-code.json):
+ * Whether a kept pattern (keptPaths) names `relPath` as Claude Code matches it (2.1.310, `test/reference/claude-code.json`):
  * as a .gitignore line names a path, with braces expanded, letters compared without case. Spaces at the end are
  * dropped; a leading `/` anchors the pattern at the top; one with no other `/` names a file or folder at any depth;
  * a folder it names covers what the folder holds, and a trailing `/` names folders only. A name and the pattern are

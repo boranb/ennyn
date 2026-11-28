@@ -88,7 +88,8 @@ const JUDGED = /^(pkill|killall5?|skill|kill-port|fkill|fkill-cli|fuser|wmic|kil
  * Programs that run their words: after one, a kill program may stand at any word, and a word of it holding a space is
  * read again as text. A WSL distribution's launcher (`ubuntu.exe run …`), an elevation or remote runner (`gsudo`,
  * `psexec`, `runas`), PowerShell's `Invoke-Expression` and `Invoke-Command`, and bash's `coproc` (bash 4 and later
- * run its command, with a name before it or none; the push reader's keyword list stays as it is).
+ * run its command, with a name before it or none; the push reader's keyword list stays as it is) (not by a test: no
+ * record).
  */
 const OPENS = /^(coproc|ssh|npx|pnpx|bunx|npm|pnpm|yarn|bun|find|gsudo|sudo|psexec(64)?|paexec|runas|iex|invoke-expression|invoke-command|icm|start-job|ubuntu[\d.]*|debian|kali(-linux)?|opensuse[\w.-]*|sles[\w.-]*|fedora[\w.-]*|alpine[\w.-]*|arch(linux)?|oraclelinux[\w.-]*|pengwin)$/i;
 /** Programs that hand their words input from a pipe: a kill program after one kills PIDs read at run time. */
@@ -111,7 +112,7 @@ const POWERSHELL = /(?<![\w-])(pwsh|powershell)(\.exe)?(?![\w-])/i;
  * `-EncodedCommand` in every spelling PowerShell takes (measured: Windows PowerShell 5.1.19041 and PowerShell 7.4.22 run
  * `-e`, `-ec`, `-en` … `-EncodedCommand` and `/e`, `/ec`, `/enc`; PowerShell 7 also `--EncodedCommand`, `--enc`, `--ec`),
  * and the Base64 after it (`-ArgumentList '-enc','UwB0…'` puts quotes and a comma between): `grep -E`, `node -e '…'`
- * and `wsl -e` in a text that also names PowerShell are no such flag.
+ * and `wsl -e` in a text that also names PowerShell are no such flag (not by a test: cycle 23).
  */
 const FLAG = /(?:^|[\s'",;(|&{])(?:--?|\/)([A-Za-z]+)[\s'",:=]+[A-Za-z0-9+/]{12,}={0,2}(?=$|[\s'",;)|&}])/g;
 /** @param {string} text */

@@ -154,7 +154,7 @@ const REMOTE_KEYS = new Set(["url", "fetch", "tagopt", "prune", "prunetags", "sk
  * upstream remote's one url, or null. An allow reading: the remote holds only what REMOTE_KEYS names and one url, which
  * `git remote get-url --push --all` gives back unchanged (no pushurl, no second url, no insteadOf or pushInsteadOf
  * rewrite, measured on git 2.56.0 and 2.34.1); no other push remote; then the one list push-check reads too
- * (pushSendsMore: push.default, followTags, a submodule push).
+ * (pushSendsMore: push.default, followTags, a submodule push) (not by a test: no record).
  * @param {string} cwd @param {string} branch
  * @returns {string | null} the setting, as git names it
  */

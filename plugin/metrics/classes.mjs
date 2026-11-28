@@ -400,7 +400,8 @@ function trackedFiles(cwd, env) {
 /**
  * Whether `path` was a file at `commit` or at its parent, as a removal claims. null when this clone may not hold the
  * answer: at a shallow boundary a commit shows no parent, and a partial clone says `missing` of a file it lacks as of
- * one that never was (git 2.56, blob:none and tree:0), so there only a file found is an answer.
+ * one that never was (git 2.56, blob:none and tree:0), so there only a file found is an answer
+ * (`test/classes.test.mjs` "classes proof: a clone that may lack the objects").
  * @param {string} cwd @param {NodeJS.ProcessEnv} env @param {string} commit @param {string} path @param {boolean} shallow
  * @returns {boolean | null}
  */

@@ -46,7 +46,7 @@ export const MARK = /^ennyn:(\d+)\n?$/;
  * rebase-apply, MERGE_HEAD, CHERRY_PICK_HEAD, sequencer, BISECT_LOG, config.worktree, submodules' modules, an
  * index.lock) is state that removing it would lose. Measured on git 2.34.1, 2.39.5 and 2.56.0: AUTO_MERGE and
  * REBASE_HEAD stay after a rebase that ended, MERGE_RR after one rerere recorded; the commits REBASE_HEAD,
- * ORIG_HEAD and FETCH_HEAD name are checked with the worktree's own.
+ * ORIG_HEAD and FETCH_HEAD name are checked with the worktree's own (not by a test: no record).
  */
 export const PLAIN = new Set(["HEAD", "ORIG_HEAD", "AUTO_MERGE", "REBASE_HEAD", "MERGE_RR", "FETCH_HEAD", "commondir", "gitdir", "index", "logs", "locked", "refs", "COMMIT_EDITMSG"]);
 
@@ -151,7 +151,8 @@ export function markedWorktrees(cwd) {
       if (!look(admin)?.isDirectory()) continue;
       const mark = readSmall(admin, "locked");
       const gitdir = readSmall(admin, "gitdir");
-      // An absolute path, or one relative to this folder (git 2.48's --relative-paths); a line feed in it is the path's.
+      // An absolute path, or one relative to this folder (git 2.48's --relative-paths); a line feed in it is the
+      // path's (`test/worktrees.test.mjs` "worktrees: a marked worktree goes only when removing it loses nothing").
       const path = gitdir === null ? null : dirname(resolve(admin, gitdir.replace(/\n$/, "")));
       entries.push({ id, admin, mark: mark !== null && MARK.test(mark) ? mark.replace(/\n$/, "") : null, path });
     } catch (e) {
@@ -197,7 +198,8 @@ export function verdict(top, w, shape = [], platform = process.platform) {
 /**
  * The second look, right before the removal: the worktree's git folder and its folder, now at `path`, walked again
  * with lstat alone, which reads no file, against what the check saw. The check reads every tracked byte (32 s for
- * 1 GiB on git 2.34.1, cycle 19 review), and what changed meanwhile it did not read. Any difference keeps it, naming
+ * 1 GiB on git 2.34.1 (not by a test: cycle 19 review)), and what changed meanwhile it did not read. Any difference
+ * keeps it, naming
  * the first entry.
  * @param {Marked} w @param {string} path @param {string[]} shape
  * @returns {Verdict}
@@ -236,7 +238,8 @@ const there = (p) => {
 
 /**
  * Removes a marked worktree that passes. Git does not delete its folder (Git for Windows 2.47.1 deletes through a
- * junction in it): the folder is moved aside in one rename to a name beside it (`ASIDE`), and a rename that fails
+ * junction in it (not by a test: cycle 22 review)): the folder is moved aside in one rename to a name beside it
+ * (`ASIDE`), and a rename that fails
  * keeps it (on Windows, while a process holds a file or its working directory in it). The moved folder is looked at
  * once more (`again`; a change moves it back and keeps it), deleted by `rmSync`, which unlinks a link or a junction
  * and never enters it, and only then unlocked: a removal stopped before that leaves the entry locked with its mark, and
@@ -314,7 +317,9 @@ function judge(top, w, shape, platform) {
   }
   if (real(w.path) === top) return { go: false, why: "here" };
   const state = readdirSync(w.admin).filter((n) => !PLAIN.has(n)).sort();
-  // A worktree's refs and reflogs in a reftable (git 2.45 and later, measured on 2.56.0) are not read here.
+  // A worktree's refs and reflogs in a reftable (from git 2.45, `test/worktrees.test.mjs`
+  // "worktrees: a worktree whose refs are in a reftable") are not read
+  // here.
   if (state.includes("reftable")) throw new Error("its refs and reflogs are in reftable, which this check does not read");
   if (state.length) return { go: false, why: "state", vars: { names: state } };
   shape.push(...inGit(w.admin));
@@ -322,7 +327,8 @@ function judge(top, w, shape, platform) {
   const head = gitMaybe(["rev-parse", "--verify", "-q", "HEAD^{commit}"], { cwd: w.path, absent: [1] });
   if (head === null) return { go: false, why: "unborn" };
   // The index holds HEAD's tree, by object names: no stat is read. A gitlink too: `.gitmodules`' ignore=all hides a
-  // staged one from a plain diff-index (git 2.34.1, 2.39.5, 2.56.0; diff.ignoreSubmodules does not).
+  // staged one from a plain diff-index (git 2.34.1, 2.39.5, 2.56.0; diff.ignoreSubmodules does not) (not by a test:
+  // no record).
   const cached = ["diff-index", "--cached", "--quiet", "--ignore-submodules=none", head, "--"];
   const same = gitRun(cached, at);
   if (!same.error && same.status === 1) return { go: false, why: "staged" };
@@ -464,7 +470,8 @@ function mayConvert(path, paths) {
 /**
  * Whether the file holds the bytes checkout writes for its blob: `git cat-file --filters`, which runs the repository's
  * smudge filter for it as checkout does. One call a file: the batch form gives the blob's size, not that output's, so
- * its output cannot be cut (git 2.34.1, 2.39.5 and 2.56.0). An output longer than the file differs from it.
+ * its output cannot be cut (git 2.34.1, 2.39.5 and 2.56.0) (not by a test: no record). An output longer than the file
+ * differs from it.
  * @param {string} path @param {string} head @param {{ p: string, size: number }} f
  */
 function checkoutWrites(path, head, f) {

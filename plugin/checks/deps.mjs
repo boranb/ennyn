@@ -140,7 +140,8 @@ export const exactVersion = (/** @type {string} */ v) => SEMVER.test(v);
  * A version 1 entry as npm 10 converts it (arborist's spec-from-lock.js and #metaFromLock): a `version` that is
  * no exact version is the source itself, `lock.resolved` then ignored: `file:` to a directory is a link, `file:`
  * to a tarball or a URL the entry's `resolved`, an alias (`npm:real@5.0.0`) the package it names; anything else
- * stays a source to judge. With no integrity, npm reads `from` before `resolved`: such an entry is `odd`.
+ * stays a source to judge (not by a test: no record). With no integrity, npm reads `from` before `resolved`: such an
+ * entry is `odd`.
  * @param {any} v @param {string} key @param {string} name
  * @returns {{ entry?: LockEntry, link?: LockEntry }}
  */
@@ -160,7 +161,9 @@ function v1Entry(v, key, name) {
  * adds back to a parent's `bundleDependencies` an entry the lock flags `inBundle` when the parent is not so
  * flagged and depends on it (a later lock's flag counts for nothing); then node.js getBundler: an entry is bundled by its parent's bundler, else by its parent when the
  * parent lists it, else by its parent when something bundled by that parent, at any depth of its tree, depends on
- * it and resolves to it. An entry the root project (or nobody) bundles is installed like any other. Edges are a
+ * it and resolves to it (`test/deps.test.mjs` "deps bundles: npm's own bundled tree"). An entry the root project (or
+ * nobody) bundles is installed like
+ * any other. Edges are a
  * package's `dependencies` and `optionalDependencies` (a top's `devDependencies` too); peer edges, which npm
  * leaves out under legacy-peer-deps, are not counted, so an entry they alone would bundle is judged. Computed
  * over the whole lock in passes until nothing changes, with no recursion.
@@ -384,7 +387,8 @@ function specsOf(packages, root, folders) {
  * The installed packages a lock file names, read as npm 10 reads it: `packages` whenever it is there, whatever
  * `lockfileVersion` says, every entry under a `node_modules/` path (a `\` read as `/`, as npm on Windows reads
  * it), a link (`link`) in `links` with the directory it points at; else the `dependencies` tree (npm 6, `v1`:
- * it records no install scripts), converted as npm converts it (v1Entry); neither is an empty lock. `bundled`
+ * it records no install scripts), converted as npm converts it (v1Entry); neither is an empty lock (not by a test: no
+ * record). `bundled`
  * as npm decides it (bundledIn). A lock that is not JSON (a merge left its conflict markers), not an object, or whose
  * `packages` is not an object (npm installs nothing from it) is `unread`.
  * `specs` and `pkgUnread` (specsOf): the dependency specs npm may fetch from that are no registry spec, from the
@@ -424,7 +428,8 @@ export function lockEntries(text, { pkg, folders = () => undefined } = {}) {
   }
   const deps = lock.dependencies;
   if (!deps || typeof deps !== "object" || Array.isArray(deps)) return { entries, links, ...specsOf({}, pkg, folders) };
-  // npm 6's tree as npm converts it: `bundled` the flag, `requires` the edges; bundles read back as below version 2.
+  // npm 6's tree as npm converts it: `bundled` the flag, `requires` the edges; bundles read back as below version 2
+  // (`test/deps.test.mjs` "deps bundles: npm's own bundled tree").
   /** @type {Record<string, any>} */
   const tree = {};
   const walk = (/** @type {any} */ level, /** @type {string} */ at, /** @type {number} */ depth) => {
@@ -519,7 +524,7 @@ export function registryOf(e, rule) {
 /**
  * The `.npmrc` lines that decide which registry npm asks for a package with no `resolved`, over a user's and the
  * global `.npmrc` (npm 10.9.9, measured; the environment outranks them): a scoped package's own `@scope:registry`; else `registry` and an empty
- * `scope`, which a user's `scope` would otherwise route through its own `@scope:registry`.
+ * `scope`, which a user's `scope` would otherwise route through its own `@scope:registry` (not by a test: no record).
  * @param {string} name @param {string} url a registry URL with no trailing slash
  */
 const decidingLines = (name, url) => (name.startsWith("@") ? `${name.slice(0, name.indexOf("/"))}:registry=${url}/` : `registry=${url}/, scope=`);
@@ -642,7 +647,8 @@ export const shownSource = (s) =>
  * line, an empty one too, overrides both; `npm_config_*` in the environment outranks the project's, and is not
  * read either), which the check does not read (`user`: judgeEntry refuses an entry it
  * would prove, `noResolvedUser`, naming the lines that decide it); with no `.npmrc` naming a registry, what npm asks
- * is not told (`noResolvedNone`). A value npm's ini reads as no plain text (`true`, `false`, `null`, a `key[]` list)
+ * is not told (`noResolvedNone`) (not by a test: no record). A value npm's ini reads as no plain text (`true`,
+ * `false`, `null`, a `key[]` list)
  * is refused (`noResolvedPlain`), as is one from the environment.
  * @param {{ staged: Buffer | null, unread?: string } | undefined} npmrc
  * @returns {(name: string) => { url: string, user?: string } | { reason: Reason }} `user`: the key the project
@@ -1095,7 +1101,8 @@ export async function registryVerdicts(entries, rule, { now = Date.now(), signal
 
 /** @param {string} val @param {boolean} [keyValue] a key's whole value, not a key or one element of a list */
 function iniUnsafe(val, keyValue = false) {
-  // npm's ini (5.0, npm 10): trimmed; quoted, unquoted and JSON-parsed; else cut at the first ; or # not escaped.
+  // npm's ini (5.0, npm 10): trimmed; quoted, unquoted and JSON-parsed; else cut at the first ; or # not escaped (not
+  // by a test: no record).
   let v = (val || "").trim();
   if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
     if (v.charAt(0) === "'") v = v.slice(1, -1);
@@ -1153,7 +1160,7 @@ export function npmrcEntries(text) {
  * Whether npm reads a boolean's value as false: `false`, `null` and a number that is zero, once trimmed as npm's own
  * reader does first (white space a quote kept). Any other text is true to it, `no` and `off` and an empty value too.
  * Measured with npm ci, 10.9.9: `ignore-scripts=0` runs install scripts, `ignore-scripts=no` does not; `npm config get`
- * shows only the text.
+ * shows only the text (`test/deps.test.mjs` "deps: a boolean is read key by key as npm does").
  * @param {string} value
  */
 function npmFalse(value) {
@@ -1171,7 +1178,9 @@ const SAID_KEYS = {
   "https-proxy": (v) => (v && v !== "false" && v !== "null" ? "proxy" : null),
   "http-proxy": (v) => (v && v !== "false" && v !== "null" ? "proxy" : null),
   // A real handshake, 10.9.9: only `false` turned the check off (make-fetch-happen asks `!== false`); `0`, `null` and
-  // every `${…}` tried left it on. Those stay said: a said line stops nothing, and the next npm may read them otherwise.
+  // every `${…}` tried left it on (`test/deps.test.mjs` "deps: a boolean is read key by key as npm does"). Those stay
+  // said: a said line stops nothing, and the
+  // next npm may read them otherwise.
   "strict-ssl": (v) => (v.includes("${") ? "fromEnv" : npmFalse(v) ? "tls" : null),
   ca: () => "tls",
   cafile: () => "tls",

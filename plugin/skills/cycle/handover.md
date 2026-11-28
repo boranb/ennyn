@@ -10,7 +10,7 @@ No tool lets a session clear itself: the closing's last message names the step a
 
 | Value | The closing's last message |
 |---|---|
-| `fresh` (default) | The first that works: (1) in a terminal session (`CLAUDE_CODE_ENTRYPOINT` is `cli`) whose settings hold `"showClearContextOnPlanAccept": true` (init offers it), the next cycle's plan goes to plan approval, whose first option clears the context and starts from the plan (below). The VS Code panel (`claude-vscode`, 2.1.319) does not show that option. (2) Name `/clear`, and say that the next word starts the next cycle. (3) Where `/clear` is not offered, a new chat. |
+| `fresh` (default) | The first that works: (1) in a terminal session (`CLAUDE_CODE_ENTRYPOINT` is `cli`) whose settings hold `"showClearContextOnPlanAccept": true` (init offers it), the next cycle's plan goes to plan approval, whose first option clears the context and starts from the plan (below). The VS Code panel (`claude-vscode`, 2.1.319) does not show that option (not by a test: no record). (2) Name `/clear`, and say that the next word starts the next cycle. (3) Where `/clear` is not offered, a new chat. |
 | `compact` | Name `/compact` followed by what the summary must keep: the cycle's number and that it is closed, the handoff's path (`paths.handoff`), what waits for the user, the next cycle's first step. |
 
 The key is read merged, as Claude Code reads it: `.claude/settings.local.json` overrides `.claude/settings.json`, so check both.

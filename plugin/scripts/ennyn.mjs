@@ -422,7 +422,7 @@ async function secretScan(cwd, cfg, before, notUtf8, hook, brought) {
     // A change whose new object is not on this machine (a partial clone) is said, and git is not asked for it.
     const absent = [...planned].filter((p) => changes.get(p)?.newMissing);
     // The partial clone's, said as before: outside one git refuses to commit an entry whose object is missing (2.56.0:
-    // "invalid object"), before the hook runs.
+    // "invalid object"), before the hook runs (not by a test: no record).
     if (absent.length) lost(absent, new Error(MISSING_OBJECT), true);
     const blobs = added.filter((p) => !changes.get(p)?.missing).sort();
     try {

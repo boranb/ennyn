@@ -58,7 +58,8 @@ const NO_PROGRAM = "/dev/null/ennyn-no-verifier";
  * config takes it back. The two signature verifiers that may reach a network (an OpenPGP keyserver, an x509 CRL or
  * transparency log) name a program that cannot start: git 2.56.0 and 2.34.1 start `gpg.program` (or
  * `gpg.openpgp.program`, which the later key overrides) for an OpenPGP header and `gpg.x509.program` for an x509 one
- * under `%G?`; with these, neither starts, git says `fatal: cannot exec` on stderr, prints N and exits 0. The commits
+ * under `%G?`; with these, neither starts, git says `fatal: cannot exec` on stderr, prints N and exits 0 (not by a
+ * test: no record). The commits
  * rule refuses such a commit anyway, by its raw header. The SSH verifier (`gpg.ssh.program`, ssh-keygen by default,
  * which verifies against the allowed-signers file on this machine) still runs: the rule needs its answer.
  */
@@ -68,9 +69,11 @@ const READ_ONLY_CONFIG = [
 ];
 /**
  * No transport at all: a git that does not read GIT_NO_LAZY_FETCH (below 2.45 and its May 2024 backports, vanilla
- * 2.34.1 measured) fetches a missing object from a partial clone's promisor remote. GIT_ALLOW_PROTOCOL replaces every
+ * 2.34.1 measured) fetches a missing object from a partial clone's promisor remote (`test/compact-boundary.test.mjs`
+ * "compaction: nothing the repository holds runs").
+ * GIT_ALLOW_PROTOCOL replaces every
  * protocol.* key, where `protocol.allow never` loses to a config file's `protocol.file.allow always` (git reads the
- * per-protocol key first; measured on 2.34.1). No protocol is named `none`.
+ * per-protocol key first; measured on 2.34.1) (not by a test: no record). No protocol is named `none`.
  */
 const NO_TRANSPORT = { GIT_ALLOW_PROTOCOL: "none" };
 
@@ -162,7 +165,8 @@ async function main() {
   }
   if (read && refused === null) {
     // A push left in a subagent is refused, never asked: Claude Code 2.1.330 routes a subagent's ask to the session's
-    // prompt, where it waits with nobody there. Claude Code names a subagent with agent_id, absent on the main thread,
+    // prompt, where it waits with nobody there (not by a test: no record). Claude Code names a subagent with
+    // agent_id, absent on the main thread,
     // where the closing's push runs.
     if (left && inSubagent(input)) {
       const reason = await text("pushSpellings.subagent").catch(() => PLAIN_SUBAGENT);

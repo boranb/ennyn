@@ -110,12 +110,15 @@ function ciReport(cwd, tracked, config, add) {
 
 /**
  * A command that exits 0 whatever runs, so every test and mutant passes, read as dash and bash 5.2 give its status: the
- * status of the last command of the list. A trailing `;` ends nothing; one trailing `&` puts the last command in the
+ * status of the last command of the list (`test/setup.test.mjs` "doctor: the fast test is a test command"). A
+ * trailing `;` ends nothing; one trailing `&`
+ * puts the last command in the
  * background, which gives 0; after the last `;`, `&` or `||`, `true` or `:` (with any words), `exit 0` or an echo,
  * its redirects (`>&2`, `2>&1`) its own, with no pipe or `&&`. Read by shape, in the safe direction: a command that
  * holds `set` is not judged (`set -e` stops the list at a failure), and a last part with an odd count of either quote
  * lies inside one and is no command; `&>` is a redirect to bash and a background job to dash (`sh`, which `mutate`
- * runs), so it is not judged either (measured in dash 0.5.11 and bash 5.1.16). A pipe to tee is `pipes`' to say; a
+ * runs), so it is not judged either (measured in dash 0.5.11 and bash 5.1.16) (not by a test: no record). A pipe to
+ * tee is `pipes`' to say; a
  * program that exits 0 (`env true`) and a script that does are not seen.
  */
 const NO_OP = /^(?:(?:(?:\/usr)?\/bin\/)?true|:|echo)(?:\s(?:(?!&&)[^|])*)?$|^exit\s+0$/;
@@ -301,7 +304,8 @@ export function secretReport(cwd, env, add) {
 
 /**
  * Where Claude Code puts the worktrees of agents (`isolation: worktree`), --worktree and EnterWorktree: below the
- * main checkout's top (2.1.310; only a WorktreeCreate hook puts them elsewhere). Each is a whole checkout holding an
+ * main checkout's top (2.1.310; only a WorktreeCreate hook puts them elsewhere) (not by a test: no record). Each is a
+ * whole checkout holding an
  * agent's unfinished code.
  */
 export const AGENT_WORKTREES = ".claude/worktrees/";

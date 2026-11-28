@@ -203,12 +203,14 @@ function signatureFormats(cwd, hashes) {
  * submodule.recurse), sent to the submodules' own remotes whatever the upstream; push.default other than simple,
  * upstream, tracking or current (matching sends other branches; nothing sends none); a `remote.<name>.push` refspec, a
  * mirror, push.followTags (its tags point only into the branch's history, measured on git 2.56.0, but they are refs the
- * commits check does not read). Elsewhere: push urls (`git remote get-url --push --all`) other than the one fetch url
+ * commits check does not read) (not by a test: no record). Elsewhere: push urls (`git remote get-url --push --all`)
+ * other than the one fetch url
  * (`git remote get-url`), as a pushurl, a second url or a pushInsteadOf makes them; an insteadOf rewrites both alike.
  * Keys that change neither (a tool's own, as the gh CLI's `remote.<name>.gh-resolved`) pass. A local upstream
  * (remote ".") pushes into this repository: a bare push there updates at most the upstream branch, with push.default
  * matching or push.followTags too (measured on git 2.56.0 and 2.34.1; under matching `@{push}` fails, so pushNeeds has
- * read the push as unmeasured already). Any `remote...` key (a url, a pushurl, a refspec) or an insteadOf or
+ * read the push as unmeasured already) (not by a test: no record). Any `remote...` key (a url, a pushurl, a refspec)
+ * or an insteadOf or
  * pushInsteadOf rewrite that matches "." sends it to another repository instead, and is named. A git that fails throws.
  * @param {string} cwd @param {string} branch
  * @returns {{ setting: string, change: string } | null}
@@ -310,7 +312,8 @@ function isFile(path) {
  * clone-setup` builds holds SSH keys), an allowed-signers file that is there and a user.email; with addresses, a
  * user.email the list holds. Read as git reads them here (every scope). The file's lines are not read: which line answers
  * for a key turns on every line that holds it, on gpg.ssh.revocationFile (a revoked key is `B`, measured on git 2.56.0
- * and 2.34.1) and on the ssh-keygen that reads them, so git's own `%G?` at push-check is the one reading. A git that
+ * and 2.34.1) and on the ssh-keygen that reads them, so git's own `%G?` at push-check is the one reading (not by a
+ * test: no record). A git that
  * fails, or a file that cannot be looked at, throws.
  * @param {string} cwd the repository's top @param {Rule} rule
  * @returns {string[]}

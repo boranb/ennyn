@@ -40,14 +40,18 @@ const SHAPING_ENV = ["GIT_DIFF_OPTS", "GIT_EXTERNAL_DIFF", "GIT_ICASE_PATHSPECS"
  * And what a repository's own config may not start. A commit can hold a bare-looking folder (HEAD, objects, refs and a
  * config file, anywhere in the tree), git reads it as a repository for a command started inside it, and that config
  * can name programs. `safe.bareRepository=explicit` refuses such a folder, in git's words, from git 2.38; a checkout,
- * a linked worktree and `--git-dir` are untouched. The refusal reaches a real git dir as well when a call starts inside
- * one: `.git` below git 2.44, `.git/worktrees/<name>` below 2.45, and `.git/modules/<name>` on 2.39.5 though not on 2.50.
+ * a linked worktree and `--git-dir` are untouched (`test/cli.test.mjs`
+ * "cli: a bare-looking folder a clone brought in"). The refusal reaches a real git dir as
+ * well when a call starts inside
+ * one: `.git` below git 2.44, `.git/worktrees/<name>` below 2.45, and `.git/modules/<name>` on 2.39.5 though not on
+ * 2.50 (not by a test: no record).
  * It reads as a failed call, no clean read. A command typed there lands on it, and a test's setup did until it named
  * `--git-dir`; no real flow does: git runs a commit-msg hook from the top of the work tree, and no call here sets a
  * working directory in a git dir. A lower git, the floor 2.34.1 too, ignores the setting, so `core.fsmonitor` is set as
- * well: any read of an index runs the program it names or starts its daemon. Empty, as the floor takes `false` for a
+ * well: any read of an index runs the program it names or starts its daemon (not by a test: no record). Empty, as the
+ * floor takes `false` for a
  * program's name. Below 2.38 the folder's other settings stay open, and on 2.34.1 two routes still run what they name:
- * SECURITY.md has them.
+ * SECURITY.md has them (not by a test: no record).
  */
 const FIXED_CONFIG = [
   "--literal-pathspecs",
@@ -111,7 +115,8 @@ export function diffGroups(paths, changes) {
 const seconds = (ms) => `${ms / 1000} s`;
 
 /**
- * How long a stopped process tree gets to be gone. Measured in cycle 25 (Windows 10 19045, Node 22.23.4): taskkill
+ * How long a stopped process tree gets to be gone. Measured (Windows 10 19045, Node 22.23.4 (not by a test: cycle
+ * 25)): taskkill
  * /T /F returned only once the tree it found had exited, 20 runs of 20, 0.3 to 1.3 s; the wait covers a stop that
  * did not take (taskkill missing or refused, a process stuck in the kernel).
  */
@@ -394,7 +399,8 @@ export function repoPath(flag, { cwd, env = process.env }) {
   const r = gitRun(args, { cwd, env: { ...env, LC_ALL: "C", LANGUAGE: "C" } });
   if (!r.error && r.status === 0) return r.stdout.replace(/\n$/, "");
   // A .git file that points to no repository is "not a git repository: <target>" to git 2.34 and 2.39, "gitfile does
-  // not point to a valid repository" to 2.56: the same folder, so the same answer.
+  // not point to a valid repository" to 2.56: the same folder, so the same answer
+  // (`test/core.test.mjs` "git audit: headCommit is null").
   if (!r.error && r.status === 128 && /^fatal: (not a git repository|gitfile does not point to a valid repository)/m.test(r.stderr)) return null;
   throw gitError(args, r);
 }
@@ -432,8 +438,11 @@ export function headCommit(cwd, { gitDir } = {}) {
 }
 
 /**
- * The oldest git the suite runs on (`npm run test:linux`, Ubuntu 22.04's). Older git is not tested, and on 2.30
- * the suite failed four tests, one of them a wrong count: impact read a reference twice for an absolute path.
+ * The oldest git the suite runs on (`npm run test:linux`, Ubuntu 22.04's) (not by a test: `test/linux-run.mjs`);
+ * `test/engines.test.mjs` "engines: the Linux run starts at both floors". Older git is
+ * not tested, and on 2.30
+ * the suite failed four tests, one of them a wrong count: impact read a reference twice for an absolute path (not by
+ * a test: no record).
  */
 export const GIT_FLOOR = "2.34";
 
@@ -515,7 +524,7 @@ export function hookElsewhere(cwd, env) {
 /**
  * Set by `commit-check --hook`, where git is the caller: the index it names is the one it builds the commit from,
  * wherever that lies. Measured with a real commit on 2.56 and 2.34.1: a leaked GIT_INDEX_FILE builds the tree too, so a
- * hook that left it out would read another commit.
+ * hook that left it out would read another commit (not by a test: no record).
  */
 export const HOOK_INDEX_ENV = { ENNYN_HOOK_INDEX: "1" };
 
@@ -557,10 +566,14 @@ export function hookIndexFile(cwd, env) {
  * <commit>`) would have HEAD's tree read as another commit's, and a line already there not count as added. In a
  * partial clone a missing object would be fetched from the promisor remote, a connection the hook does not make:
  * it is read as missing and said unread instead. git reads GIT_NO_LAZY_FETCH from 2.45 and in the maintenance
- * releases of May 2024 (2.39.4, 2.40.2, 2.41.1, 2.42.2, 2.43.4, 2.44.1), as do distribution builds that took that
- * fix (Ubuntu 22.04's 2.34.1, Debian 12's 2.39.5); a git without it, 2.44.0 among them, fetches the object.
+ * releases of May 2024 (2.39.4, 2.40.2, 2.41.1, 2.42.2, 2.43.4, 2.44.1) (not by a test: no record), as do
+ * distribution builds that took that fix (Ubuntu 22.04's 2.34.1, Debian 12's 2.39.5, the Linux run's (not by a test:
+ * `test/linux-run.mjs` runs that test there),
+ * `test/cli.test.mjs` "cli: in a partial clone the commit-msg hook fetches nothing"); a git without it, 2.44.0
+ * among them (not by a test: no record), fetches the object.
  * `.git/info/grafts` lays other parents over a commit as a replace ref does; no flag turns it off, so GIT_GRAFT_FILE, a
- * name git's manual leaves out and both 2.34.1 and 2.56 read, points where no file can be, and git says nothing of it.
+ * name git's manual leaves out and both 2.34.1 and 2.56 read, points where no file can be, and git says nothing of it
+ * (not by a test: no record).
  */
 export const HOOK_READ_ENV = { GIT_NO_REPLACE_OBJECTS: "1", GIT_NO_LAZY_FETCH: "1", GIT_GRAFT_FILE: "/dev/null/no-grafts" };
 
@@ -805,7 +818,8 @@ export function stagedAddedLines(cwd, paths, { env, wideUnread = new Map(), unre
  * does not hold. Under GIT_NO_LAZY_FETCH git 2.45 and later say "missing" of an object a partial clone lacks; the
  * maintenance releases of May 2024 and the builds that took them (Debian 12's 2.39.5, measured in cycle 13) die at
  * it instead ("could not fetch <oid> from promisor remote"): the lines before it stand, that one is missing, and
- * what is left after it is asked again, so a call for each such object at most. Any other failure throws.
+ * what is left after it is asked again, so a call for each such object at most (not by a test: cycle 13). Any other
+ * failure throws.
  * @param {string} cwd @param {string[]} oids @param {{ env?: NodeJS.ProcessEnv }} [opts]
  * @returns {string[]}
  */
@@ -1245,7 +1259,8 @@ export function mergeHeads(cwd) {
  * The names in MERGE_HEAD a merge can gain anything from: commits that are no ancestor of HEAD. MERGE_HEAD is a plain
  * file, and what it names need not become a parent: git drops an ancestor, or under MERGE_MODE's no-ff keeps it and
  * gains nothing. `git merge` starts no merge of an ancestor (measured on 2.34.1 and 2.56), so an honest merge always has
- * such a name. git's ancestry goes by the objects as HOOK_READ_ENV reads them, and by `.git/shallow` (DESIGN.md). What it
+ * such a name (not by a test: no record). git's ancestry goes by the objects as HOOK_READ_ENV reads them, and by
+ * `.git/shallow` (DESIGN.md). What it
  * cannot answer is left out: no commit, no HEAD, a walk stopped at its limit.
  * @param {string} cwd
  * @returns {string[]}
@@ -1501,7 +1516,8 @@ export function stagedVersions(cwd, paths, { env } = {}) {
   }
   // `git add -N` leaves an entry that names the empty blob in the mode of what is there (a file, a link, a submodule:
   // 100644, 120000, 160000), and no tree holds it: `diff --cached` does not list it as there (2.56, 2.34.1), and a
-  // real empty file it does. Such an entry is not in the commit: no version, nothing unread. One HEAD holds the same
+  // real empty file it does (not by a test: no record). Such an entry is not in the commit: no version, nothing
+  // unread. One HEAD holds the same
   // way (same object, same kind) is no change to list.
   const empty = unique.filter((p) => {
     const v = /** @type {StagedVersion} */ (out.get(p));

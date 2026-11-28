@@ -53,7 +53,8 @@ const WHOLE = ["sh", "bash"];
  */
 export const ruleFor = (command, tool) => `${tool}(${command.endsWith("*") || WHOLE.includes(command) ? command : `${command} *`})`;
 
-/** The permission modes Claude Code 2.1.310 and 2.1.319 take (their settings schema; `manual` is `default`). */
+/** The permission modes Claude Code 2.1.310 and 2.1.319 take (their settings schema; `manual` is `default`)
+ * (`test/secret-setup.test.mjs` "secret setup: for the keys it reads, only a kind measured kept"). */
 const MODES = ["acceptEdits", "auto", "bypassPermissions", "default", "dontAsk", "plan", "manual"];
 /** @param {unknown} v */
 const flag = (v) => v === undefined || typeof v === "boolean";
@@ -66,9 +67,10 @@ const part = (v, inner) => v === undefined || (isObject(v) && inner(v));
 
 /**
  * The keys the secret setup reads (setup/secret-setup.mjs), each with the kinds of value Claude Code keeps the file
- * with: an absent key, and the kinds measured kept on 2.1.310 and 2.1.319 (test/reference/claude-code.json, the
+ * with: an absent key, and the kinds measured kept on 2.1.310 (`test/reference/claude-code.json`, the
  * settings-bypass-*, settings-sandbox-*, settings-credentials-* and settings-no-bypass-* cells; the modes from their
- * schema). Any other value of these keys may make Claude Code skip the whole file, its ask rules with it: measured
+ * schema) and on 2.1.319 (not by a test: no record). Any other value of these keys may make Claude Code skip the
+ * whole file, its ask rules with it: measured
  * for a boolean, null and another string on the bypass key, a string, a number and null on the sandbox flags, a
  * string for allowWrite, an entry with no mode or a number for one, a mode typed wrong. So the file is not counted.
  * Claude Code skips a file for a wrong value of any of its keys; the other keys are not checked here.
@@ -252,13 +254,14 @@ const GHE_COM = /^([a-z0-9-]+\.)+ghe\.com$/;
 /**
  * The hosts a GitHub remote's commands reach: its own host, for git, and the host of the API gh sends to, measured
  * with gh 2.92.0 from a repository's remote (GH_DEBUG=api): api.github.com for github.com and ssh.github.com,
- * api.<host> on ghe.com, and the remote's own host (`/api/graphql`, `/api/v3`) on a server named github.<domain>.
+ * api.<host> on ghe.com, and the remote's own host (`/api/graphql`, `/api/v3`) on a server named github.<domain>
+ * (`test/setup.test.mjs` "permissions audit (review): the proposed sandbox opens").
  * None for a host that is not GitHub's. A host spelled github.com-<name> is an SSH alias of github.com (the usual
  * second-account setup: `Host github.com-work`, `HostName github.com`; no DNS name ends in a label like com-work): it
  * gives github.com's hosts and not its own name, which nothing connects to. Other aliases are not resolved: gh
  * resolves them with `ssh -G`, but OpenSSH 10.5 reads the account's ~/.ssh/config whatever HOME says and runs its
  * `Match exec` commands (both measured), so a scan would run the user's commands, and a test could not keep the read
- * in its own folder.
+ * in its own folder (not by a test: no record).
  * @param {unknown} host
  * @returns {string[]}
  */

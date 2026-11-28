@@ -74,7 +74,8 @@ export async function signingKeys(login, { base, seconds = 20 }) {
   /** @type {NodeJS.Timeout | undefined} */
   let timer;
   // The body's reader, cancelled at the end whatever ended the wait: once the headers came, fetch's abort may no
-  // longer reach the connection, and a stalled one held the process open after the deadline (measured, Node 22.23.4).
+  // longer reach the connection, and a stalled one held the process open after the deadline (measured, Node 22.23.4)
+  // (not by a test: no record).
   /** @type {ReadableStreamDefaultReader<Uint8Array> | null} */
   let reader = null;
   const deadline = new Promise((_, fail) => {

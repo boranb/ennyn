@@ -224,7 +224,8 @@ const changeKey = (c) => `${c.code} ${c.path}`;
 /**
  * The work tree's top; outside one, throws. So does a top that lies in its own git dir: that is a bare-looking folder a
  * clone brought in, whose config names its work tree inside it. git 2.38 and later refuse such a folder; a lower git,
- * the floor 2.34.1 too, reads it, and `git status` there runs the clean filter its config names (measured).
+ * the floor 2.34.1 too, reads it, and `git status` there runs the clean filter its config names (measured) (not by a
+ * test: no record).
  * @param {string} cwd @param {NodeJS.ProcessEnv} env
  */
 function topOf(cwd, env) {
