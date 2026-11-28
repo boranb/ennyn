@@ -7232,7 +7232,7 @@
     },
     {
       "id": "readme-security-lists-design-decision",
-      "title": "README.md and SECURITY.md take no more sentence patches (both at the fix-loop brake, cycle 59). Decided: (rung 3) each entry of the run, write and network lists in README.md, README.tr.md and SECURITY.md is a claim key the test holds to a code site, as the network list is; the run list first (the scan already counts imports and child processes), the write list once its sites are counted (first measurement); an entry with no site and a site with no entry both fail. (rung 4) a sentence that states a condition is cut to the entry and its off switch, the condition said once in SECURITY.md; the 0.1.1 hand-check recipe is deleted once 0.1.2 shows its attestation, the sentence that 0.1.1 has none stays. Stated limit, the rest declined: what a scaffolder or package the user chose runs and reaches is outside the lists, in one sentence. Inputs: c59-t1-code-r1-01 (a noreply address vs the single one), c59-t1-sec-r1-01 (run list omits the .mjs graph module), c59-t1-sec-r1-02 (init's write list omits .gitignore and .npmrc), c59-t1-author-r0-01 (uninstall paragraph omits the plan-approval option), c59-t2-code-r2-01 (0.1.1 check steps lack the extract), c59-t3-sec-r2-01 (the scaffolder runs downloaded code). Nothing of it before the v0.1.2 tag",
+      "title": "README.md and SECURITY.md take no more sentence patches (both at the fix-loop brake, cycle 59). Decided: (rung 3) each entry of the run, write and network lists in README.md, README.tr.md and SECURITY.md is a claim key the test holds to a code site, as the network list is; the run list first (the scan already counts imports and child processes), the write list once its sites are counted (first measurement); an entry with no site and a site with no entry both fail. (rung 4) a sentence that states a condition is cut to the entry and its off switch, the condition said once in SECURITY.md; the 0.1.1 hand-check recipe is deleted once 0.1.2 shows its attestation, the sentence that 0.1.1 has none stays. Stated limit, the rest declined: what a scaffolder or package the user chose runs and reaches is outside the lists, in one sentence. Inputs: c59-t1-code-r1-01 (a noreply address vs the single one), c59-t1-sec-r1-01 (run list omits the .mjs graph module), c59-t1-sec-r1-02 (init's write list omits .gitignore and .npmrc), c59-t1-author-r0-01 (uninstall paragraph omits the plan-approval option), c59-t2-code-r2-01 (0.1.1 check steps lack the extract), c59-t3-sec-r2-01 (the scaffolder runs downloaded code). Nothing of it before the v0.1.2 tag; also the bypass wording: a blind security reader took the offer to run without bypass as a bypass concern (round 2, 2026-11-28)",
       "status": "planned",
       "value": "medium",
       "cost": "M",
@@ -7400,6 +7400,41 @@
       "cluster": "distribution",
       "needs": [],
       "source": "blind README reads on three models, 2026-11-28 (two flagged the uninstall order), Fable",
+      "since": 62
+    },
+    {
+      "id": "readme-team-use-note",
+      "title": "README says how Ennyn sits in a team, once measured: the commit hook lives in each clone .git/hooks, so it may not reach a teammate commits at all; the graph JSON under merges of two branches; whether anything runs in CI; beside or instead of an issue tracker. Readers leading a team could not tell",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "blind README reads on four personas, 2026-11-28 (round 2), Fable",
+      "since": 62
+    },
+    {
+      "id": "readme-non-js-scope",
+      "title": "README says what a project in another language than JavaScript gets (test and mutation commands are the project own; which lock files the deps check reads) and how a monorepo is read, once lock-files-unread is settled",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [
+        "lock-files-unread"
+      ],
+      "source": "blind README reads on four personas, 2026-11-28 (round 2), Fable",
+      "since": 62
+    },
+    {
+      "id": "readme-security-answers-links",
+      "title": "README answers a security reviewer first questions by link only: what the metrics and findings logs hold (no code, no secrets?), release signing and provenance (SECURITY.md), hooks inert in a project with no Ennyn config",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "blind README reads on four personas, 2026-11-28 (round 2), Fable",
       "since": 62
     }
   ],
