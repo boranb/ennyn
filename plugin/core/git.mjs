@@ -1755,6 +1755,19 @@ export function underGitDir(stateDir) {
 }
 
 /**
+ * Whether `stateDir` names Ennyn's own folder in the git dir: one called `ennyn` directly under it, or a folder below
+ * that one. An allow list, not a list of git's names: git keeps its own files there by name (a lock, a ref, the step
+ * it is in), more of them than gitrepository-layout lists, and a later git may take a new one; a folder Ennyn makes
+ * under such a name stops add, commit, status or gc (statedir-git-names). The config refuses any other value, and
+ * uninstall-hook removes only this folder.
+ * @param {string} stateDir config `paths.stateDir`
+ */
+export function ownStateDir(stateDir) {
+  const rest = underGitDir(stateDir);
+  return rest !== null && rest.split("/")[1] === "ennyn";
+}
+
+/**
  * Resolve the machine-local state directory. A value under ".git/" is resolved
  * through the common git dir: in a linked worktree ".git" is a file, and a
  * state dir under it cannot be created. Its files are read and written only

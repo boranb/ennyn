@@ -1096,12 +1096,20 @@ test("compaction: a committed `commondir` moves no log: nothing in the work tree
     const chosen = parted({ config: { paths: { stateDir: ".git/ennyn/chosen" } } });
     assert.equal(hook(chosen, [reply(300000)], { env }).status, 0);
     assert.deepEqual(readdirSync(chosen.outside), [], `a folder of a chosen name, ${git}`);
-    // A sibling repository as the common dir, a folder named as its lock: only its relative path is needed.
-    const stop = parted({ commondir: "../../other/.git", link: false, config: { paths: { stateDir: ".git/index.lock" } } });
+    // A sibling repository as the common dir: only its relative path is needed. (A folder named as its lock, the
+    // config refuses: statedir-git-names.)
+    const stop = parted({ commondir: "../../other/.git", link: false, config: { paths: { stateDir: ".git/ennyn/stop" } } });
     const other = repositoryAt(join(stop.box, "other"));
     assert.equal(hook(stop, [reply(300000)], { env }).status, 0);
-    assert.equal(existsSync(join(other, ".git", "index.lock")), false, `git would stop in the other repository, ${git}`);
+    assert.equal(existsSync(join(other, ".git", "ennyn")), false, `nothing in the other repository, ${git}`);
     run(other, ["add", "-A"]);
+    // A committed name git uses in its own dir: the config is refused and the hook writes nothing there.
+    const named = project({ paths: { stateDir: ".git/index.lock" } });
+    const r = hook(named, [reply(300000)], { env });
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /"paths\.stateDir": "\.git\/index\.lock" must be \.git\/ennyn or a folder below it/, git);
+    assert.equal(existsSync(join(named.dir, ".git", "index.lock")), false, `no folder in git's place, ${git}`);
+    run(named.dir, ["add", "-A"]);
     // Below the folder, and through a link to it: the same session.
     const below = parted();
     const sub = join(below.dir, "src");

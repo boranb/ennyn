@@ -3705,12 +3705,12 @@ test("uninstall: the state dir goes only when paths.stateDir names a folder call
   for (const yes of [".git/ennyn", "./.git/ennyn", ".git\\ennyn", ".git/ennyn/sub", ".git//ennyn/"]) assert.equal(ownStateDir(yes), true, yes);
   for (const no of [".git", ".git/", ".git/hooks", ".git/objects", ".git/ennyn/..", ".git/ennyn-x", ".git/x/ennyn", "ennyn", ".ennyn", "/abs/.git/ennyn"]) assert.equal(ownStateDir(no), false, no);
   const cli = (/** @type {string} */ cwd) => spawnSync(process.execPath, [CLI, "uninstall-hook"], { cwd, encoding: "utf8", env: { ...process.env, ENNYN_PLUGIN_DATA: "", ENNYN_PLUGIN_ROOT: "" } });
-  // .git/hooks as the state dir: git's own folder stays, whatever it holds.
+  // .git/hooks as the state dir: the config refuses it (statedir-git-names), and git's own folder stays, whatever it holds.
   const hooks = repo();
   put(hooks.dir, { ".ennyn/config.json": JSON.stringify({ paths: { stateDir: ".git/hooks" } }), ".git/hooks/pre-commit": "#!/bin/sh\n" });
   const h = cli(hooks.dir);
   assert.equal(h.status, 1);
-  assert.match(h.stdout, /^The state dir .*hooks stays: paths\.stateDir names no folder called ennyn/m);
+  assert.match(h.stdout + h.stderr, /"paths\.stateDir": "\.git\/hooks" must be \.git\/ennyn or a folder below it/);
   assert.equal(existsSync(join(hooks.dir, ".git", "hooks", "pre-commit")), true);
   // A mutation journal: a file a mutate run left changed; its original is in the journal.
   const mut = repo();

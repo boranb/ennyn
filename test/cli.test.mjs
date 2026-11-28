@@ -46,6 +46,18 @@ function project(config) {
 
 const SRC = "export function add(a, b) {\n  return a + b;\n}\n";
 
+test("cli: commit-check refuses a commit that brings in a state dir named other than .git/ennyn (statedir-git-names)", () => {
+  const p = project({});
+  p.commit({ "a.txt": "a\n" }, "chore: one");
+  writeFileSync(join(p.dir, ".ennyn", "config.json"), JSON.stringify({ paths: { stateDir: ".git/state" } }));
+  git(["add", "-A"], { cwd: p.dir });
+  const msg = join(p.dir, ".git", "msg");
+  writeFileSync(msg, "chore: move the state\n");
+  const r = run(p.dir, "commit-check", msg);
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  assert.ok((r.stdout + r.stderr).includes(`"paths.stateDir": ".git/state" must be .git/ennyn or a folder below it`), r.stdout + r.stderr);
+});
+
 test("cli: --help, no command and an unknown command", () => {
   const dir = mkdtempSync(join(tmpdir(), "pl-cli-help-"));
   const help = run(dir, "--help");

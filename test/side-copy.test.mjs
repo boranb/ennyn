@@ -110,8 +110,9 @@ writeFileSync(brokenConfig, "{");
 const unknownKeyConfig = join(configs, "unknown.json");
 writeFileSync(unknownKeyConfig, JSON.stringify({ sideCopy: { rootz: [] } }));
 const noStateConfig = join(configs, "nostate.json");
-// stateDir under a regular file (.git/HEAD): the directory can never be created.
-writeFileSync(noStateConfig, JSON.stringify({ paths: { stateDir: ".git/HEAD/state" } }));
+// stateDir under a regular file: the directory can never be created.
+put(join(project, ".git/ennyn/blocked"), "");
+writeFileSync(noStateConfig, JSON.stringify({ paths: { stateDir: ".git/ennyn/blocked/state" } }));
 
 const engineRule = join(project, ".claude/rules/engine.md");
 const inlineRule = join(project, ".claude/rules/inline.md");

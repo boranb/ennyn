@@ -6,7 +6,7 @@
  */
 
 import { readIfThere, readRegular } from "./files.mjs";
-import { underGitDir } from "./git.mjs";
+import { ownStateDir, underGitDir } from "./git.mjs";
 import { join, isAbsolute, posix } from "node:path";
 import { globToRegExp } from "./glob.mjs";
 
@@ -419,7 +419,8 @@ export function configFrom(text, { cwd, configPath, override }) {
   }
   // Every config's paths stay in the project, whoever names the config: a commit writes the project's, and one
   // ENNYN_CONFIG names may be the project's under another spelling (a case, a hard link, a parent's path). The
-  // state dir lies in the git dir, where no commit writes: Ennyn trusts what it finds there (a mutation journal).
+  // state dir lies in the git dir, where no commit writes: Ennyn trusts what it finds there (a mutation journal). There
+  // it is Ennyn's own folder, .git/ennyn or one below it: any other name may be git's (statedir-git-names).
   // No other path does: a metrics log named .git/config or .git/hooks/commit-msg would be written into git's own files.
   // impact.twins: pairs of directories, each looked up below the project like a path key.
   const twins = /** @type {unknown[]} */ (/** @type {any} */ (cfg).impact.twins);
@@ -430,6 +431,7 @@ export function configFrom(text, { cwd, configPath, override }) {
     if (value.includes("\0")) problems.push(`"${key}": ${JSON.stringify(value)} holds a NUL, which names no file`);
     else if (leaves(value)) problems.push(`"${key}": ${JSON.stringify(value)} leads outside the project directory; every path a config names stays inside it`);
     else if (key === "paths.stateDir" && underGitDir(value) === null) problems.push(`"${key}": ${JSON.stringify(value)} must lie under .git/: a commit can write the work tree, and Ennyn trusts its state`);
+    else if (key === "paths.stateDir" && !ownStateDir(value)) problems.push(`"${key}": ${JSON.stringify(value)} must be .git/ennyn or a folder below it, as any other name in the git dir may be one git uses (a lock, a ref, a step it is in): move Ennyn's files from the folder it names into .git/ennyn (or a folder below it), then set the key to that folder`);
     else if (key !== "paths.stateDir" && inGitDir(value)) problems.push(`"${key}": ${JSON.stringify(value)} lies in a git dir, where git reads and runs what it finds (its config, its hooks); only paths.stateDir may`);
     else if (LOG_KEYS.includes(key) && !ownLog(value)) problems.push(`"${key}": ${JSON.stringify(value)} must name a .jsonl file in the project: a record appended to any other file could break it`);
     else if (LOG_KEYS.includes(key)) {

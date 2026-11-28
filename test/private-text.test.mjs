@@ -252,7 +252,7 @@ test("private text: the switches are loosened only when turned off, and the plac
     assert.deepEqual(loosenedKeys(off, on), []);
   }
   const off = { security: { privateText: { provenance: false } } };
-  for (const [key, over] of /** @type {[string, Record<string, unknown>][]} */ ([["paths.graph", { paths: { graph: "plan.json" } }], ["paths.stateDir", { paths: { stateDir: ".git/other" } }], ["graph.fields.source", { graph: { fields: { source: "from" } } }], ["graph.exports.done", { graph: { exports: { done: "closed" } } }], ["graph.exports.open", { graph: { exports: { open: "items" } } }], ["graph.exports.declined", { graph: { exports: { declined: "no" } } }]])) {
+  for (const [key, over] of /** @type {[string, Record<string, unknown>][]} */ ([["paths.graph", { paths: { graph: "plan.json" } }], ["paths.stateDir", { paths: { stateDir: ".git/ennyn/other" } }], ["graph.fields.source", { graph: { fields: { source: "from" } } }], ["graph.exports.done", { graph: { exports: { done: "closed" } } }], ["graph.exports.open", { graph: { exports: { open: "items" } } }], ["graph.exports.declined", { graph: { exports: { declined: "no" } } }]])) {
     assert.deepEqual(loosenedKeys(eff(), eff(over)), [key]);
     // With provenance off in both versions no rule reads the graph's place; the list's place is read whatever the switches.
     assert.deepEqual(loosenedKeys(eff(off), eff({ ...off, ...over })), key === "paths.stateDir" ? [key] : [], `${key}, provenance off in both`);

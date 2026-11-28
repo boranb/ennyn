@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, mkdirSync, chmodSync, symlinkSync, linkSync, existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, chmodSync, symlinkSync, linkSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join, posix, win32 } from "node:path";
@@ -196,7 +196,8 @@ test("config: every path a config names stays in the project, whoever names the 
   }
   // The state dir lies in the git dir, however spelled: state a commit can write is never trusted
   // (journal-names-git-config, a work-tree journal naming .git/config).
-  for (const p of [".git", ".git/ennyn", "./.git/ennyn", ".git\\ennyn", ".git/a/../b"]) assert.equal(own({ paths: { stateDir: p } })().paths.stateDir, p, p);
+  // Which name it takes there: the test below (statedir-git-names).
+  for (const p of [".git/ennyn", "./.git/ennyn", ".git\\ennyn", ".git/a/../ennyn"]) assert.equal(own({ paths: { stateDir: p } })().paths.stateDir, p, p);
   for (const p of ["state", ".", "", "src/..", ".git/..", ".git/../state", ".gitx/a", "a/.git", "~/x"]) {
     assert.throws(own({ paths: { stateDir: p } }), (e) => e instanceof ConfigError && e.problems.length === 1 && e.problems[0] === `"paths.stateDir": ${JSON.stringify(p)} must lie under .git/: a commit can write the work tree, and Ennyn trusts its state`, JSON.stringify(p));
   }
@@ -418,6 +419,75 @@ test("git: state dir under .git resolves through the common dir in a linked work
   assert.equal(stateRoot(wt, join(fromWorktree, "gate-attempts.jsonl")), fromWorktree);
   assert.equal(stateRoot(wt, join(wt, "state/x")), wt);
   assert.equal(stateRoot(repo, "/elsewhere/x"), "/elsewhere");
+});
+
+// statedir-git-names: git keeps its own files in its directory by name (a lock, a ref, a step it is in), more than
+// gitrepository-layout lists, and a git that comes later may take a new one. So the state dir is one folder by an
+// allow list: `ennyn` directly under the git dir, or a folder below it.
+const STATE_ACCEPT = [".git/ennyn", "./.git/ennyn", ".git\\ennyn", ".git//ennyn/", ".git/ennyn/sub", ".git/ennyn/a/b", ".git/x/../ennyn", ".git/ennyn/x.lock", ".git/ennyn/refs"];
+// Measured with git 2.56.0 and 2.34.1 (a folder made with one file in it, then everyday commands against a repository
+// without one): the first group stops add, commit, status, gc, fsck, fetch, rebase, cherry-pick or config; the second
+// group harmed nothing measured, and is refused all the same, since no list of git's names is complete.
+const STATE_REJECT = [
+  ...[".git/index.lock", ".git/HEAD.lock", ".git/config.lock", ".git/packed-refs", ".git/packed-refs.lock", ".git/refs", ".git/refs/heads", ".git/refs/heads/main.lock", ".git/refs/stash", ".git/commondir", ".git/MERGE_HEAD", ".git/FETCH_HEAD", ".git/MERGE_MSG", ".git/hooks/pre-commit", ".git/objects/info/commit-graph", ".git/rebase-merge", ".git/shallow", ".git/shallow.lock"],
+  ...[".git", ".git/", ".git/.", ".git/ennyn/..", ".git/other", ".git/state", ".git/objects", ".git/hooks", ".git/info", ".git/worktrees/x", ".git/modules", ".git/logs", ".git/sequencer", ".git/gc.pid", ".git/x/ennyn", ".git/ennyn-x", ".git/ennyn.lock", ".git/ennyn2", ".git/ENNYN", ".git/Ennyn", ".git/enn\u200cyn", ".git/ennyn\u200c", ".git/ennyn ", ".git/ennyn."],
+];
+const stateRefused = (/** @type {string} */ p) => (/** @type {unknown} */ e) =>
+  e instanceof ConfigError && e.problems.length === 1 && e.problems[0] === `"paths.stateDir": ${JSON.stringify(p)} must be .git/ennyn or a folder below it, as any other name in the git dir may be one git uses (a lock, a ref, a step it is in): move Ennyn's files from the folder it names into .git/ennyn (or a folder below it), then set the key to that folder`;
+
+test("config: paths.stateDir is .git/ennyn or a folder below it, no other name in the git dir (accept and reject corpus)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pl-cfg-state-"));
+  const load = (/** @type {string} */ p) => () => loadConfig({ cwd: dir, env: {}, override: { paths: { stateDir: p } } });
+  for (const p of STATE_ACCEPT) assert.equal(load(p)().paths.stateDir, p, JSON.stringify(p));
+  for (const p of STATE_REJECT) assert.throws(load(p), stateRefused(p), JSON.stringify(p));
+  // The project's own file, as a commit brings it, the same.
+  mkdirSync(join(dir, ".ennyn"));
+  writeFileSync(join(dir, ".ennyn/config.json"), JSON.stringify({ paths: { stateDir: ".git/index.lock" } }));
+  assert.throws(() => loadConfig({ cwd: dir, env: {} }), stateRefused(".git/index.lock"));
+});
+
+test("config: a state dir the config takes leaves git working, in the main tree and a linked worktree; names it refuses stop git (statedir-git-names)", async () => {
+  const { resolveStateDir } = await import("../plugin/core/git.mjs");
+  const box = realpathSync(mkdtempSync(join(tmpdir(), "pl-cfg-stategit-")));
+  const env = { ...process.env, LANG: "C", LC_ALL: "C", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@x.test", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@x.test" };
+  const run = (/** @type {string} */ cwd, /** @type {string[]} */ args) => spawnSync("git", args, { cwd, env, encoding: "utf8" });
+  const repo = (/** @type {string} */ name) => {
+    const top = join(box, name);
+    mkdirSync(top);
+    for (const a of [["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "one"], ["branch", "side"]]) assert.equal(run(top, a).status, 0, a.join(" "));
+    return top;
+  };
+  // Ennyn's own write: the folder made with its parents, one record appended (core/files.mjs, compact-boundary.jsonl).
+  const plant = (/** @type {string} */ top, /** @type {string} */ stateDir) => {
+    const at = resolveStateDir(top, stateDir);
+    mkdirSync(at, { recursive: true });
+    writeFileSync(join(at, "compact-boundary.jsonl"), "{}\n", { flag: "a" });
+    return at;
+  };
+  const everyday = (/** @type {string} */ top, /** @type {string} */ n) => [["status", "--porcelain"], ["add", "-A"], ["commit", "-q", "-m", `c${n}`], ["branch", `b${n}`], ["fetch", "-q", ".", `main:f${n}`], ["gc", "--quiet", "--prune=now"], ["fsck", "--no-progress"], ["config", "x.y", n]].map((a) => [a.join(" "), run(top, a)]);
+  for (const [i, stateDir] of STATE_ACCEPT.entries()) {
+    const top = repo(`accept-${i}`);
+    const tree = join(box, `accept-${i}-wt`);
+    assert.equal(run(top, ["worktree", "add", "-q", tree, "side"]).status, 0);
+    // From the linked worktree the config is read there and the folder resolves through the common git dir.
+    assert.equal(loadConfig({ cwd: tree, env: {}, override: { paths: { stateDir } } }).paths.stateDir, stateDir);
+    const at = plant(tree, stateDir);
+    assert.equal(existsSync(join(top, ".git", "ennyn")), true, `${stateDir} in the common git dir`);
+    assert.equal(at.startsWith(join(top, ".git", "ennyn")), true, at);
+    for (const [where, n] of [[top, `${i}m`], [tree, `${i}w`]]) {
+      writeFileSync(join(where, `f${n}.txt`), "x\n");
+      for (const [cmd, r] of everyday(where, n)) assert.equal(r.status, 0, `${JSON.stringify(stateDir)} ${where === tree ? "worktree" : "main"}: git ${cmd}: ${r.stderr}`);
+    }
+  }
+  // The control: names measured to stop git on 2.56.0 and on 2.34.1, each refused by the config.
+  for (const [i, stateDir] of [".git/index.lock", ".git/HEAD.lock", ".git/packed-refs", ".git/refs/heads", ".git/commondir"].entries()) {
+    assert.throws(() => loadConfig({ cwd: box, env: {}, override: { paths: { stateDir } } }), stateRefused(stateDir), stateDir);
+    const top = repo(`reject-${i}`);
+    plant(top, stateDir);
+    writeFileSync(join(top, "f.txt"), "x\n");
+    const failed = everyday(top, String(i)).filter(([, r]) => r.status !== 0).map(([cmd]) => cmd);
+    assert.notDeepEqual(failed, [], `${stateDir}: git works with it there, so it is no control`);
+  }
 });
 
 test("git: stagedPaths reads the index a hook was given, but only from the same repository", async () => {

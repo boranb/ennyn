@@ -17,7 +17,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { linkSync, lstatSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { gone, readRegular, writeState } from "../core/files.mjs";
-import { commonDir, resolveStateDir, stateRoot, underGitDir } from "../core/git.mjs";
+import { commonDir, ownStateDir, resolveStateDir, stateRoot, underGitDir } from "../core/git.mjs";
 import { BLOCK_END, BLOCK_MARKER, PLUGIN_RECORD, hookStatus, namesCheck } from "./hook.mjs";
 import { GH_COMMANDS, OFFERED, SETTINGS, TOOLS, readSettings, ruleFor } from "./permissions.mjs";
 import { projectFiles } from "./scan.mjs";
@@ -88,15 +88,9 @@ export function recordWrite(cwd, record, path, by) {
   writeState(stateRoot(cwd, record), record, `${JSON.stringify({ files }, null, 2)}\n`, "replace");
 }
 
-/**
- * Whether uninstall-hook may remove the state dir `stateDir` names: a folder named `ennyn` directly under the git dir,
- * or one below it. Any other value (`.git` itself, `.git/hooks`, `.git/objects`) holds git's own files.
- * @param {string} stateDir
- */
-export function ownStateDir(stateDir) {
-  const rest = underGitDir(stateDir);
-  return rest !== null && rest.split("/")[1] === "ennyn";
-}
+// Whether uninstall-hook may remove the state dir `stateDir` names: core/git.mjs's ownStateDir, the rule the config
+// holds every value to. Any other value (`.git` itself, `.git/hooks`, `.git/objects`) holds git's own files.
+export { ownStateDir };
 
 /**
  * The lines of a project's own hook that call commit-check: install-hook's block from its first line to its last

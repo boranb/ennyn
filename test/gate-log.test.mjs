@@ -278,8 +278,11 @@ test("cli: gate-record usage errors exit 2, refused attempts and unwritable stat
   const refused = run(r.dir, "gate-record", "--start", start, "--exit", "0", "--commit", "no-such-ref");
   assert.equal(refused.code, 1);
   assert.match(refused.stderr, /^Gate attempt not recorded: not a commit: no-such-ref/);
-  const blocked = repo({ paths: { stateDir: ".git/HEAD/state" } });
+  // Under a regular file: the state dir can never be made.
+  const blocked = repo({ paths: { stateDir: ".git/ennyn/blocked/state" } });
   blocked.commit({ "package.json": "{}\n" }, "first");
+  mkdirSync(join(blocked.dir, ".git", "ennyn"), { recursive: true });
+  writeFileSync(join(blocked.dir, ".git", "ennyn", "blocked"), "");
   const unwritable = run(blocked.dir, "gate-record", "--start", start, "--exit", "1");
   assert.equal(unwritable.code, 1);
   assert.match(unwritable.stderr, /^ennyn gate-record: /);
