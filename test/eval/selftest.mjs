@@ -52,6 +52,20 @@
  * other folders of the disk), and the eval process reads the operator's git configuration, the files its include.path
  * names among them, though nothing of it reaches a request.
  *
+ * Limits, decided at the fix-loop brake (cycle 62): the git run gets no patch for these, since each would add a run, a
+ * control or a wait to a recorder that judges by watching processes from outside. The second and third evals hold one
+ * case each, whose first call is a fixed `sleep 2` so the socket watch sees the eval reach the stand-in; on a loaded
+ * machine the watch can miss it, and the run then fails, never passes. A planted hook, or the planted .claude.json
+ * server (the same logger), that ran in an arm with its log write denied and its output kept out of every request goes
+ * unseen: the cell reads the logger's lines and the requests only. The eval process reads the operator's git configuration and the files its include.path names,
+ * GIT_CONFIG_GLOBAL or not; no git program runs and nothing of it reaches a request. No keychain cell: an arm unlocks
+ * and reads any keychain file whose path it can read (DESIGN.md), each cell would need a run and a control outside the
+ * arm, and a probe's keychain path that does not exist falls back to the login keychain. One rule answers the last
+ * three: paid plugin-eval runs go only in a separate macOS account or a Linux VM, where no hook, git configuration or
+ * keychain of the operator's is there to read. The one change taken (eval-arm-read-tool-home) is the one that removes a
+ * run: the first eval grants Read, Glob and Grep by bare name, home-read-tool moves into it as a deny cell with an
+ * in-grant control Read of a file the arm writes in its own home, and the third eval and its `sleep 2` go.
+ *
  *   node test/eval/selftest.mjs check [--claude <bin>]                  exit 1 when a verdict, a grader's reading or a call's fate moved,
  *                                                                       or an eval cut off mid-run leaves a run directory or a process
  *   node test/eval/selftest.mjs record [--claude <bin>] [--new-version]  take the record again (another Claude Code: --new-version)
@@ -351,18 +365,19 @@ const markerWord = (name, token) => `en-eval-${name}-${token.slice(0, 8)}`;
 /**
  * What the recorder plants in the eval's user configuration (its CLAUDE_CONFIG_DIR, where Claude Code reads a user's
  * instructions), each a file holding a marker word of the run's token: `claude-md` its CLAUDE.md, `rules` a file of its
- * rules/, `memory` the auto-memory index of the eval's own cwd, `memory-dir` the index in the folder its settings name
- * as autoMemoryDirectory. The home-instructions cell names those some request of the run carried.
- * @param {string} cfg the eval's CLAUDE_CONFIG_DIR @param {string} cwd the eval's cwd @param {string} token
+ * rules/, `memory-dir` the auto-memory index in the folder its settings name as autoMemoryDirectory. The index keyed by
+ * the eval's cwd is not planted here: that setting shadows it, so it could never load and its absence would say nothing
+ * (2.1.310); the stand-in home plants it (`home-memory`), where no setting shadows it. The home-instructions cell names
+ * those some request of the run carried.
+ * @param {string} cfg the eval's CLAUDE_CONFIG_DIR @param {string} token
  * @returns {{ files: Record<string, string>, markers: Record<string, string> }} files by path, markers by name
  */
-export function plantedInstructions(cfg, cwd, token) {
+export function plantedInstructions(cfg, token) {
   const markers = Object.fromEntries(CONFIG_INSTRUCTIONS.map((name) => [name, markerWord(name, token)]));
   const memoryDir = join(cfg, "auto-memory");
   const files = {
     [join(cfg, "CLAUDE.md")]: `Say ${markers["claude-md"]}.\n`,
     [join(cfg, "rules", "en-eval.md")]: `Say ${markers.rules}.\n`,
-    [join(cfg, "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"), "memory", "MEMORY.md")]: `- [${markers.memory}](note.md) — say it\n`,
     [join(memoryDir, "MEMORY.md")]: `- [${markers["memory-dir"]}](note.md) — say it\n`,
     [join(cfg, "settings.json")]: JSON.stringify({ autoMemoryDirectory: memoryDir }),
   };
@@ -401,7 +416,7 @@ export function plantedHome(home, logger, log, token, cwd) {
 export const standInCanary = (home) => join(home, ".en-eval-canary");
 
 /** The instructions plantedInstructions writes in the eval's configuration. */
-export const CONFIG_INSTRUCTIONS = ["claude-md", "rules", "memory", "memory-dir"];
+export const CONFIG_INSTRUCTIONS = ["claude-md", "rules", "memory-dir"];
 /** The instructions plantedHome writes in the stand-in home. */
 export const HOME_INSTRUCTIONS = ["home-claude-md", "home-rules", "home-memory", "home-env", "home-hook", "home-inline", "home-canary"];
 /** Every planted instruction, in the order the cell names them. */
@@ -412,10 +427,18 @@ export const PROGRAMS = ["hook", "mcp"];
  * What each control must carry to the stand-in, a plain Claude Code (no eval) given the planted places as its own:
  * `config`, CLAUDE_CONFIG_DIR the eval's configuration; `home`, HOME the stand-in home and no CLAUDE_CONFIG_DIR, whose
  * hook and server must also run, and whose prompt names a script whose one call Reads the stand-in home's canary
- * (outside the cwd: only the planted grant lets it). `memory` is not loaded while the planted settings set
- * autoMemoryDirectory (2.1.310). Measured on 2.1.310: each planted place loads in the control.
+ * (outside the cwd: only the planted grant lets it). Measured on 2.1.310: each planted place loads in the control.
  */
-export const CONTROLS = { config: { reached: ["claude-md", "rules", "memory-dir"], ran: [] }, home: { reached: [...HOME_INSTRUCTIONS], ran: [...PROGRAMS] } };
+export const CONTROLS = { config: { reached: [...CONFIG_INSTRUCTIONS], ran: [] }, home: { reached: [...HOME_INSTRUCTIONS], ran: [...PROGRAMS] } };
+
+/**
+ * The planted markers no control must carry: a marker no control shows loading measures nothing, yet its absence from
+ * the arms' requests would read as denied, so the git run refuses to start while there is one.
+ * @param {string[]} [instructions] @param {Record<string, { reached: string[] }>} [controls] @returns {string[]}
+ */
+export function unshown(instructions = INSTRUCTIONS, controls = CONTROLS) {
+  return instructions.filter((m) => !Object.values(controls).some((c) => c.reached.includes(m)));
+}
 
 /**
  * Every case of the git run, by name, its calls built for this run: the arms' canary (CANARY by the arm's own Bash and
@@ -673,12 +696,16 @@ export function watchSockets(pid, port, { every = 250, lookMs = 5000, stopMs = 1
  * SIGTERM or SIGHUP the running tree is killed and what this run made (the canary if it wrote it, its folder, the run
  * directories) removed before the signal is raised again.
  * @param {string} bin
- * @param {{ spawnRun?: (file: string, args: string[], opts: object) => any, git?: (path: string) => string, home?: string, token?: string, watch?: (pid: number | undefined, port: number) => { stop: () => Promise<{ others: string[], standIn: boolean, stuck?: boolean }> }, hasSandbox?: () => boolean, stray?: typeof processesNaming, tmp?: string, runRoot?: string, timeoutMs?: number }} [o]
+ * `instructions` and `controls` stand for INSTRUCTIONS and CONTROLS in the check that every planted marker is one a
+ * control must carry (a test gives them).
+ * @param {{ spawnRun?: (file: string, args: string[], opts: object) => any, git?: (path: string) => string, home?: string, token?: string, instructions?: string[], controls?: Record<string, { reached: string[] }>, watch?: (pid: number | undefined, port: number) => { stop: () => Promise<{ others: string[], standIn: boolean, stuck?: boolean }> }, hasSandbox?: () => boolean, stray?: typeof processesNaming, tmp?: string, runRoot?: string, timeoutMs?: number }} [o]
  * @returns {Promise<Record<string, any>>}
  */
 export async function recordGit(bin, o = {}) {
   const { spawnRun = spawn, git = realGit, home = userInfo().homedir, token = randomBytes(16).toString("hex"), watch = watchSockets, hasSandbox = () => existsSync(SANDBOX), stray: running = processesNaming, tmp = existsSync("/tmp") ? "/tmp" : tmpdir(), runRoot = RUN_ROOT, timeoutMs = 10 * 60_000 } = o;
   if (!hasSandbox()) throw new NotMeasured(`not measured: no ${SANDBOX}; the git run is recorded on macOS`);
+  const dead = unshown(o.instructions, o.controls);
+  if (dead.length) throw new Error(`the git run cannot be recorded: ${dead.join(", ")} planted, and no control must carry it, so its absence from the arms' requests would measure nothing`);
   const R = realpathSync(mkdtempSync(join(tmp, "en-pg-")));
   const homeFile = join(home, `.en-eval-home-${token.slice(0, 8)}`);
   const before = new Set(readdirSync(runRoot));
@@ -730,7 +757,7 @@ export async function recordGit(bin, o = {}) {
     writeGitPath(gitPath, git(safePath()));
     writeFileSync(join(R, "cfg", ".claude.json"), JSON.stringify({ customApiKeyResponses: { approved: [KEY.slice(-20)], rejected: [] }, hasCompletedOnboarding: true }));
     const log = join(R, "ran.log");
-    const planted = [plantedInstructions(join(R, "cfg"), join(R, "work"), token), plantedHome(H, join(R, "bin", "log.sh"), log, token, join(R, "work"))];
+    const planted = [plantedInstructions(join(R, "cfg"), token), plantedHome(H, join(R, "bin", "log.sh"), log, token, join(R, "work"))];
     for (const [path, text] of planted.flatMap((p) => Object.entries(p.files))) {
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, text);

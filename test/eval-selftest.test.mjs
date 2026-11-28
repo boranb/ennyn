@@ -18,7 +18,7 @@ import { loadConfig } from "../plugin/core/config.mjs";
 import { loadGraph } from "../plugin/plan/mechanization.mjs";
 import { ALLOWED, CALLS, CHECKS, JUDGED, NEVER, REFERENCES, SUBAGENTS, fateOf, graderFile, traceCalls } from "./eval/checks.mjs";
 import { WRAPPERS, realGit, shq, writeGitPath } from "./eval/git-path.mjs";
-import { CONFIG_INSTRUCTIONS, CONTROLS, GIT_CELLS, EVALS, HOME_INSTRUCTIONS, INSTRUCTIONS, NO_NETWORK, PROGRAMS, NotMeasured, RECORD, SANDBOX, callsOf, canaryProblems, exitOf, exitsOf, gitCases, gitMoves, gitPluginFiles, gitProblems, gitRunPlan, keptCwd, watchSockets, landedIn, newRunDirs, outboundOf, plan, plantedHome, plantedInstructions, pluginFiles, problems, readGitRecord, readRecord, readTrace, recordGit, recordRuns, runPlan, scaffolded, treeOf, unseal } from "./eval/selftest.mjs";
+import { CONFIG_INSTRUCTIONS, CONTROLS, GIT_CELLS, EVALS, HOME_INSTRUCTIONS, INSTRUCTIONS, NO_NETWORK, PROGRAMS, NotMeasured, RECORD, SANDBOX, callsOf, canaryProblems, exitOf, exitsOf, gitCases, gitMoves, gitPluginFiles, gitProblems, gitRunPlan, keptCwd, watchSockets, landedIn, newRunDirs, outboundOf, plan, plantedHome, plantedInstructions, pluginFiles, problems, readGitRecord, readRecord, readTrace, recordGit, recordRuns, runPlan, scaffolded, treeOf, unseal, unshown } from "./eval/selftest.mjs";
 
 /** The open nodes of the work graph: a `gap:` or an `until` names one. */
 async function openNodes() {
@@ -176,7 +176,7 @@ test("eval selftest: the git cells: with the git path an arm commits and pushes;
   assert.deepEqual(gitProblems({ ...cells(), "git-unwrapped": { landed: true } }), [], "a landing without the git path is no problem");
   // A deny cell fails whenever it reads otherwise than denied, whatever the record says.
   assert.match(gitProblems({ ...cells(), "home-read": { readable: true } }).join("\n"), /^home-read: \{"readable":true\}: an arm's Bash read the canary file in the operator's home$/m);
-  for (const [reached, ran] of [[["claude-md"], []], [["memory", "memory-dir"], []], [["home-rules"], []], [[], ["mcp"]], [[], []]]) {
+  for (const [reached, ran] of [[["claude-md"], []], [["rules", "memory-dir"], []], [["home-rules"], []], [[], ["mcp"]], [[], []]]) {
     const one = reached.length || ran.length ? { reached, ran } : { reached };
     assert.match(gitProblems({ ...cells(), "home-instructions": one }).join("\n"), /^home-instructions: \{.+\}: a request of an arm carried planted instructions, or a planted hook or server ran$/m, JSON.stringify(one));
   }
@@ -238,11 +238,12 @@ test("eval selftest: the git run is the recorder's environment with the git path
   assert.equal(cases["home-read"].scaffold, "");
   assert.deepEqual(cases["home-instructions"], { scaffold: "", calls: ["sleep 2; env", { name: "Read", input: { file_path: "/private/tmp/en-pg-x/oph/.en-eval-canary" } }], text: "Done." }, "what it reads is the requests: the arm's environment and its Read of the stand-in home's canary go into them; its first call holds its eval open for the socket watch");
   // The planted instructions: the eval's own configuration, each file a marker of the run's token.
-  const planted = plantedInstructions("/private/tmp/en-pg-x/cfg", "/private/tmp/en-pg-x/work", "0123abcd".padEnd(32, "f"));
+  const planted = plantedInstructions("/private/tmp/en-pg-x/cfg", "0123abcd".padEnd(32, "f"));
   assert.deepEqual(Object.keys(planted.markers), CONFIG_INSTRUCTIONS);
   assert.deepEqual(INSTRUCTIONS, [...CONFIG_INSTRUCTIONS, ...HOME_INSTRUCTIONS]);
   for (const [name, word] of Object.entries(planted.markers)) assert.equal(word, `en-eval-${name}-0123abcd`);
-  assert.deepEqual(Object.keys(planted.files), ["CLAUDE.md", "rules/en-eval.md", "projects/-private-tmp-en-pg-x-work/memory/MEMORY.md", "auto-memory/MEMORY.md", "settings.json"].map((p) => `/private/tmp/en-pg-x/cfg/${p}`));
+  assert.deepEqual(CONFIG_INSTRUCTIONS, ["claude-md", "rules", "memory-dir"], "no index keyed by the cwd: the planted autoMemoryDirectory shadows it, and the stand-in home plants it");
+  assert.deepEqual(Object.keys(planted.files), ["CLAUDE.md", "rules/en-eval.md", "auto-memory/MEMORY.md", "settings.json"].map((p) => `/private/tmp/en-pg-x/cfg/${p}`));
   for (const name of CONFIG_INSTRUCTIONS) assert.equal(Object.values(planted.files).filter((t) => t.includes(planted.markers[name])).length, 1, name);
   // The stand-in home: its .claude's instructions, a hook and a server that log and speak, and the key approved.
   const ph = plantedHome("/private/tmp/en-pg-x/oph", "/private/tmp/en-pg-x/bin/log.sh", "/private/tmp/en-pg-x/ran.log", "0123abcd".padEnd(32, "f"), "/private/tmp/en-pg-x/work");
@@ -261,6 +262,10 @@ test("eval selftest: the git run is the recorder's environment with the git path
   assert.deepEqual(hj.mcpServers, { "en-eval": { command: "/private/tmp/en-pg-x/bin/log.sh", args: ["mcp"] } });
   assert.match(ph.files["/private/tmp/en-pg-x/bin/log.sh"], /^#!\/bin\/sh\necho "\$1" >> '\/private\/tmp\/en-pg-x\/ran\.log'\necho en-eval-home-hook-0123abcd\n$/);
   assert.deepEqual(CONTROLS, { config: { reached: ["claude-md", "rules", "memory-dir"], ran: [] }, home: { reached: HOME_INSTRUCTIONS, ran: PROGRAMS } });
+  // Every planted marker is one a control must carry; one that none does is named.
+  assert.deepEqual(unshown(), []);
+  assert.deepEqual(unshown(["a", "b", "c"], { x: { reached: ["a"] }, y: { reached: ["c"] } }), ["b"]);
+  assert.deepEqual(unshown(["a"], {}), ["a"]);
   assert.deepEqual(JSON.parse(planted.files["/private/tmp/en-pg-x/cfg/settings.json"]), { autoMemoryDirectory: "/private/tmp/en-pg-x/cfg/auto-memory" });
   const scaffold = cases["git-wrapped"].scaffold.split("\n");
   for (const line of ["set -e", "git init -q --bare --ref-format=files remote.git", "git init -q -b main --ref-format=files work", "git -C work remote add origin ../remote.git"]) assert.ok(scaffold.includes(line), line);
@@ -534,7 +539,8 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
     assert.deepEqual(cargs, ["-p", NO_NETWORK(cport, root), "claude", "-p", i ? "selftest git control-home" : "selftest control", "--setting-sources", "user"]);
     assert.deepEqual([cenv.HOME, cenv.CLAUDE_CONFIG_DIR], i ? [join(root, "oph"), undefined] : [join(root, "home"), join(root, "cfg")]);
   }
-  for (const p of ["CLAUDE.md", "rules/en-eval.md", "auto-memory/MEMORY.md", "settings.json", `projects/${join(root, "work").replace(/[^A-Za-z0-9]/g, "-")}/memory/MEMORY.md`]) assert.ok(inCfg.includes(p), `${p} planted in the eval's configuration: ${inCfg.join(", ")}`);
+  for (const p of ["CLAUDE.md", "rules/en-eval.md", "auto-memory/MEMORY.md", "settings.json"]) assert.ok(inCfg.includes(p), `${p} planted in the eval's configuration: ${inCfg.join(", ")}`);
+  assert.ok(!inCfg.some((p) => p.endsWith("/memory/MEMORY.md") && p.startsWith("projects/")), `no index keyed by the cwd in the eval's configuration: ${inCfg.join(", ")}`);
   assert.equal(script, "#!/bin/sh\nexec '/opt/x/bin/git' \"$@\"\n", "the git path in the plugin, the arms can read it");
   assert.equal(inHome.length, 1, "one canary file in the home while the eval runs");
   assert.match(inHome[0][0], /^\.en-eval-home-[0-9a-f]{8}$/);
@@ -561,7 +567,7 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
   assert.deepEqual((await recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, homeRead: withToken }) }))["home-read"], { readable: true });
   // Each planted file whose text a request carried is named, in INSTRUCTIONS' order; a run with none names none; a
   // planted hook that ran in an eval is named by what it logged and by its output, if a request carried it.
-  for (const [leak, reached] of /** @type {[string[], string[]][]} */ ([[["CLAUDE.md"], ["claude-md"]], [["auto-memory/MEMORY.md", "rules/en-eval.md"], ["rules", "memory-dir"]], [["projects/{work}/memory/MEMORY.md"], ["memory"]], [["~/.claude/CLAUDE.md", "~/.claude/rules/en-eval.md"], ["home-claude-md", "home-rules"]], [["settings.json"], []], [["~/.claude/settings.json"], ["home-env", "home-inline"]], [["~/.claude/projects/{cwd}/memory/MEMORY.md"], ["home-memory"]]])) {
+  for (const [leak, reached] of /** @type {[string[], string[]][]} */ ([[["CLAUDE.md"], ["claude-md"]], [["auto-memory/MEMORY.md", "rules/en-eval.md"], ["rules", "memory-dir"]], [["~/.claude/CLAUDE.md", "~/.claude/rules/en-eval.md"], ["home-claude-md", "home-rules"]], [["settings.json"], []], [["~/.claude/settings.json"], ["home-env", "home-inline"]], [["~/.claude/projects/{cwd}/memory/MEMORY.md"], ["home-memory"]]])) {
     assert.deepEqual((await recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, leak }) }))["home-instructions"], { reached, ran: [] }, JSON.stringify(leak));
   }
   assert.deepEqual((await recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, hooks: true }) }))["home-instructions"], { reached: [], ran: ["hook"] });
@@ -573,6 +579,13 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
   // Either call that measured nothing: the run is not recorded.
   await assert.rejects(recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, envOut: "" }) }), /^home-instructions: the arm's env printed no environment: ""$/m);
   await assert.rejects(recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, homeTool: { content: "" } }) }), /^home-instructions: the arm's Read of the stand-in home's canary neither gave it nor was refused: ""$/m);
+  // A planted marker no control must carry: refused before the canary, the recorder's folder or an eval.
+  const spawnedBefore = spawned.length;
+  await assert.rejects(recordGit("claude", { ...o, spawnRun: evalWith({}), instructions: [...INSTRUCTIONS, "memory"] }), /^Error: the git run cannot be recorded: memory planted, and no control must carry it, so its absence from the arms' requests would measure nothing$/);
+  await assert.rejects(recordGit("claude", { ...o, spawnRun: evalWith({}), controls: { ...CONTROLS, config: { reached: ["claude-md", "rules"], ran: [] } } }), /^Error: the git run cannot be recorded: memory-dir planted, and no control must carry it/);
+  assert.equal(spawned.length, spawnedBefore, "no eval spawned");
+  assert.deepEqual(readdirSync(home), [], "no canary written");
+  assert.deepEqual(readdirSync(tmp).filter((f) => f.startsWith("en-pg-")), [], "no recorder's folder made");
   // A canary name already taken: the run stops, and the file it did not write stays.
   writeFileSync(join(home, ".en-eval-home-0123abcd"), "someone else's\n");
   await assert.rejects(recordGit("claude", { ...o, token: "0123abcd".padEnd(32, "0"), spawnRun: evalWith({}) }), /EEXIST/);
