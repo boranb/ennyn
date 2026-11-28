@@ -1958,11 +1958,11 @@
       "status": "planned",
       "needs": [],
       "id": "reviewer-agent-names",
-      "title": "skills/cycle/SKILL.md step 7 names Ennyn's reviewers by role only (correctness, security, data correctness); name the registered agent types (ennyn:code-reviewer, ennyn:security-reviewer, ennyn:data-reviewer) and keep agents/<name>.md as the fallback for a host without plugin agents. eval-first-cases reads the subagent_type each review call used",
+      "title": "skills/cycle/SKILL.md step 7 names Ennyn's reviewers by role only (correctness, security, data correctness); name the registered agent types (ennyn:code-reviewer, ennyn:security-reviewer, ennyn:data-reviewer) and keep agents/<name>.md as the fallback for a host without plugin agents. eval-first-cases reads the subagent_type each review call used; README.md Settings (review.agents: empty means Ennyn three) names the three reviewers too, so a reader knows what each checks",
       "value": "medium",
       "cost": "S",
       "cluster": "method",
-      "source": "review of Understand-Anything (MIT, 4e6d329), 2026-10-28: issue #464, an agent pointed at an agent file by path ran a general-purpose subagent that skipped the agent's own step; PR #504 (open) names the type and keeps the path as fallback; issue #340, Codex did not find the plugin's agent files",
+      "source": "review of Understand-Anything (MIT, 4e6d329), 2026-10-28: issue #464, an agent pointed at an agent file by path ran a general-purpose subagent that skipped the agent's own step; PR #504 (open) names the type and keeps the path as fallback; issue #340, Codex did not find the plugin's agent files; blind README reads on three models, 2026-11-28, Fable",
       "since": 14
     },
     {
@@ -7389,6 +7389,17 @@
       "cluster": "distribution",
       "needs": [],
       "source": "an outside assistant answer on the README, read 2026-11-28; Fable",
+      "since": 62
+    },
+    {
+      "id": "keep-data-hook-refuses",
+      "title": "After claude plugin uninstall --keep-data, a commit-msg hook left in a project points at a plugin version Claude Code deletes after 14 days, and from then on every commit is refused (plugin/setup/hook.mjs:239-241; README.md:91 tells the user to remove the hooks first): the hook says what happened and how to remove it without refusing every commit forever, or uninstall leaves a record the hook reads; measured on the current Claude Code before the design",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "blind README reads on three models, 2026-11-28 (two flagged the uninstall order), Fable",
       "since": 62
     }
   ],
