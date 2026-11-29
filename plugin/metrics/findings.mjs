@@ -51,7 +51,7 @@
 
 import { isUtf8 } from "node:buffer";
 import { dirname, extname, relative, resolve, sep } from "node:path";
-import { leavesRoot, READ_LIMIT, readRegular } from "../core/files.mjs";
+import { leavesRoot, READ_LIMIT, readRegular, writeState } from "../core/files.mjs";
 import { git, gitBytes, HOOK_READ_ENV } from "../core/git.mjs";
 import { tShown } from "../core/i18n.mjs";
 import { cycleStart } from "./bypass.mjs";
@@ -240,12 +240,15 @@ function chainProblems(entries, byId) {
 
 /**
  * Reads a ledger's text, line by line. Memory and time follow the file: a line that holds no valid id is counted and
- * let go, past KEPT_MAX a refusal keeps no reasons, and past REFUSED_MAX reading stops.
+ * let go, past `kept` (KEPT_MAX) a refusal keeps no reasons, and past REFUSED_MAX reading stops.
  * @param {string} text
  * @param {import("./classes.mjs").Registry | null} reg
+ * @param {{ where?: (i: number) => string, kept?: number, more?: (raw: Record<string, unknown>, i: number) => string[] }} [opts]
+ *   `where`: how a refusal names the line of index `i` (`line i+1`); `more`: problems a caller adds to a row, the
+ *   close's own rules, judged with the row's own
  * @returns {Parsed}
  */
-export function parseFindings(text, reg) {
+export function parseFindings(text, reg, { where = (i) => `line ${i + 1}`, kept = KEPT_MAX, more = () => [] } = {}) {
   /** @type {Entry[]} */
   const entries = [];
   /** @type {Map<string, Entry>} */
@@ -258,7 +261,7 @@ export function parseFindings(text, reg) {
   let total = 0;
   let stopped = false;
   const refuse = (/** @type {string} */ at, /** @type {string[]} */ problems) => {
-    if (refused.length < KEPT_MAX) refused.push({ at, problems });
+    if (refused.length < kept) refused.push({ at, problems });
     refusedCount++;
   };
   // A byte order mark some editors write is no part of a row.
@@ -275,19 +278,19 @@ export function parseFindings(text, reg) {
       raw = JSON.parse(line);
     } catch {
       // Node's message can show the text around the fault, and a row's text is never quoted.
-      refuse(`line ${i + 1}`, ["the line does not parse"]);
+      refuse(where(i), ["the line does not parse"]);
       continue;
     }
     if (!isObject(raw)) {
-      refuse(`line ${i + 1}`, ["a row must be a JSON object"]);
+      refuse(where(i), ["a row must be a JSON object"]);
       continue;
     }
-    const problems = rowProblems(raw, reg);
+    const problems = [...rowProblems(raw, reg), ...more(raw, i)];
     if (!isId(raw.id)) {
-      refuse(`line ${i + 1}`, problems);
+      refuse(where(i), problems);
       continue;
     }
-    const entry = { raw, at: `line ${i + 1} (${raw.id})`, problems };
+    const entry = { raw, at: `${where(i)} (${raw.id})`, problems };
     entries.push(entry);
     if (byId.has(raw.id)) problems.push("id is there twice");
     else byId.set(raw.id, entry);
@@ -352,10 +355,121 @@ export function loadLedger({ cwd, config, ledger }) {
   const path = ledger ?? config.paths.findings;
   const file = resolve(cwd, path);
   const { reg, classError } = registryOf(cwd, config);
-  const bytes = readRegular(leavesRoot(cwd, file) ? dirname(file) : cwd, file, { limit: READ_LIMIT });
+  const bytes = readRegular(rootOf(cwd, file), file, { limit: READ_LIMIT });
   if (bytes === null) return { path, there: false, reg, classError, rows: [], refused: [], refusedCount: 0, stopped: false, same: [], total: 0 };
   if (!isUtf8(bytes)) return { path, there: true, reg, classError, rows: [], refused: [{ at: "the file", problems: ["the file is not valid UTF-8"] }], refusedCount: 1, stopped: false, same: [], total: 0 };
   return { path, there: true, reg, classError, ...parseFindings(bytes.toString("utf8"), reg) };
+}
+
+/** Where a file is read from or written below: the project, or for a file outside it its own directory. @param {string} cwd @param {string} file absolute */
+const rootOf = (cwd, file) => (leavesRoot(cwd, file) ? dirname(file) : cwd);
+
+/**
+ * @typedef {{ path: string, ledger: string, rows: Record<string, unknown>[], files: { path: string, rows: number }[], refused: Refused[], refusedCount: number, stopped: boolean, same: string[][], earlier: string[][], commits: { task: string, commit: string, rows: number }[], error: string | null }} Close
+ *   `rows`: what the close appends, in order, `commit` set where `--commit` asked; empty when anything is refused.
+ *   `same`: groups of ids, a new row among them, two or more of the closed cycle, with one fingerprint and no dupOf:
+ *   refused. `earlier`: such groups whose new rows meet only rows of other cycles: said. `error`: a file, the ledger
+ *   or the registry that could not be read, the only refusal then.
+ */
+
+/**
+ * The closing's ledger work, checked whole before a byte is written (skills/cycle/SKILL.md, section 3, step 3): the
+ * kept rows files of cycle `cycle`, read as the ledger is read and joined under it, judged by parseFindings, the
+ * ledger's own validator, with the close's rules added to each new row: it is of the cycle closed, no longer `open`,
+ * its id not in the ledger yet (an append run twice appends nothing), and each `new:` class leads to a registry entry
+ * (currentClass, as convergence resolves it: the close names a name, linking it is the registry's edit). Two rows of
+ * the closed cycle with one fingerprint and no dupOf refuse too; a new row that shares one only with a row of another
+ * cycle is said, as the ledger says it. A ledger that holds a refused row refuses the close: a count over it reads `?`
+ * whatever is added. Any refusal: nothing to append. `commits` sets `commit` on the `fixed` and `fixed-test` rows of a
+ * task that hold none. The text is the rows as JSON, a line feed after each: LF whatever the files held.
+ * @param {{ cwd: string, config: { paths: { findings: string, classes: string } }, cycle: number, files: string[], commits?: Map<string, string> }} opts
+ *   `files`: absolute paths; `commits`: a task's graph id to the hash its fixed rows get
+ * @returns {Close}
+ */
+export function closeRows({ cwd, config, cycle, files, commits = new Map() }) {
+  const path = config.paths.findings;
+  const ledger = resolve(cwd, path);
+  /** @type {Close} */
+  const close = { path, ledger, rows: [], files: [], refused: [], refusedCount: 0, stopped: false, same: [], earlier: [], commits: [], error: null };
+  const fail = (/** @type {string} */ error) => ({ ...close, error });
+  const { reg, classError } = registryOf(cwd, config);
+  if (reg === null) return fail(`the class registry could not be read, or holds a problem: ${classError}`);
+  /** The ledger and each file, as text that ends a line, each with the lines it holds. @type {{ name: string, text: string, lines: number }[]} */
+  const parts = [];
+  for (const [i, file] of [ledger, ...files].entries()) {
+    const name = i === 0 ? path : file;
+    /** @type {Buffer | null} */
+    let bytes;
+    try {
+      bytes = readRegular(rootOf(cwd, file), file, { limit: READ_LIMIT });
+    } catch (e) {
+      return fail(oneLine(e));
+    }
+    // No ledger is a ledger of no row; a rows file that is not there is a name typed wrong, never a file of none.
+    if (bytes === null && i > 0) return fail(`${name} is not there`);
+    if (bytes !== null && !isUtf8(bytes)) return fail(`${name}: the file is not valid UTF-8`);
+    const text = (bytes?.toString("utf8") ?? "").replace(/^\uFEFF/, "");
+    const ended = text === "" || text.endsWith("\n") ? text : `${text}\n`;
+    parts.push({ name, text: ended, lines: ended === "" ? 0 : ended.split("\n").length - 1 });
+  }
+  const own = parseFindings(parts[0].text, reg);
+  if (own.refusedCount) return { ...close, refused: own.refused.map((r) => ({ ...r, at: `${path} ${r.at}` })), refusedCount: own.refusedCount, stopped: own.stopped };
+  const ledgerIds = new Set(own.rows.map((r) => r.id));
+  const first = parts[0].lines;
+  const where = (/** @type {number} */ i) => {
+    let start = 0;
+    for (const part of parts) {
+      if (i < start + part.lines) return `${part.name} line ${i - start + 1}`;
+      start += part.lines;
+    }
+    return `line ${i + 1}`;
+  };
+  const more = (/** @type {Record<string, unknown>} */ raw, /** @type {number} */ i) => {
+    if (i < first) return [];
+    /** @type {string[]} */
+    const problems = [];
+    if (raw.cycle !== cycle) problems.push(`the close is of cycle ${cycle}: a row of another cycle is closed with its own`);
+    if (raw.outcome === "open") problems.push("outcome is open: the close appends rows whose outcome is set");
+    if (ledgerIds.has(/** @type {string} */ (raw.id))) problems.push(`the id is in ${path} already: appended before`);
+    if (Array.isArray(raw.class)) {
+      for (const value of raw.class) if (typeof value === "string" && value.startsWith("new: ") && currentClass(reg, value) === null) problems.push(`${quoted(value)} leads to no registry entry: link it to one, or add the class, first`);
+    }
+    return problems;
+  };
+  const all = parseFindings(parts.map((p) => p.text).join(""), reg, { where, kept: REFUSED_MAX, more });
+  const fresh = all.rows.slice(own.rows.length);
+  const freshIds = new Set(fresh.map((r) => r.id));
+  const cycleOf = new Map(all.rows.map((r) => [r.id, r.cycle]));
+  for (const group of all.same) {
+    if (!group.some((id) => freshIds.has(id))) continue;
+    if (group.filter((id) => cycleOf.get(id) === cycle).length > 1) close.same.push(group);
+    else close.earlier.push(group);
+  }
+  close.refused = all.refused;
+  close.refusedCount = all.refusedCount;
+  close.stopped = all.stopped;
+  for (const part of parts.slice(1)) close.files.push({ path: part.name, rows: part.text.split("\n").filter((l) => l.trim() !== "").length });
+  if (all.refusedCount || close.same.length) return close;
+  const rows = fresh.map((r) => ({ .../** @type {Record<string, unknown>} */ (/** @type {unknown} */ (r)) }));
+  for (const [task, commit] of commits) {
+    const set = rows.filter((r) => r.task === task && (r.outcome === "fixed" || r.outcome === "fixed-test") && r.commit === null);
+    for (const r of set) r.commit = commit;
+    close.commits.push({ task, commit, rows: set.length });
+  }
+  return { ...close, rows };
+}
+
+/** The text a close appends: each row as JSON, a line feed after each. @param {Close} close */
+export const closeText = (close) => close.rows.map((r) => `${JSON.stringify(r)}\n`).join("");
+
+/**
+ * Appends what a close holds to the ledger, in one write (core/files.mjs writeState: a last line cut short is closed
+ * first). A close that refused anything, or holds nothing, writes nothing.
+ * @param {string} cwd @param {Close} close
+ */
+export function appendClose(cwd, close) {
+  if (close.error !== null || close.refusedCount || close.same.length || !close.rows.length) return;
+  writeState(rootOf(cwd, close.ledger), close.ledger, closeText(close), "append");
 }
 
 /**

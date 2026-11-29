@@ -76,6 +76,9 @@ test("findings format: the skill runs the command and pastes what it prints", ()
   // Before anything else in the step: a kept row left out is a smaller number at exit 0.
   assert.match(skill, /^3\. \*\*Convergence:\*\* first append each kept rows file to `paths\.findings`\./m);
   assert.match(FORMAT, /as the first act of the close's convergence step/);
+  // The append is a command that checks every row first: a hand script appended rows the ledger then refused (cycle 62).
+  assert.match(skill, /`ennyn\.mjs findings close --cycle <N> <files>` does it, or appends nothing and says why; before it, each `new:` class joins the registry/);
+  assert.match(FORMAT, /as the first act of the close's convergence step, with `ennyn\.mjs findings close`: it checks every row with the ledger's validator first and appends nothing/);
   const formats = read("plugin/skills/cycle/report-formats.md");
   assert.match(formats, /run `ennyn\.mjs convergence --cycle <N> --from <cycle start>` and paste what it prints, unchanged/);
   assert.ok(formats.includes(`a row of the open cycle ${CHANGING}.`), "the rule on changing a row, in the same words");

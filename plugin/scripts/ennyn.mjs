@@ -37,7 +37,7 @@ import { scanProject, MIN_HISTORY } from "../setup/scan.mjs";
 import { cannotFail, checkSetup, pipes } from "../setup/doctor.mjs";
 import { capped, ghApplies } from "../setup/permissions.mjs";
 import { PROBLEMS_SHOWN, checkProofs, loadClasses, registryLine, stateCounts } from "../metrics/classes.mjs";
-import { CYCLE_MAX, brakePatches, complete, cycleReport, ledgerLine, loadLedger, recentRecurrence, reportLines } from "../metrics/findings.mjs";
+import { CYCLE_MAX, appendClose, brakePatches, closeRows, complete, cycleReport, ledgerLine, loadLedger, recentRecurrence, reportLines } from "../metrics/findings.mjs";
 import { RecordError, installHook, sessionOf } from "../setup/hook.mjs";
 import { recordWrite, uninstall, writtenPath } from "../setup/uninstall.mjs";
 import { instructionBudget, readBudgets, recordBudget, previousBudget, replacedAt } from "../setup/budget.mjs";
@@ -74,6 +74,13 @@ Commands:
                                                     says, then what it could not place and why; --cycle: the cycle's number in the handoff, required; --from: the HEAD noted
                                                     when the cycle began; under it the recurrence ladder over cycle N and the two before; exit 1
                                                     when it could not read or place something, or a file at the fix-loop brake got a new patch node
+  findings close --cycle N [--commit <task>=<hash>[,...]] [--dry-run] <rows file>...
+                                                    the closing's append: each kept rows file of cycle N, checked whole with the ledger's own
+                                                    validator before anything is written, then appended to paths.findings as LF lines;
+                                                    refused, nothing appended, for a row refused, of another cycle, still open, whose id the
+                                                    ledger holds, or with a new: class no registry entry resolves, and for two rows of cycle N
+                                                    with one fingerprint and no dupOf (with a row of another cycle: said); --commit sets
+                                                    commit on that task's fixed rows that hold none; --dry-run writes nothing; exit 1 when refused
   audit [--json]                                    whether this cycle's audit slot is the security audit (security.everyCycles), and the sensitive paths it reads
   bypass [--from <rev>] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
                                                     commits that used the commit-shape bypass marker, with their reasons, and each key a
@@ -2257,6 +2264,48 @@ const COMMANDS = {
     if (ladder?.patches.length) err(t("findings.ladder.patched", {}, cfg.language));
     else if (ladder?.unmeasured) err(t("findings.ladder.unmeasuredExit", {}, cfg.language));
     return 1;
+  },
+  findings(args) {
+    const [verb, ...rest] = args;
+    if (verb === undefined || verb === "-h" || verb === "--help") return (out(USAGE), 0);
+    if (verb !== "close") throw new UsageError(`findings: unknown verb ${inQuotes(verb)}`);
+    const { positional, opts, help } = parseArgs(rest, { positional: Infinity, options: ["cycle", "commit"], flags: ["dry-run"] });
+    if (help) return (out(USAGE), 0);
+    // Asked for, as convergence asks it: a row says its cycle, and one mistyped is refused, never followed.
+    const cycle = intOpt(opts.cycle, "cycle");
+    if (!(cycle >= 1 && cycle <= CYCLE_MAX)) throw new UsageError(`--cycle must be a whole number from 1 to ${CYCLE_MAX}`);
+    if (!positional.length) throw new UsageError("findings close needs the kept rows files");
+    /** @type {Map<string, string>} */
+    const commits = new Map();
+    if (opts.commit !== undefined) {
+      for (const pair of String(opts.commit).split(",")) {
+        const at = pair.indexOf("=");
+        const task = pair.slice(0, at);
+        const hash = pair.slice(at + 1);
+        if (at < 1 || /\s/.test(task) || !/^[0-9a-f]{7,64}$/.test(hash)) throw new UsageError("--commit takes <task>=<hash>, a graph id and a hash of 7 or more, parted by commas");
+        if (commits.has(task)) throw new UsageError(`--commit names ${inQuotes(task)} twice`);
+        commits.set(task, hash);
+      }
+    }
+    const cwd = projectDir();
+    const cfg = config(cwd);
+    const lang = cfg.language;
+    // A name reads from where the command stands, as any file named on a command line.
+    const files = positional.map((p) => resolve(process.cwd(), p));
+    const close = closeRows({ cwd, config: cfg, cycle, files, commits });
+    if (close.error !== null) out(`✗ ${tShown("findings.close.error", { error: close.error }, lang)}`);
+    for (const f of close.files) out(tShown("findings.close.file", { path: f.path, n: f.rows }, lang));
+    for (const r of close.refused) out(`✗ ${tShown("findings.refused", { at: r.at, problems: r.problems.join("; ") }, lang)}`);
+    if (close.refusedCount > close.refused.length) out(`✗ ${tShown("findings.refusedMore", { n: `${close.refusedCount - close.refused.length}${close.stopped ? "+" : ""}` }, lang)}`);
+    for (const group of close.same) out(`✗ ${tShown("findings.close.same", { cycle, ids: group }, lang)}`);
+    for (const group of close.earlier) out(`! ${tShown("findings.close.earlier", { ids: group }, lang)}`);
+    if (close.error !== null || close.refusedCount || close.same.length) return (err(tShown("findings.close.refused", { path: close.path }, lang)), 1);
+    if (!close.rows.length) return (out(tShown("findings.close.none", {}, lang)), 0);
+    for (const c of close.commits) out(tShown("findings.close.commit", { commit: c.commit, n: c.rows, task: c.task }, lang));
+    if (opts["dry-run"]) return (out(tShown("findings.close.would", { n: close.rows.length, cycle, path: close.path }, lang)), 0);
+    appendClose(cwd, close);
+    out(tShown("findings.close.appended", { n: close.rows.length, cycle, path: close.path }, lang));
+    return 0;
   },
   agents(args) {
     const { opts, help } = parseArgs(args, { options: ["session"], flags: ["json"] });

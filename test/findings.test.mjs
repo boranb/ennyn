@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,7 @@ import { git } from "../plugin/core/git.mjs";
 import { CLASS_LIST_MAX, currentClass, emptyRegistry, parseClasses } from "../plugin/metrics/classes.mjs";
 import { parseConvergence } from "../plugin/metrics/convergence.mjs";
 import { frozenRows, noAgeRows } from "./__fixtures__/findings/frozen.mjs";
-import { FINGERPRINT_MAX, KEPT_MAX, NOTE_MAX, REFUSED_MAX, cycleReport, ledgerLine, loadLedger, parseFindings, recentRecurrence, reportLines } from "../plugin/metrics/findings.mjs";
+import { FINGERPRINT_MAX, KEPT_MAX, NOTE_MAX, REFUSED_MAX, appendClose, closeRows, closeText, cycleReport, ledgerLine, loadLedger, parseFindings, recentRecurrence, reportLines } from "../plugin/metrics/findings.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
 const HASH = "a".repeat(40);
@@ -1613,4 +1613,196 @@ test("recent recurrence: the newest cycle the rows hold and the two before it, e
   assert.deepEqual(recentRecurrence([at(1, ["known-class"]), at(2, ["known-class"])], reg).cycles, [1, 2]);
   const none = recentRecurrence([], reg);
   assert.deepEqual([none.cycles, none.count("known-class"), none.names], [[], 0, []]);
+});
+
+// ------------------------------------------------------------------------------------------- the close --
+
+/** A project for `findings close`: the config, the registry, a ledger of `ledger` rows, and a kept folder beside it. @param {unknown[]} [ledger] */
+function closing(ledger = []) {
+  const r = repo();
+  r.put({ ...CONFIG, ".ennyn/classes.json": REGISTRY, ...(ledger.length ? { ".ennyn/findings.jsonl": `${ledger.map((x) => JSON.stringify(x)).join("\n")}\n` } : {}) });
+  const kept = realpathSync(mkdtempSync(join(tmpdir(), "en-findings-kept-")));
+  /** Writes a rows file in the kept folder, as given when text. @param {string} name @param {unknown[] | string} rows */
+  const rows = (name, rows) => {
+    writeFileSync(join(kept, name), typeof rows === "string" ? rows : `${rows.map((x) => JSON.stringify(x)).join("\n")}\n`);
+    return join(kept, name);
+  };
+  const ledgerText = () => {
+    try {
+      return readFileSync(join(r.dir, ".ennyn", "findings.jsonl"), "utf8");
+    } catch {
+      return null;
+    }
+  };
+  /** @param {string[]} args */
+  const close = (...args) => spawnSync(process.execPath, [CLI, "findings", "close", ...args], { cwd: r.dir, encoding: "utf8" });
+  return { ...r, kept, rows, ledgerText, close };
+}
+/** A row of the closed cycle, 17, with a class the registry holds and its outcome set. @param {string} id @param {Record<string, unknown>} [over] */
+const kept = (id, over = {}) => row({ cycle: 17, id, task: "close-task", class: ["known-class"], fingerprint: `a cause of ${id}`, outcome: "fixed-test", ...over });
+
+test("findings close: what cycle 62's closing found after its append is refused before it, each by its file, line and id, and nothing is appended", () => {
+  const c = closing([row({ class: ["known-class"], outcome: "fixed" })]);
+  const before = c.ledgerText();
+  const good = c.rows("t1-author.jsonl", [kept("c17-t1-author-r0-01")]);
+  const bad = c.rows("t2-code.jsonl", [
+    kept("c17-t2-code-r1-01", { fingerprint: "f".repeat(FINGERPRINT_MAX + 1) }),
+    kept("c17-t2-code-r1-02", { fingerprint: "one cause twice" }),
+    kept("c17-t2-code-r2-01", { fingerprint: "one cause twice" }),
+    kept("c17-t2-code-r2-02", { outcome: "open" }),
+    kept("c17-t2-code-r2-03", { class: ["new: nobody linked this"] }),
+    kept("c17-t2-code-r2-04", { class: ["new: a linked name", "new: Other Class"] }),
+  ]);
+  for (const dry of [["--dry-run"], []]) {
+    const r = c.close("--cycle", "17", ...dry, good, bad);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(c.ledgerText(), before, "one refused row: nothing appended, the good file's row neither");
+    const out = r.stdout.split("\n");
+    assert.deepEqual(out.filter((l) => l.startsWith("✗")), [
+      `✗ ${bad} line 1 (c17-t2-code-r1-01): fingerprint must be one plain line of at most ${FINGERPRINT_MAX} characters`,
+      `✗ ${bad} line 4 (c17-t2-code-r2-02): outcome is open: the close appends rows whose outcome is set`,
+      `✗ ${bad} line 5 (c17-t2-code-r2-03): "new: nobody linked this" leads to no registry entry: link it to one, or add the class, first`,
+      "✗ same fingerprint, no dupOf, in cycle 17: c17-t2-code-r1-02, c17-t2-code-r2-01: a dupOf, or words of its own for another defect",
+    ]);
+    assert.ok(out.includes(`${good}: rows 1`) && out.includes(`${bad}: rows 6`), r.stdout);
+    assert.equal(r.stderr, "ennyn findings close: refused: nothing appended to .ennyn/findings.jsonl\n");
+  }
+  // Fixed as the closing fixed them: a shorter fingerprint, a dupOf, the outcome, the name linked.
+  c.rows("t2-code.jsonl", [
+    kept("c17-t2-code-r1-01", { fingerprint: "f".repeat(FINGERPRINT_MAX) }),
+    kept("c17-t2-code-r1-02", { fingerprint: "one cause twice" }),
+    kept("c17-t2-code-r2-01", { fingerprint: "one cause twice", dupOf: "c17-t2-code-r1-02" }),
+    kept("c17-t2-code-r2-02", { outcome: "fixed" }),
+    kept("c17-t2-code-r2-03", { class: ["new: a linked name"] }),
+  ]);
+  const r = c.close("--cycle", "17", good, bad);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(c.ledgerText()?.split("\n").filter(Boolean).length, 7);
+});
+
+test("findings close: rows that pass go under the ledger's as LF lines whatever a file held, a dry run writes nothing, and a second run appends nothing", () => {
+  const first = row({ class: ["known-class"], outcome: "fixed" });
+  const c = closing();
+  // A ledger whose last line was cut short of its line end; CRLF, a byte order mark and no last line end in the files.
+  writeFileSync(join(c.dir, ".ennyn", "findings.jsonl"), JSON.stringify(first));
+  const a = c.rows("a.jsonl", `\uFEFF${JSON.stringify(kept("c17-t1-code-r1-01"))}\r\n\r\n${JSON.stringify(kept("c17-t1-code-r1-02", { dupOf: "c16-t1-code-r1-01", outcome: "fixed" }))}\r\n`);
+  const b = c.rows("b.jsonl", JSON.stringify(kept("c17-t1-sec-r1-01", { class: ["new: Known Class"] })));
+  const empty = c.rows("c.jsonl", "");
+  const dry = c.close("--cycle", "17", "--dry-run", a, b, empty);
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would append 3 rows of cycle 17 to \.ennyn\/findings\.jsonl; --dry-run: nothing written$/m);
+  assert.equal(c.ledgerText(), JSON.stringify(first), "a dry run writes nothing");
+  const wet = c.close("--cycle", "17", a, b, empty);
+  assert.equal(wet.status, 0, wet.stdout + wet.stderr);
+  assert.match(wet.stdout, /^appended 3 rows of cycle 17 to \.ennyn\/findings\.jsonl$/m);
+  const want = [first, kept("c17-t1-code-r1-01"), kept("c17-t1-code-r1-02", { dupOf: "c16-t1-code-r1-01", outcome: "fixed" }), kept("c17-t1-sec-r1-01", { class: ["new: Known Class"] })];
+  assert.equal(c.ledgerText(), `${want.map((x) => JSON.stringify(x)).join("\n")}\n`, "LF, no byte order mark, no blank line, the cut line closed");
+  const again = c.close("--cycle", "17", a, b);
+  assert.equal(again.status, 1);
+  assert.equal(again.stdout.split("\n").filter((l) => l.startsWith("✗")).length, 3, again.stdout);
+  assert.match(again.stdout, new RegExp(`^✗ ${b} line 1 \\(c17-t1-sec-r1-01\\): the id is in \\.ennyn/findings\\.jsonl already: appended before; id is there twice$`, "m"));
+  assert.equal(c.ledgerText()?.split("\n").filter(Boolean).length, 4);
+  // Files with no row: nothing to do, and nothing written.
+  const none = c.close("--cycle", "17", empty);
+  assert.deepEqual([none.status, none.stdout.split("\n").at(-2)], [0, "no row in the files: nothing to append"]);
+});
+
+test("findings close: --commit sets the hash on that task's fixed rows that hold none, and on nothing else", () => {
+  const c = closing();
+  const f = c.rows("t.jsonl", [
+    kept("c17-t1-code-r1-01"),
+    kept("c17-t1-code-r1-02", { outcome: "fixed" }),
+    kept("c17-t1-code-r1-03", { commit: "1234567" }),
+    kept("c17-t1-code-r1-04", { outcome: "refuted" }),
+    kept("c17-t1-code-r1-05", { outcome: "node:later" }),
+    kept("c17-t2-code-r1-01", { task: "other-task" }),
+  ]);
+  const r = c.close("--cycle", "17", "--commit", "close-task=abcdef1,absent-task=fedcba9", f);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes("commit abcdef1 set on 2 fixed rows of close-task\n") && r.stdout.includes("commit fedcba9 set on 0 fixed rows of absent-task\n"), r.stdout);
+  const commits = (c.ledgerText() ?? "").split("\n").filter(Boolean).map((l) => JSON.parse(l).commit);
+  assert.deepEqual(commits, ["abcdef1", "abcdef1", "1234567", null, null, null]);
+  for (const bad of ["close-task", "=abcdef1", "close-task=abc", "close-task=ABCDEF1", "a b=abcdef1", "close-task=abcdef1,close-task=1234567"]) {
+    const u = c.close("--cycle", "17", "--commit", bad, f);
+    assert.equal(u.status, 2, bad);
+    assert.match(u.stderr, /--commit/, bad);
+  }
+});
+
+test("findings close: a row of another cycle, a ledger that holds a refused row, a file not there or not UTF-8 and a registry with a problem each refuse, and nothing is appended", () => {
+  const c = closing([row({ class: ["known-class"], outcome: "fixed" })]);
+  const before = c.ledgerText();
+  const good = c.rows("good.jsonl", [kept("c17-t1-code-r1-01")]);
+  const refused = (/** @type {string[]} */ args, /** @type {RegExp} */ said) => {
+    const r = c.close("--cycle", "17", ...args);
+    assert.equal(r.status, 1, `${args}: ${r.stdout}`);
+    assert.match(r.stdout, said);
+    assert.equal(c.ledgerText(), before);
+  };
+  refused([good, c.rows("other.jsonl", [kept("c18-t1-code-r1-01", { cycle: 18 })])], /\(c18-t1-code-r1-01\): the close is of cycle 17: a row of another cycle is closed with its own$/m);
+  refused([good, c.rows("broken.jsonl", "{ not json\n")], /broken\.jsonl line 1: the line does not parse$/m);
+  refused([good, join(c.kept, "absent.jsonl")], /^✗ .*absent\.jsonl is not there$/m);
+  // Past the ledger's KEPT_MAX, every refusal still names its row: cycle 62's kept files held 21 open rows.
+  const many = c.close("--cycle", "17", c.rows("many.jsonl", Array.from({ length: KEPT_MAX + 5 }, (_, i) => kept(`c17-t1-code-r1-${String(i + 1).padStart(2, "0")}`, { outcome: "open" }))));
+  assert.equal(many.stdout.split("\n").filter((l) => /^✗ .*many\.jsonl line \d+ \(c17-t1-code-r1-\d+\): outcome is open/.test(l)).length, KEPT_MAX + 5, many.stdout);
+  assert.doesNotMatch(many.stdout, /more refused/);
+  writeFileSync(join(c.kept, "latin.jsonl"), Buffer.from([0x7b, 0xe9, 0x7d, 0x0a]));
+  refused([good, join(c.kept, "latin.jsonl")], /latin\.jsonl: the file is not valid UTF-8$/m);
+  c.put({ ".ennyn/classes.json": "{" });
+  refused([good], /^✗ the class registry could not be read, or holds a problem: /m);
+  c.put({ ".ennyn/classes.json": REGISTRY });
+  writeFileSync(join(c.dir, ".ennyn", "findings.jsonl"), `${before}${JSON.stringify(row({ id: "c16-t1-code-r1-09", severity: "urgent" }))}\n`);
+  const r = c.close("--cycle", "17", good);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^✗ \.ennyn\/findings\.jsonl line 2 \(c16-t1-code-r1-09\): severity must be one of /m);
+  assert.equal(c.ledgerText()?.split("\n").filter(Boolean).length, 2, "a ledger a count reads as `?` takes no rows");
+  // A ledger row refused for a dupOf that names no row is refused, even when a file brings the row it names: joined, it would pass.
+  writeFileSync(join(c.dir, ".ennyn", "findings.jsonl"), `${before}${JSON.stringify(row({ id: "c16-t1-code-r1-09", class: ["known-class"], outcome: "fixed", dupOf: "c17-t1-code-r1-01" }))}\n`);
+  const ahead = c.close("--cycle", "17", good);
+  assert.equal(ahead.status, 1, ahead.stdout);
+  assert.match(ahead.stdout, /^✗ \.ennyn\/findings\.jsonl line 2 \(c16-t1-code-r1-09\): dupOf names no row$/m);
+  assert.equal(c.ledgerText()?.split("\n").filter(Boolean).length, 2);
+});
+
+test("findings close: a close that refused anything holds no row to append, and appending it writes nothing", () => {
+  const c = closing();
+  const config = loadConfig({ cwd: c.dir });
+  const files = [c.rows("t.jsonl", [kept("c17-t1-code-r1-01"), kept("c17-t1-code-r1-02", { outcome: "open" })])];
+  const close = closeRows({ cwd: c.dir, config, cycle: 17, files });
+  assert.deepEqual([close.refusedCount, close.rows], [1, []], "the valid row is held back with the refused one");
+  appendClose(c.dir, close);
+  appendClose(c.dir, { ...close, rows: [kept("c17-t1-code-r1-01")] });
+  assert.equal(c.ledgerText(), null, "a refused close writes nothing, whatever rows it is handed");
+  const fine = closeRows({ cwd: c.dir, config, cycle: 17, files: [c.rows("u.jsonl", [kept("c17-t1-code-r1-01")])] });
+  appendClose(c.dir, fine);
+  assert.equal(c.ledgerText(), closeText(fine));
+});
+
+test("findings close: a fingerprint shared with a row of another cycle is said, not refused, as the ledger says it; one of the closed cycle in the ledger refuses", () => {
+  const c = closing([row({ class: ["known-class"], outcome: "fixed", fingerprint: "seen before" })]);
+  const f = c.rows("t.jsonl", [kept("c17-t1-code-r1-01", { fingerprint: "seen before" })]);
+  const r = c.close("--cycle", "17", f);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^! same fingerprint as a row of another cycle, no dupOf: c16-t1-code-r1-01, c17-t1-code-r1-01$/m);
+  // A later append of the same cycle (a fix: commit's rows) meets the rows appended before.
+  const later = c.rows("fix.jsonl", [kept("c17-t9-code-r1-01", { fingerprint: "seen before" })]);
+  const again = c.close("--cycle", "17", later);
+  assert.equal(again.status, 1);
+  assert.match(again.stdout, /^✗ same fingerprint, no dupOf, in cycle 17: c16-t1-code-r1-01, c17-t1-code-r1-01, c17-t9-code-r1-01: /m);
+});
+
+test("findings close: the command's usage: the verb, --cycle and at least one file are asked for", () => {
+  const c = closing();
+  const f = c.rows("t.jsonl", [kept("c17-t1-code-r1-01")]);
+  const usage = (/** @type {string[]} */ args, /** @type {RegExp} */ said) => {
+    const r = spawnSync(process.execPath, [CLI, "findings", ...args], { cwd: c.dir, encoding: "utf8" });
+    assert.equal(r.status, 2, `${args}: ${r.stderr}`);
+    assert.match(r.stderr, said);
+  };
+  usage(["open", f], /^findings: unknown verb "open"/);
+  usage(["close", f], /^--cycle is required/);
+  usage(["close", "--cycle", "0", f], /^--cycle must be a whole number from 1 to 9999/);
+  usage(["close", "--cycle", "17"], /^findings close needs the kept rows files/);
+  usage(["close", "--cycle", "17", "--json", f], /^unknown option --json/);
+  assert.equal(c.ledgerText(), null);
 });

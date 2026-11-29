@@ -511,6 +511,15 @@ const CASES = [
   { args: ["convergence", "--cycle", "1", "--from", FIRST, "--json"] },
   { args: ["convergence", "--cycle", "1", "--from", FIRST], cwd: "src", first: true },
   { args: ["convergence", "--cycle", "1"], outside: true },
+  // The close reads the config, the registry, the ledger and the rows file: one that cannot be read refuses, never reads as no rows.
+  {
+    args: ["findings", "close", "--cycle", "1", ".git/rows.jsonl"],
+    writes: true,
+    setup: (repo) =>
+      put(repo, {
+        ".git/rows.jsonl": `${JSON.stringify({ cycle: 1, task: "add", round: 1, id: "c1-add-3", severity: "low", class: ["add-loses-numbers"], source: "first-write", caughtBy: "review", dupOf: null, fingerprint: "sum kept as text", input: "use", outcome: "fixed", commit: null, bornIn: null, file: "src/add.js", line: 1 })}\n`,
+      }),
+  },
   { args: ["core", "--json"] },
   // The metrics log holds one budget record with no mark: the security audit is due, and the paths are read.
   { args: ["audit"] },
