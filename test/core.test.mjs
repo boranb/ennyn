@@ -758,6 +758,122 @@ test("files: /dev/null reads as empty, as Claude Code reads a file linked to it"
   assert.equal(readIfThere("/dev/null"), "");
 });
 
+/**
+ * Runs `fn` with one node:fs function of core/files.mjs replaced, put back afterwards (core/files.mjs imports them
+ * by name: syncBuiltinESMExports carries the stand-in there).
+ * @param {"fstatSync" | "lstatSync" | "openSync"} name @param {(real: any) => any} make @param {() => void} fn
+ */
+async function withFs(name, make, fn) {
+  const fs = /** @type {any} */ ((await import("node:fs")).default);
+  const { syncBuiltinESMExports } = await import("node:module");
+  const real = fs[name];
+  fs[name] = make(real);
+  syncBuiltinESMExports();
+  try {
+    fn();
+  } finally {
+    fs[name] = real;
+    syncBuiltinESMExports();
+  }
+}
+
+test("files audit: what readIfThere answers at its edges, a path the user named, a file gone between the look and the open, and the path named once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "en-files-edges-"));
+  // A path the user named that is not there is no file, as a project path is.
+  assert.equal(readIfThere(join(dir, "none"), { given: true }), null);
+  writeFileSync(join(dir, "g"), "given\n");
+  assert.equal(readIfThere(join(dir, "g"), { given: true }), "given\n");
+  // A refusal names the path once.
+  writeFileSync(join(dir, "big"), "x".repeat(11));
+  assert.throws(() => readIfThere(join(dir, "big"), { limit: 10 }), (/** @type {Error} */ e) => e.message === `${join(dir, "big")} could not be read: EFBIG: larger than 10 bytes`);
+  // Read in 64 KiB parts: a limit the parts reach exactly still sees the byte past it.
+  writeFileSync(join(dir, "parts"), "p".repeat(128 * 1024 + 1));
+  assert.throws(() => readIfThere(join(dir, "parts"), { limit: 128 * 1024 }), /EFBIG: larger than 131072 bytes/);
+  assert.equal(readIfThere(join(dir, "parts"), { limit: 128 * 1024, head: true })?.length, 128 * 1024);
+  // Gone between the look and the open: nothing there.
+  await withFs("openSync", (real) => (/** @type {any[]} */ ...a) => (a[0] === join(dir, "g") ? (() => { throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" }); })() : real(...a)), () => {
+    assert.equal(readIfThere(join(dir, "g")), null);
+  });
+  // Looked at again through the descriptor: what the open reached is no regular file, so it is refused.
+  await withFs("fstatSync", (real) => (/** @type {any[]} */ ...a) => Object.assign(real(...a), { isFile: () => false }), () => {
+    assert.throws(() => readIfThere(join(dir, "g")), (/** @type {any} */ e) => e.code === "ENOTREG" && e.message.startsWith(`${join(dir, "g")} could not be read: ENOTREG`));
+  });
+});
+
+test("files audit: below the root, a name that starts with two dots stays inside, a link is found where it stands, and an unreadable folder is said", (t) => {
+  const { leavesRoot, linkBelow, readRegular, readTail } = /** @type {any} */ (filesModule);
+  assert.equal(leavesRoot("/r/p", "/r/p/..x/y"), false);
+  assert.equal(leavesRoot("/r/p", "/r/p/../x"), true);
+  assert.equal(leavesRoot("/r/p", "/r/px/y"), true);
+  const root = mkdtempSync(join(tmpdir(), "en-files-below-"));
+  mkdirSync(join(root, "d"));
+  writeFileSync(join(root, "d", "f"), "0123456789");
+  symlinkSync(join(root, "d"), join(root, "l"));
+  // By default the last component is looked at too.
+  assert.equal(linkBelow(root, join(root, "l")), "l");
+  assert.equal(linkBelow(root, join(root, "l"), { last: false }), null);
+  assert.equal(linkBelow(root, join(root, "d", "f")), null);
+  // Nothing there is null; a limit is kept to the byte; the tail is the end of the file.
+  assert.equal(readRegular(root, join(root, "d", "none")), null);
+  assert.equal(readRegular(root, join(root, "d", "f"), { limit: 10 })?.toString(), "0123456789");
+  assert.throws(() => readRegular(root, join(root, "d", "f"), { limit: 9 }), (/** @type {any} */ e) => e.code === "EFBIG" && e.message === `${join(root, "d", "f")} could not be read: EFBIG: larger than 9 bytes`);
+  assert.deepEqual(readTail(root, join(root, "d", "f"), 3), { bytes: Buffer.from("789"), size: 10 });
+  if (process.getuid?.() === 0) return t.skip("root reads any folder");
+  mkdirSync(join(root, "locked"));
+  writeFileSync(join(root, "locked", "c"), "x");
+  chmodSync(join(root, "locked"), 0o000);
+  try {
+    assert.throws(() => readRegular(root, join(root, "locked", "c")), /locked\/c could not be read: EACCES/);
+    // A component that cannot be looked at is no answer that no link is there.
+    assert.throws(() => linkBelow(root, join(root, "locked", "c")), /EACCES/);
+  } finally {
+    chmodSync(join(root, "locked"), 0o755);
+  }
+});
+
+test("files audit: a FIFO or a link the look missed is refused at the open, never waited on or followed", async (t) => {
+  const { readRegular, writeState } = /** @type {any} */ (filesModule);
+  const root = mkdtempSync(join(tmpdir(), "en-files-open-"));
+  const away = mkdtempSync(join(tmpdir(), "en-files-open-away-"));
+  writeFileSync(join(away, "victim"), "mine\n");
+  symlinkSync(join(away, "victim"), join(root, "l"));
+  // The look at each component sees no link (a link put there after it): the open itself refuses to follow.
+  await withFs("lstatSync", (real) => (/** @type {any[]} */ ...a) => Object.assign(real(...a), { isSymbolicLink: () => false }), () => {
+    assert.throws(() => readRegular(root, join(root, "l")), /could not be read: l is a symbolic link/);
+    assert.throws(() => writeState(root, join(root, "l"), "x\n", "append"), /was not written: l is a symbolic link/);
+  });
+  assert.equal(readFileSync(join(away, "victim"), "utf8"), "mine\n");
+  if (process.platform === "win32") return t.skip("no FIFO");
+  assert.equal(spawnSync("mkfifo", [join(root, "p")]).status, 0);
+  assert.throws(() => readRegular(root, join(root, "p")), /p could not be read: it is no regular file/);
+  assert.throws(() => writeState(root, join(root, "p"), "x\n", "append"), /p was not written: it is no regular file/);
+});
+
+test("files audit: a replace that fails leaves no temporary file; a write through a linked folder makes nothing outside", () => {
+  const { writeState } = /** @type {any} */ (filesModule);
+  const root = mkdtempSync(join(tmpdir(), "en-files-write-"));
+  const away = mkdtempSync(join(tmpdir(), "en-files-write-away-"));
+  mkdirSync(join(root, "s", "dir"), { recursive: true });
+  writeFileSync(join(root, "s", "dir", "keep"), "k");
+  assert.throws(() => writeState(root, join(root, "s", "dir"), "x\n", "replace"));
+  assert.deepEqual(readdirSync(join(root, "s")), ["dir"]);
+  symlinkSync(away, join(root, "s", "out"));
+  assert.throws(() => writeState(root, join(root, "s", "out", "new", "x.json"), "x\n", "append"), /was not written: s\/out is a symbolic link/);
+  assert.deepEqual(readdirSync(away), []);
+});
+
+test("files audit: appendBounded cuts only past its bound, to the newer half, from the start of a line", () => {
+  const { appendBounded } = /** @type {any} */ (filesModule);
+  const box = mkdtempSync(join(tmpdir(), "en-files-bounded-"));
+  const at = join(box, "at.jsonl");
+  // Ten lines of 10 bytes: at the bound exactly nothing is cut.
+  for (let i = 0; i < 10; i++) appendBounded(box, at, `abcdefgh${i}\n`, 100);
+  assert.equal(readFileSync(at, "utf8").split("\n").length - 1, 10);
+  // One more under a bound of 105: 110 bytes, past it; the newer 52 bytes, from the first line start in them, stay.
+  appendBounded(box, at, "abcdefghX\n", 105);
+  assert.equal(readFileSync(at, "utf8"), "abcdefgh6\nabcdefgh7\nabcdefgh8\nabcdefgh9\nabcdefghX\n");
+});
+
 test("core: diffGroups splits a staged diff by size, in order: a file past DIFF_GROUP by the larger of its two sizes alone, the others together up to it and 500 paths", () => {
   const M = DIFF_GROUP;
   const changes = new Map([
