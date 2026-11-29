@@ -206,6 +206,11 @@ test("config: every path a config names stays in the project, whoever names the 
   // impact.twins: each directory of a pair is looked up below the project (a presence probe).
   for (const p of outside) assert.throws(own({ impact: { twins: [["src", p]] } }), refused("impact.twins[0][1]", p), JSON.stringify(p));
   assert.deepEqual(own({ impact: { twins: [["src/lib/engine", "server/lib"]] } })().impact.twins, [["src/lib/engine", "server/lib"]]);
+  // A twin is a pair of two directories: a flat list stopped S1, a pair of one named a twin `undefined/<file>`.
+  const notPair = `"impact.twins"[0] must be a pair of directories, such as ["src/lib", "server/lib"]`;
+  for (const twins of [["src", "lib"], [["src"]], [["a", "b", "c"]], [[1, 2]], [["src", ""]], [{}], [null]]) {
+    assert.throws(own({ impact: { twins } }), (e) => e instanceof ConfigError && e.problems[0] === notPair, JSON.stringify(twins));
+  }
   // Every spelling up to four characters from the ones that matter, against the reference.
   own({});
   let spellings = [""];
@@ -543,6 +548,45 @@ test("files: nothing there is false or null; there but not readable throws, on e
   } finally {
     chmodSync(join(dir, "locked"), 0o755);
   }
+});
+
+test("config audit: each enum, range, shape and URL rule takes its edge and refuses the value just past it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "en-cfg-edges-"));
+  const load = (/** @type {Record<string, unknown>} */ override) => loadConfig({ cwd: dir, env: {}, override });
+  // [override, the one problem it must give]; null: it loads.
+  /** @type {[Record<string, unknown>, RegExp | null][]} */
+  const cells = [
+    [{ graph: { fields: { durum: "status" }, exports: { archived: "archived" } } }, null],
+    [{ commitMsg: { subjectMax: [90] } }, /^"commitMsg\.subjectMax" must be number, got array$/],
+    [{ commitMsg: { style: "focused" } }, /^"commitMsg\.style" must be "normal" or "terse"$/],
+    [{ context: { afterCycle: "compact" } }, null],
+    [{ context: { afterCycle: "later" } }, /^"context\.afterCycle" must be/],
+    [{ push: { mode: "after-closing" } }, null],
+    [{ push: { mode: "always" } }, /^"push\.mode" must be/],
+    [{ commitMsg: { types: ["feat!", "fix"] } }, /^"commitMsg\.types" entries must be single words.*feat!$/],
+    [{ commitMsg: { fixType: "fix!" } }, /^"commitMsg\.fixType" must be a single word/],
+    [{ planner: { splitAbove: 0.5 } }, null],
+    [{ planner: { splitAbove: 0 } }, /^"planner\.splitAbove" must be a number above 0, or null$/],
+    [{ security: { everyCycles: 100 } }, null],
+    [{ security: { everyCycles: 101 } }, /^"security\.everyCycles" must be a whole number from 0 to 100$/],
+    [{ security: { everyCycles: 2.5 } }, /^"security\.everyCycles" must be a whole number from 0 to 100$/],
+    [{ security: { deps: { allow: ["left-pad@1.3.0"] } } }, null],
+    [{ security: { deps: { allow: ["left-pad@1.3.0@"] } } }, /^"security\.deps\.allow" entries must be "name@version"$/],
+    [{ security: { deps: { advisories: "https://osv.example.test/" } } }, /^"security\.deps\.advisories" must be an origin/],
+    [{ security: { deps: { advisories: "https://osv.example.test/v1" } } }, /^"security\.deps\.advisories" must be an origin/],
+    [{ security: { deps: { registries: { "https://registry.example.test/npm": null } } } }, null],
+    [{ security: { deps: { registries: { "https://user:secret@registry.example.test": null } } } }, /^"security\.deps\.registries": "https:\/\/user:secret@registry\.example\.test" must be a registry URL/],
+    [{ security: { deps: { registries: { "https://user@registry.example.test": null } } } }, /^"security\.deps\.registries": "https:\/\/user@registry\.example\.test" must be a registry URL/],
+  ];
+  for (const [override, problem] of cells) {
+    const label = JSON.stringify(override);
+    if (problem === null) {
+      assert.doesNotThrow(() => load(override), label);
+      continue;
+    }
+    assert.throws(() => load(override), (e) => e instanceof ConfigError && e.problems.length === 1 && problem.test(e.problems[0]), label);
+  }
+  assert.equal(load({ graph: { fields: { durum: "status" } } }).graph.fields.durum, "status");
 });
 
 test("config: impact.referenceTimeout is whole seconds from 1 to 3600", () => {

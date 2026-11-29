@@ -424,6 +424,10 @@ export function configFrom(text, { cwd, configPath, override }) {
   // No other path does: a metrics log named .git/config or .git/hooks/commit-msg would be written into git's own files.
   // impact.twins: pairs of directories, each looked up below the project like a path key.
   const twins = /** @type {unknown[]} */ (/** @type {any} */ (cfg).impact.twins);
+  // A pair is two directories: a flat list or a pair of one stops S1 (`ennyn impact`) or names a twin `undefined/<file>`.
+  twins.forEach((pair, i) => {
+    if (!Array.isArray(pair) || pair.length !== 2 || pair.some((d) => typeof d !== "string" || d === "")) problems.push(`"impact.twins"[${i}] must be a pair of directories, such as ["src/lib", "server/lib"]`);
+  });
   const twinPaths = twins.flatMap((pair, i) => (Array.isArray(pair) ? pair.map((v, j) => [`impact.twins[${i}][${j}]`, v]) : []));
   // A log is appended to: no other path key may name its file (the handoff, the graph, the ceiling registry, the other log).
   for (const [key, value] of [...PATH_KEYS.map((k) => [k, valueOf(cfg, k)]), ...twinPaths]) {
