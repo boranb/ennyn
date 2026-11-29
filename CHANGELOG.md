@@ -3,6 +3,9 @@
 ## Unreleased
 
 - On Linux the heavy-job lock reads a process reaped while its /proc stat is read (ESRCH, or state X) as gone instead of running; before, such a holder or waiter held its place one look longer, and a queue ticket could be kept by a later process given its pid.
+- paths.stateDir must be .git/ennyn or a folder below it: a name git uses in its own directory (.git/index.lock, .git/packed-refs, .git/refs/heads) made git's add, commit, status or gc fail once Ennyn wrote there. **Upgrading:** a config that names any other folder (for example .git/state) no longer loads; move Ennyn's files from that folder into .git/ennyn (or a folder below it), then set the key to that folder. Until then every command stops at the config, and the commit-msg hook lets commits through unchecked, saying so on each one.
+- The measured-claims gate also reads both READMEs, the skills and every module comment: a version claim there names where it was measured.
+- The eval self-test's git run no longer plants a memory marker that could never load, refuses to start on a planted marker no control must carry, and writes its remaining limits in its header and DESIGN.md.
 
 ## 0.1.2 (2026-11-28)
 

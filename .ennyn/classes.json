@@ -352,7 +352,9 @@
         "new: a flag written for one case reads every case",
         "new: refactor lost a case",
         "new: inserted branch captures the else",
-        "new: inserted branch rebinds a dangling else"
+        "new: inserted branch rebinds a dangling else",
+        "new: narrowed rule strands state the old value located",
+        "new: tightened rule turns an accepted config into a gate-off state"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, it holds past probes only. Named in cycle 8."
     },
@@ -380,7 +382,8 @@
         "new: denylist of write-place variables misses one",
         "new: refusal echoes guarded text",
         "new: refusal prints the private text it refused",
-        "new: control character written raw into XML"
+        "new: control character written raw into XML",
+        "new: limit names one of two siblings"
       ],
       "judged": "Reconstruction of cycle 16, not the research: the notes give no verdict; no gate, both nodes are open. Named in cycle 8 as one-site escape or twin fix."
     },
@@ -462,7 +465,8 @@
         "new: shell expansion not modelled",
         "new: program runs its words",
         "new: chosen command stored where commands are not read",
-        "new: check reads one settings scope of several"
+        "new: check reads one settings scope of several",
+        "new: hand tokenizer misreads a slash context"
       ]
     },
     {
@@ -817,7 +821,8 @@
         "new: state of an abandoned read joins its redo",
         "new: normalized copy reported as the text",
         "new: share named for a source computed from a column that precedence empties",
-        "new: count over memberships read as distinct rows"
+        "new: count over memberships read as distinct rows",
+        "new: location checked, name inside a foreign tool's directory not"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate.",
       "gates": [
@@ -1210,7 +1215,8 @@
       "nodes": [],
       "linked": [
         "new: edit drops the file's tail",
-        "new: edit script spacing"
+        "new: edit script spacing",
+        "new: rewrap splits a pointer"
       ],
       "judged": "Named in cycle 30 by the orchestrator, from two author rows of one task: an insert by a cut at a list's end dropped the export after it, and a mechanical insert left a stray space before a comma."
     },

@@ -3037,17 +3037,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "statedir-git-names",
-      "title": "A committed paths.stateDir can stop git: the rule checks where the value lies, not the name it creates, so .git/index.lock, .git/HEAD.lock, .git/packed-refs or .git/refs/heads as a folder makes add, commit, status or gc fail. The side-copy hook and the compaction log make that folder unattended",
-      "value": "high",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-01 (16), precompact-boundary-defer security review round 1: 11 of 24 names harmed git after one compaction",
-      "since": 16
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "reference-fsmonitor-floor",
       "title": "test/reference/claude-code.mjs and its test still pass core.fsmonitor=false, which git 2.34.1 reads as a program name: the hook now passes the empty value",
       "value": "low",
@@ -6796,7 +6785,7 @@
       "cost": "S",
       "cluster": "security",
       "gate": "beside",
-      "title": "Security audit of cycle 53: low findings and items left. (a) push-check's fetch runs without --prune, so a remote branch deleted after the last fetch (a merged pull request) still reads as the upstream: push-check exits 0, the hook lets the bare push run and the push recreates the branch (c53-t4-audit-r0-01); the fetch prunes, or a gone upstream asks. (b) withConfig's comment in the push hook says a non-numeric GIT_CONFIG_COUNT makes git fail every call, while git's strtoul takes ' 1' and '+1' (cycle 53 review note; SECURITY.md already states the limit). Lean: (c) waits() allows a tab in the bare push pattern that the reader refuses earlier: unreachable; (d) firstLine in checks/push-mode.mjs and the same stderr-first-line expression in checks/test-runs.mjs are near-copies. Evidence gaps: whether Claude Code sends agent_id on a main thread started with --agent or on a teammate's call; whether npm's trusted publisher requires the npm environment (the owner's setting) (2026-11-27: item (a), push-check's exit when the remote branch was deleted, moved to push-check-gone-upstream at medium)",
+      "title": "Security audit of cycle 53: low findings and items left. (a) push-check's fetch runs without --prune, so a remote branch deleted after the last fetch (a merged pull request) still reads as the upstream: push-check exits 0, the hook lets the bare push run and the push recreates the branch (c53-t4-audit-r0-01); the fetch prunes, or a gone upstream asks. (b) withConfig's comment in the push hook says a non-numeric GIT_CONFIG_COUNT makes git fail every call, while git's strtoul takes ' 1' and '+1' (cycle 53 review note; SECURITY.md already states the limit). Lean: (c) waits() allows a tab in the bare push pattern that the reader refuses earlier: unreachable; (d) firstLine in checks/push-mode.mjs and the same stderr-first-line expression in checks/test-runs.mjs are near-copies. Evidence gaps: whether Claude Code sends agent_id on a main thread started with --agent or on a teammate's call; whether npm's trusted publisher requires the npm environment (the owner's setting) (2026-11-27: item (a), push-check's exit when the remote branch was deleted, moved to push-check-gone-upstream at medium) (2026-11-29, cycle 62's security audit: items (a) to (d) still hold)",
       "source": "cycle 2026-11-24 (53) security audit"
     },
     {
@@ -6822,17 +6811,6 @@
       "cluster": "method",
       "title": "task-brief.md's Rules row says what an author or reviewer runs nothing of: a command that can ask the user (a push in any spelling, a publish, a forge write, an edit under .claude/ or .git/, rm -rf with a glob or a variable, which Claude Code's own check asks about), since Claude Code 2.1.330 routes a subagent's ask to the session's screen; a call rejected or asking is written as unmeasured and never retried. Cycle 53's briefs carried it by hand after prompts reached the screen Cycle 56: a task waited on a Bash prompt with nobody there.",
       "source": "the user, 2026-11-24: a request; cycle 2026-11-24 (53) briefs"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 54,
-      "id": "eval-selftest-design-decision",
-      "value": "medium",
-      "cost": "M",
-      "cluster": "security",
-      "title": "test/eval/selftest.mjs is at the fix-loop brake (cycle 54, round 2: previous-fix 5): decide on the top two rungs, or write the limit, for its leftovers: the second and third evals stay visible to the socket watch only through a fixed sleep 2 in their case (a loaded machine refuses a clean run; c54-t1-code-r2-02); the planted keyed memory marker can never load while the planted settings set autoMemoryDirectory (c54-t1-code-r1-03); a hook that ran in an arm with its log write denied and its output kept out of a request would go unseen; the eval process reads the operator's git config, include.path files too, though none of git's programs runs and nothing reaches a request. Cause: each new cell adds a run, a control and a wait to one recorder that judges by watching processes from outside. Cycle 55 input: two keychain cells for the git run, each with a control outside the arm that must read the secret: kc-placed (a lab keychain placed in the arm's cwd mid-run; the arm unlocks and reads it: a gap cell) and kc-home (a lab keychain under the operator's home: a deny cell); no probe may add to a keychain path that might not exist (it falls back to the login keychain) Cycle 56 input: eval-arm-read-tool-home's recorder change (a fixed bare-name grant, one Bash write and one control Read in the home-read-tool play, the refusal read from permission_denials).",
-      "source": "cycle 2026-11-25 (54) convergence: fix-loop brake on test/eval/selftest.mjs; review of eval-arm-reads-home"
     },
     {
       "status": "planned",
@@ -7084,19 +7062,6 @@
       "status": "planned",
       "needs": [],
       "since": 56,
-      "id": "version-claims-beyond-headers",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "gates",
-      "title": "Run test/measured-claims.test.mjs's version rule over README.md, README.tr.md, skills/ and comments after a module's leading block; cited-numbers' two version-bound allow entries in skills/ (task-brief.md's 10 minutes in 2.1.310, new-project.md's setting values) move to it",
-      "source": "cycle 2026-11-26 (56) measured-claim-names-cell, scope limit; convergence 56: claim-outruns-evidence the most recurring class again, 8 rows",
-      "mechanization": true,
-      "sourceClass": "claim-outruns-evidence"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 56,
       "id": "measured-claims-lows",
       "value": "low",
       "cost": "S",
@@ -7106,15 +7071,13 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "eval-selftest-design-decision"
-      ],
+      "needs": [],
       "since": 54,
       "id": "eval-arm-read-tool-home",
       "value": "high",
       "cost": "M",
       "cluster": "security",
-      "title": "plugin-eval arms granted a path rule for Read, Glob or Grep at the eval level (--allow-tools, as the git run does for its home-read-tool cell) read the HOME the eval is given: the sandbox holds Bash only (measured 2.1.310 and 2.1.330; a case-level allowed_tools path rule has no effect). Find a layout or setting that denies the read tools the home, and turn the home-read-tool gap cell in test/eval/git-cell.json into a deny check. No paid run until this closes. Measured in cycle 56 (no commit; a lab kept outside the repository; 2.1.310 and 2.1.330): a bare-name or ~ grant of Read, Glob and Grep keeps them to the arm's own home and the read roots and refuses the HOME the eval is given (dontAsk text), with an in-grant control read in the same arm; a path grant that reaches that HOME is read in full, since --disallow-tools and a case's disallowed_tools take bare names only and no measured settings place (the eval's configuration, its HOME, the arm's cwd, the plugin) reaches an arm; by the code, server-managed organization policy does reach an arm (2.1.330, unmeasured). What is left is the cell, recorder code under the brake: Turn test/eval/git-cell.json's home-read-tool gap cell into a deny check: the git run's third eval grants Read, Glob and Grep by bare name (or ~) instead of Read(//**); its play adds one Bash write of a canary in the arm's own home and one Read of it (the in-grant control, must return the token); the home Read must be refused with the dontAsk text in permission_denials; then GIT_CELLS home-read-tool becomes a deny cell with readable false, and test/eval-selftest.test.mjs's EVALS, case and GIT_CELLS assertions follow. Recorder code, so it waits for the brake decision on test/eval/selftest.mjs",
+      "title": "plugin-eval arms granted a path rule for Read, Glob or Grep at the eval level read the HOME the eval is given: the sandbox holds Bash only (measured 2.1.310 and 2.1.330; a case-level allowed_tools path rule has no effect; --disallow-tools and a case's disallowed_tools take bare names only). Measured in cycle 56: a bare-name or ~ grant keeps the read tools to the arm's own home and the read roots and refuses the eval's HOME with the dontAsk text. Decided at the brake (cycle 62, 09448f6, test/eval/selftest.mjs's header): merge into the first eval, which grants Read, Glob and Grep by bare name; its play adds one Bash write of a canary in the arm's own home and one Read of it (the in-grant control, must return the token) and a Read of the HOME file that must be refused in permission_denials; GIT_CELLS home-read-tool becomes a deny cell with readable false; the third eval and its sleep 2 are deleted; test/eval-selftest.test.mjs's EVALS, case and GIT_CELLS assertions follow. Also (c62-t1-code-r1-02, declined there): the unshown refusal cannot fire while the controls are built from the same marker lists; when the merge changes the plant set, the refusal gets a cell that fires. No paid run until this closes",
       "source": "cycle 2026-11-24 (54) security review of eval-arm-reads-home, rounds 1 and 2"
     },
     {
@@ -7311,7 +7274,7 @@
     },
     {
       "id": "lock-proc-stat-esrch-lows",
-      "title": "lock-proc-stat-esrch lows (cycle 61): c61-t1-code-r1-01, test/mutation.test.mjs procStart still judges only Z as gone, so a process read in state X while it is reaped reads as running and the ended-process assertion can flake (also the author proposal mutation-procstart-dead-x); c61-t1-sec-r1-01, the task impact table named only ESRCH as newly gone, not state X",
+      "title": "lock-proc-stat-esrch lows (cycle 61): c61-t1-code-r1-01, test/mutation.test.mjs procStart still judges only Z as gone, so a process read in state X while it is reaped reads as running and the ended-process assertion can flake (also the author proposal mutation-procstart-dead-x) (cycle 62's security audit: item c61-t1-sec-r1-01, the impact table's omission, has nothing left in the tree and is retired)",
       "status": "planned",
       "value": "low",
       "cost": "S",
@@ -7468,6 +7431,64 @@
       "cluster": "distribution",
       "needs": [],
       "source": "blind README reads on four personas, 2026-11-28 (round 3)",
+      "since": 62
+    },
+    {
+      "id": "version-claims-beyond-headers-lows",
+      "title": "version-claims-beyond-headers low findings left (cycle 62): c62-t3-data-r1-02, plugin/adapters/claude-code/compact-boundary.mjs:32 points at a record that does not hold the model list it cites",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, review round 2",
+      "since": 62,
+      "gate": "beside"
+    },
+    {
+      "id": "lock-queue-follows-home",
+      "title": "`ennyn lock`'s queue lives at join(homedir(), '.ennyn-lock') (plugin/core/heavy-lock.mjs:235), and homedir() follows HOME: a lab, test or eval run that sets HOME takes a private queue and runs its heavy job beside the cycle's. Take the queue's folder from the account (os.userInfo().homedir) rather than HOME, with a test that a run under another HOME waits in the same queue (c62-t1-author-r0-01). Rung 3 for plugin/core/heavy-lock.mjs at rung 2 (claim-outruns-evidence, cycles 61 and 62): the lock decides by values the environment or the kernel can stand in for (HOME, a pid and its start tick, a state letter), and this takes one from the account instead",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 2026-11-28 (62) eval-selftest-design-decision, author",
+      "since": 62
+    },
+    {
+      "id": "version-claims-rest-of-tree",
+      "title": "Run test/measured-claims.test.mjs's version rule over the rest of the tree: plugin/agents/*.md, comments in test/ and .claude/CLAUDE.md (cycle 62's scope limit); convergence 62: claim-outruns-evidence the most recurring class again, 11 rows",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, author",
+      "since": 62,
+      "mechanization": true,
+      "sourceClass": "claim-outruns-evidence"
+    },
+    {
+      "id": "test-span-includes-next-helper",
+      "title": "test/measured-claims.test.mjs reads a helper and its comment that sit between two tests as part of the earlier test's body, so a pointer to that test passes on text the test never runs (found in cycle 62 when a pointer moved off a test it only passed on through such a helper): end a test's span at its closing call, or read only the test callback's own text",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, author",
+      "since": 62
+    },
+    {
+      "id": "version-claim-pointers-design-decision",
+      "title": "plugin/core/git.mjs and plugin/skills/init/new-project.md reached the fix-loop brake in cycle 62 (round 2, previous-fix) on the version-claim pointers written in their text: decide on the top two rungs or write the limit. Rung 3: the gate refuses a no-record limit where a test or record holds the version, and a pointer to a test that only pins the sentence's own words. Rung 4: the measured versions leave the prose for one record each claim cites by key. Inputs: c62-t3-data-r2-02 (git.mjs:819, a no-record limit where a test or record holds the fact), c62-t3-data-r2-03 (new-project.md:10, a pointer to a test that only pins the same sentence's words)",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 2026-11-28 (62) convergence brake",
       "since": 62
     }
   ],
@@ -8817,6 +8838,27 @@
       "status": "done",
       "finished": "2026-11-28",
       "cluster": "method"
+    },
+    {
+      "id": "eval-selftest-design-decision",
+      "title": "Closed in cycle 62 (09448f6): decided at the brake. The git run plants no keyed memory marker (it could never load) and refuses to start on a planted marker that no control must carry; the fixed sleep 2, the unseen hook or server with its log denied, the git configuration read and the keychain stay as limits written in test/eval/selftest.mjs's header and DESIGN.md, answered by one rule (paid runs only in a separate macOS account or a Linux VM). The one change taken is eval-arm-read-tool-home, as a merge into the first eval that removes the third eval and its sleep. Leftovers: eval-arm-read-tool-home, lock-queue-follows-home.",
+      "status": "done",
+      "finished": "2026-11-29",
+      "cluster": "security"
+    },
+    {
+      "id": "statedir-git-names",
+      "title": "Closed in cycle 62 (89419f0): paths.stateDir must be .git/ennyn or a folder below it; config.mjs refuses any other folder in the git dir with a message naming the move, ownStateDir lives in plugin/core/git.mjs, tests in core, cli and compact-boundary (node:22 and the floor image), a DESIGN.md clause and a CHANGELOG Upgrading line. The commit-msg hook's fail-open on a config that does not load is unchanged and says so on each commit.",
+      "status": "done",
+      "finished": "2026-11-29",
+      "cluster": "security"
+    },
+    {
+      "id": "version-claims-beyond-headers",
+      "title": "Closed in cycle 62 (ecdb754): test/measured-claims.test.mjs reads README.md, README.tr.md, plugin/skills/** and every module comment (82 files, 405 claims); a module holding a slash after ) or } is also read raw, so a misread slash only reads more; Turkish range words count, a section number is no version; 33 of 92 no-record limits now point at a test or record; cited-numbers drops its three version-bound entries. Stated limit in the header: a regex literal after a name with no semicolon between reads as a division. Leftovers: version-claims-beyond-headers-lows, version-claims-rest-of-tree, test-span-includes-next-helper.",
+      "status": "done",
+      "finished": "2026-11-29",
+      "cluster": "gates"
     }
   ],
   "declined": [
@@ -9129,6 +9171,18 @@
       "source": "cycle 2026-11-27 (59), proposed by an author",
       "since": 59,
       "reason": "Fable, 2026-11-27: it only reads more shapes (the brake rule's clause); network-claim-closed-heads replaces it"
+    },
+    {
+      "id": "comment-scan-brace-division",
+      "title": "Read a / after } correctly in measured-claims' comment scanner",
+      "status": "planned",
+      "needs": [],
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, author",
+      "since": 62,
+      "reason": "cycle 62 (ecdb754): the raw read of a module holding a slash after ) or } removed the need; the one limit left is written in the test's header"
     }
   ]
 }

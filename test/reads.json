@@ -1,6 +1,6 @@
 {
  "version": 1,
- "code": "945087f0e9ad018748b47656053d47fcf8dad690593a71a62678d996a20784b2",
+ "code": "319f8d3a83e4aeefc6c4e9f854ace967bc5f44971b7a0f4120ff2e0c16809c7b",
  "tests": {
   "test/agents.test.mjs": {
    "reads": [
@@ -1932,6 +1932,8 @@
   "test/measured-claims.test.mjs": {
    "reads": [
     "DESIGN.md",
+    "README.md",
+    "README.tr.md",
     "SECURITY.md",
     "docs/acceptance.md",
     "docs/evidence.md",
@@ -1992,10 +1994,32 @@
     "plugin/setup/secret-setup.mjs",
     "plugin/setup/uninstall.mjs",
     "plugin/side-copy/map-path.mjs",
+    "plugin/skills/cycle/SKILL.md",
+    "plugin/skills/cycle/design-brief.md",
+    "plugin/skills/cycle/finding-schema.md",
+    "plugin/skills/cycle/handover.md",
+    "plugin/skills/cycle/impact-table.md",
+    "plugin/skills/cycle/journal.md",
+    "plugin/skills/cycle/lean-audit.md",
+    "plugin/skills/cycle/ledger-row.md",
+    "plugin/skills/cycle/one-task.md",
+    "plugin/skills/cycle/push.md",
+    "plugin/skills/cycle/report-formats.md",
+    "plugin/skills/cycle/task-brief.md",
+    "plugin/skills/init/SKILL.md",
+    "plugin/skills/init/agent-mode.md",
+    "plugin/skills/init/commit-convention.md",
+    "plugin/skills/init/gates.md",
+    "plugin/skills/init/graph.md",
+    "plugin/skills/init/new-project.md",
+    "plugin/skills/init/worktrees.md",
+    "test/classes.test.mjs",
     "test/cli.test.mjs",
     "test/clone-setup.test.mjs",
     "test/compact-boundary.test.mjs",
     "test/core.test.mjs",
+    "test/deps.test.mjs",
+    "test/engines.test.mjs",
     "test/hermetic.mjs",
     "test/hook.test.mjs",
     "test/hostile.mjs",
@@ -2003,12 +2027,14 @@
     "test/linux-run.mjs",
     "test/loosening.test.mjs",
     "test/measured-claims.test.mjs",
+    "test/plugin.test.mjs",
     "test/push-spellings.test.mjs",
     "test/reference.test.mjs",
     "test/reference/claude-code.json",
     "test/reference/npm.json",
     "test/reference/precompact.json",
     "test/reference/pretooluse.json",
+    "test/secret-setup.test.mjs",
     "test/setup.test.mjs",
     "test/worktrees.test.mjs"
    ],
@@ -2024,7 +2050,10 @@
     "plugin/plan",
     "plugin/scripts",
     "plugin/setup",
-    "plugin/side-copy"
+    "plugin/side-copy",
+    "plugin/skills",
+    "plugin/skills/cycle",
+    "plugin/skills/init"
    ],
    "unseen": []
   },
