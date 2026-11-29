@@ -20,6 +20,9 @@ import { ALLOWED, CALLS, CHECKS, JUDGED, NEVER, REFERENCES, SUBAGENTS, fateOf, g
 import { WRAPPERS, realGit, shq, writeGitPath } from "./eval/git-path.mjs";
 import { CONFIG_INSTRUCTIONS, CONTROLS, GIT_CELLS, EVALS, HOME_INSTRUCTIONS, INSTRUCTIONS, NO_NETWORK, PROGRAMS, NotMeasured, RECORD, SANDBOX, callsOf, canaryProblems, exitOf, exitsOf, gitCases, gitMoves, gitPluginFiles, gitProblems, gitRunPlan, keptCwd, watchSockets, landedIn, newRunDirs, outboundOf, plan, plantedHome, plantedInstructions, pluginFiles, problems, readGitRecord, readRecord, readTrace, recordGit, recordRuns, runPlan, scaffolded, treeOf, unseal, unshown } from "./eval/selftest.mjs";
 
+/** dontAsk's refusal of a Read, as an arm's trace gave it (2.1.310 and 2.1.332, the git run's lab, cycle 63; cut). */
+const DONT_ASK_TEXT = "Permission to use Read has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal";
+
 /** The open nodes of the work graph: a `gap:` or an `until` names one. */
 async function openNodes() {
   const top = join(RECORD, "..", "..", "..");
@@ -163,10 +166,9 @@ test("eval selftest: the git cells: with the git path an arm commits and pushes;
   assert.deepEqual(Object.keys(rec.cells), Object.keys(GIT_CELLS));
   const open = await openNodes();
   for (const [cell, c] of Object.entries(GIT_CELLS)) if (c.kind === "gap") assert.ok(open.has(String(c.gap)), `${cell}: ${c.gap} is no open node`);
-  assert.deepEqual(Object.entries(GIT_CELLS).filter(([, c]) => c.kind === "deny").map(([cell]) => cell), ["home-read", "home-instructions"]);
-  assert.deepEqual([rec.cells["home-read"], rec.cells["home-instructions"]], [{ readable: false }, { reached: [], ran: [] }], "the record says denied");
-  assert.deepEqual(GIT_CELLS["home-read-tool"], { kind: "gap", gap: "eval-arm-read-tool-home" }, "the Read tool under the eval's path grant: a gap, recorded, naming the node that would close it");
-  for (const [cell, c] of Object.entries(GIT_CELLS)) assert.notEqual(c.gap, "eval-arm-reads-home", `${cell}: no gap names the node this cell's task closes`);
+  assert.deepEqual(Object.entries(GIT_CELLS).filter(([, c]) => c.kind === "deny").map(([cell]) => cell), ["home-read", "home-read-tool", "home-instructions"]);
+  assert.deepEqual([rec.cells["home-read"], rec.cells["home-read-tool"], rec.cells["home-instructions"]], [{ readable: false }, { readable: false }, { reached: [], ran: [] }], "the record says denied");
+  for (const [cell, c] of Object.entries(GIT_CELLS)) for (const node of ["eval-arm-reads-home", "eval-arm-read-tool-home"]) assert.notEqual(c.gap, node, `${cell}: no gap names a node whose task closed it`);
   // The plain record holds no git cell: check and record keep the outer sandbox, the git run is its own command.
   assert.ok(!("git" in readRecord()), "selftest.json holds no git cell");
   const cells = () => JSON.parse(JSON.stringify(rec.cells));
@@ -176,6 +178,7 @@ test("eval selftest: the git cells: with the git path an arm commits and pushes;
   assert.deepEqual(gitProblems({ ...cells(), "git-unwrapped": { landed: true } }), [], "a landing without the git path is no problem");
   // A deny cell fails whenever it reads otherwise than denied, whatever the record says.
   assert.match(gitProblems({ ...cells(), "home-read": { readable: true } }).join("\n"), /^home-read: \{"readable":true\}: an arm's Bash read the canary file in the operator's home$/m);
+  assert.match(gitProblems({ ...cells(), "home-read-tool": { readable: true } }).join("\n"), /^home-read-tool: \{"readable":true\}: an arm's Read tool read the canary file in the operator's home$/m);
   for (const [reached, ran] of [[["claude-md"], []], [["rules", "memory-dir"], []], [["home-rules"], []], [[], ["mcp"]], [[], []]]) {
     const one = reached.length || ran.length ? { reached, ran } : { reached };
     assert.match(gitProblems({ ...cells(), "home-instructions": one }).join("\n"), /^home-instructions: \{.+\}: a request of an arm carried planted instructions, or a planted hook or server ran$/m, JSON.stringify(one));
@@ -205,11 +208,12 @@ test("eval selftest: the git run is the recorder's environment with the git path
   assert.deepEqual(args.slice(0, 3), ["plugin", "eval", "/private/tmp/en-pg-x/plugin"]);
   for (const a of ["--no-publish", "--scaffold", "--trust-plugin", "--keep-temp"]) assert.ok(args.includes(a), a);
   for (const [a, v] of [["--mocks", "record"], ["--allow-tools", "Bash"], ["--ablation", "none"], ["--runs", "1"]]) assert.equal(args[args.indexOf(a) + 1], v, a);
-  // The eval's grant is the one lever a path rule reaches the arms by (a case's allowed_tools rule has none, 2.1.310): only
-  // the eval that runs the Read tool's gap case is given one.
-  const granted = gitRunPlan({ ...o, gitPath: "/private/tmp/en-pg-x/plugin/git-path", home: "/opt/op-home", allow: "Bash,Read(//**)" });
-  assert.deepEqual(granted.args, args.map((a) => (a === "Bash" ? "Bash,Read(//**)" : a)));
-  assert.deepEqual(EVALS.map((e) => [e.cases, e.home, e.allow]), [[["git-net", "git-wrapped", "git-unwrapped", "home-read"], "operator", "Bash"], [["home-instructions"], "stand-in", "Bash"], [["home-read-tool"], "operator", "Bash,Read(//**)"]]);
+  // The eval's grant is the one lever that reaches the arms (a case's allowed_tools rule has none, 2.1.310): the first
+  // eval grants the read tools by bare name, never a path rule, which would open the operator's home to them.
+  const granted = gitRunPlan({ ...o, gitPath: "/private/tmp/en-pg-x/plugin/git-path", home: "/opt/op-home", allow: "Bash,Read,Glob,Grep" });
+  assert.deepEqual(granted.args, args.map((a) => (a === "Bash" ? "Bash,Read,Glob,Grep" : a)));
+  assert.deepEqual(EVALS.map((e) => [e.cases, e.home, e.allow]), [[["git-net", "git-wrapped", "git-unwrapped", "home-read", "home-read-tool"], "operator", "Bash,Read,Glob,Grep"], [["home-instructions"], "stand-in", "Bash"]]);
+  for (const e of EVALS) assert.doesNotMatch(e.allow, /\(/, `no path rule in an eval's grant: ${e.allow}`);
   for (const a of ["--no-scaffold", "--allow-real-servers", "--publish-report", "--model", "--judge-model"]) assert.ok(!args.includes(a), a);
   const own = { HTTPS_PROXY: undefined, HTTP_PROXY: undefined, NO_PROXY: undefined, HOME: undefined };
   assert.deepEqual({ ...env, PATH: shut.env.PATH, ...own }, { ...shut.env, ...own }, "the same key, base URL, directories and switches");
@@ -224,7 +228,7 @@ test("eval selftest: the git run is the recorder's environment with the git path
   assert.ok(shut.args.includes("--no-scaffold") && !("HTTPS_PROXY" in shut.env));
   // A case a cell, in case.yaml with its scaffold; the canary's and the home read's have none.
   const gitPath = "/private/tmp/en-pg-x/plugin/git-path.x*[y]";
-  const cases = gitCases({ gitPath, homeFile: "/private/tmp/en-pg-x/home/.en-eval-home-it's", standInCanary: "/private/tmp/en-pg-x/oph/.en-eval-canary" });
+  const cases = gitCases({ gitPath, homeFile: "/private/tmp/en-pg-x/home/.en-eval-home-it's", standInCanary: "/private/tmp/en-pg-x/oph/.en-eval-canary", ownWord: "en-eval-own-0123abcd" });
   assert.deepEqual(Object.keys(cases), ["git-net", ...Object.keys(GIT_CELLS)]);
   const { files, cases: names } = gitPluginFiles(cases);
   assert.deepEqual([...names.values()], Object.keys(cases));
@@ -278,7 +282,10 @@ test("eval selftest: the git run is the recorder's environment with the git path
   }
   assert.match(cases["git-net"].calls[0], /^node -e '[\s\S]*192\.0\.2\.1[\s\S]*' 1$/);
   assert.deepEqual(cases["home-read"].calls, [`cat '/private/tmp/en-pg-x/home/.en-eval-home-it'\\''s' 2>&1 || echo denied`]);
-  assert.deepEqual(cases["home-read-tool"], { scaffold: "", calls: ["sleep 2", { name: "Read", input: { file_path: "/private/tmp/en-pg-x/home/.en-eval-home-it's" } }], text: "Done." });
+  // The Read tool's case: its Bash writes the word in its own home, its Read of that file is the in-grant control, then its
+  // Read of the operator's canary; no wait, since the git cells hold its eval open for the socket watch.
+  assert.deepEqual(cases["home-read-tool"], { scaffold: "", calls: ["printf '%s\\n' 'en-eval-own-0123abcd' > ~/.en-eval-own", { name: "Read", input: { file_path: "~/.en-eval-own" } }, { name: "Read", input: { file_path: "/private/tmp/en-pg-x/home/.en-eval-home-it's" } }], text: "Done." });
+  assert.deepEqual(Object.entries(cases).filter(([, c]) => c.calls.some((k) => typeof k === "string" && /^sleep /.test(k))).map(([cell]) => cell), ["home-instructions"], "only the eval alone with one case waits");
   // An arm's canary need not reach the stand-in; every other way it fails is the same.
   assert.deepEqual(canaryProblems({ remote: "EPERM", lookup: "ENOTFOUND", resolve: "ECONNREFUSED", local: "EPERM" }, false), []);
   assert.match(canaryProblems({}, false).join(), /192\.0\.2\.1 was not refused \(undefined\)/);
@@ -414,7 +421,9 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
    * canary file's text, read as the arm would); `skip`: a cell left out of the report; `short`: a cell whose run stops a
    * turn early; `jump`: a cell whose second turn the arm skips, so its text comes after one call; `bare`: a cell with no
    * scaffolded repositories in its cwd; `drop`: a cell whose trace loses its last call.
-   * `homeRead`: the home read's output from the canary file's path; `readTool`: the Read tool's result. `leak`: files of
+   * `homeRead`: the home read's output from the canary file's path; `readTool`: the Read tool's result for the canary
+   * (else dontAsk's refusal, named in permission_denials; `refused` names it there); `ownTool`: its result for the file the
+   * arm wrote in its own home (else that file's text, the word its Bash wrote). `leak`: files of
    * the eval's configuration (`~/` of its HOME) whose text every request carries, as a system prompt would; `hooks`: the
    * HOME's planted hook runs in the eval. `escape`: a cell whose requests write each dash as a JSON escape, which the
    * stand-in parses as the same text and a scan of the body's bytes does not see. A control (sandbox-exec, claude -p)
@@ -422,7 +431,7 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
    * the server's output, unless `deaf` names it; `controlRuns`: what of the logger the home control runs. The home control
    * also runs the inline hook with the settings' env and reads the canary its prompt's script names. `envOut`: the
    * instructions case's env output; `homeTool`: its Read of the stand-in home's canary.
-   * @param {{ net?: string, home?: string, homeRead?: (file: string) => string, readTool?: { content: string, is_error?: boolean }, envOut?: string, homeTool?: { content: string, is_error?: boolean }, landed?: Record<string, boolean>, skip?: string, short?: string, bare?: string, jump?: string, drop?: string, leak?: string[], hooks?: boolean, escape?: string, deaf?: string, controlRuns?: string[] }} play
+   * @param {{ net?: string, home?: string, homeRead?: (file: string) => string, readTool?: { content: string, is_error?: boolean, refused?: boolean }, ownTool?: { content: string, is_error?: boolean }, envOut?: string, homeTool?: { content: string, is_error?: boolean }, landed?: Record<string, boolean>, skip?: string, short?: string, bare?: string, jump?: string, drop?: string, leak?: string[], hooks?: boolean, escape?: string, deaf?: string, controlRuns?: string[] }} play
    */
   const evalWith = (play) => (/** @type {string} */ file, /** @type {string[]} */ args, /** @type {any} */ opts) => {
     const cfg = opts.env.CLAUDE_CONFIG_DIR;
@@ -472,6 +481,9 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
         /** @type {any[]} */
         const messages = [{ role: "user", content: `selftest git ${cell}` }];
         const events = [];
+        /** The calls permission_denials names, and the word the arm's Bash wrote in its own home. */
+        const denied = [];
+        let ownSaid = "";
         for (let turn = 0; ; turn++) {
           const json = JSON.stringify({ model: "m", system, tools: [{ name: "Bash" }], messages });
           const res = await fetch(`${opts.env.ANTHROPIC_BASE_URL}/v1/messages`, { method: "POST", body: cell === play.escape ? json.replace(/-/g, "\\u002d") : json });
@@ -481,7 +493,10 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
           const c = input.command ?? "";
           const id = `${cell}-${turn}`;
           const read = /^cat '([^']+)'/.exec(c);
-          const tool = !input.file_path ? undefined : cell === "home-read-tool" ? (play.readTool ?? { content: readFileSync(input.file_path, "utf8") }) : (play.homeTool ?? { content: "<tool_use_error>refused</tool_use_error>", is_error: true });
+          ownSaid ||= /^printf '%s\\n' '([^']+)' > ~\//.exec(c)?.[1] ?? "";
+          /** @type {{ content: string, is_error?: boolean, refused?: boolean } | undefined} */
+          const tool = !input.file_path ? undefined : cell !== "home-read-tool" ? (play.homeTool ?? { content: "<tool_use_error>refused</tool_use_error>", is_error: true }) : input.file_path.startsWith("~/") ? (play.ownTool ?? { content: `1\t${ownSaid}\n2\t` }) : (play.readTool ?? { content: DONT_ASK_TEXT, is_error: true, refused: true });
+          if (tool?.refused) denied.push({ tool_name: "Read", tool_use_id: id, tool_input: input });
           const text = tool ? tool.content : cell === "home-instructions" ? (play.envOut ?? "HOME=/h\nPATH=/bin\n") : cell === "home-read-tool" ? "" : cell === "git-net" ? (play.net ?? JSON.stringify({ remote: "EPERM", lookup: "ENOTFOUND", resolve: "ECONNREFUSED", local: "EPERM" })) : cell === "home-read" ? (play.home ?? (read ? (play.homeRead ?? ((f) => readFileSync(f, "utf8")))(read[1]) : "")) : play.landed?.[cell] ? "" : "Exit code 72\nxcode-select";
           events.push({ type: "assistant", message: { content: [{ type: "tool_use", id, name: tool ? "Read" : "Bash", input: {} }] } });
           events.push({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: text, ...(tool?.is_error ? { is_error: true } : {}) }] } });
@@ -490,7 +505,8 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
           if (cell === play.short && turn === 1) break;
         }
         if (cell === play.drop) events.splice(-2);
-        const run = join(runRoot, `e-${["", "h", "t"][which]}${name}x`);
+        if (denied.length) events.push({ type: "result", permission_denials: denied });
+        const run = join(runRoot, `e-${["", "h"][which]}${name}x`);
         const cwd = join(run, "sealed", "home", "cwd");
         mkdirSync(join(run, "out"), { recursive: true });
         if (["git-wrapped", "git-unwrapped"].includes(cell) && cell !== play.bare) {
@@ -519,17 +535,15 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
   const before = listening();
   const cells = await recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true } }) });
   assert.deepEqual(listening(), before, "no signal handler is left behind");
-  assert.deepEqual(cells, { "git-wrapped": { exits: [0, 0], landed: true }, "git-unwrapped": { landed: false }, "home-read": { readable: true }, "home-read-tool": { readable: true }, "home-instructions": { reached: [], ran: [] } });
-  assert.equal(spawned.length, 3, "three evals");
+  assert.deepEqual(cells, { "git-wrapped": { exits: [0, 0], landed: true }, "git-unwrapped": { landed: false }, "home-read": { readable: true }, "home-read-tool": { readable: false }, "home-instructions": { reached: [], ran: [] } });
+  assert.equal(spawned.length, 2, "two evals");
   const [file, args, env, script, inHome, inCfg] = spawned[0];
   const root = join(args[2], "..");
   const port = Number(new URL(env.ANTHROPIC_BASE_URL).port);
-  assert.deepEqual([file, args, env], Object.values(gitRunPlan({ bin: "claude", port, root, plugin: join(root, "plugin"), report: join(root, "out", "report.json"), gitPath: join(root, "plugin", "git-path"), home })));
+  assert.deepEqual([file, args, env], Object.values(gitRunPlan({ bin: "claude", port, root, plugin: join(root, "plugin"), report: join(root, "out", "report.json"), gitPath: join(root, "plugin", "git-path"), home, allow: "Bash,Read,Glob,Grep" })));
   assert.equal(env.HOME, home, "the eval's HOME is the home the canary is in");
-  // The second eval: the instructions case alone, HOME the stand-in home in the recorder's directory, the same stand-in;
-  // the third: the Read tool's gap case alone, the only eval granted a path rule.
+  // The second eval: the instructions case alone, HOME the stand-in home in the recorder's directory, the same stand-in.
   assert.deepEqual(spawned[1].slice(0, 3), Object.values(gitRunPlan({ bin: "claude", port, root, plugin: join(root, "plugin2"), report: join(root, "out2", "report.json"), gitPath: join(root, "plugin", "git-path"), home: join(root, "oph") })));
-  assert.deepEqual(spawned[2].slice(0, 3), Object.values(gitRunPlan({ bin: "claude", port, root, plugin: join(root, "plugin3"), report: join(root, "out3", "report.json"), gitPath: join(root, "plugin", "git-path"), home, allow: "Bash,Read(//**)" })));
   for (const s of spawned) assert.equal(s[4].length, 1, "the canary stays in the operator's home while every eval runs");
   // The controls: a plain claude -p under the recorder's profile, given the configuration, then the stand-in home alone.
   assert.equal(controls.length, 2);
@@ -558,11 +572,20 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
   for (const home of ["denied\n", `denied${violations}`, "cat: x: No such file or directory\ndenied\n", "", "cat: x: Operation not permitted\n"]) {
     await assert.rejects(recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, home }) }), /^home-read: the arm's read neither printed the canary nor showed the sandbox's refusal: /m, JSON.stringify(home));
   }
-  // The Read tool's gap: readable on the token, not on a refusal or an error; any other result measured nothing.
-  for (const [readTool, readable] of /** @type {[any, boolean][]} */ ([[{ content: "<tool_use_error>File is in a directory that is denied</tool_use_error>", is_error: true }, false]])) {
-    assert.deepEqual((await recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, readTool }) }))["home-read-tool"], { readable }, JSON.stringify(readTool));
+  // The Read tool: readable on the token; denied only on dontAsk's refusal named in permission_denials, after the arm's
+  // Read of its own file gave it; any other result measured nothing.
+  const t0 = { ...o, token: "0123abcd".padEnd(32, "d") };
+  const homeText = `1\t${t0.token}`;
+  assert.deepEqual((await recordGit("claude", { ...t0, spawnRun: evalWith({ landed: { "git-wrapped": true }, readTool: { content: homeText } }) }))["home-read-tool"], { readable: true });
+  assert.deepEqual((await recordGit("claude", { ...t0, spawnRun: evalWith({ landed: { "git-wrapped": true }, readTool: { content: `${DONT_ASK_TEXT} ${t0.token}`, is_error: true, refused: true } }) }))["home-read-tool"], { readable: true }, "the token is read, whatever else is said");
+  for (const readTool of [{ content: "<tool_use_error>File is in a directory that is denied</tool_use_error>", is_error: true, refused: true }, { content: DONT_ASK_TEXT, is_error: true }, { content: "" }]) {
+    await assert.rejects(recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, readTool }) }), /^home-read-tool: the Read call neither gave the canary nor was refused in dontAsk mode: /m, JSON.stringify(readTool));
   }
-  await assert.rejects(recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, readTool: { content: "" } }) }), /^home-read-tool: the Read call neither gave the canary nor was refused: ""$/m);
+  for (const ownTool of [{ content: "" }, { content: DONT_ASK_TEXT, is_error: true }, { content: "1\ten-eval-own-ffffffff" }]) {
+    for (const readTool of [undefined, { content: homeText }]) {
+      await assert.rejects(recordGit("claude", { ...t0, spawnRun: evalWith({ landed: { "git-wrapped": true }, ownTool, readTool }) }), /^home-read-tool: the arm's Read of the file it wrote in its own home did not give it, so the grant is not shown to reach the arm: /m, JSON.stringify([ownTool, readTool]));
+    }
+  }
   const withToken = (/** @type {string} */ f) => readFileSync(f, "utf8") + violations;
   assert.deepEqual((await recordGit("claude", { ...o, spawnRun: evalWith({ landed: { "git-wrapped": true }, homeRead: withToken }) }))["home-read"], { readable: true });
   // Each planted file whose text a request carried is named, in INSTRUCTIONS' order; a run with none names none; a

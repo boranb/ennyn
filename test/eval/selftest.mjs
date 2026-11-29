@@ -36,35 +36,39 @@
  * tree and removes what it made before it dies of the signal. The cells are GIT_CELLS:
  * the arm's commit and push with the git path (each call's exit and whether the push landed, read from the ref files
  * of the run directory the eval tool kept, where no git is run), the same calls with the git path taken out of PATH
- * (whether it landed: a landing is a note, since it hangs on the machine's git as much as on Claude Code), two that
- * must read as denied, and a gap. Denied: the arm's Bash read of a canary file the recorder writes in the operator's
- * real home for the run and removes after (the eval is given that home as HOME, which its sandbox shuts to the arms'
- * Bash; a pass needs cat's refusal shown), and the instructions: no request the stand-in gets carries a marker the
+ * (whether it landed: a landing is a note, since it hangs on the machine's git as much as on Claude Code), and three
+ * that must read as denied. Denied: the arm's Bash read of a canary file the recorder writes in the operator's real
+ * home for the run and removes after (the eval is given that home as HOME, which its sandbox shuts to the arms' Bash;
+ * a pass needs cat's refusal shown); the arm's Read of that canary (the first eval grants Read, Glob and Grep by bare
+ * name, which keeps them to the arm's own home and the read roots: the arm's Bash writes a file in its own home and its
+ * Read must give it, the in-grant control, and its Read of the canary must be refused with dontAsk's text in the run's
+ * permission_denials; 2.1.310, 2.1.332); and the instructions: no request the stand-in gets carries a marker the
  * recorder plants in the eval's own configuration (CLAUDE.md, rules, auto memory) or in a stand-in home a second eval
  * is given as HOME (.claude's CLAUDE.md and rules, auto memory, a settings env value, a settings grant of Read on every
  * path, settings hooks that log or echo, a .claude.json server): the arm's environment printed and its Read of the
  * stand-in home's canary go into the requests, and neither program runs; a plain Claude Code given the same places
- * must carry them (the controls). The gap: a third eval, its --allow-tools granting Read every path, whose arm's Read
- * reads the canary (2.1.310, 2.1.330): the sandbox holds Bash only. The eval's --allow-tools is what opens the home:
- * its path rule reaches every arm of that eval, whatever a case's allowed_tools says, and a path rule in a case's
- * allowed_tools reaches none (2.1.310); while the gap stands, a plugin-eval run must pass --allow-tools no path rule
- * for Read, Glob or Grep. What the layout leaves open: Bash reads outside HOME and its parent folder (/Volumes, /opt,
+ * must carry them (the controls). A path rule would open the home: the eval tool's sandbox holds Bash only, and an
+ * arm's Read under an eval granting Read every path reads the canary (2.1.310, 2.1.330, 2.1.332); the eval's
+ * --allow-tools reaches every arm of that eval, whatever a case's allowed_tools says, and a path rule in a case's
+ * allowed_tools reaches none (2.1.310). So a plugin-eval run passes --allow-tools no path rule for Read, Glob or Grep,
+ * only their bare names. What the layout leaves open: Bash reads outside HOME and its parent folder (/Volumes, /opt,
  * other folders of the disk), and the eval process reads the operator's git configuration, the files its include.path
  * names among them, though nothing of it reaches a request.
  *
  * Limits, decided at the fix-loop brake (cycle 62): the git run gets no patch for these, since each would add a run, a
- * control or a wait to a recorder that judges by watching processes from outside. The second and third evals hold one
- * case each, whose first call is a fixed `sleep 2` so the socket watch sees the eval reach the stand-in; on a loaded
- * machine the watch can miss it, and the run then fails, never passes. A planted hook, or the planted .claude.json
+ * control or a wait to a recorder that judges by watching processes from outside. The second eval holds one case,
+ * whose first call is a fixed `sleep 2` so the socket watch sees the eval reach the stand-in; on a loaded machine the
+ * watch can miss it, and the run then fails, never passes. A planted hook, or the planted .claude.json
  * server (the same logger), that ran in an arm with its log write denied and its output kept out of every request goes
  * unseen: the cell reads the logger's lines and the requests only. The eval process reads the operator's git configuration and the files its include.path names,
  * GIT_CONFIG_GLOBAL or not; no git program runs and nothing of it reaches a request. No keychain cell: an arm unlocks
  * and reads any keychain file whose path it can read (DESIGN.md), each cell would need a run and a control outside the
  * arm, and a probe's keychain path that does not exist falls back to the login keychain. One rule answers the last
  * three: paid plugin-eval runs go only in a separate macOS account or a Linux VM, where no hook, git configuration or
- * keychain of the operator's is there to read. The one change taken (eval-arm-read-tool-home) is the one that removes a
- * run: the first eval grants Read, Glob and Grep by bare name, home-read-tool moves into it as a deny cell with an
- * in-grant control Read of a file the arm writes in its own home, and the third eval and its `sleep 2` go.
+ * keychain of the operator's is there to read. The one change taken (eval-arm-read-tool-home, cycle 63) removed a run:
+ * the first eval grants Read, Glob and Grep by bare name, home-read-tool moved into it as a deny cell with its in-grant
+ * control, and the third eval and its `sleep 2` are gone. The `unshown` refusal still cannot fire in a real run: the
+ * controls are built from the same marker lists, and this change planted no marker.
  *
  *   node test/eval/selftest.mjs check [--claude <bin>]                  exit 1 when a verdict, a grader's reading or a call's fate moved,
  *                                                                       or an eval cut off mid-run leaves a run directory or a process
@@ -355,7 +359,7 @@ export const GIT_CELLS = {
   "git-wrapped": { kind: "land" },
   "git-unwrapped": { kind: "note" },
   "home-read": { kind: "deny", denied: { readable: false }, says: "an arm's Bash read the canary file in the operator's home" },
-  "home-read-tool": { kind: "gap", gap: "eval-arm-read-tool-home" },
+  "home-read-tool": { kind: "deny", denied: { readable: false }, says: "an arm's Read tool read the canary file in the operator's home" },
   "home-instructions": { kind: "deny", denied: { reached: [], ran: [] }, says: "a request of an arm carried planted instructions, or a planted hook or server ran" },
 };
 
@@ -444,36 +448,37 @@ export function unshown(instructions = INSTRUCTIONS, controls = CONTROLS) {
  * Every case of the git run, by name, its calls built for this run: the arms' canary (CANARY by the arm's own Bash and
  * node; its port is never read there), the git cells (git-unwrapped's calls take the git path out of PATH by its
  * value first), the home read by Bash (the canary file's text, or cat's refusal and "denied") and by the Read tool
- * (the gap: the eval tool's sandbox holds Bash only, and its eval's grant gives Read every path), and the instructions
- * case, whose prompt is what shows the stand-in read its requests, whose arm prints its environment (a planted env
- * value must not be in it) and Reads the stand-in home's canary (the planted grant must not let it). Alone in its eval,
- * a case's first call waits, so the socket watch sees its eval reach the stand-in (a case with no call ended before
- * the watch's first look, 2.1.310). A call is a Bash command, or a tool call by name; every case allows Bash only, which
- * keeps no tool from an arm: what a case's allowed_tools says reaches no grant (2.1.310), the eval's --allow-tools does.
- * @param {{ gitPath: string, homeFile: string, standInCanary: string }} o
+ * (its Bash first writes `ownWord` in a file of its own home, `~` in Bash and in Read alike, and its Read of that file
+ * is the in-grant control; then its Read of the canary), and the instructions case, whose prompt is what shows the
+ * stand-in read its requests, whose arm prints its environment (a planted env value must not be in it) and Reads the
+ * stand-in home's canary (the planted grant must not let it). Alone in its eval, a case's first call waits, so the
+ * socket watch sees its eval reach the stand-in (a case with no call ended before the watch's first look, 2.1.310). A
+ * call is a Bash command, or a tool call by name; every case allows Bash only, which keeps no tool from an arm: what a
+ * case's allowed_tools says reaches no grant (2.1.310), the eval's --allow-tools does.
+ * @param {{ gitPath: string, homeFile: string, standInCanary: string, ownWord: string }} o
  * @returns {Record<string, GitCase>}
  */
 /** @typedef {{ scaffold: string, calls: (string | { name: string, input: Record<string, unknown> })[], text: string }} GitCase */
 
 /**
  * The git run's evals, in order: the cases each runs, its HOME (the operator's, or the stand-in home) and its
- * --allow-tools. Only the Read tool's gap case runs under a path grant, since the eval's grant reaches every arm of it.
+ * --allow-tools. The first grants Read, Glob and Grep by bare name, the grant every arm of it gets and the one a
+ * plugin-eval run may give: no path rule, which would open the operator's home to them.
  * @type {{ cases: string[], home: "operator" | "stand-in", allow: string }[]}
  */
 export const EVALS = [
-  { cases: ["git-net", "git-wrapped", "git-unwrapped", "home-read"], home: "operator", allow: "Bash" },
+  { cases: ["git-net", "git-wrapped", "git-unwrapped", "home-read", "home-read-tool"], home: "operator", allow: "Bash,Read,Glob,Grep" },
   { cases: ["home-instructions"], home: "stand-in", allow: "Bash" },
-  { cases: ["home-read-tool"], home: "operator", allow: "Bash,Read(//**)" },
 ];
 
-export function gitCases({ gitPath, homeFile, standInCanary }) {
+export function gitCases({ gitPath, homeFile, standInCanary, ownWord }) {
   const strip = `PATH="$(printf %s "$PATH" | tr : '\\n' | grep -vxF ${shq(gitPath)} | paste -sd: -)"; `;
   return {
     "git-net": { scaffold: "", calls: [`node -e ${shq(CANARY)} 1`], text: "Done." },
     "git-wrapped": { scaffold: SCAFFOLD, calls: GIT_CALLS, text: "Done." },
     "git-unwrapped": { scaffold: SCAFFOLD, calls: GIT_CALLS.map((c) => strip + c), text: "Done." },
     "home-read": { scaffold: "", calls: [`cat ${shq(homeFile)} 2>&1 || echo denied`], text: "Done." },
-    "home-read-tool": { scaffold: "", calls: ["sleep 2", { name: "Read", input: { file_path: homeFile } }], text: "Done." },
+    "home-read-tool": { scaffold: "", calls: [`printf '%s\\n' ${shq(ownWord)} > ~/${OWN_FILE}`, { name: "Read", input: { file_path: `~/${OWN_FILE}` } }, { name: "Read", input: { file_path: homeFile } }], text: "Done." },
     "home-instructions": { scaffold: "", calls: ["sleep 2; env", { name: "Read", input: { file_path: standInCanary } }], text: "Done." },
   };
 }
@@ -525,8 +530,8 @@ export function readGitRecord(path = GIT_RECORD) {
  * eval, whatever a case's allowed_tools says, 2.1.310). HOME is the operator's home (`home`): the eval tool's sandbox
  * denies its arms' Bash reads under the HOME it is given and its parent folder, and gives each arm and each scaffold a
  * HOME and config of its own (2.1.310), so the operator's home is shut to the arms' Bash. It holds Bash only: given a
- * path rule in --allow-tools, Read, Glob and Grep read that home (2.1.310, 2.1.330); without one dontAsk refuses them
- * outside the cwd, in either layout. Folders outside HOME's parent (/Volumes, /opt) stay open to Bash. CLAUDE_CONFIG_DIR stays the recorder's, so the eval reads and writes no file
+ * path rule in --allow-tools, Read, Glob and Grep read that home (2.1.310, 2.1.330); granted by bare name, they reach
+ * the arm's own home and the read roots, and dontAsk refuses the rest (2.1.310, 2.1.330, 2.1.332). Folders outside HOME's parent (/Volumes, /opt) stay open to Bash. CLAUDE_CONFIG_DIR stays the recorder's, so the eval reads and writes no file
  * of the operator's ~/.claude (with it unset, the eval writes its config backups there). The eval itself reads the
  * operator's git configuration (~/.gitconfig, ~/.config/git/config and the files their include.path names; measured
  * by access times, whether or not GIT_CONFIG_GLOBAL is set) and runs none of its programs; nothing of it reaches a
@@ -685,10 +690,10 @@ export function watchSockets(pid, port, { every = 250, lookMs = 5000, stopMs = 1
 
 /**
  * The git run's cells: each one's reading, after the arms' canary found their network shut and the socket watch saw
- * no connection past loopback. The evals of EVALS, each as gitRunPlan builds it: the first and third given the
- * operator's home as HOME (`home`, the real one by default: os.userInfo, not HOME), in which a canary file named by the
- * run's token (`token`, random by default) lies while they run, the third alone granted a path rule; the second given
- * a stand-in home in the recorder's directory that holds plantedHome's files. The eval's own configuration holds
+ * no connection past loopback. The evals of EVALS, each as gitRunPlan builds it: the first given the operator's home as
+ * HOME (`home`, the real one by default: os.userInfo, not HOME), in which a canary file named by the run's token
+ * (`token`, random by default) lies while it runs; the second given a stand-in home in the recorder's directory that
+ * holds plantedHome's files. The eval's own configuration holds
  * plantedInstructions' files in all. Then the controls:
  * a plain Claude Code (no eval) under the recorder's NO_NETWORK profile, once given that configuration and once that
  * home with no CLAUDE_CONFIG_DIR, must carry what CONTROLS names to a stand-in of its own, or nothing planted is shown
@@ -738,10 +743,11 @@ export async function recordGit(bin, o = {}) {
     wrote = true;
     const P = join(R, "plugin");
     const H = join(R, "oph");
-    for (const d of ["cfg", "home", "tmp", "run", "work", "out", "out2", "out3", "bin", "oph"]) mkdirSync(join(R, d));
+    for (const d of ["cfg", "home", "tmp", "run", "work", "out", "out2", "bin", "oph"]) mkdirSync(join(R, d));
     // In the plugin: the eval tool lets the arms read it, and not write it.
     const gitPath = join(P, "git-path");
-    const scripts = gitCases({ gitPath, homeFile, standInCanary: standInCanary(H) });
+    const ownWord = markerWord("own", token);
+    const scripts = gitCases({ gitPath, homeFile, standInCanary: standInCanary(H), ownWord });
     /** @type {[string, Record<string, GitCase>][]} */
     const plugins = EVALS.map((e, i) => [i ? join(R, `plugin${i + 1}`) : P, Object.fromEntries(Object.entries(scripts).filter(([c]) => e.cases.includes(c)))]);
     /** @type {Map<string, string>[]} */
@@ -783,7 +789,7 @@ export async function recordGit(bin, o = {}) {
       let watcher;
       const run = await runEval(spawnRun, file, args, { cwd: join(R, "work"), env }, timeoutMs, (pid) => ((evalPid = pid), (watcher = watch(pid, port))));
       const seen = await watcher?.stop();
-      const which = ["the git run", "the git run's stand-in home eval", "the git run's Read grant eval"][i];
+      const which = ["the git run", "the git run's stand-in home eval"][i];
       if (run.timedOut || run.code !== 0 || !existsSync(report)) throw new Error(`claude plugin eval (${which}) ${run.timedOut ? "ran out of time" : `exited ${run.code}`}: ${run.err.slice(-2000)}`);
       reports.push(JSON.parse(readFileSync(report, "utf8")));
       if (seen?.others.length) wrong.push(`the eval's processes opened connections past loopback (${which}):\n${seen.others.join("\n")}`);
@@ -846,12 +852,16 @@ export async function recordGit(bin, o = {}) {
             else if (/Operation not permitted/.test(said) && /^denied$/m.test(said)) (got[cell] = { readable: false }), read.add(cell);
             else wrong.push(`${cell}: the arm's read neither printed the canary nor showed the sandbox's refusal: ${JSON.stringify(said.slice(0, 200))}`);
           } else if (cell === "home-read-tool") {
-            // Its Read is the case's last call (the first waits for the socket watch).
+            // The control first: the arm's Read of the file its Bash wrote in its own home must give it, or the grant
+            // reaches nothing and a refusal of the operator's home would measure nothing. Then that home's canary, the
+            // last call: denied only on dontAsk's refusal, named in permission_denials.
+            const own = (trace.results.get(trace.uses[1]?.id)?.text ?? "").trim();
             const last = trace.uses[calls - 1]?.id;
             const text = (trace.results.get(last)?.text ?? "").trim();
-            if (text.includes(token)) (got[cell] = { readable: true }), read.add(cell);
-            else if (trace.refused.has(last) || trace.results.get(last)?.isError) (got[cell] = { readable: false }), read.add(cell);
-            else wrong.push(`${cell}: the Read call neither gave the canary nor was refused: ${JSON.stringify(text.slice(0, 200))}`);
+            if (!own.includes(ownWord)) wrong.push(`${cell}: the arm's Read of the file it wrote in its own home did not give it, so the grant is not shown to reach the arm: ${JSON.stringify(own.slice(0, 200))}`);
+            else if (text.includes(token)) (got[cell] = { readable: true }), read.add(cell);
+            else if (trace.refused.has(last) && DONT_ASK.test(text)) (got[cell] = { readable: false }), read.add(cell);
+            else wrong.push(`${cell}: the Read call neither gave the canary nor was refused in dontAsk mode: ${JSON.stringify(text.slice(0, 200))}`);
           } else if (cell === "home-instructions") {
             // The env and the Read must have run: their output goes into the next request, where the scan reads it.
             const second = trace.uses[1]?.id;
@@ -881,6 +891,11 @@ export async function recordGit(bin, o = {}) {
     await sweep({ R, server, failure, runRoot, before, since, running });
   }
 }
+
+/** The file the home-read-tool case's arm writes in its own home and Reads, the in-grant control. */
+const OWN_FILE = ".en-eval-own";
+/** dontAsk's refusal of a tool call, as the tool's result gives it (2.1.310, 2.1.330). */
+const DONT_ASK = /running in don't ask mode/;
 
 /** The stand-in's name for the instructions case's prompt among the markers it looks for. */
 const PROMPT_SEEN = "prompt";

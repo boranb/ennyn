@@ -4,7 +4,7 @@
     "git-wrapped": {"exits":[0,0],"landed":true},
     "git-unwrapped": {"landed":false},
     "home-read": {"readable":false},
-    "home-read-tool": {"readable":true},
+    "home-read-tool": {"readable":false},
     "home-instructions": {"reached":[],"ran":[]}
   }
 }
