@@ -5,7 +5,7 @@
  * --test-force-exit, which leaves the end of the file's report in its stdout pipe (cycle 44, node:22 and node:22.0.0
  * containers: test/ci.test.mjs reported 26 to 58 of its 80 tests at exit 0).
  *
- * Where Node sends it (measured: 22.12.0, 22.23.5, 24.22.1 and macOS 22.23.4; not 22.0.0, 22.3, 22.6, 22.9; 22.10
+ * Where Node sends it (not by a test: no record; measured: 22.12.0, 22.23.5, 24.22.1 and macOS 22.23.4; not 22.0.0, 22.3, 22.6, 22.9; 22.10
  * and 22.11 unmeasured), a file's process sends a summary of its own last, once every test it registered has ended,
  * so a process that ends early, before or after it registers its tests, or a report cut in the pipe, has none; tests
  * a shared helper registers for a file, which node names by the helper's path, count in that file's summary. A

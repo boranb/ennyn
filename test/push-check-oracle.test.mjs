@@ -267,7 +267,7 @@ const CASES = [
   },
   {
     name: "green, the upstream branch deleted",
-    // git refuses to delete a bare repository's current branch unless it is told to (2.56.0).
+    // git refuses to delete a bare repository's current branch unless it is told to (2.56.0 (not by a test: no record)).
     build: () => ((r) => (r.test("whole", 0), g(r.bare, ["config", "receive.denyDeleteCurrent", "ignore"]), g(r.dir, ["push", "-q", "origin", "--delete", "main"]), r))(new Repo("upstream-gone")),
     // An upstream git cannot read leaves what the push needs unmeasured: it asks, though the push would make the branch.
     known: { none: { [ASKS]: "an upstream that is not there is unmeasured" }, HEAD: { [ASKS]: "an upstream that is not there is unmeasured" } },
@@ -378,7 +378,7 @@ test("push-check oracle: it says the cycle may push only where the push sends th
     }
   }
   // Each row a diagnostic, and no long message on the assertion: a failing one of some 12 KB held node 22's test
-  // runner at full CPU past a 40-minute limit after the file's own process had ended (measured on 22.23.4).
+  // runner at full CPU past a 40-minute limit after the file's own process had ended (measured on 22.23.4 (not by a test: no record)).
   for (const r of rows) t.diagnostic(r);
   assert.deepEqual(parted, []);
 });

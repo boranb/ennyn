@@ -174,7 +174,7 @@ test("types: with commitMsg.types set, the subject must start with one; scope an
 
 test("types: a subject with a byte order mark, or a UTF-16 message, is refused saying why, not only for its type", () => {
   // Measured on Windows (Git for Windows 2.47.1): Windows PowerShell 5.1's Set-Content -Encoding UTF8 writes a BOM, which
-  // git keeps at the subject's head, and its Out-File writes UTF-16LE, whose NULs git refuses.
+  // git keeps at the subject's head, and its Out-File writes UTF-16LE, whose NULs git refuses (not by a test: no record).
   const c = cfg({ commitMsg: { types: ["docs", "fix"] } });
   const why = /byte order mark.*UTF-16/;
   const utf16 = Buffer.from("\uFEFFdocs: add a note\r\n", "utf16le").toString("utf8");

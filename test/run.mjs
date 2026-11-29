@@ -9,7 +9,7 @@
  *
  * node --test passes a test file whose process exits 0, however many of its tests reported. runCounted reads what
  * each file's process told of its run (test/tally.mjs): a run where a file's process ended before its run did, or
- * ran no test, fails; on a Node that sends no summary per file (before 22.12), a run where a test a file queued did
+ * ran no test, fails; on a Node that sends no summary per file (before 22.12 (not by a test: no record)), a run where a test a file queued did
  * not end, or that ran no test. A file's process that ends at exit 0 before the file finished loading, or by an
  * explicit exit before node's run in it ended, so before it registered or ran the rest of its tests, fails in that
  * process: test/hermetic.mjs gives it exit 1, on every Node (its header names what it still cannot see).
@@ -176,8 +176,8 @@ export function runPassingStops(args, { cwd = ROOT, env = process.env } = {}) {
 
 /**
  * The report node --test gives when none is named, which naming a second reporter replaces: spec on a terminal and
- * TAP elsewhere through Node 22, spec everywhere from Node 23.
- * @param {boolean} terminal @param {string} [version] Node's, "22.23.4"
+ * TAP elsewhere through Node 22, spec everywhere from Node 23 (not by a test: no record).
+ * @param {boolean} terminal @param {string} [version] Node's, `22.23.4`
  */
 export function nodeReporter(terminal, version = process.versions.node) {
   return Number(version.split(".")[0]) >= 23 || terminal ? "spec" : "tap";
@@ -195,7 +195,7 @@ export const tallyArgs = (file, terminal = process.stdout.isTTY === true) => ["-
 /**
  * Why not every test of a run ran, one line each, from the tally's text (test/tally.mjs). Where file processes send
  * summaries: a file whose process sent none (it ended before its run did, or its report was cut), or whose run had
- * no test. Where none came (Node before 22.12): a top-level test queued that did not end, or a file node passed
+ * no test. Where none came (Node before 22.12 (not by a test: no record)): a top-level test queued that did not end, or a file node passed
  * itself, which it does only when the file reported no test. Either way a tally that is missing or not of its
  * shape. Empty when the run is whole.
  * @param {string | null} text

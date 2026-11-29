@@ -592,7 +592,7 @@ test("map-path: a worktree of the project whose own git dir is gone or broken is
   git(["init", "-q", "-b", "main"], { cwd: other });
   git(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "root"], { cwd: other });
   // A worktree whose git dir under <common>/worktrees/ is taken away (`gone`) or loses its HEAD; git 2.34 and 2.39
-  // call either "not a git repository", 2.56 "gitfile does not point to a valid repository": git opens neither.
+  // call either "not a git repository", 2.56 "gitfile does not point to a valid repository": git opens neither (not by a test: no record).
   const worktree = (/** @type {string} */ repo, /** @type {string} */ dir, /** @type {"gone" | "noHead"} */ how) => {
     git(["worktree", "add", "-q", "--detach", dir], { cwd: repo });
     const admin = join(repo, ".git", "worktrees", basename(dir));
@@ -1217,7 +1217,7 @@ test("side-copy (review): a pattern the hook cannot read costs that pattern only
   put(join(proj, ".claude/rules/huge.md"), `---\npaths: 'src/${"a".repeat(40000)}*'\n---\nhuge rule\n`);
   put(join(proj, ".claude/rules/range.md"), "---\npaths: 'src/[A-_].ts'\n---\nrange rule\n");
   put(join(proj, ".claude/rules/good.md"), "---\npaths: 'src/**'\n---\ngood rule\n");
-  // One bad pattern beside a good one, before it or after: Claude Code gives the rule (2.1.310).
+  // One bad pattern beside a good one, before it or after: Claude Code gives the rule (2.1.310 (not by a test: no record)).
   put(join(proj, ".claude/rules/bad-first.md"), "---\npaths: ['lib/{a', 'src/**']\n---\nbad first rule\n");
   put(join(proj, ".claude/rules/bad-last.md"), "---\npaths: ['src/**', 'lib/{a']\n---\nbad last rule\n");
   put(join(proj, "src/B.ts"), "x");

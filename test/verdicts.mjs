@@ -383,7 +383,7 @@ async function hookCell(gate, raw) {
     let registry = "";
     if (server) {
       await new Promise((up) => server.listen(0, "127.0.0.1", () => up(null)));
-      // A server left listening keeps a test file from ending on Node 20.0.0, whatever closes it later.
+      // A server left listening keeps a test file from ending on Node 20.0.0, whatever closes it later (not by a test: no record).
       server.unref();
       registry = `http://127.0.0.1:${/** @type {import("node:net").AddressInfo} */ (server.address()).port}`;
     }

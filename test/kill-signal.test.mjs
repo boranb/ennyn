@@ -229,7 +229,7 @@ test("kill signal: every call in the tree with a time limit names its kill signa
  * sandbox-exec, the reference command a user names) against a stand-in that ignores SIGTERM. The stand-in records its
  * PID, would write `late` after LATE_S and then holds on for HOLD_S: a run that ends near its limit, with no `late`
  * and the PID gone, was bounded by it. Measured on Node 22.23.4 (macOS): with no kill signal a spawnSync waited for
- * such a child to end on its own, and SIGKILL to a shell left a process the shell had started running.
+ * such a child to end on its own, and SIGKILL to a shell left a process the shell had started running (not by a test: no record).
  */
 const LATE_S = 5;
 const HOLD_S = 30;

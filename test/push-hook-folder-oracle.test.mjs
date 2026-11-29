@@ -37,7 +37,7 @@ const LIMIT_S = (() => {
   if (typeof entry?.timeout !== "number") throw new Error("hooks.json gives the push hook no timeout");
   return entry.timeout;
 })();
-/** Claude Code reads the entry's timeout in seconds (`e.timeout*1000` in the CLI 2.1.310 binary). */
+/** Claude Code reads the entry's timeout in seconds (`e.timeout*1000` in the CLI 2.1.310 binary) (not by a test: no record). */
 const LIMIT_MS = LIMIT_S * 1000;
 const { root: ROOT } = ownHome("en-push-folder-");
 const DIR = realpathSync(ROOT);
@@ -146,7 +146,7 @@ const SHELL_ENV = { ...process.env, BASH_ENV: undefined, ENV: undefined, CDPATH:
  */
 function where(shell, c) {
   const read = `{ pwd -P; git ${c.opts ?? ""}rev-parse --path-format=absolute --show-toplevel --git-common-dir --git-dir 2>/dev/null; }`;
-  // bash clears an OLDPWD it is handed (3.2, measured): an earlier cd in the same shell sets it, outside the command.
+  // bash clears an OLDPWD it is handed (3.2, measured (not by a test: no record)): an earlier cd in the same shell sets it, outside the command.
   const before = c.oldpwd ? `cd '${c.oldpwd}' && cd '${shell}' && ` : "";
   const text = before + (c.pre ? `${c.pre} >/dev/null${c.join ?? " && "}${read}` : read);
   const r = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", text], { cwd: shell, encoding: "utf8", env: { ...SHELL_ENV, ...c.env }, timeout: 30_000, killSignal: "SIGKILL" });
@@ -157,7 +157,7 @@ function where(shell, c) {
 }
 
 /**
- * The hook's verdict as Claude Code acts on it (test/reference/pretooluse.json, CLI 2.1.310): `deny` for exit 2 or a
+ * The hook's verdict as Claude Code acts on it (`test/reference/pretooluse.json`, CLI 2.1.310): `deny` for exit 2 or a
  * printed deny (it holds over exit 1), `ask` for a printed ask at exit 0, and `run` for anything else: no output, a
  * message alone, output that is no decision, another exit, a crash, a kill, or no answer within LIMIT_MS all run it.
  * @param {string} hook @param {Case} c @param {string} command

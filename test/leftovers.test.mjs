@@ -259,7 +259,7 @@ test("leftovers: started inside a bare-looking folder a clone brought in, it rea
   // The folder, as plain files of a commit: HEAD, objects, refs, an index git must compare by content (read-tree writes
   // no stat data), and a config naming its own work tree inside it, or itself, and a clean filter that leaves a mark.
   // Below git 2.38 git takes it for a repository; from 2.38 safe.bareRepository, which Ennyn's git calls set, refuses it
-  // first. Either way nothing runs, but only below 2.38 (the floor, 2.34.1) does this test hold topOf's own refusal.
+  // first (not by a test: no record). Either way nothing runs, but only below 2.38 (the floor, 2.34.1) does this test hold topOf's own refusal (not by a test: `test/linux-run.mjs`).
   const box = mkdtempSync(join(tmpdir(), "en-leftovers-bare-"));
   const mark = join(box, "mark");
   const src = join(box, "src");

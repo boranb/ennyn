@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-// By namespace: Node before 22.15 has no registerHooks, and a named import of it fails this file's load.
+// By namespace: Node before 22.15 has no registerHooks (not by a test: no record), and a named import of it fails this file's load.
 import * as nodeModule from "node:module";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -199,14 +199,14 @@ test("guards: every test that reads this repository has guards; each guard chang
 test("guards control: a guard's lowest Node is a full version; at or above it the guard runs, below it it is left out", () => {
   const floored = GATES.flatMap((gate) => gate.guards.filter((g) => g.node !== undefined));
   for (const g of floored) assert.match(String(g.node), /^\d+\.\d+\.\d+$/, `${g.id}: node is X.Y.Z`);
-  // short.test.mjs's --record test checks only where module.registerHooks is (Node 22.15 on).
+  // short.test.mjs's --record test checks only where module.registerHooks is (Node 22.15 on (not by a test: no record)).
   assert.deepEqual(floored.map((g) => `${g.id} ${g.node}`).sort(), ["failed", "git", "handed", "link", "missing", "node", "path"].map((k) => `short-record-${k} 22.15.0`));
   const g = floored[0];
   for (const [version, runs] of /** @type {const} */ ([["22.15.0", true], ["22.15.1", true], ["22.16.0", true], ["24.0.0", true], ["v24.11.0", true], ["22.14.9", false], ["22.0.0", false], ["20.19.5", false], ["", false], ["x", false]])) {
     assert.equal(guardRuns(g, version), runs, version);
   }
   assert.equal(guardRuns({ ...g, node: undefined }, "1.0.0"), true, "a guard with no lowest Node runs on any");
-  // On this Node they run exactly when the --record test checks: on 22.15 and later all of them must kill.
+  // On this Node they run exactly when the --record test checks: on 22.15 and later (not by a test: no record) all of them must kill.
   assert.equal(guardRuns(g, process.versions.node), typeof nodeModule.registerHooks === "function", process.version);
 });
 
@@ -358,7 +358,7 @@ export async function runGuards(dir, file, pattern, guards) {
   const tap = { name: names.find((n) => new RegExp(pattern).test(n)) ?? pattern, baseline: /** @type {string | null} */ (null), runs: new Map() };
   const reporters = `--test-reporter=tap --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=${quote(report)}`;
   // The file runs directly, not under `node --test`: there a parent re-reads the file's TAP, and Node 20.0.0's
-  // parser gives up on a control character a failing assertion prints (the whole file is then one "not ok"). A
+  // parser gives up on a control character a failing assertion prints (the whole file is then one "not ok") (not by a test: no record). A
   // file started with the runner's NODE_TEST_CONTEXT reports to a parent instead and exits 0 whatever it found.
   const command = `unset NODE_TEST_CONTEXT; ${NODE} --import ./test/hermetic.mjs ${reporters} --test-name-pattern=${quote(pattern)} ${file}`;
   rmSync(report, { force: true });

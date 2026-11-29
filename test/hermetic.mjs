@@ -223,7 +223,7 @@ for (const name of ["spawn", "spawnSync", "execFile", "execFileSync", "exec", "e
 syncBuiltinESMExports();
 
 // A test file's process that ends at exit 0 before node's run in it ended never ran the tests it had yet to register
-// or run, and node --test passes it. Where no file sends a summary of its own (Node before 22.12, the floor), every
+// or run, and node --test passes it. Where no file sends a summary of its own (Node before 22.12, the floor (not by a test: no record)), every
 // test it had queued may have ended, so test/tally.mjs cannot see it either. Two ends are refused here:
 // - before the file finished loading (a process.exit after a top-level await): the file's main module is imported by
 //   its URL, which node shares with its own load of the entry (the file is evaluated once, after this setup), and

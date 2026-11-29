@@ -4,7 +4,7 @@
  * Why (measured on macOS with 2.1.310, Homebrew git 2.56.0 and the Command Line Tools' 2.50.1): the eval tool's sandbox
  * denies reading git's credential helpers by their real path (`sandbox.credentials.files` of the run's settings), and
  * git-credential-store, -cache and -cache--daemon are links to the git binary itself (`../../bin/git`) in both, so both
- * git binaries are denied. The shell stats each PATH candidate before it runs one, the stat fails (EPERM), and it falls
+ * git binaries are denied (not by a test: no record). The shell stats each PATH candidate before it runs one, the stat fails (EPERM), and it falls
  * to /usr/bin/git, the Xcode shim, whose own look-up of the Tools' git is denied the same way: exit 72. A git started by
  * its absolute path runs, but a push or fetch to a local remote still fails (exit 128): git starts git-receive-pack or
  * git-upload-pack by name through /bin/sh, and receive-pack starts git by name again, so naming receive-pack by its

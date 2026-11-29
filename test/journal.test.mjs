@@ -36,7 +36,7 @@ const bytes = (/** @type {string} */ p) => {
     return null;
   }
 };
-/** The SessionStart hook as Claude Code 2.1.310 runs it (style.test.mjs records the input). @param {string} dir @param {string} source */
+/** The SessionStart hook as Claude Code 2.1.310 runs it (style.test.mjs records the input) (not by a test: no record). @param {string} dir @param {string} source */
 function hook(dir, source) {
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ session_id: "s", source, hook_event_name: "SessionStart", cwd: dir }), env: { ...process.env, CLAUDE_PROJECT_DIR: dir }, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);

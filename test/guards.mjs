@@ -189,7 +189,14 @@ export const GATES = [
       { id: "mc-judge-postfix", why: "a postfix ++ or -- taken for an operator, so the slash after it starts a literal", file: "test/measured-claims.test.mjs", old: "} else if ((c === \"+\" || c === \"-\") && src[i + 1] === c) {", new: "} else if (false) {", pattern: "measured claims: what counts as a version claim" },
       { id: "mc-judge-turkish-range", why: "a Turkish open range taken as held", file: "test/measured-claims.test.mjs", old: "|(?:['’]\\p{L}+ )?(?:ya da|veya|ve) (?:daha )?(?:üst|yeni|sonra|ileri)\\p{L}*|['’]\\p{L}+ (?:itibaren|sonra)(?!\\p{L}))/u;", new: ")/u;", pattern: "measured claims: what counts as a version claim" },
       { id: "mc-judge-unit-script", why: "a letter of another script ending a unit word, so a Turkish word reads as seconds", file: "test/measured-claims.test.mjs", old: ".replace(/\\\\b/g, String.raw`(?![\\p{L}\\p{N}_])`), \"u\");", new: ", \"u\");", pattern: "measured claims: what counts as a version claim" },
-      { id: "mc-scope-skills-code", why: "the skills left out of the scope", file: "test/measured-claims.test.mjs", old: "...docs, ...md(\"plugin/skills\"), ...modules]", new: "...docs, ...modules]", pattern: "measured claims: every sentence in DESIGN.md" },
+      { id: "mc-scope-skills-code", why: "the skills left out of the scope", file: "test/measured-claims.test.mjs", old: "...docs, ...md(\"plugin/skills\"), ...agents", new: "...docs, ...agents", pattern: "measured claims: every sentence in DESIGN.md" },
+      { id: "mc-scope-agents-code", why: "the plugin's agents left out of the scope", file: "test/measured-claims.test.mjs", old: "...agents, ...modules", new: "...modules", pattern: "measured claims: every sentence in DESIGN.md" },
+      { id: "mc-scope-agent", why: "a new version claim in an agent's text with no pointer", file: "plugin/agents/scout.md", old: "- Quote from the file as you read it, never from memory or paraphrase.", new: "- Quote from the file as you read it, never from memory or paraphrase. Claude Code 2.1.310 gives you Grep.", pattern: "measured claims: every sentence in DESIGN.md" },
+      { id: "mc-scope-test-code", why: "the comments under test/ left out of the scope", file: "test/measured-claims.test.mjs", old: ", ...modules, ...walk(\"test\")]", new: ", ...modules]", pattern: "measured claims: every sentence in DESIGN.md" },
+      { id: "mc-scope-claude-md-code", why: ".claude/CLAUDE.md left out of the scope", file: "test/measured-claims.test.mjs", old: "\"SECURITY.md\", \".claude/CLAUDE.md\", ...docs", new: "\"SECURITY.md\", ...docs", pattern: "measured claims: every sentence in DESIGN.md" },
+      { id: "mc-scope-test-limit", why: "a test file's header sentence that loses its written limit", file: "test/worktrees.test.mjs", old: " * first review (not by a test: cycle 19). A clean", new: " * first review. A clean", pattern: "measured claims: every sentence in DESIGN.md" },
+      { id: "mc-scope-test-nested", why: "a helper below test/ whose comment loses its written limit", file: "test/reference/markdown.mjs", old: "(Node 22.13 or later (not by a test: no record): the experimental", new: "(Node 22.13 or later: the experimental", pattern: "measured claims: every sentence in DESIGN.md" },
+      { id: "mc-scope-test-pointer", why: "a test comment whose record pointer goes back to plain text", file: "test/reference.test.mjs", old: "(`test/reference/npm.json` records it)", new: "(test/reference/npm.mjs records it)", pattern: "measured claims: every sentence in DESIGN.md" },
       { id: "mc-scope-readme-code", why: "README.md left out of the scope", file: "test/measured-claims.test.mjs", old: "return [\"README.md\", \"README.tr.md\", \"DESIGN.md\"", new: "return [\"README.tr.md\", \"DESIGN.md\"", pattern: "measured claims: every sentence in DESIGN.md" },
       { id: "mc-scope-readme", why: "a new version claim in README.md with no pointer", file: "README.md", old: "- It needs Node 22 and git 2.34 or newer for now.", new: "- It needs Node 22 and git 2.34 or newer for now. Claude Code 2.1.310 runs its hooks.", pattern: "measured claims: every sentence in DESIGN.md" },
       { id: "mc-scope-readme-tr", why: "a new version claim in README.tr.md with no pointer", file: "README.tr.md", old: "- Şimdilik Node 22 ve git 2.34 ya da daha yenisi gerekiyor.", new: "- Şimdilik Node 22 ve git 2.34 ya da daha yenisi gerekiyor. Hook'ları Claude Code 2.1.310 çalıştırır.", pattern: "measured claims: every sentence in DESIGN.md" },
@@ -1191,7 +1198,7 @@ export const NOT_GATES = {
 };
 
 /**
- * Whether a guard runs on Node `version` ("22.15.0", "v24.11.0"): always without a `node`, else at or above it. A
+ * Whether a guard runs on Node `version` (`22.15.0`, `v24.11.0`): always without a `node`, else at or above it. A
  * version that does not parse runs none that has one.
  * @param {Guard} guard @param {string} version
  */

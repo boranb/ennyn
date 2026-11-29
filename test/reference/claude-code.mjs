@@ -78,7 +78,7 @@ export const RELATIONS = /** @type {const} */ (["agree", "stricter", "extra", "d
  * `git push`: `plain`, its rules claim it (ruleCovers); `matched`, doctor's line names it nowhere as unmatched, so
  * a rule applies; `option`, `quoted`, `shell`, `built`, the classes doctor's line names as unmatched; `none`, no
  * outward command (the cell checks something else). Claude Code before 2.1.309 ran a full path (2.1.306 and 2.1.308
- * measured) and 2.1.207 a subshell, which the line says apart; the record's version matches them. A spelling in a
+ * measured) and 2.1.207 a subshell, which the line says apart; the record's version matches them (not by a test: no record). A spelling in a
  * class the line names that Claude Code stops all the same (`G=git; $G push`) is stricter, listed with why. `about`
  * is the command the spelling is judged under, for one that is no push; the cell's rules are read for that command.
  * `runs` is the file the command hands to a shell, in lower case: the recorder writes it, and a cell that makes this
@@ -770,7 +770,7 @@ export async function ccReading(c, bin) {
     /** @type {CcReading} */
     const reading = { start: main.length ? marks(main[0]).sort() : [] };
     if (call) {
-      // The run's result lists the calls it stopped (2.1.310 also sends a permission_denied event, 2.1.207 does not);
+      // The run's result lists the calls it stopped (2.1.310 also sends a permission_denied event, 2.1.207 does not (not by a test: no record));
       // the tool result's text says whether a deny rule or an ask stopped it.
       const denied = (events.find((e) => e.type === "result")?.permission_denials ?? []).some((/** @type {any} */ d) => d.tool_use_id === "toolu_stand_in");
       const isResult = (/** @type {any} */ x) => x.type === "tool_result" && x.tool_use_id === "toolu_stand_in";

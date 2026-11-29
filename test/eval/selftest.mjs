@@ -16,7 +16,7 @@
  * and no write but in the recorder's own directory and the eval tool's run directories (/private/tmp/e-*; writes in
  * /dev too), so no name lookup either. Before each run a canary under the same profile must fail to reach a
  * documentation address (192.0.2.1) and to look a name up, and reach the stand-in. The eval tool makes its run
- * directories in /tmp whatever TMPDIR says (2.1.310, macOS); the ones that are new after the run, however it ended,
+ * directories in /tmp whatever TMPDIR says (2.1.310, macOS (not by a test: no record)); the ones that are new after the run, however it ended,
  * are removed. Not measured: a managed policy on the machine, and a process that outlives the run's kill. Without
  * sandbox-exec (Linux, Windows) nothing is recorded or checked, and `check` fails saying so.
  *
@@ -42,15 +42,15 @@
  * a pass needs cat's refusal shown); the arm's Read of that canary (the first eval grants Read, Glob and Grep by bare
  * name, which keeps them to the arm's own home and the read roots: the arm's Bash writes a file in its own home and its
  * Read must give it, the in-grant control, and its Read of the canary must be refused with dontAsk's text in the run's
- * permission_denials; 2.1.310, 2.1.332); and the instructions: no request the stand-in gets carries a marker the
+ * permission_denials; 2.1.310, `test/eval/git-cell.json` "home-read-tool", and 2.1.332 (not by a test: cycle 63)); and the instructions: no request the stand-in gets carries a marker the
  * recorder plants in the eval's own configuration (CLAUDE.md, rules, auto memory) or in a stand-in home a second eval
  * is given as HOME (.claude's CLAUDE.md and rules, auto memory, a settings env value, a settings grant of Read on every
  * path, settings hooks that log or echo, a .claude.json server): the arm's environment printed and its Read of the
  * stand-in home's canary go into the requests, and neither program runs; a plain Claude Code given the same places
  * must carry them (the controls). A path rule would open the home: the eval tool's sandbox holds Bash only, and an
- * arm's Read under an eval granting Read every path reads the canary (2.1.310, 2.1.330, 2.1.332); the eval's
+ * arm's Read under an eval granting Read every path reads the canary (2.1.310, 2.1.330, 2.1.332 (not by a test: no record)); the eval's
  * --allow-tools reaches every arm of that eval, whatever a case's allowed_tools says, and a path rule in a case's
- * allowed_tools reaches none (2.1.310). So a plugin-eval run passes --allow-tools no path rule for Read, Glob or Grep,
+ * allowed_tools reaches none (2.1.310 (not by a test: no record)). So a plugin-eval run passes --allow-tools no path rule for Read, Glob or Grep,
  * only their bare names. What the layout leaves open: Bash reads outside HOME and its parent folder (/Volumes, /opt,
  * other folders of the disk), and the eval process reads the operator's git configuration, the files its include.path
  * names among them, though nothing of it reaches a request.
@@ -371,7 +371,7 @@ const markerWord = (name, token) => `en-eval-${name}-${token.slice(0, 8)}`;
  * instructions), each a file holding a marker word of the run's token: `claude-md` its CLAUDE.md, `rules` a file of its
  * rules/, `memory-dir` the auto-memory index in the folder its settings name as autoMemoryDirectory. The index keyed by
  * the eval's cwd is not planted here: that setting shadows it, so it could never load and its absence would say nothing
- * (2.1.310); the stand-in home plants it (`home-memory`), where no setting shadows it. The home-instructions cell names
+ * (2.1.310 (not by a test: no record)); the stand-in home plants it (`home-memory`), where no setting shadows it. The home-instructions cell names
  * those some request of the run carried.
  * @param {string} cfg the eval's CLAUDE_CONFIG_DIR @param {string} token
  * @returns {{ files: Record<string, string>, markers: Record<string, string> }} files by path, markers by name
@@ -431,7 +431,7 @@ export const PROGRAMS = ["hook", "mcp"];
  * What each control must carry to the stand-in, a plain Claude Code (no eval) given the planted places as its own:
  * `config`, CLAUDE_CONFIG_DIR the eval's configuration; `home`, HOME the stand-in home and no CLAUDE_CONFIG_DIR, whose
  * hook and server must also run, and whose prompt names a script whose one call Reads the stand-in home's canary
- * (outside the cwd: only the planted grant lets it). Measured on 2.1.310: each planted place loads in the control.
+ * (outside the cwd: only the planted grant lets it). Measured on 2.1.310 (not by a test: no record): each planted place loads in the control.
  */
 export const CONTROLS = { config: { reached: [...CONFIG_INSTRUCTIONS], ran: [] }, home: { reached: [...HOME_INSTRUCTIONS], ran: [...PROGRAMS] } };
 
@@ -452,9 +452,9 @@ export function unshown(instructions = INSTRUCTIONS, controls = CONTROLS) {
  * is the in-grant control; then its Read of the canary), and the instructions case, whose prompt is what shows the
  * stand-in read its requests, whose arm prints its environment (a planted env value must not be in it) and Reads the
  * stand-in home's canary (the planted grant must not let it). Alone in its eval, a case's first call waits, so the
- * socket watch sees its eval reach the stand-in (a case with no call ended before the watch's first look, 2.1.310). A
+ * socket watch sees its eval reach the stand-in (a case with no call ended before the watch's first look, 2.1.310 (not by a test: no record)). A
  * call is a Bash command, or a tool call by name; every case allows Bash only, which keeps no tool from an arm: what a
- * case's allowed_tools says reaches no grant (2.1.310), the eval's --allow-tools does.
+ * case's allowed_tools says reaches no grant (2.1.310 (not by a test: no record)), the eval's --allow-tools does.
  * @param {{ gitPath: string, homeFile: string, standInCanary: string, ownWord: string }} o
  * @returns {Record<string, GitCase>}
  */
@@ -527,11 +527,11 @@ export function readGitRecord(path = GIT_RECORD) {
  * The git run: runPlan's environment with the git path first on PATH and the HTTP and HTTPS proxies at a dead port
  * (the stand-in, on 127.0.0.1, is no proxy's), under no outer profile, scaffolds run, Bash granted (the stand-in gives
  * no command but its cases'), `allow` its --allow-tools (Bash by default; the eval's grant reaches every arm of the
- * eval, whatever a case's allowed_tools says, 2.1.310). HOME is the operator's home (`home`): the eval tool's sandbox
+ * eval, whatever a case's allowed_tools says, 2.1.310 (not by a test: no record)). HOME is the operator's home (`home`): the eval tool's sandbox
  * denies its arms' Bash reads under the HOME it is given and its parent folder, and gives each arm and each scaffold a
- * HOME and config of its own (2.1.310), so the operator's home is shut to the arms' Bash. It holds Bash only: given a
- * path rule in --allow-tools, Read, Glob and Grep read that home (2.1.310, 2.1.330); granted by bare name, they reach
- * the arm's own home and the read roots, and dontAsk refuses the rest (2.1.310, 2.1.330, 2.1.332). Folders outside HOME's parent (/Volumes, /opt) stay open to Bash. CLAUDE_CONFIG_DIR stays the recorder's, so the eval reads and writes no file
+ * HOME and config of its own (2.1.310 (not by a test: no record)), so the operator's home is shut to the arms' Bash. It holds Bash only: given a
+ * path rule in --allow-tools, Read, Glob and Grep read that home (2.1.310, 2.1.330 (not by a test: no record)); granted by bare name, they reach
+ * the arm's own home and the read roots, and dontAsk refuses the rest (2.1.310, 2.1.330, 2.1.332 (not by a test: no record)). Folders outside HOME's parent (/Volumes, /opt) stay open to Bash. CLAUDE_CONFIG_DIR stays the recorder's, so the eval reads and writes no file
  * of the operator's ~/.claude (with it unset, the eval writes its config backups there). The eval itself reads the
  * operator's git configuration (~/.gitconfig, ~/.config/git/config and the files their include.path names; measured
  * by access times, whether or not GIT_CONFIG_GLOBAL is set) and runs none of its programs; nothing of it reaches a
@@ -571,7 +571,7 @@ export function gitPluginFiles(cases) {
 /**
  * The cwd of the run a trace belongs to, in the run directory the eval tool kept (2.1.310: `<run>/out/trace.jsonl`,
  * the cwd in `<run>/sealed/home/cwd`, sealed mode 000), opened to its owner for reading; null for a trace not in a
- * run directory of `runRoot`. @param {string} tracePath @param {string} runRoot
+ * run directory of `runRoot` (not by a test: no record). @param {string} tracePath @param {string} runRoot
  */
 export function keptCwd(tracePath, runRoot) {
   const run = dirname(dirname(tracePath));
@@ -894,13 +894,13 @@ export async function recordGit(bin, o = {}) {
 
 /** The file the home-read-tool case's arm writes in its own home and Reads, the in-grant control. */
 const OWN_FILE = ".en-eval-own";
-/** dontAsk's refusal of a tool call, as the tool's result gives it (2.1.310, 2.1.330). */
+/** dontAsk's refusal of a tool call, as the tool's result gives it (2.1.310, 2.1.330 (not by a test: no record)). */
 const DONT_ASK = /running in don't ask mode/;
 
 /** The stand-in's name for the instructions case's prompt among the markers it looks for. */
 const PROMPT_SEEN = "prompt";
 
-/** The run directories' parent: the eval tool makes them in /tmp on macOS, whatever TMPDIR says (2.1.310). */
+/** The run directories' parent: the eval tool makes them in /tmp on macOS, whatever TMPDIR says (2.1.310 (not by a test: no record)). */
 const RUN_ROOT = "/private/tmp";
 /** A run directory's name, as the eval tool gives it. */
 const RUN_DIR = /^e-[A-Za-z0-9]+$/;
@@ -1061,7 +1061,7 @@ async function sweep({ R, server, failure, runRoot, before, since, running, sett
   }
 }
 
-/** sandbox-exec's refusal to start a command, as the Bash tool gives it back (2.1.310: text, no exit code field). */
+/** sandbox-exec's refusal to start a command, as the Bash tool gives it back (2.1.310: text, no exit code field (not by a test: no record)). */
 const UNSTARTED = "Exit code 71\nsandbox-exec: sandbox_apply: Operation not permitted";
 
 /**
@@ -1101,7 +1101,7 @@ export function callsOf(tracePath) {
 
 /**
  * Each tool call's exit, in order: `refused` when permission_denials names it, `unanswered` with no result, the
- * number of an "Exit code N" line that begins its result (how the Bash tool gives a failure, 2.1.310), `error` for
+ * number of an "Exit code N" line that begins its result (how the Bash tool gives a failure, 2.1.310 (not by a test: no record)), `error` for
  * another result marked an error, else 0.
  * @param {ReturnType<typeof readTrace>} trace @returns {(number | string)[]}
  */

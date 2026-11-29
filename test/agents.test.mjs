@@ -3,7 +3,7 @@
  * The transcripts here are built in a temporary folder in the shapes measured on Claude Code 2.1.301 to 2.1.317
  * (the session's folder under `projects/`, `<session>/subagents/agent-<id>.jsonl` and `.meta.json`, a message on
  * several lines with its usage growing, `<synthetic>` lines, the Agent call also on an `api-request-blob` line) and
- * the folder name rule read from the 2.1.310 binary. Nothing of a transcript's text may reach the output.
+ * the folder name rule read from the 2.1.310 binary (not by a test: no record). Nothing of a transcript's text may reach the output.
  */
 
 import { test } from "node:test";
@@ -44,7 +44,7 @@ function fixture({ long = false, base = "repo" } = {}) {
   assert.equal(r.status, 0, r.stderr);
   put(join(repo, ".ennyn", "config.json"), JSON.stringify({ language: "en" }));
   const config = join(box, "cfg");
-  // Claude Code names the folder from the path in NFC (2.1.310).
+  // Claude Code names the folder from the path in NFC (2.1.310 (not by a test: no record)).
   const name = folderName(repo.normalize("NFC"));
   const folder = join(config, "projects", long ? `${name.slice(0, 200)}-1x2y3z` : name);
   mkdirSync(folder, { recursive: true });
@@ -132,7 +132,7 @@ test("agents: the record's model, an agent file's (read now), inherit against th
   agent("b3", { agentType: "other", isBuiltIn: false, toolUseId: "t3" }, "claude-opus-5-5", "2026-11-04T10:00:03Z");
   agent("b4", { agentType: "general-purpose", toolUseId: "gone", model: "sonnet" }, "claude-sonnet-5-5", "2026-11-04T10:00:04Z");
   agent("b5", null, "claude-opus-5-5", "2026-11-04T10:00:05Z");
-  // Built in, but no call to tell whether a model was passed (a record from before 2.1.312 names none).
+  // Built in, but no call to tell whether a model was passed (a record from before 2.1.312 names none (not by a test: no record)).
   agent("b6", { agentType: "general-purpose", isBuiltIn: true, toolUseId: "gone" }, "claude-opus-5-5", "2026-11-04T10:00:06Z");
   // A model given that is no model name: not "nothing asked".
   agent("b7", { agentType: "general-purpose", isBuiltIn: true, toolUseId: "t4" }, "claude-opus-5-5", "2026-11-04T10:00:07Z");
@@ -383,7 +383,7 @@ test("agents: an agent file's front matter gives its name and model", () => {
 
 /**
  * The alias rule's corpus: [asked, ran, parent, expected]. Aliases are the Agent call's (2.1.310: opus, sonnet,
- * haiku, fable); ids as transcripts and providers spell them.
+ * haiku, fable) (not by a test: no record); ids as transcripts and providers spell them.
  */
 const CORPUS = /** @type {const} */ ([
   // accept

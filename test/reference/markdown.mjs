@@ -7,13 +7,13 @@
  * then list items), each time by a reviewer who ran one. Here the parser gives the expected values.
  *
  * The parser is the one Claude Code 2.1.310 reads instruction files with: marked 15.0.6, bundled in its binary and
- * run as `new Lexer({ gfm: false })` on a file's text once its front matter is cut off (the text the model gets). The
+ * run as `new Lexer({ gfm: false })` on a file's text once its front matter is cut off (the text the model gets) (not by a test: `test/reference/markdown.json`). The
  * pin is held to the binary, not claimed. `steps` keeps a hash of the bundled marked (from its defaults to its `lexer`
  * export): of its regular expressions, which the pinned package must hold, and of all its code, so any change Claude
  * Code ships there fails until it is looked at again. `check` and `record` take that section out of the binary as a
  * module and lex every cell with it and with the pinned package: a text the two read otherwise ends the run (the
  * string rules cannot be compared by text: the bundle's minifier folded them). 15.0.5 to 15.0.9 read every cell
- * alike; 15.0.6's trailing-character helper and its second inline-delimiter rule are the bundle's. Around the parser,
+ * alike; 15.0.6's trailing-character helper and its second inline-delimiter rule are the bundle's (not by a test: no record). Around the parser,
  * Claude Code's own steps, as its binary holds them (`steps` finds each by its shape and keeps a hash of it, its
  * literals taken out and its minified names numbered by first use, so a change of data flow moves it):
  *   read         a file whose extension is not one of its text extensions (`textExtensions`) is skipped; the front
@@ -29,7 +29,7 @@
  *
  * Recording fetches marked's tarball from the public registry (identity encoding only, at most PARSER.bytes, a time
  * limit on the whole answer), checks it against the integrity pinned here, and runs the parser in a child node under
- * the permission model (Node 22.13 or later: the experimental one before let a process start) and macOS's sandbox with
+ * the permission model (Node 22.13 or later (not by a test: no record): the experimental one before let a process start) and macOS's sandbox with
  * the network denied (Node's model does not cover the network: a local socket, the Docker API's, answered without it),
  * with an empty environment: it gets the module's source and the texts on stdin and gives the tokens back on stdout,
  * and can read no file, start no process and open no connection. Where nothing shuts the network (no sandbox-exec)
@@ -543,7 +543,7 @@ export async function loadParser({ fetch: get = globalThis.fetch, parser = PARSE
 
 /**
  * Whether this Node's permission model holds (`--permission`, 22.13 and 23.5 on): the experimental one before it let
- * a child process start (Node 20.0.0 ran `execFileSync` under it).
+ * a child process start (Node 20.0.0 ran `execFileSync` under it (not by a test: no record)).
  */
 export function permissionHolds(version = process.versions.node) {
   const [major, minor] = version.split(".").map(Number);

@@ -350,7 +350,7 @@ const relative = () => join("node_modules", ".bin");
 /** @param {string} dir */
 const absolute = (dir) => join(dir, "node_modules", ".bin");
 
-/** What husky 9.1.7 writes as .husky/_/commit-msg, and the two lines of its .husky/_/h that matter here (test/hook.test.mjs). */
+/** What husky 9.1.7 writes as .husky/_/commit-msg, and the two lines of its .husky/_/h that matter here (test/hook.test.mjs) (not by a test: no record). */
 const HUSKY_STUB = '#!/usr/bin/env sh\n. "$(dirname "$0")/h"';
 const HUSKY_RUNNER = '#!/usr/bin/env sh\ns=$(dirname "$(dirname "$0")")/$(basename "$0")\nexport PATH="node_modules/.bin:$PATH"\nsh -e "$s" "$@"\n';
 /** @param {string} dir */

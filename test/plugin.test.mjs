@@ -72,7 +72,7 @@ test("plugin: every agent and skill has front matter a YAML parser reads, named 
 });
 
 /**
- * The two forms Claude Code 2.1.310 runs as a shell command when it loads a skill, read from the binary: a fence opened
+ * The two forms Claude Code 2.1.310 runs as a shell command when it loads a skill, read from the binary (not by a test: no record): a fence opened
  * with ```! and !`command` at a line's start or after white space, in a text whose other inline code is blanked first.
  * @param {string} text
  */
@@ -83,7 +83,7 @@ function shellForms(text) {
 
 /**
  * What a front matter holds, line by line: its keys as written, and any other line whole. Claude Code 2.1.310 grants tools
- * from `allowed-tools` and reads `hooks` here (the binary): lines, not a reader of keys, so a quoted key or a list counts.
+ * from `allowed-tools` and reads `hooks` here (the binary) (not by a test: no record): lines, not a reader of keys, so a quoted key or a list counts.
  * The block as the binary's pattern finds it, a CRLF file too; one opened and never closed is no clean read, so it counts.
  * @param {string} text
  */
@@ -117,7 +117,7 @@ const iconExtras = (text) => [...[...text.matchAll(/<\/?([^\s>/]*)/g)].map((m) =
 /** Every file below a folder, none when it is not there. @param {string} dir @param {string} [root] @returns {string[]} */
 const filesBelow = (dir, root = ROOT) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir), { recursive: true, withFileTypes: true }).filter((e) => !e.isDirectory()).map((e) => relative(root, join(e.parentPath, e.name)).split(sep).join("/")) : []);
 
-/** Where Claude Code 2.1.310's plugin loader reads Markdown by default (the binary). Its `themes` hold JSON and its `workflows` scripts, so neither has front matter. @param {string} [root] */
+/** Where Claude Code 2.1.310's plugin loader reads Markdown by default (the binary) (not by a test: no record). Its `themes` hold JSON and its `workflows` scripts, so neither has front matter. @param {string} [root] */
 const pluginMarkdown = (root = ROOT) => ["skills", "agents", "commands", "output-styles"].flatMap((folder) => filesBelow(folder, root));
 
 /** The files of those whose front matter can grant something: an agent's is held by its `tools` line. @param {string} [root] */
@@ -135,13 +135,13 @@ test("plugin: what SECURITY.md says of this repository's own files holds: no run
   for (const version of ["^1.2.3", "~1.2.3", "1.2.x", "latest", "https://example.invalid/a-1.2.3.tgz", "git+https://example.invalid/a#1.2.3", "npm:b@1.2.3"]) assert.deepEqual(packagesBeyond({ devDependencies: { a: version } }), ["a"], version);
   assert.deepEqual(packagesBeyond(pkg), [], "package.json has no runtime dependency");
   assert.deepEqual(Object.keys(pkg.devDependencies).sort(), ["@types/node", "typescript"]);
-  // An allow list: npm ci runs names no prefix tells, `dependencies` among them (npm 10.9.9, measured).
+  // An allow list: npm ci runs names no prefix tells, `dependencies` among them (npm 10.9.9, measured (not by a test: no record)).
   assert.deepEqual(Object.keys(pkg.scripts).sort(), ["test", "test:linux", "test:reference", "test:short", "typecheck", "validate:plugin"], "no script npm runs by itself");
   assert.ok(scriptsKeptOff("ignore-scripts=true\n"));
   for (const text of ["ignore-scripts=true\nignore-scripts=false\n", "[x]\nignore-scripts=true\n", "ignore-scripts=true\n[x]\n", "ignore-scripts=false\n", "; ignore-scripts=true\n", "ignore-scripts[]=true\n", "IGNORE-SCRIPTS=true\n", ""]) assert.ok(!scriptsKeptOff(text), text);
   assert.ok(scriptsKeptOff(read("/.npmrc")), ".npmrc keeps install scripts off");
-  // A plugin agent's hooks, mcpServers and permissionMode are ignored (2.1.310, read from the binary); its tools are not.
-  // The model of each agent is named (2.1.310 honours a plugin agent's `model`): reviewers the session's, the two helpers haiku and without a shell.
+  // A plugin agent's hooks, mcpServers and permissionMode are ignored (2.1.310, read from the binary (not by a test: no record)); its tools are not.
+  // The model of each agent is named (2.1.310 honours a plugin agent's `model` (not by a test: no record)): reviewers the session's, the two helpers haiku and without a shell.
   const helpers = ["scout", "summarizer"];
   for (const a of agents) {
     const fm = frontMatter(read(a.path));
@@ -428,7 +428,7 @@ test("plugin: a run of one named node or fix: SKILL.md points to one-task.md, wh
   assert.ok(labels.length >= 3, labels.join(", "));
   for (const label of labels) assert.ok(plan.includes(label) !== left.includes(label), `${label} is kept or left out, once: ${plan} | ${left}`);
   // The node reaches the skill as its arguments, appended as `ARGUMENTS: …` only when no placeholder takes them; a `$1`
-  // in the text would take the argument in its place (Claude Code 2.1.97's cli.js, and the skills docs read 2026-11-04).
+  // in the text would take the argument in its place (Claude Code 2.1.97's cli.js, and the skills docs read 2026-11-04) (not by a test: no record).
   for (const { path } of skills) assert.doesNotMatch(read(path), /\$(?:ARGUMENTS|\d)/, path);
 });
 
@@ -615,10 +615,10 @@ test("plugin: /ennyn:init makes a new project's first commit before any install:
 test("plugin: /ennyn:init's first commit sets npm's release age by the installed version, and the scripts guard where npm reads it", () => {
   const step = read("skills/init/new-project.md").split("4. **The first commit**")[1];
   // npm 11.10.0 first defines min-release-age, but up to 11.14.1 a git dependency's prepare or a `before` in the user's
-  // config fails the install with it; 11.15.0 is the first where both pass (measured on the packed versions).
+  // config fails the install with it; 11.15.0 is the first where both pass (measured on the packed versions (not by a test: no record)).
   for (const words of ["Read `npm -v`", "from 11.15.0", "`min-release-age=<days>` with the days of `security.deps.cooldownDays`", "Below 11.15.0", "the only age check", "`before`", "git dependency"]) assert.ok(step.includes(words), words);
   assert.doesNotMatch(step, /from 11\.10\.0(?:, the first npm that defines it,)? add/, "11.10.0 to 11.14.1 fail an install with the key");
-  // npm 10 and 11.0.0 take an unknown key silently, 11.9.0 warns: no single word for every version below.
+  // npm 10 and 11.0.0 take an unknown key silently, 11.9.0 warns (not by a test: no record): no single word for every version below.
   assert.doesNotMatch(step, /takes it without a word/, "npm 11.9.0 warns");
   // npm finds its prefix by walking up to a package.json or node_modules/: a stray one above leaves the root's .npmrc unread.
   for (const words of ["the root included", "`npm prefix` prints that folder", "`pwd -P`", "install nothing until the user decides"]) assert.ok(step.includes(words), words);
@@ -626,7 +626,7 @@ test("plugin: /ennyn:init's first commit sets npm's release age by the installed
   assert.doesNotMatch(step, /allow-scripts=/, "ignore-scripts already blocks every script");
   // A scaffold into a subfolder has its own package.json: the root .npmrc is not read there.
   for (const words of ["copy `.npmrc` there", "`npm config get ignore-scripts` prints `true`", "still hold their lines"]) assert.ok(step.includes(words), words);
-  // pnpm's keys as its 12.16.1 package names them; uv's stay unmeasured.
+  // pnpm's keys as its 12.16.1 package names them (not by a test: no record); uv's stay unmeasured.
   for (const words of ["pnpm 12.16.1", "`minimumReleaseAge`", "`allowBuilds`", "`strictDepBuilds`", "`exclude-newer`", "not measured", "only on the user's yes"]) assert.ok(step.includes(words), words);
 });
 
@@ -690,7 +690,7 @@ test("plugin: the repository ignores .claude/worktrees/, where Claude Code puts 
  * What the plugin's folder holds, and so what Claude Code copies onto every user's machine: the folders the hooks, the
  * skills, the agents and the CLI load, the manifest and the licence. Claude Code 2.1.310 and 2.1.330 run `npm ci --ignore-scripts`
  * in the installed copy when it holds package-lock.json, and copy nothing else of the repository with a `./plugin`
- * source (measured with a local marketplace, the impact table of cycle 57's t1); the plugin directory's checklist
+ * source (not by a test: cycle 57, measured with a local marketplace, its t1's impact table); the plugin directory's checklist
  * holds every version with a file over 256 KiB.
  */
 const PLUGIN_TOP = [".claude-plugin", "LICENSE", "adapters", "agents", "checks", "core", "hooks", "i18n", "impact", "metrics", "plan", "scripts", "setup", "side-copy", "skills", "styles"];
@@ -940,7 +940,7 @@ test("hooks.json: SessionStart `compact` reaches the style hook, which gives the
   const groups = JSON.parse(read("hooks/hooks.json")).hooks.SessionStart.filter((/** @type {any} */ g) => g.hooks.some((/** @type {any} */ h) => h.command === 'node "${CLAUDE_PLUGIN_ROOT}/adapters/claude-code/hooks/conversation-style.mjs"'));
   assert.equal(groups.length, 1);
   assert.ok(groups[0].matcher.split("|").includes("compact"), groups[0].matcher);
-  // The state line of a fresh context: Claude Code 2.1.310 gives `clear` after /clear, `startup` in a new chat.
+  // The state line of a fresh context: Claude Code 2.1.310 gives `clear` after /clear, `startup` in a new chat (not by a test: no record).
   for (const source of ["clear", "startup"]) assert.ok(groups[0].matcher.split("|").includes(source), source);
 });
 

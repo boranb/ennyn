@@ -32,7 +32,7 @@
 
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-// By namespace: Node before 22.15 has no registerHooks, and a named import of it fails this file's load.
+// By namespace: Node before 22.15 has no registerHooks (not by a test: no record), and a named import of it fails this file's load.
 import * as nodeModule from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";

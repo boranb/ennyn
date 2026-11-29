@@ -4,7 +4,7 @@
  * the signal that ends the child at it (`killSignal`), as a string literal or a `const` of one. Node's default is
  * SIGTERM, which a child, or a program that wraps one (unshare, a shell, sandbox-exec), can ignore: measured in cycle
  * 2026-11-09 (30) on Node 22.23.4, a spawnSync with a 1 s limit and no kill signal waited 8 s for a child that ignored
- * SIGTERM, and with SIGKILL returned at 1 s.
+ * SIGTERM, and with SIGKILL returned at 1 s (not by a test: cycle 30).
  *
  * It reads text, by tokens: comments and strings are no code, a template's `${}` is. It knows the functions by the
  * names a file binds from child_process (an import, a namespace, a destructured load by require, import(), a

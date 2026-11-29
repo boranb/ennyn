@@ -20,7 +20,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** Node majors run after the floor. */
 export const NEWER = ["24"];
 
-/** The floor image's base: its git is GIT_FLOOR (Ubuntu 22.04 ships 2.34.1). */
+/** The floor image's base: its git is GIT_FLOOR (Ubuntu 22.04 ships 2.34.1 (not by a test: `test/linux-run.mjs`)). */
 export const FLOOR_BASE = "ubuntu:22.04";
 
 /**
@@ -46,7 +46,7 @@ export function pinned(image) {
 }
 
 /**
- * The floor of a ">=X[.Y[.Z]]" range, written in full ("22.0.0": "22" would install the newest 22.x); null for
+ * The floor of a ">=X[.Y[.Z]]" range, written in full (`22.0.0`: `22` would install the newest `22.x`); null for
  * any other form, which has no single floor to run.
  * @param {string} range
  */
@@ -84,7 +84,7 @@ export function runs(floor) {
 }
 
 /**
- * Whether a reported version is the one named: equal in every part the name gives ("22" is any 22.x).
+ * Whether a reported version is the one named: equal in every part the name gives (`22` is any `22.x`).
  * @param {string} reported @param {string} named
  */
 export function versionIs(reported, named) {
@@ -95,7 +95,7 @@ export function versionIs(reported, named) {
 
 /**
  * A count from the test runner's own summary: the last "# pass 284" (TAP: Node 22 when not on a
- * terminal) or "ℹ pass 284" (spec: Node 24) at the start of a line. An indented one belongs to output a
+ * terminal) or "ℹ pass 284" (spec: Node 24) at the start of a line (not by a test: `test/linux-run.mjs`). An indented one belongs to output a
  * failing test quotes. undefined when there is none.
  * @param {string} out @param {string} key
  */

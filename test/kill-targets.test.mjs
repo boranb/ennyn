@@ -265,9 +265,9 @@ test("kill reader: 64 KB of the shapes its PID-file trust and its program places
  * A real bash, on generated texts: each stop of a bounded grammar put in each context the shell gives it, and its
  * program's name written each way the shell reads alike, runs as `bash -c` in a box (test/shell-box.mjs) where every
  * kill program, lookup and starter is a stand-in on PATH and the `kill` builtin is off, so nothing is signalled. Every
- * number here is past any PID limit (Linux's 2^22, macOS's 99,999), and no text stops PID 0 or -1, so a builtin that
+ * number here is past any PID limit (2^22 on Linux, 99,999 on macOS), and no text stops PID 0 or -1, so a builtin that
  * stayed would signal nothing that is there; a context where it stays fails the test before any text runs. Measured
- * first without that: bash 3.2 started by node read no BASH_ENV, and the builtin signalled.
+ * first without that: bash 3.2 started by node read no BASH_ENV, and the builtin signalled (not by a test: no record).
  *
  * What bash did is read off the stand-ins' words: a kill program by name or filter is `name`, one by port `port`; a
  * PID that `kill`, `taskkill /PID` or `tskill` gets is the text's own when it is written in the text as a number, or is
@@ -298,7 +298,7 @@ const KILL_CONTEXTS = (() => {
     ["env", (s) => (simple(s) ? `env ${s}` : null)], ["command", (s) => (simple(s) ? `command ${s}` : null)], ["nohup", (s) => (simple(s) ? `nohup ${s}` : null)], ["exec", (s) => (simple(s) ? `exec ${s}` : null)],
     ["echo", (s) => `echo ${s}`], ["comment", (s) => `# ${s}`], ["colon", (s) => (s.includes("'") ? null : `: '${s}'`)], ["heredoc", (s) => `cat <<'EOF'\n${s}\nEOF`],
     ["pipe-sh", (s) => (s.includes("'") ? null : `printf '%s\\n' '${s}' | bash`)], ["file", (s) => (s.includes("'") ? null : `echo '${s}' > note.txt`)],
-    // bash 4 and later: macOS's bash 3.2 runs neither (coproc is no command there, `|&` no syntax), Linux's bash 5 both.
+    // bash 4 and later: macOS's bash 3.2 runs neither (coproc is no command there, `|&` no syntax), Linux's bash 5 both (not by a test: no record).
     ["coproc", (s) => (simple(s) ? `coproc ${s}` : null)], ["coproc-named", (s) => `coproc P { ${s}; }`], ["pipe-err", (s) => `true |& ${s}`],
     // A helper the same text defines that runs its arguments: its arguments stand where a wrapper's do.
     ["helper", (s) => (simple(s) ? `r() { "$@"; }; r ${s}` : null)], ["helper-function", (s) => (simple(s) ? `function r { "$1" "\${@:2}"; }; r ${s}` : null)],
@@ -353,7 +353,7 @@ function stopped(text, calls) {
 /**
  * The stand-ins of the differential run. A process the text started is in the top shell's process group: the box
  * starts bash in a session of its own, and a shell with no job control keeps its children in its group. Its parent is
- * no anchor: on bash 5 a coproc's shell outlives the top shell and is reparented (measured on 5.1 and 5.2), so a walk
+ * no anchor: on bash 5 a coproc's shell outlives the top shell and is reparented (measured on 5.1 and 5.2 (not by a test: no record)), so a walk
  * up from the kill never met the top shell. The top shell leads that group and is no start of the text's; a process
  * outside the box, the test runner's own, is in another group. In the box's own PID namespace a process outside is
  * not there at all, as a gone one is not: a number past the PID a new process gets now was never one of the text's.
@@ -429,7 +429,7 @@ test("kill reader: a real bash agrees on generated texts: nothing it passes stop
     assert.deepEqual(looser, [], "passed, and a real bash stops a process the text did not start");
     assert.ok(texts.length >= 700, `${texts.length} texts`);
     assert.ok(stops >= texts.length / 3, `${stops} texts bash stops by`);
-    // bash 3.2 runs no bash 4 shape, so there the reader refusing one is strict: a quarter at most, on either bash.
+    // bash 3.2 runs no bash 4 shape, so there the reader refusing one is strict: a quarter at most, on either bash (not by a test: no record).
     assert.ok(stricter <= texts.length / 4, `${stricter} of ${texts.length} refused that bash does not stop by`);
   } finally {
     box.close();
@@ -453,7 +453,7 @@ test("kill reader: the differential judge counts a process outside the box as a 
       const { calls } = /** @type {ReturnType<typeof shellBox>} */ (box).run(text);
       return [text, calls.some((c) => c[1] === "kill") ? stopped(text, calls) : "no kill ran"];
     });
-    // macOS's bash 3.2 has no coproc; Linux's bash 5 runs it, and there the coproc's shell outlives the top shell.
+    // macOS's bash 3.2 has no coproc; Linux's bash 5 runs it, and there the coproc's shell outlives the top shell (not by a test: no record).
     const coproc = existsSync("/proc/self/stat") ? null : "no kill ran";
     assert.deepEqual(judged, [
       [texts[0], "lookup"], [texts[1], null], [texts[2], coproc ?? "lookup"], [texts[3], coproc], [texts[4], coproc],
@@ -582,7 +582,7 @@ test("kill hook: a broken or missing catalog still refuses, with a plain English
 });
 
 test("kill reader: a kill word beside what can turn a word into a program is refused unless it is a kill judged and passed; the refusal names both", () => {
-  // Each ran pkill or killall in bash 3.2 (test/shell-box.mjs); the reason given is the one this reader gives now.
+  // Each ran pkill or killall in bash 3.2 (test/shell-box.mjs) (not by a test: no record); the reason given is the one this reader gives now.
   const refused = [
     ['bash -c "$(echo pkill) node"', "unread"], ['sh -c "$(echo pkill) node"', "unread"], ['eval "$(echo pkill) node"', "unread"],
     ['bash -c "`echo pkill` node"', "unread"], ['eval "`echo pkill` node"', "unread"], ['sh -c "env $(echo pkill) node"', "unread"],
@@ -658,7 +658,7 @@ test("shell box: a text past the word check runs the real kill, and the box's bo
       assert.equal(status, 1);
       assert.deepEqual([outside.exitCode, outside.signalCode], [null, null], "a signal left the sandbox");
       // A box made inside such a sandbox already: the inner one let a signal to the outer one's processes through
-      // (measured on macOS 26.6.2), so the box's own check must find it and refuse to run anything.
+      // (measured on macOS 26.6.2 (not by a test: no record)), so the box's own check must find it and refuse to run anything.
       const nested = spawnSync("/usr/bin/sandbox-exec", ["-p", PROFILE, process.execPath, "--input-type=module", "-e", `import { shellBox } from ${JSON.stringify(new URL("./shell-box.mjs", import.meta.url).href)}; shellBox("en-kill-nested-", { stands: {}, real: [] }).close();`], { encoding: "utf8", timeout: 30000, killSignal: "SIGKILL" });
       assert.match(nested.stderr, /a signal left the sandbox/);
       assert.notEqual(nested.status, 0);

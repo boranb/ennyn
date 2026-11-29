@@ -59,8 +59,8 @@ test("secret setup: the no-bypass block is exact, every value one Claude Code ke
 });
 
 test("secret setup: for the keys it reads, only a kind measured kept is read; any other value leaves the file unread", () => {
-  // Kept: measured on 2.1.310 (test/reference/claude-code.json, settings-no-bypass-*, settings-credentials-mask-project,
-  // settings-bypass-disable-string); the permission modes from the schema of 2.1.310 and 2.1.319.
+  // Kept: measured on 2.1.310 (`test/reference/claude-code.json`, settings-no-bypass-*, settings-credentials-mask-project,
+  // settings-bypass-disable-string); the permission modes from the schema of 2.1.310 and 2.1.319 (not by a test: no record).
   const keeps = [
     { permissions: { disableBypassPermissionsMode: "disable", defaultMode: "acceptEdits" } },
     { permissions: { defaultMode: "bypassPermissions" } },

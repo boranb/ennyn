@@ -15,12 +15,12 @@ const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scrip
 const { root: ROOT, home: HOME } = ownHome("en-hook-");
 const FILE = join(dirname(CLI), "..", "..", "test", "hook.test.mjs");
 
-/** What husky 9.1.7's index.js writes as .husky/_/commit-msg. */
+/** What husky 9.1.7's index.js writes as .husky/_/commit-msg (not by a test: no record). */
 const HUSKY_STUB = '#!/usr/bin/env sh\n. "$(dirname "$0")/h"';
-/** A stand-in for .husky/_/h, with the two lines of husky 9.1.7's that matter here: node_modules/.bin first on PATH, and the project's file under sh -e. */
+/** A stand-in for .husky/_/h, with the two lines of husky 9.1.7's that matter here: node_modules/.bin first on PATH, and the project's file under sh -e (not by a test: no record). */
 const HUSKY_RUNNER = '#!/usr/bin/env sh\ns=$(dirname "$(dirname "$0")")/$(basename "$0")\nexport PATH="node_modules/.bin:$PATH"\nsh -e "$s" "$@"\n';
 
-/** What husky 8.0.3 generates as .husky/_/husky.sh, shortened to what runs here: it runs the hook again under sh -e, and git ignores it (.husky/_/.gitignore: *). */
+/** What husky 8.0.3 generates as .husky/_/husky.sh, shortened to what runs here: it runs the hook again under sh -e, and git ignores it (.husky/_/.gitignore: *) (not by a test: no record). */
 const HUSKY8_SH = '#!/usr/bin/env sh\nif [ -z "$husky_skip_init" ]; then\n  if [ "$HUSKY" = "0" ]; then\n    exit 0\n  fi\n  readonly husky_skip_init=1\n  export husky_skip_init\n  sh -e "$0" "$@"\n  exit $?\nfi\n';
 
 /** A repository whose config declares commit types, so the hook has something to reject. */
@@ -34,7 +34,7 @@ function repo() {
 
 /**
  * A CLI where `npx ennyn` puts it, in this file's own home: `<cache>/_npx/<hash>/node_modules/ennyn/scripts/ennyn.mjs`,
- * the layout npx 10.9.9 made in a lab, with the cache at its default `$HOME/.npm`. A stand-in file, or a link to this
+ * the layout npx 10.9.9 made in a lab (not by a test: no record), with the cache at its default `$HOME/.npm`. A stand-in file, or a link to this
  * checkout (`link`), which node runs under that path with --preserve-symlinks-main.
  * @param {{ link?: boolean }} [o]
  */
@@ -823,7 +823,7 @@ test("hook follows the plugin: installed from the plugin, it runs the version th
 });
 
 test("hook follows the plugin: a session root spelled another way that names this copy is the session, so the hook follows the record", async () => {
-  // Measured on Windows (Node 22): realpathSync's own walk keeps `c:\…` and an 8.3 name as given, the kernel's real
+  // Measured on Windows (Node 22 (not by a test: no record)): realpathSync's own walk keeps `c:\…` and an `8.3` name as given, the kernel's real
   // path (realpathSync.native) gives the spelling on disk, and a root spelled so was read as another copy, the hook
   // pinned to this one. A volume that folds case, made here: that spelling is this copy to the kernel alone.
   const fs = (await import("node:fs")).default;
@@ -1202,7 +1202,7 @@ test("hook follows the plugin (review round two): doctor run from a replaced cop
   const dir = doctorRepo();
   installHook({ cwd: dir, cliPath: CLI, pluginData: data });
   writeFileSync(join(old, ".orphaned_at"), "1\n");
-  // An old session (0.0.1, replaced) while a newer one recorded this checkout.
+  // An old session (`0.0.1`, replaced) while a newer one recorded this checkout.
   assert.deepEqual(await hookKeys(dir, sessionEnv(data, old), old), ["doctor.hookSelfReplaced"]);
   assert.deepEqual(await hookKeys(dir, sessionEnv(data, SELF)), ["doctor.hookOk"]);
 });
@@ -1483,7 +1483,7 @@ test("hook in a tracked hooks directory: a block behind a command that may exit 
   writeFileSync(hook, projectHook(block));
   assert.deepEqual(await hookKeys(dir, { HOME: home }), ["doctor.hookOk"]);
   assert.equal(commitIn(dir, 'Revert "feat: PRJ-0 hooks"', secret, env).status, 1);
-  // husky 9: the block in .husky/commit-msg, the file its stub runs; the warning names that file.
+  // husky 9: the block in .husky/commit-msg, the file its stub runs (not by a test: no record); the warning names that file.
   const husky = doctorRepo();
   mkdirSync(join(husky, ".husky", "_"), { recursive: true });
   writeFileSync(join(husky, ".husky", "_", "commit-msg"), HUSKY_STUB, { mode: 0o755 });
@@ -2333,7 +2333,7 @@ test("husky's stubs count only while the index holds none: a tracked stub or run
   const { home, data } = plugged();
   const block = hookBlock(data);
   const env = outside({ HOME: home });
-  /** husky 9.1.7's directory as it generates it, git ignoring all of it, with the block in the project's file. */
+  /** husky 9.1.7's directory as it generates it, git ignoring all of it, with the block in the project's file (not by a test: no record). */
   const husky = () => {
     const dir = doctorRepo();
     mkdirSync(join(dir, ".husky", "_"), { recursive: true });
@@ -2461,7 +2461,7 @@ test("the block goes above husky's own line: there doctor says ✓, the check ru
   };
   const source = '. "$(dirname -- "$0")/_/husky.sh"\n';
   const eight = { "husky.sh": HUSKY8_SH };
-  // husky 9.1.7's index.js writes this _/husky.sh for a project that kept the two old lines.
+  // husky 9.1.7's index.js writes this _/husky.sh for a project that kept the two old lines (not by a test: no record).
   const nine = { "husky.sh": 'echo "husky - DEPRECATED"', h: HUSKY_RUNNER, "commit-msg": HUSKY_STUB };
   for (const [name, files, hooksPath, times] of /** @type {[string, Record<string, string>, string, number][]} */ ([["8.0.3", eight, ".husky", 2], ["9.1.7", nine, ".husky/_", 1]])) {
     const above = husky(files, hooksPath, `#!/usr/bin/env sh\n${block}${source}\necho project\n`);
@@ -2513,7 +2513,7 @@ test("the printed line counts only where the repository cannot choose what it ru
   const elsewhere = ownHook(`#!/bin/sh\n${printedLine(CLI)}\n`);
   assert.deepEqual([hookStatus(elsewhere).block, hookStatus(elsewhere).unread], [null, null]);
   assert.deepEqual(await hookKeys(elsewhere, { HOME: home }), ["doctor.hookOk"]);
-  // husky 9.1.7's runner puts node_modules/.bin first: a package's bin named node answers, and the block filters it.
+  // husky 9.1.7's runner puts node_modules/.bin first: a package's bin named node answers, and the block filters it (not by a test: no record).
   /** @param {string} text */
   const husky = (text) => {
     const dir = doctorRepo();
@@ -2561,7 +2561,7 @@ test("a hand-written call in the local hook, with no plugin in sight: install-ho
 
 test("hook follows the plugin: with the record gone, a session of an installed version checks with it; an uninstalled one, another plugin's or one outside the cache lets the commit through", async () => {
   // Measured on Claude Code 2.1.310: an uninstall deletes the data directory and marks the version `.orphaned_at`; an
-  // install at the same version reuses that directory and clears the mark; no install makes the record, a session does.
+  // install at the same version reuses that directory and clears the mark; no install makes the record, a session does (not by a test: no record).
   const dir = repo();
   const base = realpathSync(mkdtempSync(join(tmpdir(), "en-plugin-")));
   const v = pluginVersion(base, "0.0.1");
@@ -2721,7 +2721,7 @@ test("hook follows the plugin: install-hook writes the record from the session o
 
 /**
  * What git's own call of the hook cannot be made to fail by a commit, made to fail by a preload: the message file's
- * read (T_MSG_FAULT: toolong, as Node 22 fails a file past its longest string, measured in a 512 MB lab; toolarge, as
+ * read (T_MSG_FAULT: toolong, as Node 22 fails a file past its longest string, measured in a 512 MB lab (not by a test: no record); toolarge, as
  * its fs fails a file past 2 GiB, not reached here; or an errno),
  * a git call whose arguments hold T_GIT_FAULT (one through execFileSync ends as past its 64 MB buffer, one through
  * spawnSync as a git that fails), and any split of a text that holds T_SPLIT_FAULT (a throw of our own code on it). A hook of the test's own runs the CLI with it: git puts its own directory first on

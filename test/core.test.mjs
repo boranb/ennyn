@@ -357,7 +357,7 @@ test("git audit: headCommit is null with no commit or no repository, and throws 
   assert.equal(headCommit(outside), null);
   assert.equal(repoPath("--show-toplevel", { cwd: outside }), null);
   // A .git file that points to no repository: git 2.34 and 2.39 say "not a git repository: <target>", 2.56 "gitfile
-  // does not point to a valid repository". The same folder, so the same answer on every git.
+  // does not point to a valid repository" (not by a test: no record). The same folder, so the same answer on every git.
   const dangling = mkdtempSync(join(tmpdir(), "pl-head-gitfile-"));
   writeFileSync(join(dangling, ".git"), `gitdir: ${join(dangling, "nowhere")}\n`);
   for (const flag of ["--git-dir", "--show-toplevel"]) assert.equal(repoPath(flag, { cwd: dangling }), null, flag);
@@ -367,7 +367,7 @@ test("git audit: headCommit is null with no commit or no repository, and throws 
   git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"], { cwd: dir });
   assert.equal(headCommit(dir), git(["rev-parse", "HEAD"], { cwd: dir }));
   // Inside .git there is no work tree: no project directory, not "outside a repository". A git from 2.38 to 2.43 refuses
-  // the folder outright under safe.bareRepository=explicit: git's word differs, the read fails either way.
+  // the folder outright under safe.bareRepository=explicit: git's word differs, the read fails either way (not by a test: no record).
   assert.throws(() => repoPath("--show-toplevel", { cwd: join(dir, ".git") }), /must be run in a work tree|cannot use bare repository/);
   // rev-parse --verify -q exits 1 here as for a branch with no commit; it is no "no commits".
   writeFileSync(join(dir, ".git", "refs", "heads", "main"), "garbage\n");
@@ -432,7 +432,7 @@ test("git: state dir under .git resolves through the common dir in a linked work
 const STATE_ACCEPT = [".git/ennyn", "./.git/ennyn", ".git\\ennyn", ".git//ennyn/", ".git/ennyn/sub", ".git/ennyn/a/b", ".git/x/../ennyn", ".git/ennyn/x.lock", ".git/ennyn/refs"];
 // Measured with git 2.56.0 and 2.34.1 (a folder made with one file in it, then everyday commands against a repository
 // without one): the first group stops add, commit, status, gc, fsck, fetch, rebase, cherry-pick or config; the second
-// group harmed nothing measured, and is refused all the same, since no list of git's names is complete.
+// group harmed nothing measured, and is refused all the same, since no list of git's names is complete (not by a test: no record).
 const STATE_REJECT = [
   ...[".git/index.lock", ".git/HEAD.lock", ".git/config.lock", ".git/packed-refs", ".git/packed-refs.lock", ".git/refs", ".git/refs/heads", ".git/refs/heads/main.lock", ".git/refs/stash", ".git/commondir", ".git/MERGE_HEAD", ".git/FETCH_HEAD", ".git/MERGE_MSG", ".git/hooks/pre-commit", ".git/objects/info/commit-graph", ".git/rebase-merge", ".git/shallow", ".git/shallow.lock"],
   ...[".git", ".git/", ".git/.", ".git/ennyn/..", ".git/other", ".git/state", ".git/objects", ".git/hooks", ".git/info", ".git/worktrees/x", ".git/modules", ".git/logs", ".git/sequencer", ".git/gc.pid", ".git/x/ennyn", ".git/ennyn-x", ".git/ennyn.lock", ".git/ennyn2", ".git/ENNYN", ".git/Ennyn", ".git/enn\u200cyn", ".git/ennyn\u200c", ".git/ennyn ", ".git/ennyn."],
@@ -484,7 +484,7 @@ test("config: a state dir the config takes leaves git working, in the main tree 
       for (const [cmd, r] of everyday(where, n)) assert.equal(r.status, 0, `${JSON.stringify(stateDir)} ${where === tree ? "worktree" : "main"}: git ${cmd}: ${r.stderr}`);
     }
   }
-  // The control: names measured to stop git on 2.56.0 and on 2.34.1, each refused by the config.
+  // The control: names measured to stop git on 2.56.0 and on 2.34.1, each refused by the config (not by a test: no record).
   for (const [i, stateDir] of [".git/index.lock", ".git/HEAD.lock", ".git/packed-refs", ".git/refs/heads", ".git/commondir"].entries()) {
     assert.throws(() => loadConfig({ cwd: box, env: {}, override: { paths: { stateDir } } }), stateRefused(stateDir), stateDir);
     const top = repo(`reject-${i}`);
@@ -528,7 +528,7 @@ test("files: nothing there is false or null; there but not readable throws, on e
   writeFileSync(join(dir, "f"), "x");
   assert.equal(present(join(dir, "f")), true);
   assert.equal(present(join(dir, "nope")), false);
-  // A file where a directory of the path should be: Node 22.0's statSync throwIfNoEntry still throws ENOTDIR.
+  // A file where a directory of the path should be: Node 22.0's statSync throwIfNoEntry still throws ENOTDIR (not by a test: no record).
   assert.equal(present(join(dir, "f", "x")), false);
   assert.equal(readIfThere(join(dir, "f", "x")), null);
   assert.equal(readIfThere(join(dir, "nope")), null);
@@ -776,7 +776,7 @@ test("core: diffGroups splits a staged diff by size, in order: a file past DIFF_
 /**
  * A git that answers `cat-file --batch-check` as Debian 12's 2.39.5 does under GIT_NO_LAZY_FETCH: line by line, until
  * an object EN_LOST names, where it says it could not fetch it and exits 128 (EN_SAY and EN_EXIT change those; EN_END
- * dies after the last answer). Every other command is the real git. `vars(more)` puts it first on PATH; `calls()`
+ * dies after the last answer) (not by a test: no record). Every other command is the real git. `vars(more)` puts it first on PATH; `calls()`
  * counts its batch-check runs since then.
  * @param {string} box
  */
@@ -831,7 +831,7 @@ test("core: batchCheck reads an object a partial clone lacks as missing where gi
   assert.throws(() => ask([a, b], { EN_LOST: "", EN_END: "died after the last answer" }), /died after the last answer/);
   assert.throws(() => ask([a, b], { EN_LOST: b, EN_SAY: "unable to read the object" }), /unable to read the object/);
   assert.throws(() => ask([a, b], { EN_LOST: b, EN_SAY: `could not fetch ${c} from promisor remote` }), new RegExp(`could not fetch ${c}`));
-  // git that says missing itself (2.45 and later) is asked once.
+  // git that says missing itself (2.45 and later (not by a test: no record)) is asked once.
   assert.deepEqual(batchCheck(repo, [a, "0".repeat(39) + "1"]), [`${a} blob 2`, `${"0".repeat(39)}1 missing`]);
   rmSync(box, { recursive: true, force: true });
 });

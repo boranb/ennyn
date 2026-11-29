@@ -142,7 +142,7 @@ test("concurrency: npm test's runner says its limit, passes the suite's exit on,
   const good = run({});
   assert.equal(good.status, 0, good.stdout + good.stderr);
   assert.equal(good.stdout.split(`test concurrency 2: ${OVERRIDE}=2\n`).length - 1, 1, good.stdout);
-  // Node's summary: TAP off a terminal through Node 22, spec from Node 23 (test:linux runs Node 24).
+  // Node's summary: TAP off a terminal through Node 22, spec from Node 23 (not by a test: `test/linux-run.mjs` runs Node 24).
   assert.match(good.stdout, /^(?:#|ℹ) pass 1$/m);
 
   writeFileSync(join(dir, "test", "b.test.mjs"), 'import { test } from "node:test";\ntest("b fails", () => { throw new Error("no"); });\n');
@@ -241,7 +241,7 @@ test("count: a tally that is missing, not JSON or not of its shape is no whole r
     "test/a.test.mjs: its process ended before its run did (it sent no summary), so the tests after the last one reported never ran or never reported",
     "test/b.test.mjs: it ran no test (none was registered, or none matched)",
   ]);
-  // None came (Node before 22.12): each top-level test queued, by the path node names it with, ended; a name used
+  // None came (Node before 22.12 (not by a test: no record)): each top-level test queued, by the path node names it with, ended; a name used
   // twice too. And no file node passed itself, which it does only for a file that reported no test.
   assert.deepEqual(unfinished(tally(false, { "test/a.test.mjs": null }, { "test/a.test.mjs": { queued: ["x", "x", "y"], ended: ["y", "x", "x"] } })), []);
   assert.deepEqual(unfinished(tally(false, {}, { "test/a.test.mjs": { queued: ["x", "x", "y"], ended: ["x", "y"] } })), ['test/a.test.mjs: 2 of 3 tests reported; its process ended before "x"']);
@@ -260,13 +260,13 @@ test("count: the tally keeps each started file's own summary, and each top-level
   writeFileSync(join(dir, "c.mjs"), "");
   symlinkSync(join(dir, "c.mjs"), join(dir, "test", "c.test.mjs"));
   const at = (/** @type {string} */ f) => join(dir, f);
-  // As node --test sends them (labs: Node 22.23.4 on macOS, 22.0.0, 22.23.5 and 24 in containers; 22.0.0 sends no
+  // As node --test sends them (not by a test: no record; labs: Node 22.23.4 on macOS, 22.0.0, 22.23.5 and 24 in containers; 22.0.0 sends no
   // test:summary): its own test per file, named by the path it was given, then each file's tests by their own path.
   const events = [
     { type: "test:enqueue", data: { nesting: 0, name: "test/a.test.mjs", file: at("test/a.test.mjs") } },
     { type: "test:enqueue", data: { nesting: 0, name: "test/c.test.mjs", file: at("test/c.test.mjs") } },
     { type: "test:enqueue", data: { nesting: 0, name: "test/z.test.mjs", file: at("test/z.test.mjs") } },
-    // Node passes its own test for a file only when the file reported no test (22.0.0, 22.9.0, 22.23.5). It fails
+    // Node passes its own test for a file only when the file reported no test (22.0.0, 22.9.0, 22.23.5 (not by a test: no record)). It fails
     // it when the file's process failed outside its tests, as a file that does not load: node's exit already says so.
     { type: "test:pass", data: { nesting: 0, name: "test/z.test.mjs", file: at("test/z.test.mjs") } },
     { type: "test:enqueue", data: { nesting: 0, name: "test/f.test.mjs", file: at("test/f.test.mjs") } },
@@ -337,7 +337,7 @@ function setupCopy(dir) {
 /** test/hermetic.mjs's line for a test file of the copy whose process ended at exit 0 before it finished loading. @param {string} name */
 const ENDED_EARLY = (name) => new RegExp(`test/hermetic\\.mjs: \\S*/test/${name}\\.test\\.mjs: its process ended at exit 0 before the file finished loading`);
 
-/** Whether this Node's test files send a summary of their own (Node 22.0.0's do not), by a reporter of this test's own. */
+/** Whether this Node's test files send a summary of their own (Node 22.0.0's do not (not by a test: no record)), by a reporter of this test's own. */
 function summariesCome() {
   const dir = mkdtempSync(join(tmpdir(), "en-run-summary-"));
   writeFileSync(join(dir, "x.test.mjs"), 'import { test } from "node:test";\ntest("x", () => {});\n');
@@ -373,7 +373,7 @@ test("count: a run where a test file's process ends at exit 0 before its tests d
   const whole = run();
   assert.equal(whole.status, 0, whole.stdout + whole.stderr);
   assert.doesNotMatch(whole.stderr, /not every test ran/);
-  // Node's own report, as before: TAP off a terminal (Node 22), spec from Node 23.
+  // Node's own report, as before: TAP off a terminal (Node 22), spec from Node 23 (not by a test: no record).
   assert.match(whole.stdout, /^(?:#|ℹ) pass 5$/m);
 
   // The second of three tests ends its file's process at exit 0: node --test passes the file. A subtest is no test of
@@ -410,7 +410,7 @@ test("count: a run where a test file's process ends at exit 0 before its tests d
   assert.equal((late.stdout + late.stderr).match(/its process ended at exit 0 before the file finished loading/g)?.length, 1, "only the file that ended early is named");
   if (summaries) assert.match(late.stderr, /^not every test ran: test\/b\.test\.mjs: its process ended before its run did/m);
   // One that registers a test in a callback and ends by an explicit exit before it: loaded, every test queued ended,
-  // and no summary on Node before 22.12. The process ended before node's run did (no beforeExit), on every Node.
+  // and no summary on Node before 22.12 (not by a test: no record). The process ended before node's run did (no beforeExit), on every Node.
   writeFileSync(join(dir, "test", "b.test.mjs"), 'import { test } from "node:test";\ntest("early", () => {});\nsetTimeout(() => process.exit(0), 30);\nsetTimeout(() => test("late", () => {}), 100);\n');
   const timer = run();
   assert.equal(timer.status, 1, timer.stdout + timer.stderr);

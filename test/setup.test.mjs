@@ -888,7 +888,7 @@ test("new project: could not measure is never new: a shallow history, one past t
   const other = committed({ "README.md": "# x\n" });
   const gitDir = { ...notNew([]), noGitInit: { name: "GIT_DIR", reason: "gitEnv" }, unmeasured: [{ name: "GIT_DIR", reason: "gitEnv" }] };
   assert.deepEqual(newVerdict(folder(), undefined, { env: { GIT_DIR: join(other, ".git") } }), gitDir);
-  // GIT_WORK_TREE alone (git-work-tree-exported): git init refuses it (git 2.34.1), so nothing is written elsewhere.
+  // GIT_WORK_TREE alone (git-work-tree-exported): git init refuses it (git 2.34.1 (not by a test: no record)), so nothing is written elsewhere.
   assert.deepEqual(newVerdict(folder(), undefined, { env: { GIT_WORK_TREE: other } }), { ...NEW, gitInit: true });
 });
 
@@ -944,7 +944,7 @@ test("new project: the review's other probes (round 1): repositories git reads, 
   put(stashed, { "README.md": "# y\n" });
   git([...WHO, "stash", "push", "-q"], { cwd: stashed });
   // git's `--literal-pathspecs`, which every Ennyn git call passes, makes `stash push -u` keep the stashed file on disk
-  // (git 2.56.0, measured in scan audit 54): the verdict must come from the stash.
+  // (git 2.56.0 (not by a test: cycle 54, its scan audit)): the verdict must come from the stash.
   rmSync(join(stashed, "src"), { recursive: true, force: true });
   assert.deepEqual(newVerdict(stashed), notNew(["src/"]));
   // A tag on a tree (tag-on-a-tree) names no commit.
@@ -982,7 +982,7 @@ test("new project: the review's other probes (round 1): repositories git reads, 
   const missing = committed({ "README.md": "# x\n" });
   writeFileSync(join(missing, ".git", "refs", "heads", "broken"), `${"1".repeat(40)}\n`);
   assert.throws(() => scanProject({ cwd: missing, env: {}, ceiling: CEIL }), /bad object/);
-  // Measured on Windows only (git 2.47.1), not run here: drive-root (no git init at a root), upper-case-git-dir-windows,
+  // Measured on Windows only (git 2.47.1 (not by a test: no record)), not run here: drive-root (no git init at a root), upper-case-git-dir-windows,
   // mixed-case-git-outer-windows, start-folder-other-case-windows, empty-folder. orphan-checkout-of-real-history is
   // the orphan case of the corpus test on a history of its own.
 });
@@ -1249,7 +1249,7 @@ test("doctor: the fast test is a test command: lint or typecheck alone declares 
   assert.deepEqual([dash.level, dash.key], ["fail", "doctor.fastTestMissing"]);
   // A command that exits 0 whatever runs makes every test and mutant pass: ✗. Read by shape, in the safe direction.
   // As dash and bash 5.2 read the status: a trailing ; ends nothing, a redirect is the echo's own, a background job
-  // before the last command or at the end gives 0.
+  // before the last command or at the end gives 0 (not by a test: no record).
   for (const command of ["true", ":", "exit 0", "echo no tests", "echo", "/bin/true", "/usr/bin/true", "true --anything", "npm test || true", "npm test || :", "npm test; true", "npm test; echo done", "npm test || echo failed", "npm test ; exit 0", "npm test; echo 'done'", "npm test; echo $?", "echo $(npm test)", "make test || echo \"see log\" >&2", "npm test || echo failed 2>&1", "npm test || true;", "true;", "true ; ", "npm test & echo done", "npm test &", "npm test & true"]) {
     const got = await fast({ commands: { fastTest: command } });
     assert.deepEqual([got.level, got.key], ["fail", "doctor.fastTestNoop"], command);
@@ -1991,7 +1991,7 @@ test("agent setup: AGENTS.md loads in place of a folder's CLAUDE.md files when i
     put(dir, files);
     return Object.fromEntries(agentSetup(dir, tracked).instructions.map((i) => [i.path, i.loads]));
   };
-  // Untracked, at the top: AGENTS.md and .claude/AGENTS.md load in every session (Claude Code 2.1.310).
+  // Untracked, at the top: AGENTS.md and .claude/AGENTS.md load in every session (Claude Code 2.1.310, `test/reference/claude-code.json`).
   assert.deepEqual(kinds({ "AGENTS.md": "a", ".claude/AGENTS.md": "b" }, []), { "AGENTS.md": "always", ".claude/AGENTS.md": "always" });
   // An untracked CLAUDE.local.md is one of the folder's files: AGENTS.md is then not loaded.
   assert.deepEqual(kinds({ "AGENTS.md": "a", "CLAUDE.local.md": "l" }, ["AGENTS.md"]), { "CLAUDE.local.md": "always", "AGENTS.md": "other" });
@@ -2006,7 +2006,7 @@ test("agent setup: AGENTS.md loads in place of a folder's CLAUDE.md files when i
   }
   // An AGENTS.md with no text loads nothing either.
   assert.deepEqual(kinds({ "AGENTS.md": "<!-- note -->\n" }, ["AGENTS.md"]), { "AGENTS.md": "other" });
-  // Front matter is no text, and neither is a closed comment; a comment left open is text (Claude Code 2.1.310).
+  // Front matter is no text, and neither is a closed comment; a comment left open is text (Claude Code 2.1.310 (not by a test: no record)).
   for (const claude of ["---\nname: x\n---\n", "---\n---\n", "\uFEFF---\r\nname: x\r\n---\r\n  \r\n", "<!-- a --> \n <!-- b -->"]) {
     assert.deepEqual(kinds({ "CLAUDE.md": claude, "AGENTS.md": "a" }, ["AGENTS.md"]), { "AGENTS.md": "always" }, JSON.stringify(claude));
   }
@@ -2055,7 +2055,7 @@ test("agent setup: a tracked claude.md or agents.md is the file Claude Code load
   const imported = mkdtempSync(join(tmpdir(), "en-agents-case-"));
   put(imported, { "CLAUDE.md": "@DOCS/s.md", "docs/s.md": "s" });
   assert.deepEqual(agentSetup(imported, ["CLAUDE.md", "docs/s.md"]).instructions.map((i) => [i.path, i.loads]), [["CLAUDE.md", "always"], ["docs/s.md", "always"]]);
-  // Below the top too: Claude Code loads x/claude.md and y/agents.md on a Read below them (2.1.310 on macOS).
+  // Below the top too: Claude Code loads x/claude.md and y/agents.md on a Read below them (2.1.310 on macOS, `test/reference/claude-code.json`).
   const nested = mkdtempSync(join(tmpdir(), "en-agents-case-"));
   put(nested, { "x/claude.md": "c", "x/claude.local.md": "l", "y/agents.md": "a", "x/notes.md": "n" });
   assert.deepEqual(agentSetup(nested, ["x/claude.md", "x/claude.local.md", "x/notes.md", "y/agents.md"]).instructions.map((i) => [i.path, i.loads]), [["x/claude.md", "on-demand"], ["x/claude.local.md", "on-demand"], ["y/agents.md", "on-demand"]]);
@@ -3490,7 +3490,7 @@ test("permissions audit (review): the proposed sandbox opens each GitHub remote'
     urls.forEach((url, i) => git(["remote", "add", `r${i}`, url], { cwd: r.dir }));
     return scanProject({ cwd: r.dir, env: {} }).agentSetup.secrets.proposal.sandbox.network.allowedDomains;
   };
-  // gh 2.92.0 (GH_DEBUG=api): github.com → api.github.com, <tenant>.ghe.com → api.<tenant>.ghe.com, a server → <host>/api/v3.
+  // gh 2.92.0 (GH_DEBUG=api): github.com → api.github.com, <tenant>.ghe.com → api.<tenant>.ghe.com, a server → <host>/api/v3 (not by a test: no record).
   assert.deepEqual(hostsFor(["git@github.com:o/r.git"]), ["github.com", "api.github.com"]);
   assert.deepEqual(hostsFor(["octo@octo.ghe.com:org/repo.git"]), ["octo.ghe.com", "api.octo.ghe.com"]);
   assert.deepEqual(hostsFor(["git@github.mycorp.test:o/r.git"]), ["github.mycorp.test"]);
@@ -3549,7 +3549,7 @@ test("permissions audit (mutation): a settings file that leads out of the reposi
 test("ask rules (review two): a hooks value Claude Code drops leaves the file counting; a package.json git does not list still brings npm publish; init-scan says why no gh rule", async () => {
   const { parseSettings, outwardCommands } = await import("../plugin/setup/permissions.mjs");
   const { agentSetup } = await import("../plugin/setup/scan.mjs");
-  // 2.1.207 deletes a hooks value that is no object ("This field was ignored") and keeps the file.
+  // 2.1.207 deletes a hooks value that is no object ("This field was ignored") and keeps the file (not by a test: no record).
   assert.deepEqual(parseSettings(JSON.stringify({ hooks: "x", permissions: { ask: ["Bash(git push *)"] } }), "p"), { json: { permissions: { ask: ["Bash(git push *)"] } }, dropped: ["p hooks"] });
   assert.deepEqual(parseSettings(JSON.stringify({ hooks: null }), "p"), { json: {}, dropped: ["p hooks"] });
   const dir = mkdtempSync(join(tmpdir(), "en-ask-drop-"));

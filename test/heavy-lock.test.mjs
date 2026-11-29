@@ -301,7 +301,7 @@ test("lock: a dead lock is read by fact: the holder's pid and start, the run's g
 });
 
 test("lock: a process reaped between the open and the read of its /proc stat reads as gone; a start that cannot be read still throws", async (t) => {
-  /** An error as readFileSync gives it, its errno and syscall as Node 22 printed them on Linux. @param {string} code */
+  /** An error as readFileSync gives it, its errno and syscall as Node 22 printed them on Linux (not by a test: no record). @param {string} code */
   const failing = (code) => () => {
     throw Object.assign(new Error(`${code}: ${code === "ESRCH" ? "no such process, read" : "no such file or directory, open"}`), { code, errno: code === "ESRCH" ? -3 : -2, syscall: code === "ESRCH" ? "read" : "open" });
   };

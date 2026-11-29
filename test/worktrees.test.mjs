@@ -1,7 +1,7 @@
 /**
  * `ennyn worktrees`: which of the cycle's marked worktrees can go, and `--remove`. The states come from the labs of
  * cycle 19 (git 2.34.1, 2.39.5 and 2.56.0, each removed with `git worktree remove` and what was lost counted) and its
- * first review. A clean `git status` lost something in each of these: a change behind assume-unchanged or
+ * first review (not by a test: cycle 19). A clean `git status` lost something in each of these: a change behind assume-unchanged or
  * skip-worktree, an untracked file under `status.showUntrackedFiles=no`, an in-place edit with its time set back under
  * `core.trustctime=false`, a `.git` entry below the top, output a clean filter drops; and so did a commit only the
  * worktree's own reflogs or refs held. Those are kept here, and the states that lose nothing go, a landing that
@@ -278,7 +278,7 @@ test("worktrees: a marked worktree goes only when removing it loses nothing; eac
   put(join(gl, ".gitmodules"), '[submodule "sub"]\n\tpath = sub\n\turl = ./nowhere\n\tignore = all\n'), mkdirSync(join(gl, "sub"));
   g(gl, ["update-index", "--add", "--cacheinfo", `160000,${sha("gitlink one")},sub`]), g(gl, ["add", ".gitmodules"]), g(gl, ["commit", "-q", "-m", "gitlink"]);
   g(gl, ["update-index", "--cacheinfo", `160000,${sha("gitlink two")},sub`]), g(r.main, ["branch", "c/gitlink-copy", "c/gitlink-ignored"]), keep("gitlink-ignored", "staged");
-  // git 2.48 and later can write the paths relative.
+  // git 2.48 and later (not by a test: no record) can write the paths relative.
   const [maj, min] = (/(\d+)\.(\d+)/.exec(version) ?? []).slice(1).map(Number);
   if (maj > 2 || (maj === 2 && min >= 48)) r.add("relative", ["--relative-paths", "-b", "c/relative"]), go("relative");
   // Not marked: never listed, never touched. "line" is the folder a forged path names in list --porcelain.
@@ -410,7 +410,7 @@ test("worktrees: a worktree named in another case is the folder the command runs
   // Whether this disk ignores case: the answer differs by platform (macOS by default yes, Linux no).
   const folds = existsSync(join(r.dir, "WTS"));
   r.add(join("..", "WTS", "a"), ["--detach"]);
-  // Where cases are told apart, wts/a is a worktree of its own (case-sensitive APFS, git 2.34.1, 2.39.5, 2.56.0).
+  // Where cases are told apart, wts/a is a worktree of its own (case-sensitive APFS, git 2.34.1, 2.39.5, 2.56.0 (not by a test: no record)).
   if (!folds) r.add("a", ["--detach"]);
   const run = cli(join(r.dir, "wts", "a"), "--remove");
   assert.equal(run.status, 0, run.stderr);
@@ -640,7 +640,7 @@ test("worktrees: what is written in a worktree after its check and before git re
 
 test("worktrees: a worktree whose refs are in a reftable is kept, exit 1: its reflogs are not read, and git below 2.45 refuses the repository", () => {
   const [maj, min] = (/(\d+)\.(\d+)/.exec(g(tmpdir(), ["--version"])) ?? []).slice(1).map(Number);
-  // The answer depends on the git version: reftable came in 2.45.
+  // The answer depends on the git version: reftable came in 2.45 (not by a test: no record).
   const old = maj === 2 && min < 45;
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-wt-rt-")));
   const main = join(dir, "main");
@@ -651,7 +651,7 @@ test("worktrees: a worktree whose refs are in a reftable is kept, exit 1: its re
   g(main, ["worktree", "add", "-q", "--lock", "--reason", "ennyn:19", "--detach", a]);
   put(join(a, "f.txt"), "only in the reflog\n"), g(a, ["add", "-A"]), g(a, ["commit", "-q", "-m", "only in the reflog"]), g(a, ["checkout", "-q", "--detach", "main"]);
   // Below 2.45 the config a reftable repository carries: git 2.34.1 and 2.39.5 refuse it before they read a ref, as
-  // they refuse one 2.56.0 made, and the command stops with git's words, listing nothing.
+  // they refuse one 2.56.0 made, and the command stops with git's words, listing nothing (not by a test: no record).
   if (old) g(main, ["config", "core.repositoryformatversion", "1"]), g(main, ["config", "extensions.refStorage", "reftable"]);
   const run = cli(main, "--remove");
   assert.equal(run.status, 1, run.stderr);

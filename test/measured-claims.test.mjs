@@ -3,29 +3,31 @@
  * that was measured, which this test resolves (graph node measured-claim-names-cell, class
  * claim-outruns-evidence).
  *
- * Read: README.md, README.tr.md, DESIGN.md, SECURITY.md, docs/*.md, every .md file under plugin/skills/, and
- * every comment of every .mjs file under core/, checks/, metrics/, impact/, plan/, setup/, side-copy/, adapters/
- * and scripts/: the leading block and each comment after it, a block or a run of line comments (strings,
- * template text and regular expression literals are no comment). A unit is a paragraph, a list item with its
+ * Read: README.md, README.tr.md, DESIGN.md, SECURITY.md, .claude/CLAUDE.md, docs/*.md, every .md file under
+ * plugin/skills/ and plugin/agents/, and every comment of every .mjs file under plugin's core/, checks/, metrics/,
+ * impact/, plan/, setup/, side-copy/, adapters/ and scripts/ and anywhere under test/ (test files, helpers,
+ * recorders, fixtures, this file too): the leading block and each comment after it, a block or a run of line
+ * comments (strings, template text and regular expression literals are no comment). A test's title is a string,
+ * so it is not read as a sentence of its own. A unit is a paragraph, a list item with its
  * continuation lines or a table row (in a comment, a paragraph); fenced code, headings and HTML comments are none. A sentence ends at ".", "?" or "!" before a space or the end, and a table cell at "|",
  * outside code spans and parentheses.
  *
  * A version claim, read with whitespace (a line break, a no-break space) as one space and with code spans, link
  * targets, URLs and the quoted name after a pointer left out:
- * - every number of three or more dot-parted parts (a "p1" suffix kept), or of two with a program named in its
- *   sentence or earlier in its unit, or with an x part or a leading v ("2.1.330", "2.56", "2.1.x", "v0.1"),
+ * - every number of three or more dot-parted parts (a `p1` suffix kept), or of two with a program named in its
+ *   sentence or earlier in its unit, or with an x part or a leading v (`2.1.330`, `2.56`, `2.1.x`, `v0.1`),
  *   wherever it stands: after its program, after "version", in parentheses, in bold, in a list or a range, or
  *   sentences after the program;
  * - a one-part version right after a program of PROGRAMS, its possessive (English or Turkish) or "version"
- *   between ("Node 22", "npm 10", "Windows' 11", "Node'un 22", "husky 6 to 8").
+ *   between (`Node 22`, `npm 10`, `Windows' 11`, `Node'un 22`, `husky 6 to 8`).
  * Its program is the nearest one named before it in the sentence, else the last named earlier in the unit, else
  * none; "node" in lower case names Node only right before a version (elsewhere it is the graph's word). No word
  * beside a version ("measured", "in", "on", "since") decides: a word list may decide only in the safe direction.
  * The forms that are no claim, each in the reject corpus: a two-part number before a unit or size word that
  * starts no verb phrase (%, ×, "times the", s, ms, min, MB, bytes, "per cent", "per CPU", million), or whose first
- * part is 0 (a fraction: no program here has a version 0.x); after a sign, "=" or "§" ("+0.08", "ρ=0.14", "§6.2");
- * an arXiv id; a four-part address ("127.0.0.1"); a two-part number in a unit that names no program ("a median 2.5"); a
- * one-part number before a unit. Three parts are a version whatever follows ("2.1.330 times out"). A sentence
+ * part is 0 (a fraction: no program here has a version `0.x`); after a sign, "=" or "§" (`+0.08`, `ρ=0.14`, `§6.2`);
+ * an arXiv id; a four-part address (`127.0.0.1`); a two-part number in a unit that names no program (`a median 2.5`); a
+ * one-part number before a unit. Three parts are a version whatever follows (`2.1.330 times out`). A sentence
  * that claims nothing measured (advice, an outside report, a project's own release) is on ALLOW by its place,
  * with why. Not read: a one-part version after a program the list does not name, a program misspelled.
  *
@@ -38,14 +40,16 @@
  * - `docs/evidence.md#<anchor>`: a section of docs/evidence.md.
  * A record holds a version only as a version value of its program: a string of dot-parted digits under the
  * program's key (`claudeCode`, `npm`, `git`, `node`), or under `version` inside it; a section holds the claims it
- * makes itself. A claim is held as written or as its family ("2.1" and "2.1.x" by "2.1.310", "npm 10" by
- * "10.9.9"; "2.1.330" not by "2.1.310"), and only for its own program. A claim whose program a record or section
+ * makes itself. A claim is held as written or as its family (`2.1` and `2.1.x` by `2.1.310`, `npm 10` by
+ * `10.9.9`; `2.1.330` not by `2.1.310`), and only for its own program. A claim whose program a record or section
  * of its sentence holds a version of must be held there: a test beside it does not lift that. Otherwise a test
  * holds a claim only when the test's body, from its title to the next top-level test, holds that version as
  * written or as its family (a test gated on that version, or one whose comments say it was measured there): a
  * test runs whatever version the machine has, so a body that only names the program holds no version. Its limit:
- * a version in a comment of the body is taken as said, not run.
- * An open range ("2.1 and later", "2.38+", "≥ 2.38", in Turkish "2.34 ya da üstü", "2.38'den itibaren") is held by
+ * any version in the pointed test's text from its title to the next test holds the pointer, the title, a comment
+ * and a comment that writes its own "(not by a test: …)" limit included, so a test pointer held that way is
+ * said, not shown; what a test must hold to count as evidence is decided in graph node test-evidence-design-decision.
+ * An open range (`2.1 and later`, `2.38+`, `≥ 2.38`, in Turkish `2.34 ya da üstü`, `2.38'den itibaren`) is held by
  * nothing: it is written as a limit or allowed. Those words decide only in the safe direction: a Turkish sentence
  * whose range words the list misses is still a claim, and fails unless a pointer holds its version.
  * Or the sentence writes its limit, outside code spans, as "(not by a test: <where>)", <where> starting with
@@ -105,9 +109,15 @@ const ALLOW = [
   { file: "plugin/checks/deps.mjs", at: "as npm writes one for a registry package (semver 2.0", why: "the semver specification's version, no program measured" },
   { file: "plugin/core/git.mjs", at: "(\"git version 2.39.5 (Apple", why: "samples of the version words git prints, which the parser reads; no behaviour is claimed" },
   { file: "plugin/skills/init/new-project.md", at: "read in pnpm 12.16.1's changelog", why: "an outside report the sentence names as one: pnpm's changelog, its settings not run" },
+  { file: ".claude/CLAUDE.md", at: "also runs them on the Node 22.0, git 2.34 floor image", why: "an instruction naming the floor image the Linux run starts (test/linux-run.mjs); it claims nothing measured" },
+  { file: "test/engines.test.mjs", at: "its bundled npm must be 11.5.1 or later for trusted publishing", why: "npm's documented need for trusted publishing and nodejs.org's release index, outside reports the sentence names as one" },
+  { file: "test/linux-run.mjs", at: "The floor image is Ubuntu 22.04 with its", why: "the image the script names, a choice; the run checks the versions it reports" },
+  { file: "test/guards.test.mjs", at: "fails the run (on every Node from 22.0.0)", why: "a line of a test file the test writes, read raw (a slash pair in a string), no comment of this file" },
+  { file: "test/reference.test.mjs", at: "evil.example/a.tgz\", integrity: \"sha512-x\" }, \"node_modules/a\": { version: \"1.0.0\"", why: "a lock entry of a test's data, read raw from the slash pair of its url, no comment" },
+  { file: "test/reference.test.mjs", at: "spec: \"a@^2.0.0\", refetch: true", why: "a version range of a test's data, read raw from the slash pair of its url, no comment" },
 ];
 
-/** Programs a one-part version may follow; the longer name first, so "Git for Windows 10" is not "Git". */
+/** Programs a one-part version may follow; the longer name first, so `Git for Windows 10` is not `Git`. */
 const PROGRAMS = ["Claude Code", "Git for Windows", "Windows PowerShell", "PowerShell", "git", "Git", "Node.js", "Node", "npm", "OpenSSH", "ssh-keygen", "macOS", "pwsh", "Windows", "Ubuntu", "Debian", "bash", "zsh", "gpg", "gh", "husky", "Husky"];
 /** A program named anywhere, for the program of a version: the list, "gits", and "node" in lower case right before a version. */
 const NAMED = new RegExp(String.raw`(?<![\w.-])(${[...PROGRAMS, "gits"].join("|").replace(/\./g, "\\.")}|node(?= v?\d))(?![\w-])`, "g");
@@ -625,13 +635,16 @@ function scope(root) {
   const modules = ["core", "checks", "metrics", "impact", "plan", "setup", "side-copy", "adapters", "scripts"].map((d) => `plugin/${d}`).flatMap(walk);
   /** @param {string} dir @returns {string[]} */
   const md = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? md(`${dir}/${e.name}`) : e.name.endsWith(".md") ? [`${dir}/${e.name}`] : []));
-  return ["README.md", "README.tr.md", "DESIGN.md", "SECURITY.md", ...docs, ...md("plugin/skills"), ...modules].sort();
+  const agents = readdirSync(join(root, "plugin/agents"))
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => `plugin/agents/${f}`);
+  return ["README.md", "README.tr.md", "DESIGN.md", "SECURITY.md", ".claude/CLAUDE.md", ...docs, ...md("plugin/skills"), ...agents, ...modules, ...walk("test")].sort();
 }
 
-test("measured claims: every sentence in DESIGN.md, SECURITY.md, the READMEs, docs, the skills and module comments that names a program at a version names where it was measured", (t) => {
+test("measured claims: every sentence in DESIGN.md, SECURITY.md, the READMEs, docs, the skills, the agents, CLAUDE.md, module comments and test comments that names a program at a version names where it was measured", (t) => {
   const files = scope(ROOT);
-  const want = ["README.md", "README.tr.md", "docs/modules.md", "plugin/skills/cycle/task-brief.md", "plugin/skills/init/new-project.md", "plugin/core/git.mjs"];
-  assert.ok(want.every((f) => files.includes(f)) && files.length > 50, `the scope read ${files.length} files`);
+  const want = ["README.md", "README.tr.md", ".claude/CLAUDE.md", "docs/modules.md", "plugin/skills/cycle/task-brief.md", "plugin/skills/init/new-project.md", "plugin/agents/code-reviewer.md", "plugin/core/git.mjs", "test/measured-claims.test.mjs", "test/reference/markdown.mjs", "test/eval/checks.mjs"];
+  assert.ok(want.every((f) => files.includes(f)) && files.length > 150, `the scope read ${files.length} files`);
   const problems = check(ROOT, files, ALLOW);
   for (const p of problems) t.diagnostic(p);
   assert.equal(problems.length, 0, `${problems.length} sentences or pointers fail: the diagnostics name each`);

@@ -197,7 +197,7 @@ test("commits: without an allowed-signers file a signed commit is said unchecked
   const lines = refusals(res.out);
   assert.match(lines[signed.slice(0, 12)], /^signed, but git verified no signature here/);
   assert.equal(lines[unsigned.slice(0, 12)], "unsigned");
-  // git's own reading: %G? is N for both (git 2.34 and later), so the header is what tells them apart.
+  // git's own reading: %G? is N for both (git 2.34 and later (not by a test: no record)), so the header is what tells them apart.
   assert.equal(g(r.dir, ["log", "-2", "--format=%G?"]), "N\nN");
 });
 
@@ -318,7 +318,7 @@ test("commits: doctor names the settings a clone lacks, says which it read when 
   assert.match(ok.out + ok.err, OK);
   // Doctor reads no line of the allowed-signers file: which line answers for a key turns on every line that holds it and
   // on gpg.ssh.revocationFile. A key the file does not list, or one the revocation file names, reads the same ✓, and
-  // push-check, which asks git, refuses the commit that key signs: U, and B for the revoked key (git 2.56.0 and 2.34.1).
+  // push-check, which asks git, refuses the commit that key signs: U, and B for the revoked key (git 2.56.0 and 2.34.1 (not by a test: no record)).
   g(r.dir, ["config", "user.signingkey", join(KEYS, "c.pub")]);
   assert.deepEqual(cloneGaps(r.dir, rule), []);
   const unlisted = r.commit("c");
@@ -374,7 +374,7 @@ test("commits: doctor names the settings a clone lacks, says which it read when 
 
 /**
  * A gpg that signs with a fixed OpenPGP armor and calls every signature good from a key it trusts ultimately, for a@x.test.
- * A status line before SIG_CREATED: git 2.34 looks for that line after a line break (measured on the floor image).
+ * A status line before SIG_CREATED: git 2.34 looks for that line after a line break (measured on the floor image (not by a test: `test/linux-run.mjs`)).
  */
 const FAKE_GPG = join(DIR, "fake-gpg");
 writeFileSync(
@@ -603,11 +603,11 @@ test("commits: a bare push that sends more refs than HEAD's branch, or to a url 
     ["a pushurl that is the url", (r) => g(r.dir, ["config", "remote.origin.pushurl", g(r.dir, ["remote", "get-url", "origin"])]), null],
     ["a local upstream", local, null],
     ["a local upstream, a rewrite that does not match its \".\"", (r) => (local(r), g(r.dir, ["config", `url.${other}.insteadOf`, "alias:"])), null],
-    // Config on remote "." itself, or a rewrite that matches ".", sends that push to another repository (git 2.56.0 and 2.34.1).
+    // Config on remote "." itself, or a rewrite that matches ".", sends that push to another repository (git 2.56.0 and 2.34.1 (not by a test: no record)).
     ["a local upstream with remote...url", (r) => (local(r), g(r.dir, ["config", "remote...url", other])), /\(remote\.\.\.url\): take it out/],
     ["a local upstream with remote...pushurl", (r) => (local(r), g(r.dir, ["config", "remote...pushurl", other])), /\(remote\.\.\.pushurl\): take it out/],
     ["a local upstream with url.<base>.pushInsteadOf .", (r) => (local(r), g(r.dir, ["config", `url.${other}.pushInsteadOf`, "."])), new RegExp(`\\(url\\.${other.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.pushinsteadof\\): take the rewrite`)],
-    // An empty value is a prefix of every url: git rewrites "." to the base followed by "." (git 2.56.0).
+    // An empty value is a prefix of every url: git rewrites "." to the base followed by "." (git 2.56.0 (not by a test: no record)).
     ["a local upstream with url.<base>.pushInsteadOf empty", (r) => (local(r), g(r.dir, ["config", `url.${other}.pushInsteadOf`, ""])), /\.pushinsteadof\): take the rewrite of "\." out/],
     ["a local upstream with url.<base with a space>.insteadOf .", (r) => (local(r), g(r.dir, ["config", `url.${spaced}.insteadOf`, "."])), /\.insteadof\): take the rewrite of "\." out/],
     ["push.default matching, a second branch ahead of its remote branch", (r) => (g(r.dir, ["push", "-q", "origin", "main:side"]), g(r.dir, ["branch", "side", "origin/side"]), g(r.dir, ["config", "push.default", "matching"])), /\(push\.default\): set it to simple/],

@@ -1,6 +1,6 @@
 /**
  * The PreCompact hook (adapters/claude-code/hooks/compact-boundary.mjs), as Claude Code runs it, on temporary projects
- * and synthetic transcripts. The lines have the shape Claude Code 2.1.310 writes: test/reference/precompact.mjs records
+ * and synthetic transcripts. The lines have the shape Claude Code 2.1.310 writes: `test/reference/precompact.json` records
  * that shape, and what Claude Code does with an exit 2 and with stdout. The corpus holds what must be held and what
  * must pass: the hold is for idle compaction of a mid-way task alone, and every case of "cannot be measured" passes.
  */
@@ -516,7 +516,7 @@ test("compaction: nothing the repository holds runs, and no fetch starts", () =>
     writeFileSync(join(p.dir, ".git", "config"), `${readFileSync(join(p.dir, ".git", "config"), "utf8")}[core]\n\trepositoryformatversion = 1\n\tsshCommand = ${join(p.box, "evil.sh")}\n[extensions]\n\tpartialClone = origin\n[remote "origin"]\n\turl = ssh://x.invalid/y\n\tpromisor = true\n`);
     passes(hook(p, [reply(300000)]), "git", "a tree that cannot be read");
     assert.equal(existsSync(marker), false, "no fetch started");
-    // A git older than GIT_NO_LAZY_FETCH does not read it (from 2.45, and 2.39.4 to 2.44.1; the floor is 2.34.1).
+    // A git older than GIT_NO_LAZY_FETCH does not read it (from 2.45, and 2.39.4 to 2.44.1; the floor is 2.34.1) (not by a test: no record).
     passes(hook(p, [reply(300000)], { env: gitThat("unset GIT_NO_LAZY_FETCH") }), "git", "a git that does not read the variable");
     assert.equal(existsSync(marker), false, "no transport started either");
   }
@@ -529,7 +529,7 @@ test("compaction: nothing the repository holds runs, and no fetch starts", () =>
     writeFileSync(join(pkg, "HEAD"), "ref: refs/heads/main\n");
     writeFileSync(join(pkg, "config"), "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n");
     const r = hook(p, [reply(300000)], { cwd: pkg });
-    // From 2.38 git refuses it; below that, the floor too, the session lying inside its git dir does.
+    // From 2.38 git refuses it (not by a test: no record); below that, the floor too, the session lying inside its git dir does.
     assert.deepEqual([r.status, namesIn(r)], [0, []], r.stderr);
     assert.match(r.stderr, /could not be measured.*\((?:git|other-tree):/);
   }
@@ -1017,7 +1017,7 @@ function parted({ config = {}, commondir = "../shared", link = true } = {}) {
   });
 }
 
-/** A git that does not read `safe.bareRepository`, as every git below 2.38 and the floor, 2.34.1: that reading, on any git here. */
+/** A git that does not read `safe.bareRepository`, as every git below 2.38 and the floor, 2.34.1 (not by a test: no record): that reading, on any git here. */
 const belowBareRule = () => gitThat('for a; do shift; [ "$a" = safe.bareRepository=explicit ] && a=safe.bareRepository=all; set -- "$@" "$a"; done');
 
 /** A repository in `dir`, with a file no other repository's summary may name, changed since its commit. @param {string} dir */
@@ -1306,7 +1306,7 @@ test("compaction corpus: a tree that is not the session's gives no name and no l
       assert.equal(hook(p, [reply(tokens)], { trigger, cwd: nested }).status, 0);
       assert.equal(lastLog(o), undefined, `the session moved on, ${name}`);
     }
-    // At the floor a clone is enough: the folder's committed config names the other repository, and only git 2.38 on refuses it.
+    // At the floor a clone is enough: the folder's committed config names the other repository, and only git 2.38 on refuses it (not by a test: no record).
     {
       const o = otherRepository();
       const p = bareLooking({ gitConfig: `\tworktree = ${o.dir}\n`, link: false });

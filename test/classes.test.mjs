@@ -694,7 +694,7 @@ test("classes proof: a clone that may lack the objects leaves a removal unmeasur
     return to;
   };
   const removal = (/** @type {string} */ c, /** @type {string} */ file) => [gate({ commit: c, file, action: "remove-the-place" })];
-  // git says `missing` of a blob a partial clone lacks, as of a path that never was: measured on 2.56. Others die at it,
+  // git says `missing` of a blob a partial clone lacks, as of a path that never was: measured on 2.56 (not by a test: no record). Others die at it,
   // and a git that reads no GIT_NO_LAZY_FETCH would fetch it: so the promisor remote leads nowhere.
   for (const filter of ["blob:none", "tree:0"]) {
     const partial = clone(`--filter=${filter}`);

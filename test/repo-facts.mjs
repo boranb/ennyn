@@ -8,7 +8,7 @@
  * reading counts every ref, every worktree's HEAD and index and every reflog as a hold, which is what gc keeps: an
  * object a reflog still holds is in `git reflog` and stays until the entry expires, one fsck lists is what gc prunes.
  * `--no-reflogs` would call a commit only the worktree's HEAD reflog holds unreachable before the removal too, and miss
- * that the removal drops its last hold. git 2.34.1 reads no linked worktree's index in fsck (2.56.0 does, measured), so
+ * that the removal drops its last hold. git 2.34.1 reads no linked worktree's index in fsck (2.56.0 does, measured (not by a test: no record)), so
  * an index is read on its own: each entry against the tree of its HEAD.
  */
 
@@ -39,9 +39,9 @@ export const refs = (cwd) => new Map(gitOut(cwd, ["for-each-ref", "--format=%(re
 /**
  * Every object id a worktree's own refs name, which go with it: git-worktree(1) (2.56.0, REFS) says every pseudo ref
  * (one directly under its git dir, as HEAD, ORIG_HEAD, FETCH_HEAD, MERGE_HEAD, REBASE_HEAD, AUTO_MERGE) and refs/bisect,
- * refs/worktree and refs/rewritten are per worktree. Read from the files gitrepository-layout(5) names for them: the
+ * refs/worktree and refs/rewritten are per worktree (not by a test: no record). Read from the files gitrepository-layout(5) names for them: the
  * upper-case files of its git dir, everything below its refs/ and logs/ (their reflogs). git fsck reads none of a
- * linked worktree's but HEAD's and its reflog (2.56.0, measured): a commit only such a ref holds reads unreachable
+ * linked worktree's but HEAD's and its reflog (2.56.0, measured (not by a test: no record)): a commit only such a ref holds reads unreachable
  * before its worktree goes, and after.
  * @param {string} cwd
  * @returns {Set<string>}

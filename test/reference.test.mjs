@@ -1,7 +1,7 @@
 /**
  * Reference differentials: a check that models another program's reading is replayed against that program's
  * recorded answers (test/reference/). The deps gate's reading of npm's lock and source spellings is compared,
- * place by place, with what npm 10 itself does with each cell (test/reference/npm.mjs records it); Ennyn's
+ * place by place, with what npm 10 itself does with each cell (`test/reference/npm.json` records it); Ennyn's
  * readings of what Claude Code reads (the ask rules, the instruction files a session loads, the rules a path
  * loads, a plugin's files) with what Claude Code itself did with each cell (test/reference/claude-code.mjs). A
  * comparison that moved from the one the cell lists fails here. The records never ask the machine: each
@@ -917,7 +917,7 @@ test("reference control: the parser comes out of its tarball by name, and the on
   assert.equal(md.fileInTar(tar, "package/lib/marked.esm.js")?.toString(), "export const x = 1;");
   assert.equal(md.fileInTar(tar, "package/README.md")?.toString(), "r".repeat(600));
   assert.equal(md.fileInTar(tar, "package/other.js"), null);
-  // The version whose rules Claude Code 2.1.310's bundle holds (15.0.5 holds the same rules; its helpers are 15.0.6's).
+  // The version whose rules Claude Code 2.1.310's bundle holds (15.0.5 holds the same rules; its helpers are 15.0.6's) (not by a test: `test/reference/markdown.json`).
   assert.equal(md.PARSER.version, "15.0.6");
   assert.equal(md.PARSER.file, "package/lib/marked.esm.js");
   assert.ok(md.PARSER.bytes >= 105_000 && md.PARSER.bytes <= 2 * 1024 * 1024);
@@ -984,7 +984,7 @@ test("reference control: the parser runs in a child that reads no file, starts n
   assert.equal(ran[0].file, sandbox);
   assert.deepEqual(ran[0].args.slice(0, 6), ["-p", "(version 1)(allow default)(deny network*)", process.execPath, "--permission", "--input-type=module", "-e"]);
   assert.deepEqual(ran[0].opts.env, {});
-  // On a Node whose model let a process start (Node 20.0.0 ran execFileSync under it), or where nothing shuts the
+  // On a Node whose model let a process start (Node 20.0.0 ran execFileSync under it (not by a test: no record)), or where nothing shuts the
   // child's network (no sandbox-exec, macOS's own unless a test names another), the parser does not run at all.
   assert.throws(() => md.lexInChild("export class Lexer {}", ["x"], { env, run, sandbox, node: "20.0.0" }), /permission model holds \(22\.13, 23\.5 or later\); this is 20\.0\.0/);
   assert.throws(() => md.lexInChild("export class Lexer {}", ["x"], { env, run, sandbox: `${sandbox}-absent`, node: "24.0.0" }), /nothing here shuts the parser's network \(no .*sandbox-exec-absent,/);

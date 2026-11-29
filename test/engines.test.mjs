@@ -2,7 +2,7 @@
  * package.json says which Node the CLI and its hooks run on, and core/git.mjs which git; only a run on them
  * shows it. For a cycle the suite failed on Node 20 and nothing said so, and a hand run on Node 20.11 missed
  * that Node before 20.11 loads two --import modules at the same time (the hostile machine then won over the
- * setup that clears it); on git 2.30 four tests failed. `npm run test:linux` (test/linux-run.mjs) runs the
+ * setup that clears it); on git 2.30 four tests failed (not by a test: no record). `npm run test:linux` (test/linux-run.mjs) runs the
  * suite on both floors first and fails when a container reports another version; this keeps the floors in
  * package.json, the lock file, the script, the workflow and both READMEs the same.
  */
@@ -173,8 +173,8 @@ const reached = (entries) => {
 test("engines: the package npm ships holds its bin and every module the CLI and the hooks reach, and the lock names its version", () => {
   const pkg = JSON.parse(read("package.json"));
   // npm reads a `files` entry as a glob, and a .gitignore or .npmignore inside a shipped folder leaves out what it
-  // names (npm 10.9.9, measured; a package.json there does not). Plain names and no such file keep this reading
-  // exact: npm 10.9.9's own list (npm pack --dry-run) agreed with it when it was written, the same 55 modules.
+  // names (npm 10.9.9, measured (not by a test: no record); a package.json there does not). Plain names and no such file keep this reading
+  // exact: npm 10.9.9's own list (npm pack --dry-run) agreed with it when it was written, the same 55 modules (not by a test: no record).
   assert.ok(pkg.files.every((/** @type {string} */ f) => /^[\w.-]+$/.test(f)), `files holds only plain names: ${pkg.files}`);
   const ignoring = pkg.files
     .filter((/** @type {string} */ f) => existsSync(join(ROOT, f)) && statSync(join(ROOT, f)).isDirectory())
@@ -270,7 +270,7 @@ test("engines: the repository's own CI files name every action by a commit, chec
 
 /**
  * Builtin exports the Node floor lacks, from a run of every tracked file's named imports on the floor image
- * (Node 22.0.0). An import of one by name fails the whole file's load there, before any check of the version
+ * (Node 22.0.0 (not by a test: no record)). An import of one by name fails the whole file's load there, before any check of the version
  * runs: test:short could not start on the floor for a cycle. Such a name is read through a namespace import.
  */
 const LATE = { module: ["registerHooks"] };

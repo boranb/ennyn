@@ -8,11 +8,11 @@
  * added by PR 4092 in November 2025): `YamlObjectReader` on YamlDotNet's `Parser` (YamlDotNet.Signed 5.3.0, the SDK's
  * own reference), with anchors allowed, as github.com allows them since 2025-09-18 (changelog "Actions: YAML anchors
  * and non-public workflow templates"), and `WorkflowTemplateParser.LoadWorkflow` for the errors it finds in the file
- * as a workflow. It is pinned to the runner's release v2.338.0 (2026-10-06), by commit and by the git tree ids of the
+ * as a workflow (not by a test: `test/reference/actions-yaml.json`). It is pinned to the runner's release v2.338.0 (2026-10-06) (not by a test: `test/reference/actions-yaml.json`), by commit and by the git tree ids of the
  * files the build reads, which git checks as it fetches them; its NuGet packages by test/reference/actions-yaml/
  * packages.lock.json (restore in locked mode checks each package's hash); the .NET SDK image by its digest (the
- * release's src/global.json names 8.0.425). That github.com runs this same code is not provable from outside: the
- * runner ships it, the service does not say. Merge keys (`<<`), which YAML 1.2 does not have, are a plain key here,
+ * release's src/global.json names 8.0.425 (not by a test: no record; `PARSER.image` below pins that image)). That github.com runs this same code is not provable from outside: the
+ * runner ships it, the service does not say. Merge keys (`<<`), which YAML `1.2` does not have, are a plain key here,
  * and the workflow refuses one where a step or a job is read.
  *
  * Recording needs docker. The source is fetched with git (through core/git.mjs, no variable of a hook's environment)

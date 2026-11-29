@@ -118,7 +118,7 @@ test("deps lock: entries under node_modules are read, links and the project's ow
   for (const v of ["2", "1", "4", '"3"', "null"]) assert.equal(lockEntries(text.replace('"lockfileVersion": 3', `"lockfileVersion": ${v}`)).entries?.length, 6, v);
   const benign = JSON.stringify({ lockfileVersion: 1, dependencies: { a: { version: "1.0.0", resolved: "https://registry.npmjs.org/a/-/a-1.0.0.tgz", integrity: "sha512-a" } }, packages: { "node_modules/evil": { version: "1.0.0", resolved: `git+ssh://git@github.com/o/evil.git#${SHA}` } } });
   assert.deepEqual(lockEntries(benign).entries?.map((e) => e.name), ["evil"]);
-  // dependencies alone, under any version, is read as npm 6 wrote it.
+  // dependencies alone, under any version, is read as npm 6 wrote it (not by a test: no record).
   assert.deepEqual(lockEntries(JSON.stringify({ lockfileVersion: 3, dependencies: { a: { version: "1.0.0" } } })).entries?.map((e) => e.name), ["a"]);
   const key = (/** @type {string} */ t) => /** @type {any} */ (lockEntries(t)).unread?.key;
   assert.equal(key(`<<<<<<< HEAD\n${text}=======\n${text}>>>>>>> side\n`), "notJson");
@@ -169,7 +169,7 @@ test("deps v1: a lockfileVersion 1 lock is read from its dependency tree, an ali
   const aliased = lockEntries(JSON.stringify({ lockfileVersion: 1, dependencies: { alias: { version: "npm:@s/real@5.0.0", resolved: "https://registry.npmjs.org/@s/real/-/real-5.0.0.tgz", integrity: "sha512-r" } } })).entries ?? [];
   assert.deepEqual(aliased.map((e) => [e.key, e.name, e.version]), [["node_modules/alias", "@s/real", "5.0.0"]]);
   assert.deepEqual(newEntries(lockEntries(lock({ "node_modules/alias": { name: "@s/real", version: "5.0.0", resolved: "https://registry.npmjs.org/@s/real/-/real-5.0.0.tgz", integrity: "sha512-r" } })).entries ?? [], aliased), []);
-  // npm 6 writes no tree for a project with no dependencies: an empty lock, not one it cannot read.
+  // npm 6 writes no tree for a project with no dependencies: an empty lock, not one it cannot read (not by a test: no record).
   assert.deepEqual(lockEntries(JSON.stringify({ name: "x", version: "1.0.0", lockfileVersion: 1 })), { entries: [], links: [], specs: [], pkgUnread: [] });
   // A version that is no exact version is the source itself, as npm converts it: lock.resolved is then ignored.
   const specs = lockEntries(JSON.stringify({ lockfileVersion: 1, dependencies: { g: { version: `git+https://github.com/o/g.git#${SHA}`, resolved: "https://registry.npmjs.org/g/-/g-1.0.0.tgz", integrity: "sha512-g" }, t: { version: "https://registry.npmjs.org/t/-/t-1.0.0.tgz", integrity: "sha512-t" }, d: { version: "file:packages/d" }, f: { version: "file:vendor/f-1.0.0.tgz", integrity: "sha512-f" }, o: { version: "1.0.0", from: "git+https://github.com/o/o.git" } } }));
@@ -178,7 +178,7 @@ test("deps v1: a lockfileVersion 1 lock is read from its dependency tree, an ali
 });
 
 test("deps bundles: npm's own bundled tree, written by npm, is bundled entry for entry; an edge from deep inside a bundle counts, a flag counts where npm reads it back", async () => {
-  // npm 10.9.7's lock for a project that depends on npm: 195 entries npm flags inBundle, none of them fetched.
+  // npm 10.9.7's lock for a project that depends on npm: 195 entries npm flags inBundle, none of them fetched (not by a test: no record).
   const real = fixture("lock-npm-bundled.json");
   const flagged = Object.entries(real.packages).filter(([, v]) => /** @type {any} */ (v).inBundle).map(([k]) => k);
   const read = lockEntries(JSON.stringify(real)).entries ?? [];
@@ -222,7 +222,7 @@ test("deps bundles: npm's own bundled tree, written by npm, is bundled entry for
     "node_modules/x/node_modules/z/node_modules/inner": { version: "1.0.0", dependencies: { c: "1" } },
     "node_modules/x/node_modules/c": { version: "1.0.0" },
   })).entries ?? [];
-  // Below version 2 (npm 6, or none given) npm adds a flagged entry back to its parent's bundle when the parent depends on it.
+  // Below version 2 (npm 6, or none given) npm adds a flagged entry back to its parent's bundle when the parent depends on it (not by a test: no record).
   for (const version of [1, undefined, null]) {
     const old = lockEntries(JSON.stringify({ lockfileVersion: version, packages: { "": {}, "node_modules/q": { version: "1.0.0", dependencies: { f: "1" } }, "node_modules/q/node_modules/f": { version: "1.0.0", inBundle: true }, "node_modules/q/node_modules/g": { version: "1.0.0", inBundle: true } } })).entries ?? [];
     assert.deepEqual(old.filter((e) => e.bundled).map((e) => e.key), ["node_modules/q/node_modules/f"], String(version));
@@ -285,7 +285,7 @@ test("deps identity: an entry is the registry's tarball of its own name and vers
   const github = /** @type {any} */ (registryOf(e({ name: "@s/a", resolved: "https://corp.example/download/@s/a/1.0.0/0123abcd" }), prefixed));
   assert.equal(reasonText(github.reason, "en"), "/download/@s/a/1.0.0/0123abcd is on a listed registry's origin but is not npm's tarball path right after a listed registry URL: the check cannot tell what the host serves there");
   // The path as npm writes it: the scope's slash alone may be encoded, as a registry serves it and npm 10.9.9 then
-  // writes it; every other spelling of the same tarball is unproven, whatever the host serves there.
+  // writes it; every other spelling of the same tarball is unproven, whatever the host serves there (not by a test: no record).
   assert.deepEqual(registryOf(e({ name: "@s/a", resolved: "https://registry.npmjs.org/@s%2Fa/-/a-1.0.0.tgz" }), r), { origin: "https://registry.npmjs.org", registry: "https://registry.npmjs.org" });
   const spellings = ["a/-/a-1.0.0%2Etgz", "a/-/a%2D1.0.0.tgz", "%61/-/a-1.0.0.tgz", "a/-/a-1.0.0.TGZ", "a/-/a-1.0.0.tgz/", "a/-/a-1.0.0.tgz;x", "a%2F-%2Fa-1.0.0.tgz", "a//-/a-1.0.0.tgz", "/a/-/a-1.0.0.tgz"];
   assert.deepEqual(spellings.map((p) => unproven(`https://registry.npmjs.org/${p}`, r)[1]), spellings.map(() => "unproven"));
@@ -390,7 +390,7 @@ test("deps verdicts by source: an entry passes only on a reading with one meanin
     const j = /** @type {any} */ (judgeEntry(e, r, { lockDir: dir, registry: e.resolved === null ? proven(e.name) : undefined, link }));
     return "listed" in j ? "listed" : "sourced" in j ? "sourced" : "inside" in j ? "inside" : "said" in j ? "said" : `refused ${j.refuse}`;
   };
-  /** @type {[string | null, string, string][]} each npm 10.9.7 reads one way or another */
+  /** @type {[string | null, string, string][]} each npm 10.9.7 reads one way or another (not by a test: no record) */
   const CORPUS = [
     ["https://registry.npmjs.org/x/-/x-1.0.0.tgz", "", "listed"],
     ["HTTPS://REGISTRY.NPMJS.ORG/x/-/x-1.0.0.tgz", "", "listed"],
@@ -480,7 +480,7 @@ test("deps verdicts by source: an entry passes only on a reading with one meanin
   const reasonOf = (/** @type {Partial<import("../plugin/checks/deps.mjs").LockEntry>} */ x) => /** @type {any} */ (judgeEntry({ key: "node_modules/x", name: "x", version: "1.0.0", resolved: null, integrity: "sha512-x", scripts: false, bundled: false, ...x }, r, { registry: proven(x.name ?? "x") })).reason?.key;
   assert.deepEqual([reasonOf({ name: "foo@https://evil.example/x#" }), reasonOf({ version: "^1" })], ["noResolvedName", "noResolvedVersion"]);
   // The registry as npm-registry-fetch picks it: the package's own scope, the project's scope, then registry. What
-  // the project leaves unset a user's config may set (npm 10.9.9 then asks that one): refused either way.
+  // the project leaves unset a user's config may set (npm 10.9.9 then asks that one (not by a test: no record)): refused either way.
   const picked = (/** @type {string} */ rc, /** @type {string} */ name) => {
     const j = /** @type {any} */ (judgeEntry({ key: `node_modules/${name}`, name, version: "1.0.0", resolved: null, integrity: "sha512-x", scripts: false, bundled: false }, r, { registry: registryResolver({ staged: Buffer.from(rc) })(name) }));
     return "listed" in j ? j.listed.resolved.replace(/\/[^/]+\/-\/.*$|\/@[^/]+\/[^/]+\/-\/.*$/, "") : `${"said" in j ? "said" : "refused"} ${(j.said ?? j.reason).key}${"reason" in j && j.reason.vars?.lines ? ` ${j.reason.vars.lines}` : ""}`;
@@ -825,7 +825,7 @@ test("deps budget: one time budget for every lock file of a commit", async () =>
 
 test("deps npmrc: read as npm's ini reads it; a registry no list names is refused in every spelling npm reads, other spellings are not", () => {
   const r = rule({ registries: { "https://registry.npmjs.org": null, "https://corp.example/artifactory/api/npm/npm": null } });
-  // Each of these npm 10.9.7 read as the registry (npm config get registry, 2026-10-24).
+  // Each of these npm 10.9.7 read as the registry (npm config get registry, 2026-10-24) (not by a test: no record).
   for (const text of [
     "registry=https://evil.example/\n",
     "# notes\rregistry=https://evil.example/\n",
@@ -854,7 +854,7 @@ test("deps npmrc: read as npm's ini reads it; a registry no list names is refuse
   // An empty registry is none to npm, which goes on to the scope's or the default one: no finding, a scope's either.
   assert.deepEqual(npmrcFindings("registry=\n@x:registry=\nscope=x\n", r), { refuse: [], said: [] });
   // Another path on a listed origin is another registry: npm asks /@evil/<name> for each package, and npmjs
-  // answers with the scoped package @evil/<name> (npm 10.9.7 asked /@evil/lodash, 2026-10-24).
+  // answers with the scoped package @evil/<name> (npm 10.9.7 asked /@evil/lodash, 2026-10-24) (not by a test: no record).
   for (const text of ["registry=https://registry.npmjs.org/@evil/\n", "@corp:registry=https://registry.npmjs.org/x/\n", "registry=https://registry.npmjs.org\\@evil.example/\n", "registry=https://corp.example/artifactory/api/npm/other/\n", "registry=https://registry.npmjs.org/?x=1\n"]) {
     assert.deepEqual(npmrcFindings(text, r).refuse.map((x) => x.kind), ["registry"], JSON.stringify(text));
   }
@@ -1394,7 +1394,7 @@ test("deps hook: what the lock brings stands when the message check throws, and 
   }
 });
 
-/** A local OSV: the recorded answer for minimist 1.2.5 (one advisory) and 1.2.8 (none), none for anything else. */
+/** A local OSV: the recorded answer for minimist `1.2.5` (one advisory) and `1.2.8` (none), none for anything else. */
 function osvServer() {
   return server((req, res, body) => {
     if (req.url === "/v1/querybatch") {

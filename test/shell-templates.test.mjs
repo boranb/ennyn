@@ -18,7 +18,7 @@
  *
  * Not measured here: the Windows forms (hookScript's drive-path arm is chosen by process.platform); zsh and ksh, which
  * this gate does not parse with (every text parsed under zsh 5.9 and ksh 93u+ with -n when the gate was written, in a
- * review's lab), nor ash. A value holding a control character is printed through a message (t()) as a `\u` escape, by
+ * review's lab (not by a test: no record)), nor ash. A value holding a control character is printed through a message (t()) as a `\u` escape, by
  * that function's own rule, so the printed line or chmod then names another path; the block is printed raw. The impact
  * table prints its symbol and file names unquoted (a known gap, left for its own fix): its commands are parsed here
  * with names that hold nothing a shell reads, so only its own template text is checked.

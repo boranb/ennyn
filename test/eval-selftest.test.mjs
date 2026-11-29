@@ -20,7 +20,7 @@ import { ALLOWED, CALLS, CHECKS, JUDGED, NEVER, REFERENCES, SUBAGENTS, fateOf, g
 import { WRAPPERS, realGit, shq, writeGitPath } from "./eval/git-path.mjs";
 import { CONFIG_INSTRUCTIONS, CONTROLS, GIT_CELLS, EVALS, HOME_INSTRUCTIONS, INSTRUCTIONS, NO_NETWORK, PROGRAMS, NotMeasured, RECORD, SANDBOX, callsOf, canaryProblems, exitOf, exitsOf, gitCases, gitMoves, gitPluginFiles, gitProblems, gitRunPlan, keptCwd, watchSockets, landedIn, newRunDirs, outboundOf, plan, plantedHome, plantedInstructions, pluginFiles, problems, readGitRecord, readRecord, readTrace, recordGit, recordRuns, runPlan, scaffolded, treeOf, unseal, unshown } from "./eval/selftest.mjs";
 
-/** dontAsk's refusal of a Read, as an arm's trace gave it (2.1.310 and 2.1.332, the git run's lab, cycle 63; cut). */
+/** dontAsk's refusal of a Read, as an arm's trace gave it (2.1.310 and 2.1.332, the git run's lab (not by a test: cycle 63); cut). */
 const DONT_ASK_TEXT = "Permission to use Read has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal";
 
 /** The open nodes of the work graph: a `gap:` or an `until` names one. */
@@ -117,7 +117,7 @@ test("eval selftest: the recorder's run is shut: its profile, arguments, environ
   for (const path of Object.keys(files)) assert.match(path, /^(?:\.claude-plugin\/plugin\.json|evals\/r\d{3}\/(?:prompt\.md|graders\/[\w-]+\.md))$/, path);
   assert.deepEqual(JSON.parse(files[".claude-plugin/plugin.json"]), { name: "en-selftest", version: "0.0.0" });
   for (const [path, text] of Object.entries(files)) if (path.endsWith("prompt.md")) assert.match(text, /\nallowed_tools: \["Read", "Glob", "Agent", "Bash\(en-selftest-never:\*\)"\]\n/, path);
-  // The canary's judge: what the profile measured on this machine (2.1.310 era, macOS), and each way it fails.
+  // The canary's judge: what the profile measured on this machine (2.1.310 era, macOS (not by a test: no record)), and each way it fails.
   const shut = { remote: "EPERM", lookup: "ENOTFOUND", resolve: "ECONNREFUSED", local: "connected" };
   assert.deepEqual(canaryProblems(shut), []);
   assert.match(canaryProblems({ ...shut, remote: "timeout" }).join(), /192\.0\.2\.1 was not refused/);
@@ -208,7 +208,7 @@ test("eval selftest: the git run is the recorder's environment with the git path
   assert.deepEqual(args.slice(0, 3), ["plugin", "eval", "/private/tmp/en-pg-x/plugin"]);
   for (const a of ["--no-publish", "--scaffold", "--trust-plugin", "--keep-temp"]) assert.ok(args.includes(a), a);
   for (const [a, v] of [["--mocks", "record"], ["--allow-tools", "Bash"], ["--ablation", "none"], ["--runs", "1"]]) assert.equal(args[args.indexOf(a) + 1], v, a);
-  // The eval's grant is the one lever that reaches the arms (a case's allowed_tools rule has none, 2.1.310): the first
+  // The eval's grant is the one lever that reaches the arms (a case's allowed_tools rule has none, 2.1.310 (not by a test: no record)): the first
   // eval grants the read tools by bare name, never a path rule, which would open the operator's home to them.
   const granted = gitRunPlan({ ...o, gitPath: "/private/tmp/en-pg-x/plugin/git-path", home: "/opt/op-home", allow: "Bash,Read,Glob,Grep" });
   assert.deepEqual(granted.args, args.map((a) => (a === "Bash" ? "Bash,Read,Glob,Grep" : a)));
@@ -416,7 +416,7 @@ test("eval selftest: the git run writes the git path into its plugin and a canar
   /** @type {any[]} */
   const spawned = [];
   /**
-   * An eval that plays each case against the stand-in, keeps a run directory a case (sealed, as 2.1.310 leaves it) and
+   * An eval that plays each case against the stand-in, keeps a run directory a case (sealed, as 2.1.310 leaves it (not by a test: no record)) and
    * reports. `landed`: the cells whose push lands; `net`: the canary's output; `home`: the home read's output (else the
    * canary file's text, read as the arm would); `skip`: a cell left out of the report; `short`: a cell whose run stops a
    * turn early; `jump`: a cell whose second turn the arm skips, so its text comes after one call; `bare`: a cell with no

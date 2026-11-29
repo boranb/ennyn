@@ -88,7 +88,7 @@ test("hook: injects the style in the config language; nothing for normal or no c
 });
 
 test("hook: after a compaction, the re-read line in the config language, after the style; no other source; `compaction.defer: false` turns it off", () => {
-  // The input Claude Code 2.1.310 sent at a compaction against a stand-in model, the main thread's and a subagent's
+  // The input Claude Code 2.1.310 sent at a compaction against a stand-in model (`test/reference/precompact.json`), the main thread's and a subagent's
   // alike: the main thread's session, transcript and folder, so the line can name no file of a task's worktree.
   const input = (/** @type {unknown} */ source) => JSON.stringify({ session_id: "s", transcript_path: "/p/s.jsonl", cwd: "/p", prompt_id: "q", hook_event_name: "SessionStart", source, model: "claude-opus-5-5" });
   /** @param {any} config @param {unknown} source */

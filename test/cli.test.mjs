@@ -243,7 +243,7 @@ test("cli audit: a tracked instruction file that cannot be read fails budget; in
   p.commit({ "CLAUDE.md": "# Rules\n\n- Every change keeps the tests green before it is committed.\n" }, "docs: rules", 0);
   const inside = run(join(p.dir, ".git"), "budget");
   assert.equal(inside.code, 1);
-  // A git from 2.38 to 2.43 refuses the folder itself under safe.bareRepository=explicit: both are git's words for no project.
+  // A git from 2.38 to 2.43 refuses the folder itself under safe.bareRepository=explicit (not by a test: no record): both are git's words for no project.
   assert.match(inside.stderr, /must be run in a work tree|cannot use bare repository/);
   if (process.getuid?.() === 0) return t.skip("root reads any file");
   chmodSync(join(p.dir, "CLAUDE.md"), 0o000);
@@ -1264,7 +1264,7 @@ test("cli: commit-check prints a cochange warning on stderr and still passes", (
  * Whether this git reads GIT_NO_LAZY_FETCH, asked of a partial clone of its own: with the variable set, a blob the
  * clone lacks is fetched or not. Its version does not say: git reads it from 2.45 and in the maintenance releases of
  * May 2024 (2.39.4, 2.40.2, 2.41.1, 2.42.2, 2.43.4, 2.44.1), not in 2.44.0, and distributions took that fix into
- * older ones (Ubuntu 22.04's 2.34.1 and Debian 12's 2.39.5, the Linux run's, read it).
+ * older ones (Ubuntu 22.04's 2.34.1 and Debian 12's 2.39.5, the Linux run's, read it) (not by a test: no record).
  * @param {string} box
  */
 function readsNoLazyFetch(box) {
@@ -1445,7 +1445,7 @@ test("cli: a bare-looking folder a clone brought in runs nothing its config name
   for (const args of [["audit"], ["budget"], ["init-scan", "--json"], ["impact", "--symbol", "x"], ["deps"], ["doctor"]]) {
     const r = run(sub, ...args);
     assert.ok(!existsSync(ran), `${args[0]} ran the planted monitor`);
-    // Below 2.38 git ignores the setting, so only the monitor's guard stands there.
+    // Below 2.38 git ignores the setting, so only the monitor's guard stands there (not by a test: no record).
     if (explicit) assert.match(`${r.stderr}${r.stdout}`, /bare repository/, args[0]);
   }
 });

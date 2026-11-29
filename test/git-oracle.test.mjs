@@ -38,7 +38,7 @@ const CLEAN = { GIT_CONFIG_GLOBAL: GLOBAL, GIT_CONFIG_NOSYSTEM: "1", XDG_CONFIG_
 const ENV = { ...process.env, ...CLEAN };
 Object.assign(process.env, CLEAN);
 const [major, minor] = (/(\d+)\.(\d+)/.exec(git(["--version"], { cwd: ROOT, env: ENV })) ?? []).slice(1).map(Number);
-/** core.commentString came with git 2.45; an older git ignores it. */
+/** core.commentString came with git 2.45 (not by a test: no record); an older git ignores it. */
 const COMMENT_STRING = major > 2 || (major === 2 && minor >= 45);
 
 /** @param {string} s */
@@ -164,7 +164,7 @@ async function commitAll(cells) {
   g("add", "f.txt");
   g("commit", "-q", "-m", "base");
   // The hook is the node script itself when the shebang can name node (no space in the path), else sh runs it.
-  // Dynamic imports: Node 22.0 reads the extensionless hook as CommonJS.
+  // Dynamic imports: Node 22.0 reads the extensionless hook as CommonJS (not by a test: no record).
   const hook = join(dir, ".git", "hooks", "commit-msg");
   const direct = !/\s/.test(process.execPath);
   const view = direct ? hook : join(dir, ".git", "view.mjs");
@@ -254,7 +254,7 @@ test("oracle: the log readers return what git stores, under a global config that
   const g = (/** @type {string[]} */ ...args) => git(args, { cwd: dir, env: ENV });
   g("init", "-q", "-b", "main");
   for (const [k, v] of [["user.name", "t"], ["user.email", "t@t"], ["commit.gpgsign", "false"]]) g("config", k, v);
-  // Signed commits, so log.showSignature has something to print (an ssh-keygen that can sign: OpenSSH 8.1+).
+  // Signed commits, so log.showSignature has something to print (an ssh-keygen that can sign: OpenSSH 8.1+ (not by a test: no record)).
   const key = join(ROOT, "signing-key");
   writeFileSync(join(ROOT, "probe.txt"), "x");
   if (spawnSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key]).status === 0 && spawnSync("ssh-keygen", ["-Y", "sign", "-n", "git", "-f", key, join(ROOT, "probe.txt")]).status === 0) {

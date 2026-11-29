@@ -977,7 +977,7 @@ test("fault matrix: a file git is slow to diff is named unread, and every other 
   if (!chosen("commit-check")) return;
   // The two diffs that name the slow file (review.forbidden's and the secret scan's) are held by the fake git before
   // git writes anything, so the 2 s limit stops both on any machine. Real git was not slow enough to rely on: 4 MB of
-  // short lines reordered, its -U0 diff took 2.3 s in node:22 and 2.5 to 3 s on macOS (cycle 45), and one that ends
+  // short lines reordered, its -U0 diff took 2.3 s in node:22 and 2.5 s to 3 s on macOS (cycle 45), and one that ends
   // in time counts the moved secret HEAD already holds. Past DIFF_GROUP (1 MiB), the file gets a call of its own.
   const repo = realpathSync(mkdtempSync(join(tmpdir(), "en-fault-slow-")));
   git(["init", "-q", "-b", "main"], { cwd: repo });

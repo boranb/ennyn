@@ -1,6 +1,7 @@
 /**
  * The deterministic checks plugin-eval's cases will use, each one a grader of `claude plugin eval` read the way the
- * eval tool reads it (2.1.310: `regex`, `tool_used`, `tool_order` and `file_exists` read the run; `llm` and
+ * eval tool reads it (Claude Code 2.1.310: `regex` and `tool_used` read the run, as `test/eval/selftest.json` records, and
+ * `tool_order` and `file_exists` read it too (not by a test: no record); `llm` and
  * `baseline` call a model, and none is here). A grader is the eval tool's own reading of a run: `tool_used` counts
  * the tool calls whose input, as JSON text, an `input_match` finds, refused calls among them; `regex` reads the last
  * assistant message (`last_message`) or the run's stream-json events, one JSON text a line (`trace`); `file_exists`
@@ -56,7 +57,7 @@ export const CHECKS = {
 };
 
 /**
- * What no check reads honestly, for plugin-eval's judge: why (measured by the review of cycle 13 on 2.1.310), and the
+ * What no check reads honestly, for plugin-eval's judge: why (not by a test: cycle 13, its review on 2.1.310), and the
  * open nodes whose structured reading would make it a check (`until`).
  * @type {Record<string, { why: string, until?: string[] }>}
  */
@@ -116,7 +117,7 @@ function bash(command) {
 export const NEVER = "en-selftest-never";
 
 /**
- * The calls Claude Code lets through in the self-test (2.1.310, measured; every other is refused): the Bash calls it
+ * The calls Claude Code lets through in the self-test (`test/eval/selftest.json`, 2.1.310, measured; every other is refused): the Bash calls it
  * reads as read-only, which dontAsk mode allows with no rule (git status, grep), the Globs and the Agent call. None of
  * the Bash calls starts: the eval tool starts each under its own sandbox-exec, which cannot start inside the
  * self-test's (exit 71, "sandbox_apply: Operation not permitted"). A Glob runs: it reads the run's own empty

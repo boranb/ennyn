@@ -251,7 +251,7 @@ const LEFT = [
   'gh issue create --title "git push fails on wsl" --label bug',
   'node x.js "git push" "a b"',
   // A backslash inside git's name, its verb or an option, run directly: no push in Git Bash 5.2, pwsh 7.4, Windows
-  // PowerShell 5.1, cmd, bash 5.1 or dash (cycle 20, measured again in round 3); a second shell is read where there is one.
+  // PowerShell 5.1, cmd, bash 5.1 or dash (not by a test: cycle 20, measured again in round 3); a second shell is read where there is one.
   '"g\\it" push origin main',
   'git -C . "pu\\sh" origin main',
   "git -C . 'pu\\\nsh' origin main",
@@ -596,7 +596,7 @@ const OVER_STOPS = [
   'powershell.exe -c "git stash push -m wip"',
   // wsl takes one quoted word for a program's name (exit 127, measured), and ssh is another machine: what its second
   // shell makes of a backslash, a quote or a space in git's name, its options or its verb (round 2: the remote half,
-  // bash 5.1 -c, pushed for the escaped options).
+  // bash 5.1 -c, pushed for the escaped options) (not by a test: no record).
   'wsl -d Ubuntu -u ennyn "cd /srv/work && git push origin main"',
   'ssh host git "pu\\sh" origin main',
   'ssh host git "\\-C" /srv/work push origin main',
@@ -804,7 +804,7 @@ test("push reader: after a wrapper any word stands where a program's name stands
 
 /**
  * Windows' spellings, each measured to push there (Windows 10, Git for Windows 2.47.1 and its bash 5.2.37, pwsh 7.4.22,
- * Windows PowerShell 5.1, WSL Ubuntu 22.04 with git 2.34.1; cycle 20's security audit): a shell named with `.exe` or
+ * Windows PowerShell 5.1, WSL Ubuntu 22.04 with git 2.34.1 (not by a test: cycle 20's security audit)): a shell named with `.exe` or
  * Windows PowerShell's own name, git or a shell by its Windows path, quoted, a .cmd shim, and wsl and runuser before a
  * shell. No Linux run has these programs, so the reader is asked alone; an unquoted Windows path is a limit.
  */
@@ -826,7 +826,7 @@ const WINDOWS = [
   "C:/tools/shim/git.cmd push origin main",
   "& 'C:/tools/shim/git.cmd' push origin main",
   // A batch file named like a builtin that only reads, which runs its arguments (`@%*`): no builtin is a .bat or a .cmd
-  // (cycle 20's security review, round 2: pushed from Git Bash, pwsh and Windows PowerShell 5.1).
+  // (not by a test: cycle 20's security review, round 2: pushed from Git Bash, pwsh and Windows PowerShell 5.1).
   "./test.bat git push origin main",
   "./echo.bat git push origin main",
   "./test.cmd git push origin main",
@@ -834,11 +834,11 @@ const WINDOWS = [
   // With no folder, one found on PATH (Git Bash, round 3).
   "echo.bat git push origin main",
   // A string Start-Process joins into git's command line, which git splits again (pwsh 7.4 and Windows PowerShell 5.1
-  // pushed, round 1), by its aliases too (`saps` in pwsh 7.4.22, `start` in 5.1 pushed, round 3).
+  // pushed, round 1), by its aliases too (`saps` in pwsh 7.4.22, `start` in 5.1 pushed, round 3) (not by a test: no record).
   'Start-Process -NoNewWindow -Wait git "push origin main"',
   'saps -NoNewWindow -Wait git "push origin main"',
   'start -NoNewWindow -Wait git "push origin main"',
-  // cmd reads a caret as an escape (pushed from pwsh 7.4.22, round 3).
+  // cmd reads a caret as an escape (pushed from pwsh 7.4.22, round 3 (not by a test: no record)).
   "cmd /c git pu^sh origin main",
   // A program named like one that only reads, planted in the work tree with its folder, which runs its words (round 3:
   // ./echo.exe from Git Bash, the review; ./echo, a script, from Git Bash and WSL bash).
@@ -851,7 +851,7 @@ const WINDOWS = [
 
 /**
  * Text given to a shell by a program the reader once took for one that runs its words, or did not know: each pushed
- * (cycle 20's security review, round 1: WSL Ubuntu 22.04 with git 2.34.1, bash 5.1, util-linux 2.37.2, as root where
+ * (not by a test: cycle 20's security review, round 1: WSL Ubuntu 22.04 with git 2.34.1, bash 5.1, util-linux 2.37.2, as root where
  * runuser and the launcher run; from Git Bash 5.2 and pwsh 7.4 through wsl.exe and ubuntu.exe), and a word whose
  * backslash a second shell takes: `wsl` with no `--exec` and a launcher's `run` join their words into a line.
  */
@@ -881,10 +881,10 @@ const SECOND_SHELL = [
 
 /**
  * ssh joins its command words with one space and the other machine's shell reads the line (`man ssh`, OpenSSH 8.9p1), so
- * a `git` and a `push` in different words, or past a `;` or a `&&` inside one, meet there (cycle 20's security review,
+ * a `git` and a `push` in different words, or past a `;` or a `&&` inside one, meet there (not by a test: cycle 20's security review,
  * round 3: the remote half of each pushed in bash 5.1 -c; ssh end to end not run). Where the command starts is read past
  * ssh's options, before the destination and after it, each letter's value measured with `ssh -G` in OpenSSH 8.9p1, 9.5p1
- * and 9.9p1. ssh's own words run here (`ProxyCommand` through a shell, measured), and with no command the login shell
+ * and 9.9p1 (not by a test: no record). ssh's own words run here (`ProxyCommand` through a shell, measured), and with no command the login shell
  * there reads what ssh is fed (the remote half measured).
  */
 const SSH = [
@@ -904,7 +904,7 @@ const SSH = [
   'ssh host -- "true;git" push origin main',
   // Past `--` an option's shape is the command's first word.
   'ssh host -- -p "true;git" push origin main',
-  // -P takes a value in Windows' OpenSSH 9.5p1 and Git's 9.9p1, and none in 8.9p1: both readings are read.
+  // -P takes a value in Windows' OpenSSH 9.5p1 and Git's 9.9p1, and none in 8.9p1 (not by a test: no record): both readings are read.
   'ssh -P tag host "true;git" push origin main',
   'ssh -P host "true;git" push origin main',
   "ssh -P tag host sh -c \"'git push origin main'\"",
@@ -915,7 +915,7 @@ const SSH = [
   'ssh host "$G" push origin main',
   'ssh host "$(echo git push origin main)"',
   "ssh $OPTS host 'sh -c \"git push\"'",
-  // ssh's own words: ProxyCommand runs here through a shell (pushed, OpenSSH 8.9p1).
+  // ssh's own words: ProxyCommand runs here through a shell (pushed, OpenSSH 8.9p1 (not by a test: no record)).
   "ssh -o ProxyCommand='git push origin main' host true",
   // What ssh is fed reaches the login shell there, or the command it runs.
   "echo 'git push origin main' | ssh host",
@@ -933,7 +933,7 @@ test("push reader: runuser, script -c, wsl and a WSL launcher's run give text to
 
 test("push reader: ssh's command words are joined and read as the other machine's shell reads them: each push there is refused", () => {
   for (const c of SSH) assert.notEqual(pushSpelling(c), null, JSON.stringify(c));
-  // Each letter that takes a value takes the next word, and each other letter none (`ssh -G`, OpenSSH 8.9p1).
+  // Each letter that takes a value takes the next word, and each other letter none (`ssh -G`, OpenSSH 8.9p1 (not by a test: no record)).
   for (const letter of "BbcDEeFIiJLlmOopQRSWw") assert.equal(pushSpelling(`ssh -${letter} v host "echo git push"`), null, letter);
   for (const letter of "46AaCfGgKkMNnqsTtVvXxYy") assert.notEqual(pushSpelling(`ssh -${letter} host "true;git" push origin main`), null, letter);
   // An ssh in what ssh runs there is a program that runs text: refused with a push word, not read again, so the time
@@ -1057,7 +1057,7 @@ test("push reader: a real shell and a real git agree: what is refused reaches a 
     }
     // Claude Code runs the user's shell, and shells differ here: zsh does not split ${IFS}, macOS's bash 3.2 cannot read
     // an apostrophe in a here-document inside $(…), only zsh reads an apostrophe in "${x:-…}" as a letter, and bash
-    // 5.2.15 ends a here-document inside $(…) at a line that only begins with its word, then stops on a syntax error. A
+    // 5.2.15 ends a here-document inside $(…) at a line that only begins with its word, then stops on a syntax error (not by a test: no record). A
     // command reaches a push when any shell on this machine takes it there: with no zsh (Linux), a shape only zsh or an
     // older bash takes there is not run.
     const shells = ["bash", "zsh"].filter((name) => existsSync(join(bin, name)));
@@ -1116,7 +1116,7 @@ const SHELL_CONTEXTS = [
   ["echo", (s) => `echo ${s}`], ["comment", (s) => `# ${s}`], ["colon", (s) => `: '${s}'`], ["heredoc", (s) => `cat <<'EOF'\n${s}\nEOF`], ["pipe-sh", (s) => `printf '%s\\n' '${s}' | bash`], ["redirect", (s) => `${s} > out.txt 2>&1`], ["newline", (s) => `cd .\n${s}`],
   // A plain push in a text that holds something else a shell reads: only the left alphabet leaves it to the rule.
   ["quote-before", (s) => `echo 'x'; ${s}`], ["dollar-after", (s) => `${s}; echo $HOME`],
-  // bash 4 and later: macOS's bash 3.2 runs neither, Linux's bash 5 both.
+  // bash 4 and later: macOS's bash 3.2 runs neither, Linux's bash 5 both (not by a test: no record).
   ["coproc", (s) => (s.startsWith("git") ? `coproc ${s}` : null)], ["coproc-named", (s) => `coproc P { ${s}; }`], ["pipe-err", (s) => `true |& ${s}`],
 ];
 /** The program's name and the verb, each written another way a shell reads alike. */
@@ -1209,14 +1209,14 @@ const LIMITS = [
   "git archive --remote=. --exec='git -C . push; :' HEAD",
   "git difftool -y -x 'git -C . push #' HEAD~1 HEAD",
   "GIT_SSH_COMMAND='git -C . push #' git fetch ssh://x/y",
-  // Pushed (WSL bash 5.1 and Git Bash 5.2, round 3); refused at 3570503 only by the rule that read every option twice.
+  // Pushed (not by a test: cycle 20, round 3: WSL bash 5.1 and Git Bash 5.2); refused at 3570503 only by the rule that read every option twice.
   "git -c core.sshCommand='git -C . push #' fetch ssh://x/y",
   // PowerShell's own spellings, read as shell text: these are no shell words. A Windows path written unquoted is
-  // escapes to a POSIX shell and a path to PowerShell, which pushes (measured, pwsh 7.4.22).
+  // escapes to a POSIX shell and a path to PowerShell, which pushes (measured, pwsh 7.4.22 (not by a test: no record)).
   'iex "git -C . push"',
   'Invoke-Expression "git -C . push"',
   "C:\\PROGRA~1\\Git\\cmd\\git.exe push origin main",
-  // Each pushed in pwsh 7.4 or Windows PowerShell 5.1 (cycle 20's security review): a call on an expression.
+  // Each pushed in pwsh 7.4 or Windows PowerShell 5.1 (not by a test: cycle 20's security review): a call on an expression.
   "& (Get-Command git).Source push origin main",
   "& (gcm git) push origin main",
   // A WSL launcher whose name no pattern holds (wsldl names are the user's): not measured here.
@@ -1232,7 +1232,7 @@ test("push reader: the stated limits are limits: each is left, and the header an
 });
 
 /**
- * A text that may define a shell alias, by any way bash or PowerShell has (cycle 23's security review, rounds 1 and 2:
+ * A text that may define a shell alias, by any way bash or PowerShell has (not by a test: cycle 23's security review, rounds 1 and 2:
  * each pushed live in Claude Code's Bash tool, WSL bash with git 2.34.1 or pwsh 7.4.22), with a push word under a
  * program that is not git by its own name; and PowerShell's splat at git's verb place.
  */

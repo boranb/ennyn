@@ -4,7 +4,7 @@
  * `bash -c <text>`; what it reached is the stand-ins' lines. Every bash, a nested `bash -c` or `sh -c` too, reads one
  * startup file (BASH_ENV): it switches off the `kill` builtin, so a kill goes to the stand-in on PATH and no process
  * is signalled, and it marks the top shell. `sh` here is bash: dash and zsh would keep a builtin kill. macOS's bash
- * 3.2 started by node with no SHLVL did not read BASH_ENV (measured: the builtin stayed), so SHLVL is set, and
+ * 3.2 started by node with no SHLVL did not read BASH_ENV (measured: the builtin stayed (not by a test: no record)), so SHLVL is set, and
  * `builtins` says where a builtin is still there: a test asks it for every context it runs before it runs any.
  *
  * The safety is the operating system's, not the word check. Every run is inside a boundary (`fence`). On macOS it is
@@ -25,7 +25,7 @@
  * root holds (`inRoot`): one elsewhere (Homebrew, ~/.local/bin, /opt) is refused by name when the box is made. A text
  * there sees and signals no process outside, reaches no TCP port or abstract socket outside, and sees no path
  * outside the box's folders: no /home, /run (the Docker, PostgreSQL, D-Bus and WSL interop sockets), /mnt (the Windows
- * drive) or the test runner's /tmp (measured, Ubuntu 22.04 on WSL 2, util-linux 2.37.2). It runs as root of its user
+ * drive) or the test runner's /tmp (measured, Ubuntu 22.04 on WSL 2, util-linux 2.37.2 (not by a test: no record)). It runs as root of its user
  * namespace, the caller's own user outside: /usr and /etc are the machine's, read-only to that user by their modes, and
  * the user keeps its groups (`setgroups` is denied), so a group-writable file under /usr or /etc stays writable. The
  * check when the first box is made: from inside, a signal 0 to a live sleeper started outside must find no such
@@ -287,7 +287,7 @@ function rootBuilt(r) {
 /**
  * A run Node stopped (its time limit, its output past maxBuffer) or that ended by a signal takes its process group
  * with it. SIGKILL reaches the child only, and a process the child's shell had started went on (measured on macOS,
- * Node 22.23.4: a stand-in that ignored SIGTERM, under `sh -c`, outlived the shell's SIGKILL). The child is
+ * Node 22.23.4: a stand-in that ignored SIGTERM, under `sh -c`, outlived the shell's SIGKILL) (not by a test: no record). The child is
  * `detached`, so the group is its own and holds only the run.
  * @template {{ pid?: number, error?: Error, signal?: NodeJS.Signals | null }} R @param {R} r @returns {R}
  */
