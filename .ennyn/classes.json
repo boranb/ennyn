@@ -49,7 +49,8 @@
         "new: doc of a changed exit left stale",
         "new: stated limit made false by a new path",
         "new: count in prose outrun by an added case",
-        "new: test fixture misses a precondition the gate added"
+        "new: test fixture misses a precondition the gate added",
+        "new: refusal added with no upgrade path"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: not stopped, no catch since it landed. Named in cycle 1. Counting the doc twin of cycle 4 here is this reconstruction's merge."
     },
@@ -224,7 +225,8 @@
         "new: hostile fixture uses names the check already allows",
         "new: hostile fixture values mix shapes so one shape is never alone",
         "new: stall shorter than the bound it tests",
-        "new: test checks inclusion where it means the whole"
+        "new: test checks inclusion where it means the whole",
+        "new: empty literal leaves its type unknown"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, it holds inside the listed gates only. Named in cycle 5."
     },
@@ -676,7 +678,8 @@
         "new: wrong cause named in a comment",
         "new: closed word list read as widening",
         "new: doc states a broader condition than the code checks",
-        "new: impact table omits a newly accepted input"
+        "new: impact table omits a newly accepted input",
+        "new: evidence understated"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. The gate landed this cycle and has shown nothing yet.",
       "nodes": [
@@ -751,7 +754,9 @@
         "new: branch decided by an answer asked in the same message",
         "new: earlier answers not consulted on rerun",
         "new: state dropped at a reset",
-        "new: stream failure skips the said path"
+        "new: stream failure skips the said path",
+        "new: failed append left half written",
+        "new: write ahead of the check that refuses it"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. The gate landed this cycle and has shown nothing yet.",
       "nodes": [

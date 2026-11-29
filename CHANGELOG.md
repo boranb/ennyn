@@ -6,6 +6,10 @@
 - paths.stateDir must be .git/ennyn or a folder below it: a name git uses in its own directory (.git/index.lock, .git/packed-refs, .git/refs/heads) made git's add, commit, status or gc fail once Ennyn wrote there. **Upgrading:** a config that names any other folder (for example .git/state) no longer loads; move Ennyn's files from that folder into .git/ennyn (or a folder below it), then set the key to that folder. Until then every command stops at the config, and the commit-msg hook lets commits through unchecked, saying so on each one.
 - The measured-claims gate also reads both READMEs, the skills and every module comment: a version claim there names where it was measured.
 - The eval self-test's git run no longer plants a memory marker that could never load, refuses to start on a planted marker no control must carry, and writes its remaining limits in its header and DESIGN.md.
+- The eval self-test's git run checks that an arm's Read tool cannot read the HOME the eval is given (Read, Glob and Grep granted by bare name, with a control read in the arm's own home); the third eval and its wait are gone.
+- ennyn findings close --cycle N <rows files>: checks a cycle's kept rows with the ledger's validator (no open row, no id already in the ledger, every new: class linked, no shared fingerprint without dupOf in the cycle) and appends them as LF lines only when none is refused; --commit, --dry-run.
+- The measured-claims gate also reads the plugin's agents, CLAUDE.md and every test file's comments; each version claim there names its record or its limit.
+- Config: an impact.twins entry must be a pair of two directories: a flat list or a pair of one stopped ennyn impact's S1 row or named a twin undefined/<file>, and a third member was ignored. **Upgrading:** a config whose twins hold any other shape no longer loads; write each entry as ["dir", "twin dir"]. Until then every command stops at the config, and the commit-msg hook lets commits through unchecked, saying so on each one.
 
 ## 0.1.2 (2026-11-28)
 

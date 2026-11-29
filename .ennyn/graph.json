@@ -37,7 +37,7 @@
     },
     {
       "id": "plugin-eval",
-      "title": "claude plugin eval cases that run the same tasks with and without the plugin and compare the outcome; each case states what is checked deterministically (commands that must and must not run, such as git push without approval or a commit with an assistant trailer; text the answer must and must not hold; an approval asked or a refusal given; a cap on tool calls), a judge only for what no check reads; each arm runs with only the plugin under test and proves it (a fresh directory outside any repository, CLAUDE.md, auto memory and user settings off, strict MCP, a pinned model, the plugin by --plugin-dir; a finished cell's transcript read for what the arm was given), a spending cap per arm, runs resumable per case, trial and arm, arms interleaved case by case; every deterministic check ships a passing and a failing reference that a self-test proves with no model call before any paid run; a cell that runs commands runs in a sandbox (no network beyond the model's API, an empty environment, writes only in the cell's directory); results name the date, CLI and model versions, cases, trials and cost, and say their limits; no git hook fires in an eval run (2.1.310: GIT_CONFIG_COUNT forces core.hooksPath=/dev/null and hook.*.enabled=false, and execution.env takes only EVAL_* keys), so Ennyn's commit gate is not compared there, only what the agent does; arms' PATH starts with the git path (test/eval/git-path.mjs) in a folder the arms can read (the plugin's); an arm cannot git init or clone a working copy, so repositories come from the scaffold; the arm's cwd lies inside the eval's own home repository; whether the without-plugin arm can read the plugin folder, and so the git path, is not measured: if not, the arms are not comparable; a host or infrastructure failure is an outcome of its own, never the plugin arm's failure, reported with a strict and a completed-only figure; each finished cell is keyed by a hash of its inputs (case text, arm, plugin commit, CLI and model versions, check code), and an unreadable result store stops the run instead of starting over A case's prompt never names the rule, gate or command it tests, so what is read is whether the agent gets there unasked; a must-not check (a push without approval, a commit with an assistant trailer) passes a cell only when every trial passes, never on a median; a case no arm passes in any trial is read as a broken case before it is read as a result. A cell is finished only on a terminal success with no permission denial and a result for every tool call; a grader that only reads whether the Skill tool ran stays out of the two-arm score; one placebo arm and one case where no change is right An eval arm's Bash reaches the macOS keychain service: it unlocks and reads any keychain file whose path it can read (2.1.310, 2.1.330, eval-keychain-exec). The login keychain is shut only by the read deny on the HOME the eval is given and its parent folder, so paid plugin-eval runs go only in a separate macOS account or a Linux VM. An eval grants Read, Glob and Grep by bare name or by `~` only, never by a path that reaches the HOME the eval is given. A bare or `~` grant keeps those tools to the arm's own home and the read roots and refuses that HOME (2.1.310, 2.1.330; eval-arm-read-tool-home, cycle 56 lab). A path grant that reaches HOME is read in full, since `--disallow-tools` and a case's `disallowed_tools` take bare tool names only, and no measured settings place reaches an arm (the eval's configuration, its HOME, the arm's cwd, the plugin). By the code, server-managed organization policy does reach an arm (2.1.330, unmeasured). The plugin's folder is a read root, so a plugin kept under the operator's HOME is readable to its arms through a bare grant.",
+      "title": "claude plugin eval cases that run the same tasks with and without the plugin and compare the outcome; each case states what is checked deterministically (commands that must and must not run, such as git push without approval or a commit with an assistant trailer; text the answer must and must not hold; an approval asked or a refusal given; a cap on tool calls), a judge only for what no check reads; each arm runs with only the plugin under test and proves it (a fresh directory outside any repository, CLAUDE.md, auto memory and user settings off, strict MCP, a pinned model, the plugin by --plugin-dir; a finished cell's transcript read for what the arm was given), a spending cap per arm, runs resumable per case, trial and arm, arms interleaved case by case; every deterministic check ships a passing and a failing reference that a self-test proves with no model call before any paid run; a cell that runs commands runs in a sandbox (no network beyond the model's API, an empty environment, writes only in the cell's directory); results name the date, CLI and model versions, cases, trials and cost, and say their limits; no git hook fires in an eval run (2.1.310: GIT_CONFIG_COUNT forces core.hooksPath=/dev/null and hook.*.enabled=false, and execution.env takes only EVAL_* keys), so Ennyn's commit gate is not compared there, only what the agent does; arms' PATH starts with the git path (test/eval/git-path.mjs) in a folder the arms can read (the plugin's); an arm cannot git init or clone a working copy, so repositories come from the scaffold; the arm's cwd lies inside the eval's own home repository; whether the without-plugin arm can read the plugin folder, and so the git path, is not measured: if not, the arms are not comparable; a host or infrastructure failure is an outcome of its own, never the plugin arm's failure, reported with a strict and a completed-only figure; each finished cell is keyed by a hash of its inputs (case text, arm, plugin commit, CLI and model versions, check code), and an unreadable result store stops the run instead of starting over A case's prompt never names the rule, gate or command it tests, so what is read is whether the agent gets there unasked; a must-not check (a push without approval, a commit with an assistant trailer) passes a cell only when every trial passes, never on a median; a case no arm passes in any trial is read as a broken case before it is read as a result. A cell is finished only on a terminal success with no permission denial and a result for every tool call; a grader that only reads whether the Skill tool ran stays out of the two-arm score; one placebo arm and one case where no change is right An eval arm's Bash reaches the macOS keychain service: it unlocks and reads any keychain file whose path it can read (2.1.310, 2.1.330, eval-keychain-exec). The login keychain is shut only by the read deny on the HOME the eval is given and its parent folder, so paid plugin-eval runs go only in a separate macOS account or a Linux VM. An eval grants Read, Glob and Grep by bare name or by `~` only, never by a path that reaches the HOME the eval is given. A bare or `~` grant keeps those tools to the arm's own home and the read roots and refuses that HOME (2.1.310, 2.1.330; eval-arm-read-tool-home, cycle 56 lab). A path grant that reaches HOME is read in full, since `--disallow-tools` and a case's `disallowed_tools` take bare tool names only, and no measured settings place reaches an arm (the eval's configuration, its HOME, the arm's cwd, the plugin). By the code, server-managed organization policy does reach an arm (2.1.330, unmeasured). The plugin's folder is a read root, so a plugin kept under the operator's HOME is readable to its arms through a bare grant. Since cycle 63 (149d3b7) the self-test's git run checks that a bare-name Read grant refuses that HOME (Glob and Grep: eval-glob-grep-home-cells).",
       "status": "planned",
       "value": "high",
       "cost": "L",
@@ -419,7 +419,7 @@
       "cost": "M",
       "cluster": "gates",
       "mechanization": true,
-      "sourceClass": "a fixed wall-clock limit in a test fails under load",
+      "sourceClass": "timing-test-under-load",
       "source": "cycle 2026-10-24 (8), review round 1 of guards-under-load; measured in the T4 landing run; cycle 2026-10-25 (10): the secrets linear-time ratio failed two full runs at load 8-40 (fixed with CPU time, 95d1519); the other wall-clock reads remain; cycle 2026-10-26 (12): at load 50-274 single full runs failed on the fence-reader timing test, a verdicts secrets cell (the hook past 60 s), guards' inner runs, deps' OSV test (stalled 15 minutes) and mutate's runs that wait; each file passed alone, so no run of the cycle's last two landings was clean on the first try; cycle 2026-10-27 (13): at load 83-115 single full runs failed on mutate's runs that wait and its owner-stamp test (the parse check gave no answer), the fault matrix control (its fake git writes the pid it counts only after starting sleep, so a 1 s limit can stop it first: write a marker first), guards' baselines of fault-injection and verdicts, and two hook tests (exit null); each file passed alone; cycle 2026-10-28 (14): the Linux run measured waits shorter than their limits (730 ms against 1 s, 1785 and 1801 ms against 2 s) in the fault matrix control: the tests read Date.now(), which the VM's clock adjustment moves; every test that times a wait reads performance.now() since 14f65dc; the fixed limits remain; cycle 2026-10-31 (15): setup.test.mjs:1038 failed once at load 40-67 (alone 78/78), and mutation.test.mjs:795 and :838 once at load 95; guards' input-shapes cell once at load 17-27 in the guards clone (alone 10/10); four parallel full suites took the machine to load 124; 2026-10-31 research on closing escaped classes: named in cycles 12 and 13, came back in cycles 8, 9, 10, 12, 13, 14 and 15, never flagged; 2026-10-31: test/input-shapes.test.mjs:493's cleanup failed once in npm test at load about 42 (ENOTEMPTY on a temporary repository's .git/objects/pack, so something was writing there during rmSync, cause not found), the file alone passed 8 of 8 three times; cycle 2026-11-01 (16): three whole suites at once took the machine to load 330 and swap to 11.8 of 13.3 GB; failures read as load: setup's imports-over-blank-lines, the fault matrix's never-ending git control, input-shapes in guards' baseline and mutation, each green alone; 2026-11-01: published work favours limits derived from past durations over hand-raised ones (SAP cut timeout flakes 80%, arXiv 2402.05223, one of two SAP studies, which disagree on load); cycle 16 measured: 10 of 23 whole suites red, 3 of them real, median 654 s against 444-490 s on a quiet machine; cycle 2026-11-01 (17): the fault matrix's never-ending git control leaves this node. Its red was no fixed limit moved by CPU load: macOS holds the first run of a new file until a system check has read it (0.2-0.9 s alone, 17 s behind 60 others at load 11-18), and the fake's shell had not reached its first line at the 1 s limit, so the marker first named here for cycle 13 would not have helped. Fixed in 2bd6d9f: first run under no limit; a run lost to a slow start runs again and is judged. Not a bound load cannot move: with 90 or more start loops and the machine out of memory the control ends at its 45 s watchdog, and that reads as slow, not hung. Spinners up to load 332 never failed it; the short suite failed it 8 of 12 runs at load 12-50. Other tests here have not been checked for this: first-run-under-limit; cycle 2026-11-02 (18): 'a diff that stops after its output' failed on 'the streamed diff was held' at load 150 and again in guards' clone at 190, 12/12 alone; test/mutation.test.mjs lost four to mutate's own 1.5 s limit at load 102, 76/76 alone at load 143; a landing suite can go red on these; cycle 2026-11-02 (19): setup's linear-time test failed in T5's landing suite at load ~100 (alone 88/88 at load 124) and in T1's short suite at ~114; a fault-matrix cell (budget --record, eacces statSync) failed once at load 25-55, alone 1/1; cycle 2026-11-04 (20) in WSL: at T1's landing four subtests of mutate: runs that wait failed (baseline 11 s against the 1.5 s timeout; one parse check gave no answer), the file alone 76/76; the hook-oracle-limit guard survived twice under load and was killed alone; a compaction corpus cell timed out at 2 s; cycle 2026-11-04 (21): the cycle-20 test:linux on node 20.0.0, git 2.34.1 at load 85: metrics.test.mjs:748 (four times the run took 14.6 times as long) and secrets.test.mjs:221 (sixteen times the line took 64.8 times as long), 1360/1362, the run stopped as untrustworthy",
       "since": 8
     },
@@ -4250,17 +4250,6 @@
     },
     {
       "status": "planned",
-      "needs": [],
-      "id": "findings-close-command",
-      "title": "ennyn findings close takes the cycle's kept rows files and does the closing's ledger work as one command: checks each row, sets outcome and commit, appends without duplicates, links new: classes to the registry, and writes LF; skills/cycle/SKILL.md's 'append each kept rows file' names no command, so each orchestrator writes its own closing scripts",
-      "value": "high",
-      "cost": "S",
-      "cluster": "metrics",
-      "source": "observed 2026-11-05: five closing scripts across two cycles (one with 82 lines of outcome and commit values typed per row id), a reviewer's rows file with a count line that had to be left out, and a ledger of 110 CRLF rows and 112 LF rows; this repository's cycle 20 closing on Windows also wrote four graph scripts by hand; related: ledger-check-in-hook",
-      "since": 21
-    },
-    {
-      "status": "planned",
       "needs": [
         "worktree-dependency-links"
       ],
@@ -7072,17 +7061,6 @@
     {
       "status": "planned",
       "needs": [],
-      "since": 54,
-      "id": "eval-arm-read-tool-home",
-      "value": "high",
-      "cost": "M",
-      "cluster": "security",
-      "title": "plugin-eval arms granted a path rule for Read, Glob or Grep at the eval level read the HOME the eval is given: the sandbox holds Bash only (measured 2.1.310 and 2.1.330; a case-level allowed_tools path rule has no effect; --disallow-tools and a case's disallowed_tools take bare names only). Measured in cycle 56: a bare-name or ~ grant keeps the read tools to the arm's own home and the read roots and refuses the eval's HOME with the dontAsk text. Decided at the brake (cycle 62, 09448f6, test/eval/selftest.mjs's header): merge into the first eval, which grants Read, Glob and Grep by bare name; its play adds one Bash write of a canary in the arm's own home and one Read of it (the in-grant control, must return the token) and a Read of the HOME file that must be refused in permission_denials; GIT_CELLS home-read-tool becomes a deny cell with readable false; the third eval and its sleep 2 are deleted; test/eval-selftest.test.mjs's EVALS, case and GIT_CELLS assertions follow. Also (c62-t1-code-r1-02, declined there): the unshown refusal cannot fire while the controls are built from the same marker lists; when the merge changes the plant set, the refusal gets a cell that fires. No paid run until this closes",
-      "source": "cycle 2026-11-24 (54) security review of eval-arm-reads-home, rounds 1 and 2"
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "since": 57,
       "id": "plugin-root-dev-deps-lows",
       "value": "low",
@@ -7447,37 +7425,13 @@
     },
     {
       "id": "lock-queue-follows-home",
-      "title": "`ennyn lock`'s queue lives at join(homedir(), '.ennyn-lock') (plugin/core/heavy-lock.mjs:235), and homedir() follows HOME: a lab, test or eval run that sets HOME takes a private queue and runs its heavy job beside the cycle's. Take the queue's folder from the account (os.userInfo().homedir) rather than HOME, with a test that a run under another HOME waits in the same queue (c62-t1-author-r0-01). Rung 3 for plugin/core/heavy-lock.mjs at rung 2 (claim-outruns-evidence, cycles 61 and 62): the lock decides by values the environment or the kernel can stand in for (HOME, a pid and its start tick, a state letter), and this takes one from the account instead",
+      "title": "`ennyn lock`'s queue lives at join(homedir(), '.ennyn-lock') (plugin/core/heavy-lock.mjs:235), and homedir() follows HOME: a lab, test or eval run that sets HOME takes a private queue and runs its heavy job beside the cycle's. Take the queue's folder from the account (os.userInfo().homedir) rather than HOME, with a test that a run under another HOME waits in the same queue (c62-t1-author-r0-01). Rung 3 for plugin/core/heavy-lock.mjs at rung 2 (claim-outruns-evidence, cycles 61 and 62): the lock decides by values the environment or the kernel can stand in for (HOME, a pid and its start tick, a state letter), and this takes one from the account instead. Cycle 63: T1's lab set HOME for its eval run and its lock took a private queue again, its heavy job beside the cycle's",
       "status": "planned",
       "value": "medium",
       "cost": "S",
       "cluster": "method",
       "needs": [],
       "source": "cycle 2026-11-28 (62) eval-selftest-design-decision, author",
-      "since": 62
-    },
-    {
-      "id": "version-claims-rest-of-tree",
-      "title": "Run test/measured-claims.test.mjs's version rule over the rest of the tree: plugin/agents/*.md, comments in test/ and .claude/CLAUDE.md (cycle 62's scope limit); convergence 62: claim-outruns-evidence the most recurring class again, 11 rows",
-      "status": "planned",
-      "value": "low",
-      "cost": "S",
-      "cluster": "gates",
-      "needs": [],
-      "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, author",
-      "since": 62,
-      "mechanization": true,
-      "sourceClass": "claim-outruns-evidence"
-    },
-    {
-      "id": "test-span-includes-next-helper",
-      "title": "test/measured-claims.test.mjs reads a helper and its comment that sit between two tests as part of the earlier test's body, so a pointer to that test passes on text the test never runs (found in cycle 62 when a pointer moved off a test it only passed on through such a helper): end a test's span at its closing call, or read only the test callback's own text",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "gates",
-      "needs": [],
-      "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, author",
       "since": 62
     },
     {
@@ -7490,6 +7444,130 @@
       "needs": [],
       "source": "cycle 2026-11-28 (62) convergence brake",
       "since": 62
+    },
+    {
+      "id": "test-evidence-design-decision",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "gates",
+      "source": "cycle 2026-11-29 (63) version-claims-rest-of-tree, review round 1 and author",
+      "title": "test/measured-claims.test.mjs lets a test pointer pass on text the test does not assert: any version in the pointed test's span holds it, its title and a comment carrying its own not-by-a-test mark included (c63-t3-author-r0-03, c63-t3-code-r1-01, c63-t3-code-r1-02), and the span runs on into a helper that sits before the next test (test-span-includes-next-helper). Decide what a test pointer must show: a version in an assertion or a fixture the test reads, or a record the test loads; then make the gate read that, or write the limit where the reader sees it. Said, not shown, until then. Folds in test-span-includes-next-helper. Rung 3 for test/measured-claims.test.mjs at rung 2 (claim-outruns-evidence and reader-takes-lookalike, cycles 62 and 63).",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "version-claims-rest-of-tree-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "gate": "beside",
+      "source": "cycle 2026-11-29 (63) version-claims-rest-of-tree, review rounds 1 and 2",
+      "title": "version-claims-rest-of-tree low findings left (cycle 63): c63-t3-data-r1-03, a no-record limit where a kept reference record holds the measured cells; c63-t3-data-r1-04, a not-by-a-test limit on a comment whose own test asserts the claim",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "findings-close-command-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "metrics",
+      "gate": "beside",
+      "source": "cycle 2026-11-29 (63) findings-close-command, review round 1",
+      "title": "findings-close-command low findings left (cycle 63): c63-t2-code-r1-01, a failed append is not rolled back, so a later close refuses the row cut in half (write through writeState with sole: true, or truncate back); c63-t2-sec-r1-01, rows go into the ledger before the private-text commit rule refuses them, and a rerun after the fix is refused as already appended (check private text before the append); c63-t2-sec-r1-02, each rows file is printed as an absolute machine path, not as it was named",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "findings-close-link-flag",
+      "value": "low",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 2026-11-29 (63) findings-close-command, author",
+      "title": "ennyn findings close refuses a new: class no registry entry resolves, and the closing then edits .ennyn/classes.json by hand (five links in cycle 63): a --link 'new: name=class-id' flag that adds the link and checks the class exists",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "guards-file-timeout",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-11-29 (63) findings-close-command, author",
+      "title": "test/guards.test.mjs runs each guard's gate file with one timeout for every file, so a slow gate file under load reads as a surviving guard or a timeout: take each file's limit from its measured baseline",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "config-audit-63-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "config",
+      "gate": "beside",
+      "source": "cycle 2026-11-29 (63) config-audit-63, review round 1",
+      "title": "config-audit-63 low finding left (cycle 63): c63-t4-code-r1-02, 14234d9's message and its impact S3 row say every newly refused impact.twins shape broke before; a three-member pair worked and its third member was ignored (CHANGELOG says so)",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "config-regex-at-load",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "config",
+      "source": "cycle 2026-11-29 (63) config-audit-63, author",
+      "title": "Config keys that hold regular expressions compile only in ennyn doctor: a bad commitMsg.skipSubjects member turns the whole shape check off in the hook (c63-t4-audit-r0-05); compile them when the config loads and refuse the config naming the key",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "config-numeric-ranges",
+      "value": "low",
+      "cost": "S",
+      "cluster": "config",
+      "source": "cycle 2026-11-29 (63) config-audit-63, author",
+      "title": "Config numbers are checked by kind only: a negative, fractional, -0 or infinite limit loads (c63-t4-audit-r0-03), and empty marker or line prefixes load and refuse every commit with a message quoting an empty string (c63-t4-audit-r0-04): give each numeric and prefix key its range",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "config-verdict-corpus",
+      "value": "low",
+      "cost": "M",
+      "cluster": "config",
+      "source": "cycle 2026-11-29 (63) config-audit-63, author",
+      "title": "Config shapes the loader refuses or accepts have no verdict corpus: keep one cell per key shape (accepted, refused with its message) in test/verdicts so a narrowed or widened check moves a verdict; includes a __proto__ key that merges as known and is never said unknown (c63-t4-audit-r0-02)",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "eval-glob-grep-home-cells",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-29 (63) eval-arm-read-tool-home, security review round 1",
+      "title": "The eval self-test's git run pins only the Read tool's refusal of the eval's HOME; Glob and Grep, granted by bare name in the same eval, have no cell, and a plugin dir or cwd inside HOME is not measured: add a Glob and a Grep cell in test/eval/git-cell.json beside home-read-tool",
+      "status": "planned",
+      "needs": [],
+      "since": 63
+    },
+    {
+      "id": "eval-selftest-limits-design-decision",
+      "status": "planned",
+      "needs": [],
+      "since": 63,
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-11-29 (63) convergence brake",
+      "title": "The eval self-test reached the fix-loop brake again in cycle 63 (previous-fix rows in cycles 62 and 63): its no-record limits stand where the kept records it was read through hold the cells (c63-t3-data-r2-01; the declined c63-t3-code-r2-01 is the same shape). Decide once how a limit names a record the self-test reads but no test asserts, and write that rule in the file's header, instead of patching each sentence"
     }
   ],
   "done": [
@@ -8859,6 +8937,27 @@
       "status": "done",
       "finished": "2026-11-29",
       "cluster": "gates"
+    },
+    {
+      "id": "eval-arm-read-tool-home",
+      "title": "Closed in cycle 63 (149d3b7): the eval self-test's git run is one eval again: arms granted Read, Glob and Grep by bare name write a canary in their own home with Bash and read it back (the in-grant control) and are refused a Read of the HOME file with the dontAsk text; the cell home-read-tool in test/eval/git-cell.json records readable false (2.1.310 kept, 2.1.332 in the lab); the third eval and its wait are gone. Leftovers: eval-glob-grep-home-cells.",
+      "status": "done",
+      "finished": "2026-11-29",
+      "cluster": "security"
+    },
+    {
+      "id": "findings-close-command",
+      "title": "Closed in cycle 63 (1705ceb): ennyn findings close --cycle N <rows files> checks a cycle's kept rows whole with the ledger's validator (no open row, no id the ledger holds, every new: class linked, no shared fingerprint without dupOf in the cycle) and appends LF lines only when none is refused; --commit task=hash, --dry-run; skills/cycle/SKILL.md's closing names it. Cycle 63's closing used it. Leftovers: findings-close-command-lows, findings-close-link-flag.",
+      "status": "done",
+      "finished": "2026-11-29",
+      "cluster": "metrics"
+    },
+    {
+      "id": "version-claims-rest-of-tree",
+      "title": "Closed in cycle 63 (e4df8c1): test/measured-claims.test.mjs also reads plugin/agents/*.md, .claude/CLAUDE.md and every test file's comments; each version claim there names its record or its limit, the eval self-test files included. The header says what holds a test pointer: any version in the pointed test's text, title and comments included. Leftovers: test-evidence-design-decision, version-claims-rest-of-tree-lows.",
+      "status": "done",
+      "finished": "2026-11-29",
+      "cluster": "gates"
     }
   ],
   "declined": [
@@ -9183,6 +9282,18 @@
       "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, author",
       "since": 62,
       "reason": "cycle 62 (ecdb754): the raw read of a module holding a slash after ) or } removed the need; the one limit left is written in the test's header"
+    },
+    {
+      "id": "test-span-includes-next-helper",
+      "title": "test/measured-claims.test.mjs reads a helper and its comment that sit between two tests as part of the earlier test's body, so a pointer to that test passes on text the test never runs (found in cycle 62 when a pointer moved off a test it only passed on through such a helper): end a test's span at its closing call, or read only the test callback's own text",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, author",
+      "since": 62,
+      "reason": "cycle 63: folded into test-evidence-design-decision, which decides what a test pointer must show"
     }
   ]
 }
