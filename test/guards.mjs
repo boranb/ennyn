@@ -249,6 +249,23 @@ export const GATES = [
     others: {},
   },
   {
+    test: "test/closing-cases.test.mjs",
+    guards: [
+      { id: "closing-push-waits", why: "a closing state whose line the prose dropped", file: "plugin/skills/cycle/push.md", old: "**A push that waits holds nothing.** ", new: "", pattern: "closing cases: every state" },
+      { id: "closing-moved-ask", why: "a closing state whose line the prose reworded", file: "plugin/skills/cycle/push.md", old: "is met first where the closing can", new: "may be met where the closing can", pattern: "closing cases: every state" },
+      { id: "closing-close-step", why: "a section 3 step reworded", file: "plugin/skills/cycle/SKILL.md", old: "before it, each `new:` class joins the registry", new: "before it, a `new:` class joins the registry", pattern: "closing cases: every state" },
+      { id: "closing-refused", why: "the refused close's line reworded", file: "plugin/skills/cycle/report-formats.md", old: "**A close refused:** the closing fixes what", new: "**A close refused:** the orchestrator fixes what", pattern: "closing cases: every state" },
+      { id: "closing-judge-bold", why: "lines matched against the markdown, bold marks and all", file: "test/closing-cases.test.mjs", old: "const text = raw.replaceAll(\"**\", \"\");", new: "const text = raw;", pattern: "closing cases: every state" },
+      { id: "closing-judge-state", why: "a pointer check that lets a state with no case stand", file: "test/closing-cases.test.mjs", old: "if (!cases.some((c) => c.dim === dim && c.state === state)) wrong.push(", new: "if (false) wrong.push(", pattern: "closing cases control" },
+      { id: "closing-judge-outside", why: "a pointer check that keeps a case the table does not hold", file: "test/closing-cases.test.mjs", old: "if (!(dims[c.dim] ?? []).includes(c.state)) wrong.push(", new: "if (false) wrong.push(", pattern: "closing cases control" },
+      { id: "closing-judge-empty", why: "a pointer check that lets a case with no line stand", file: "test/closing-cases.test.mjs", old: "if (c.says.length === 0) wrong.push(", new: "if (false) wrong.push(", pattern: "closing cases control" },
+      { id: "closing-judge-line", why: "a pointer check that keeps a line its file dropped", file: "test/closing-cases.test.mjs", old: "if (!texts.get(file)?.includes(line)) wrong.push(", new: "if (false) wrong.push(", pattern: "closing cases control" },
+      { id: "closing-judge-breached", why: "a pointer check that counts one closing as following a line it breached", file: "test/closing-cases.test.mjs", old: "if (c.breached && cycles(c.breached)", new: "if (false && cycles(c.breached)", pattern: "closing cases control" },
+      { id: "closing-judge-section", why: "a pointer check that reads all of SKILL.md for its closing", file: "test/closing-cases.test.mjs", old: "return at < 0 ? \"\" : text.slice(at);", new: "return text;", pattern: "closing cases control" },
+    ],
+    others: {},
+  },
+  {
     test: "test/report-formats-walk.test.mjs",
     guards: [
       { id: "formats-row-added", why: "a row added to the convergence table that no data or test follows", file: "plugin/skills/cycle/report-formats.md", old: "| 7 | any other row |", new: "| 7 | `caughtBy: measurement` | none |\n| 8 | any other row |", pattern: "report formats walk: every line" },
@@ -322,7 +339,7 @@ export const GATES = [
       { id: "plugin-wake-limit", why: "a wake process with a limit again, which ran out mid-cycle and held a finished run open", file: "plugin/skills/cycle/task-brief.md", old: "caffeinate -i -s -w \"$PPID\"", new: "caffeinate -i -s -t 43200 -w \"$PPID\"", pattern: "plugin: the machine stays awake" },
       { id: "plugin-wake-record", why: "a wake process whose PID nobody records, so no later session can stop it", file: "plugin/skills/cycle/task-brief.md", old: " & echo $! > <state dir>/wake.pid;", new: " &", pattern: "plugin: the machine stays awake" },
       { id: "plugin-wake-closing", why: "a wake process the closing never stops, so the machine stays awake after the run", file: "plugin/skills/cycle/task-brief.md", old: " at the closing ([handover.md](handover.md)),", new: "", pattern: "plugin: the machine stays awake" },
-      { id: "plugin-wake-pointer", why: "a closing that reads nothing about the wake process where it reads its last step", file: "plugin/skills/cycle/handover.md", old: "Before the closing's last message, the run's wake process is stopped by its recorded PID: [task-brief.md](task-brief.md), **The machine stays awake**.\n\n", new: "", pattern: "plugin: the machine stays awake" },
+      { id: "plugin-wake-pointer", why: "a closing that reads nothing about the wake process where it reads its last step", file: "plugin/skills/cycle/handover.md", old: "Before the closing's last message, the run's wake process is stopped by its recorded PID: [task-brief.md](task-brief.md), **The machine stays awake**. Where the same session starts the next cycle in the closing's own turn, because the run was asked to go on, the wake and its record stay, and the run's last closing stops it.\n\n", new: "", pattern: "plugin: the machine stays awake" },
       { id: "plugin-wake-reuse", why: "a stop by a PID read from a file with no check that it still names the wake process, after a restart another's", file: "plugin/skills/cycle/task-brief.md", old: " && [ \"$(ps -o command= -p \"$pid\")\" = \"$(cat <state dir>/wake.cmd)\" ]", new: "", pattern: "plugin: the machine stays awake" },
       { id: "plugin-wake-measured", why: "Linux and Windows said measured where no form was run", file: "plugin/skills/cycle/task-brief.md", old: "; no form is measured there.", new: "; measured there too.", pattern: "plugin: the machine stays awake" },
       { id: "plugin-wake-held", why: "a second wake process in a session already held awake", file: "plugin/skills/cycle/task-brief.md", old: "pmset -g assertions | grep -qE \"on behalf of (.*\\(pid $PPID\\)|Process ID $PPID)\\$\" || ", new: "", pattern: "plugin: the machine stays awake" },

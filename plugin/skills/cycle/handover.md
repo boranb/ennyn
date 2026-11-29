@@ -2,7 +2,7 @@
 
 Only at a seam: after section 3's last step, or a one-task run's closing, once the state is on disk (the closing's commit made, `journal close` written: [journal.md](journal.md)) and no agent runs. Never mid-cycle, where the hold on compaction stays, and never at a share of the context used.
 
-Before the closing's last message, the run's wake process is stopped by its recorded PID: [task-brief.md](task-brief.md), **The machine stays awake**.
+Before the closing's last message, the run's wake process is stopped by its recorded PID: [task-brief.md](task-brief.md), **The machine stays awake**. Where the same session starts the next cycle in the closing's own turn, because the run was asked to go on, the wake and its record stay, and the run's last closing stops it.
 
 The closing removes `words/<id>.txt` in the state dir for each node it marks done ([task-brief.md](task-brief.md), **The user's sentence**).
 
