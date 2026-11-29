@@ -1,6 +1,6 @@
 ---
 name: cycle
-description: Run one development cycle of four tasks picked from the project's work graph — two core tasks, one mechanization task, one legacy audit — each with an impact table before writing, a mutation pass, bounded adversarial review, and a convergence report at the end. Use when asked to "run a cycle", "phase run", "advance the roadmap", to work through the backlog autonomously, or to run one named node or fix alone.
+description: Run one development cycle of four tasks picked from the project's work graph — two core tasks, one mechanization task, one legacy audit — each with an impact table before writing, a mutation pass, bounded adversarial review, and a convergence report. Use when asked to "run a cycle", "phase run", "advance the roadmap", to work through the backlog autonomously, or to run one named node or fix alone.
 ---
 
 # Cycle — four tasks, measured
@@ -23,15 +23,15 @@ A critical problem (crash, data loss, auth break, blocker) may replace one core 
 
 ## 2. Task protocol (every task, in order)
 
-The orchestrator (the cycle's session) keeps the plan, step 7's verdicts and the landing. Each task runs in a fresh agent on a written brief, not a fork. Briefs, worktrees, no subagents: [task-brief.md](task-brief.md); task states: [journal.md](journal.md).
+The orchestrator (this session) keeps the plan, step 7's verdicts and the landing. Each task runs in a fresh agent on a written brief, not a fork. Briefs, worktrees, no subagents: [task-brief.md](task-brief.md); task states: [journal.md](journal.md).
 
 1. **Read** only the relevant files, independent reads in the **same turn**.
 2. **Design brief** for UI work: [design-brief.md](design-brief.md).
 3. **[Impact table](impact-table.md)** before the first edit: a core task's smallest-change row, always; the five rows only when the change touches a shared decision, predicate, gate or accept/reject rule: `ennyn.mjs impact --symbol <name> --files <paths>`. Each row is answered by a command's output, never by recall. Heuristic rules, dictionaries, thresholds: an accept **and** reject corpus and a failing test first.
-4. **Implement**, matching existing patterns.
+4. **Implement** in the existing patterns.
 5. **Test:** a new test alone first, its control seen failing once; then the fast test (`none`: no new test, fast test or step 6; say why), lint and typecheck.
-6. **Mutation pass** on changed gate or decision code (it accepts, refuses, selects, counts or deletes; a text-only task has none, and says so) with the handoff's mutation tool; with none (or "not applicable"), hand-pick mutants of the changed lines, run with `ennyn.mjs mutate <list.json> --command "<fast test>"`, with `--check "<parse command> {file}"` for files not JavaScript or JSON. Record the first-run result (`killed/total`); write a test for each survivor or justify it as equivalent.
-7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). **Two rounds**; after them a failing test or the gate rerun, never another reader. For security work the path table replaces the round limit: list every way to reach the protected state first.
+6. **Mutation pass** on changed gate or decision code (it accepts, refuses, selects, counts or deletes; a text-only task has none, and says so) with the handoff's mutation tool; with none (or "not applicable"), hand-pick mutants of the changed lines, run with `ennyn.mjs mutate <list.json> --command "<fast test>"`, with `--check "<parse command> {file}"` for files not JavaScript or JSON. Record the first-run result (`killed/total`); each survivor gets a test or is shown equivalent.
+7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). `ennyn.mjs findings quotes` passes each Quote before the author sees it. **Two rounds**; after them a failing test or the gate rerun, never another reader. For security work the path table replaces the round limit: list every way to reach the protected state first.
 8. **A fix is a new write:** a row it changes is updated, and round two gets the delta.
 9. **Record findings** as you write them: [ledger-row.md](ledger-row.md), class and source per [finding-schema.md](finding-schema.md), and its Outcome.
 10. **Sweep** the same pattern project-wide; update the documents the change affects.

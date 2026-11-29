@@ -77,7 +77,7 @@ const AFTER = "after-closing";
  * @param {string} cwd @param {string[]} specs
  * @returns {(Buffer | null | "other")[]}
  */
-function blobsAt(cwd, specs) {
+export function blobsAt(cwd, specs) {
   if (!specs.length) return [];
   const out = gitBytes(["cat-file", "--batch"], { cwd, env: { ...process.env, ...HOOK_READ_ENV }, input: specs.map((s) => `${s}\n`).join(""), walk: true });
   /** @type {(Buffer | null | "other")[]} */

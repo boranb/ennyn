@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig } from "../plugin/core/config.mjs";
 import { READ_LIMIT } from "../plugin/core/files.mjs";
@@ -11,6 +11,7 @@ import { git } from "../plugin/core/git.mjs";
 import { CLASS_LIST_MAX, currentClass, emptyRegistry, parseClasses } from "../plugin/metrics/classes.mjs";
 import { parseConvergence } from "../plugin/metrics/convergence.mjs";
 import { frozenRows, noAgeRows } from "./__fixtures__/findings/frozen.mjs";
+import { SHOWN_MAX, checkQuotes, reportOf, reportQuotes, same } from "../plugin/metrics/quotes.mjs";
 import { FINGERPRINT_MAX, KEPT_MAX, NOTE_MAX, REFUSED_MAX, appendClose, closeRows, closeText, cycleReport, ledgerLine, loadLedger, parseFindings, recentRecurrence, reportLines } from "../plugin/metrics/findings.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
@@ -1805,4 +1806,253 @@ test("findings close: the command's usage: the verb, --cycle and at least one fi
   usage(["close", "--cycle", "17"], /^findings close needs the kept rows files/);
   usage(["close", "--cycle", "17", "--json", f], /^unknown option --json/);
   assert.equal(c.ledgerText(), null);
+});
+
+// ---------------------------------------------------------------------------------------------- quotes --
+
+/** A review report's lines, joined. @param {...string} lines */
+const md = (...lines) => `${lines.join("\n")}\n`;
+/** What reportQuotes reads, without the report's line numbers. @param {string} text */
+const read = (text) => reportQuotes(text).map(({ title, file, from, to, text: said, problem }) => ({ title, file, from, to, text: said, problem }));
+
+test("findings quotes: a report's Quote lines are read in the shapes reviewers write them", () => {
+  const text = md(
+    "Review, round 1.",
+    "",
+    "**🟡 One (missing)**",
+    "- Quote: `src/a.mjs:3` — `  const x = 1;`",
+    "- Scenario: …",
+    "",
+    "**🟠 Two**",
+    "   - Quote: `src/a.mjs:4`: `// says \\`code\\` here`",
+    "## ⚪ Three",
+    "- **Quote:** `src/b.mjs:2–3`",
+    "  ```js",
+    "  one();",
+    "  two();",
+    "  ```",
+    "- 🔴 Four",
+    "- Quote: `src/a.mjs:5`, the line `a `b` c` (cut)",
+    "- Quote: `src/a.mjs:6` `x`",
+  );
+  assert.deepEqual(read(text), [
+    { title: "🟡 One (missing)", file: "src/a.mjs", from: 3, to: 3, text: "  const x = 1;", problem: null },
+    { title: "🟠 Two", file: "src/a.mjs", from: 4, to: 4, text: "// says \\`code\\` here", problem: null },
+    { title: "⚪ Three", file: "src/b.mjs", from: 2, to: 3, text: "  one();\n  two();", problem: null },
+    { title: "🔴 Four", file: "src/a.mjs", from: 5, to: 5, text: "a `b` c", problem: null },
+    { title: "🔴 Four", file: "src/a.mjs", from: 6, to: 6, text: "x", problem: null },
+  ]);
+});
+
+test("findings quotes: a finding with no Quote, a Quote with no place or no text, are each read as what they lack; fenced text and the count line are no finding", () => {
+  const text = md(
+    "**🟡 No quote at all**",
+    "- Scenario: a claim with no line.",
+    "## Evidence gaps",
+    "- Quote: `src/a.mjs:3` — `under a heading, no finding`",
+    "**🟠 No place**",
+    "- Quote: src/a.mjs:3 — `x`",
+    "**🟠 Place with no line**",
+    "- Quote: `src/a.mjs` — `x`",
+    "**🟠 Range backwards**",
+    "- Quote: `src/a.mjs:5-4` — `x`",
+    "**🟠 Line zero**",
+    "- Quote: `src/a.mjs:0` — `x`",
+    "**🟠 No text**",
+    "- Quote: `src/a.mjs:3`",
+    "**🟠 Empty text**",
+    "- Quote: `src/a.mjs:3` — ` `",
+    "```json",
+    "{ \"Quote\": 1 }",
+    "- 🔴 not a finding",
+    "Quote: `src/a.mjs:9` `in a fence`",
+    "```",
+    "Findings: 🔴 0 · 🟠 5 · 🟡 1 · ⚪ 0",
+  );
+  assert.deepEqual(
+    read(text).map((q) => [q.title, q.problem, q.file]),
+    [
+      ["🟡 No quote at all", "noQuote", null],
+      [null, null, "src/a.mjs"],
+      ["🟠 No place", "noPlace", null],
+      ["🟠 Place with no line", "noPlace", null],
+      ["🟠 Range backwards", "noPlace", null],
+      ["🟠 Line zero", "noPlace", null],
+      ["🟠 No text", "noText", "src/a.mjs"],
+      ["🟠 Empty text", "noText", "src/a.mjs"],
+    ],
+  );
+  assert.deepEqual(reportQuotes("Nothing to report.\n\nFindings: 🔴 0 · 🟠 0 · 🟡 0 · ⚪ 0\n"), []);
+  assert.deepEqual(reportQuotes("﻿**🟡 A**\r\n- Quote: `a:1` `x`\r\n").map((q) => [q.at, q.text]), [[2, "x"]], "a BOM and CRLF lines read as LF ones");
+});
+
+test("findings quotes: only whitespace and quote marks are normalized, on both sides", () => {
+  assert.equal(same("  a\t b\n  c  "), "a b c");
+  assert.equal(same("‘a’ “b” ‚c‛ „d‟"), "'a' \"b\" 'c' \"d\"");
+  assert.equal(same("say \\`x\\`"), "say `x`");
+  assert.notEqual(same("A"), same("a"), "case stays");
+  assert.notEqual(same("a-b"), same("a—b"), "a dash stays");
+  assert.notEqual(same("x;"), same("x"), "punctuation stays");
+});
+
+/** A repository whose one commit holds the files a report quotes, and the work tree changed after it. */
+function quoted() {
+  const r = repo();
+  const commit = r.commit("reviewed", {
+    ...CONFIG,
+    "src/a.mjs": "first\n  const x = 1;\n\tsays ‘it’ and `code`\nlast line\n",
+    "src/crlf.txt": "one\r\ntwo\r\n",
+    "src/bin.dat": Buffer.from([0xff, 0xfe, 0x00, 0x41]).toString("latin1"),
+    "src/empty.txt": "",
+  });
+  writeFileSync(join(r.dir, "src", "bin.dat"), Buffer.from([0xff, 0xfe, 0x00, 0x41]));
+  g(r.dir, "commit", "-q", "-a", "-m", "binary");
+  const binary = g(r.dir, "rev-parse", "HEAD");
+  r.put({ "src/a.mjs": "changed after the review\n" });
+  return { ...r, commit, binary };
+}
+/** One quote, checked at `commit`. @param {string} dir @param {string} commit @param {string} file @param {number} from @param {number} to @param {string} text */
+const verdictOf = (dir, commit, file, from, to, text) => checkQuotes({ cwd: dir, commit, quotes: [{ at: 1, title: "t", file, from, to, text, problem: null }] })[0];
+
+test("findings quotes: each quote is read at the commit: a match, no file, past the end, another line, a quote cut short", () => {
+  const q = quoted();
+  const at = (/** @type {string} */ file, /** @type {number} */ from, /** @type {number} */ to, /** @type {string} */ text) => verdictOf(q.dir, q.commit, file, from, to, text);
+  assert.equal(at("src/a.mjs", 2, 2, "const x = 1;").verdict, "match", "indentation is whitespace");
+  assert.equal(at("src/a.mjs", 3, 3, "says 'it' and \\`code\\`").verdict, "match", "curly marks and an escaped backtick");
+  assert.equal(at("src/a.mjs", 1, 2, "first const x = 1;").verdict, "match", "a range, written on one line");
+  assert.equal(at("src/a.mjs", 4, 4, "last line").verdict, "match", "the last line, before the final line feed");
+  assert.equal(at("src/crlf.txt", 2, 2, "two").verdict, "match", "a CRLF file's line");
+  assert.deepEqual(at("src/a.mjs", 5, 5, "x"), { quote: at("src/a.mjs", 5, 5, "x").quote, verdict: "past", lines: 4 });
+  assert.deepEqual([at("src/a.mjs", 3, 5, "x").verdict, at("src/crlf.txt", 3, 3, "x").lines, at("src/empty.txt", 1, 1, "x").lines], ["past", 2, 0]);
+  const cut = at("src/a.mjs", 2, 2, "const x =");
+  assert.deepEqual([cut.verdict, cut.holds], ["differs", "const x = 1;"], "a quote cut short is no match");
+  assert.deepEqual([at("src/a.mjs", 1, 1, "const x = 1;").verdict, at("src/a.mjs", 1, 1, "First").verdict], ["differs", "differs"], "another line, another case");
+  assert.equal(at("src/a.mjs", 1, 1, "changed after the review").verdict, "differs", "the work tree is not the commit");
+  assert.equal(at("src/gone.mjs", 1, 1, "x").verdict, "noFile");
+  assert.equal(at("src", 1, 1, "x").verdict, "noFile", "a directory is no file");
+  for (const name of ["../src/a.mjs", "/src/a.mjs", "./src/a.mjs", "src//a.mjs", "src/./a.mjs", "src/a.mjs/"]) assert.equal(at(name, 1, 1, "first").verdict, "noFile", `${name}: no path from the top`);
+  assert.equal(verdictOf(q.dir, q.binary, "src/bin.dat", 1, 1, "A").verdict, "notText");
+  assert.equal(verdictOf(q.dir, q.commit, "src/a.mjs", 1, 1, "y").holds, "first");
+  const big = repo();
+  const c = big.commit("long", { "l.txt": `${"x".repeat(SHOWN_MAX + 50)}\n` });
+  assert.equal(verdictOf(big.dir, c, "l.txt", 1, 1, "y").holds, `${"x".repeat(SHOWN_MAX)}…`, "a long line is cut where it is shown");
+});
+
+test("findings quotes: a quote with a problem of its own reads no file, and every quote keeps its verdict, none dropped", () => {
+  const q = quoted();
+  const quotes = reportQuotes(md("**🟡 A**", "- Quote: `src/a.mjs:2` `const x = 1;`", "**🟠 B**", "- Scenario: none", "**🟠 C**", "- Quote: `src/gone.mjs:1` `x`", "**⚪ D**", "- Quote: `src/a.mjs:9` `x`", "**⚪ E**", "- Quote: `src/a.mjs:1` `firs`"));
+  assert.deepEqual(
+    checkQuotes({ cwd: q.dir, commit: q.commit, quotes }).map((c) => [c.quote.title, c.verdict]),
+    [["🟡 A", "match"], ["🟠 B", "noQuote"], ["🟠 C", "noFile"], ["⚪ D", "past"], ["⚪ E", "differs"]],
+  );
+});
+
+/** A count line for one 🟡 finding. */
+const ONE = "Findings: 🔴 0 · 🟠 0 · 🟡 1 · ⚪ 0 · low-confidence (not listed) 0 · source: first-write 1 / previous-fix 0 / pre-existing 0";
+/** The command in `dir`. @param {string} dir @param {...string} args */
+const quotesRun = (dir, ...args) => spawnSync(process.execPath, [CLI, "findings", "quotes", ...args], { cwd: dir, encoding: "utf8" });
+
+test("findings quotes: the command names each mismatch with its file, line and what the line holds, and exits 1; a clean report exits 0", () => {
+  const q = quoted();
+  writeFileSync(join(q.dir, ".git", "good.md"), md("**🟡 Good**", "- Quote: `src/a.mjs:2` — `  const x = 1;`", "", ONE));
+  writeFileSync(join(q.dir, ".git", "bad.md"), md("**🟡 Good**", "- Quote: `src/a.mjs:2` — `  const x = 1;`", "**🟠 Cut short**", "- Quote: `src/a.mjs:2` — `const x`", "**⚪ Gone**", "- Quote: `src/gone.mjs:4` `x`", "**⚪ Past**", "- Quote: `src/a.mjs:7` `x`", "**🔴 Bare**", "", "Findings: 🔴 1 · 🟠 1 · 🟡 1 · ⚪ 2"));
+  const good = quotesRun(q.dir, "--commit", q.commit.slice(0, 9), ".git/good.md");
+  assert.equal(good.status, 0, good.stdout + good.stderr);
+  assert.equal(good.stdout, `.git/good.md: 1 quotes, 1 match, 0 do not\nevery quote matches the commit ${q.commit.slice(0, 12)}\n`);
+  const bad = quotesRun(q.dir, "--commit", q.commit, ".git/good.md", ".git/bad.md");
+  assert.equal(bad.status, 1, bad.stdout + bad.stderr);
+  const c = q.commit.slice(0, 12);
+  assert.equal(
+    bad.stdout,
+    [
+      ".git/good.md: 1 quotes, 1 match, 0 do not",
+      '✗ .git/bad.md:4 🟠 Cut short: src/a.mjs:2: the quoted text is not that line; it holds "const x = 1;"',
+      `✗ .git/bad.md:6 ⚪ Gone: src/gone.mjs:4: no file src/gone.mjs at ${c}`,
+      `✗ .git/bad.md:8 ⚪ Past: src/a.mjs:7: past the end: src/a.mjs has 4 lines at ${c}`,
+      "✗ .git/bad.md:9 🔴 Bare: no Quote: a claim that cannot quote a line is not a finding",
+      ".git/bad.md: 5 quotes, 1 match, 4 do not",
+      "",
+    ].join("\n"),
+  );
+  assert.equal(bad.stderr, `ennyn findings quotes: 4 do not match the commit ${c}, or could not be checked\n`);
+});
+
+test("findings quotes: a commit that is not there, a report that cannot be read, and a git that cannot read the files stop with exit 1, never a match", () => {
+  const q = quoted();
+  writeFileSync(join(q.dir, ".git", "good.md"), md("**🟡 Good**", "- Quote: `src/a.mjs:2` — `  const x = 1;`", "", ONE));
+  const none = quotesRun(q.dir, "--commit", "f".repeat(40), ".git/good.md");
+  assert.equal(none.status, 1);
+  assert.match(none.stderr, /^✗ --commit f{40} names no commit here: /);
+  assert.equal(none.stdout, "");
+  const tree = quotesRun(q.dir, "--commit", `${q.commit}^{tree}`, ".git/good.md");
+  assert.equal(tree.status, 1, "a tree is no commit");
+  const gone = quotesRun(q.dir, "--commit", q.commit, ".git/missing.md", ".git/good.md");
+  assert.equal(gone.status, 1);
+  assert.match(gone.stderr, /^✗ \.git\/missing\.md: the report could not be read: .*missing\.md is not there$/m);
+  assert.match(gone.stdout, /^\.git\/good\.md: 1 quotes, 1 match, 0 do not$/m, "the other report is still checked");
+  writeFileSync(join(q.dir, ".git", "latin.md"), Buffer.from([0x2d, 0x20, 0xe9, 0x0a]));
+  assert.match(quotesRun(q.dir, "--commit", q.commit, ".git/latin.md").stderr, /not valid UTF-8/);
+  mkdirSync(join(q.dir, ".git", "dir.md"));
+  assert.equal(quotesRun(q.dir, "--commit", q.commit, ".git/dir.md").status, 1);
+  symlinkSync(join(q.dir, ".git", "good.md"), join(q.dir, ".git", "link.md"));
+  assert.equal(quotesRun(q.dir, "--commit", q.commit, ".git/link.md").status, 1, "a link is not followed");
+  // The commit read, then a git that fails at the read of the quoted files: the report reads as unmeasured, never matched.
+  // (A corrupt loose object is no such failure: git's batch answers it `missing`, which reads as no file, exit 1.)
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const bin = mkdtempSync(join(tmpdir(), "en-quotes-bin-"));
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nfor a in "$@"; do if [ "$a" = cat-file ]; then echo "fatal: failed on purpose" >&2; exit 128; fi; done\nexec "${real}" "$@"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` };
+  const blind = spawnSync(process.execPath, [CLI, "findings", "quotes", "--commit", q.commit, ".git/good.md"], { cwd: q.dir, encoding: "utf8", env });
+  assert.equal(blind.status, 1, blind.stdout + blind.stderr);
+  assert.match(blind.stderr, /^✗ \.git\/good\.md: unmeasured: git could not read the quoted files: /m);
+  assert.equal(blind.stdout, "", "no count line: nothing was checked");
+});
+
+test("findings quotes: the command's usage: --commit and a report are asked for, and a revision is no option", () => {
+  const q = quoted();
+  const usage = (/** @type {string[]} */ args, /** @type {RegExp} */ said) => {
+    const r = quotesRun(q.dir, ...args);
+    assert.equal(r.status, 2, `${args}: ${r.stderr}`);
+    assert.match(r.stderr, said);
+  };
+  usage([".git/x.md"], /^findings quotes needs --commit/);
+  usage(["--commit", "HEAD"], /^findings quotes needs the review reports/);
+  usage(["--commit=--all", ".git/x.md"], /^--commit takes a revision, not "--all"/);
+  usage(["--commit", "--all", ".git/x.md"], /^--commit needs a value/);
+  usage(["--commit", "HEAD", "--cycle", "3", ".git/x.md"], /^unknown option --cycle/);
+});
+
+test("findings quotes: the report's count line is read: none, or a total other than the findings read, fails; a report of none passes", () => {
+  assert.deepEqual(reportOf(md("**🟡 A**", "- Quote: `a:1` `x`", "### 1. 🟠 B", "- Scenario: x", "", "Findings: 🔴 0 · 🟠 1 · 🟡 1 · ⚪ 0 · low-confidence (not listed) 4")).said, 2, "the four listed counts, not the low-confidence one");
+  assert.deepEqual(reportOf(md("### 1. 🟠 Numbered", "- Scenario: x")).quotes.map((q) => [q.title, q.problem]), [["🟠 Numbered", "noQuote"]], "a numbered heading with a mark opens a finding");
+  assert.equal(reportOf(md("```", "Findings: 🔴 9 · 🟠 0 · 🟡 0 · ⚪ 0", "```")).said, null, "a count line in a fence is no count line");
+  const q = quoted();
+  const c = q.commit.slice(0, 12);
+  const shapes = {
+    // The shapes cycle 64's review measured: a fields table, a round-2 bold line with no mark, a numbered heading, nothing.
+    "table.md": md("## Findings", "", "| Title | 🟠 the gate lets it through |", "|---|---|", "| Quote | `src/a.mjs:1` `const a = 2;` |", "", "Findings: 🔴 0 · 🟠 1 · 🟡 0 · ⚪ 0"),
+    "r2.md": md("- **New low, `c9-r2-01`**: at `src/a.mjs:1–2`, the two disagree.", "", "Findings: 🔴 0 · 🟠 0 · 🟡 0 · ⚪ 1"),
+    "numhead.md": md("### 1. 🟠 Something breaks", "- Scenario: x"),
+    "empty.md": "",
+  };
+  for (const [name, text] of Object.entries(shapes)) writeFileSync(join(q.dir, ".git", name), text);
+  const run = (/** @type {string} */ name) => quotesRun(q.dir, "--commit", q.commit, `.git/${name}`);
+  const table = run("table.md");
+  assert.equal(table.status, 1, table.stdout);
+  assert.equal(table.stdout, "✗ .git/table.md: the count line says 1 findings, and 0 were read: a finding in a shape this check does not read is never checked\n.git/table.md: 0 quotes, 0 match, 0 do not\n");
+  assert.equal(table.stderr, `ennyn findings quotes: 1 do not match the commit ${c}, or could not be checked\n`);
+  assert.match(run("r2.md").stdout, /^✗ \.git\/r2\.md: the count line says 1 findings, and 0 were read/m);
+  assert.equal(run("r2.md").status, 1);
+  const numbered = run("numhead.md");
+  assert.equal(numbered.status, 1);
+  assert.match(numbered.stdout, /^✗ \.git\/numhead\.md:1 🟠 Something breaks: no Quote/m);
+  assert.match(numbered.stdout, /^✗ \.git\/numhead\.md: no count line \(Findings: 🔴 N · 🟠 N · 🟡 N · ⚪ N\)/m);
+  const empty = run("empty.md");
+  assert.equal(empty.status, 1, "an empty report is no clean one");
+  assert.match(empty.stdout, /^✗ \.git\/empty\.md: no count line/m);
+  writeFileSync(join(q.dir, ".git", "none.md"), md("Nothing to report.", "", "Findings: 🔴 0 · 🟠 0 · 🟡 0 · ⚪ 0 · low-confidence (not listed) 0"));
+  const none = run("none.md");
+  assert.equal(none.status, 0, none.stdout + none.stderr);
+  assert.equal(none.stdout, `.git/none.md: 0 quotes, 0 match, 0 do not\nevery quote matches the commit ${c}\n`);
 });

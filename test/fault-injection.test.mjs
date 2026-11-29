@@ -520,6 +520,11 @@ const CASES = [
         ".git/rows.jsonl": `${JSON.stringify({ cycle: 1, task: "add", round: 1, id: "c1-add-3", severity: "low", class: ["add-loses-numbers"], source: "first-write", caughtBy: "review", dupOf: null, fingerprint: "sum kept as text", input: "use", outcome: "fixed", commit: null, bornIn: null, file: "src/add.js", line: 1 })}\n`,
       }),
   },
+  // The quote check reads the commit and the quoted file through git: one that fails is never a match.
+  {
+    args: ["findings", "quotes", "--commit", FIRST, ".git/report.md"],
+    setup: (repo) => put(repo, { ".git/report.md": '**🟡 A finding**\n- Quote: `src/use.js:1` — `import { add } from "./add.js";`\n\nFindings: 🔴 0 · 🟠 0 · 🟡 1 · ⚪ 0\n' }),
+  },
   { args: ["core", "--json"] },
   // The metrics log holds one budget record with no mark: the security audit is due, and the paths are read.
   { args: ["audit"] },

@@ -112,3 +112,13 @@ test("findings format: this repository's ledger holds no refused row", () => {
   assert.deepEqual(led.refused, []);
   assert.ok(led.total > 0);
 });
+
+test("findings format: the review step checks every Quote with the command before the author sees a finding, sends a failing one back once, and keeps one that fails again", () => {
+  const skill = read("plugin/skills/cycle/SKILL.md");
+  assert.match(skill, /\[finding-schema\.md\]\(finding-schema\.md\)\. `ennyn\.mjs findings quotes` passes each Quote before the author sees it\./);
+  const schema = read("plugin/skills/cycle/finding-schema.md");
+  assert.match(schema, /the orchestrator runs `ennyn\.mjs findings quotes --commit <the reviewed commit> <report>`/);
+  assert.match(schema, /A finding that fails goes back to its reviewer once, with the command's line\./);
+  assert.match(schema, /It also fails a report with no count line \(Report, 3\) or whose count is not the number of findings it read/);
+  assert.match(schema, /One that fails again is kept, its Check `unverified:` and that line, in the round's report; its row stays and counts as any other, never dropped\./);
+});

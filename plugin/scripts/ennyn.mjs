@@ -38,6 +38,7 @@ import { cannotFail, checkSetup, pipes } from "../setup/doctor.mjs";
 import { capped, ghApplies } from "../setup/permissions.mjs";
 import { PROBLEMS_SHOWN, checkProofs, loadClasses, registryLine, stateCounts } from "../metrics/classes.mjs";
 import { CYCLE_MAX, appendClose, brakePatches, closeRows, complete, cycleReport, ledgerLine, loadLedger, recentRecurrence, reportLines } from "../metrics/findings.mjs";
+import { checkQuotes, commitOf, readReport, reportOf } from "../metrics/quotes.mjs";
 import { RecordError, installHook, sessionOf } from "../setup/hook.mjs";
 import { recordWrite, uninstall, writtenPath } from "../setup/uninstall.mjs";
 import { instructionBudget, readBudgets, recordBudget, previousBudget, replacedAt } from "../setup/budget.mjs";
@@ -81,6 +82,10 @@ Commands:
                                                     ledger holds, or with a new: class no registry entry resolves, and for two rows of cycle N
                                                     with one fingerprint and no dupOf (with a row of another cycle: said); --commit sets
                                                     commit on that task's fixed rows that hold none; --dry-run writes nothing; exit 1 when refused
+  findings quotes --commit <rev> <report>...        each finding's Quote in each review report (finding-schema.md) checked against the commit it
+                                                    reviewed: the file is there, the line in range, and its text the quoted text after whitespace and
+                                                    quote-mark normalization only; exit 1 naming each one that is not (and what the line holds), each
+                                                    finding with no Quote, and anything that could not be read
   audit [--json]                                    whether this cycle's audit slot is the security audit (security.everyCycles), and the sensitive paths it reads
   bypass [--from <rev>] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
                                                     commits that used the commit-shape bypass marker, with their reasons, and each key a
@@ -139,6 +144,68 @@ Options:
 Config: .ennyn/config.json in the repository root (override with ENNYN_CONFIG).`;
 
 class UsageError extends Error {}
+
+/**
+ * `findings quotes --commit <rev> <report>...`: each finding's Quote in each review report, checked against the file
+ * at the commit the report reviewed (metrics/quotes.mjs). Exit 1 when one does not match, a finding has none, or
+ * anything could not be read: never a match unmeasured.
+ * @param {string[]} args
+ */
+function findingsQuotes(args) {
+  const { positional, opts, help } = parseArgs(args, { positional: Infinity, options: ["commit"] });
+  if (help) return (out(USAGE), 0);
+  const rev = strOpt(opts.commit);
+  if (rev === null) throw new UsageError("findings quotes needs --commit, the commit the reports reviewed");
+  if (rev.startsWith("-")) throw new UsageError(`--commit takes a revision, not ${inQuotes(rev)}`);
+  if (!positional.length) throw new UsageError("findings quotes needs the review reports");
+  const cwd = projectDir();
+  const lang = config(cwd).language;
+  let commit;
+  try {
+    commit = commitOf(cwd, rev);
+  } catch (e) {
+    return (err(`✗ ${tShown("findings.quotes.noCommit", { rev, error: oneLineOf(e) }, lang)}`), 1);
+  }
+  const short = commit.slice(0, 12);
+  let bad = 0;
+  for (const name of positional) {
+    // A name reads from where the command stands, as any file named on a command line.
+    let report;
+    try {
+      report = reportOf(readReport(cwd, resolve(process.cwd(), name)));
+    } catch (e) {
+      err(`✗ ${tShown("findings.quotes.unread", { path: name, error: oneLineOf(e) }, lang)}`);
+      bad++;
+      continue;
+    }
+    let checked;
+    try {
+      checked = checkQuotes({ cwd, commit, quotes: report.quotes });
+    } catch (e) {
+      err(`✗ ${tShown("findings.quotes.gitFailed", { path: name, error: oneLineOf(e) }, lang)}`);
+      bad++;
+      continue;
+    }
+    const wrong = checked.filter((c) => c.verdict !== "match");
+    for (const c of wrong) {
+      const q = c.quote;
+      const place = q.file === null ? "" : q.from === q.to ? `${q.file}:${q.from}` : `${q.file}:${q.from}-${q.to}`;
+      out(`✗ ${tShown(`findings.quotes.${c.verdict}`, { at: `${name}:${q.at}`, title: q.title ?? "-", place, file: q.file ?? "", commit: short, lines: c.lines ?? 0, holds: c.holds ?? "" }, lang)}`);
+    }
+    // A finding in a shape the reader does not know is never checked: the report's own count says it is there.
+    if (report.said === null) out(`✗ ${tShown("findings.quotes.noCount", { path: name }, lang)}`);
+    else if (report.said !== report.findings) out(`✗ ${tShown("findings.quotes.countDiffers", { path: name, said: report.said, read: report.findings }, lang)}`);
+    const counted = report.said === null || report.said !== report.findings ? 1 : 0;
+    out(tShown("findings.quotes.file", { path: name, n: checked.length, match: checked.length - wrong.length, wrong: wrong.length }, lang));
+    bad += wrong.length + counted;
+  }
+  if (bad) return (err(tShown("findings.quotes.failed", { n: bad, commit: short }, lang)), 1);
+  out(tShown("findings.quotes.clean", { commit: short }, lang));
+  return 0;
+}
+
+/** An error's first line: git's words when it said any. @param {unknown} e */
+const oneLineOf = (e) => String(/** @type {Error & { stderr?: unknown }} */ (e)?.stderr || /** @type {Error} */ (e)?.message || e).trim().split("\n")[0];
 
 /** A session id `agents --session` takes as an id; anything with a path separator or `.jsonl` is a path. */
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -2268,6 +2335,7 @@ const COMMANDS = {
   findings(args) {
     const [verb, ...rest] = args;
     if (verb === undefined || verb === "-h" || verb === "--help") return (out(USAGE), 0);
+    if (verb === "quotes") return findingsQuotes(rest);
     if (verb !== "close") throw new UsageError(`findings: unknown verb ${inQuotes(verb)}`);
     const { positional, opts, help } = parseArgs(rest, { positional: Infinity, options: ["cycle", "commit"], flags: ["dry-run"] });
     if (help) return (out(USAGE), 0);
