@@ -90,9 +90,11 @@ export function homeHits(text) {
 
 /**
  * An e-mail address: a local part that starts the word (after a space, a mark, or an escape such as `\n` in a
- * quoted string: `\n@a.md` is no address), a domain whose last label is letters.
+ * quoted string: `\n@a.md` is no address), a domain whose last label is letters. The local part may end in
+ * bracketed words, as a GitHub app's noreply address does with one (`<id>+<app>[bot]@users.noreply.github.com`); a bracket
+ * anywhere else is no part of it, so `[a@x.test]` reads as `a@x.test`.
  */
-const ADDRESS = /(?<=^|[^\w.%+\\-]|\\[nrt])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g;
+const ADDRESS = /(?<=^|[^\w.%+\\-]|\\[nrt])[A-Za-z0-9._%+-]+(?:\[[A-Za-z0-9._-]+\])*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g;
 
 /** The names RFC 2606 (sections 2, 3) and RFC 6761 (6.2-6.5) reserve for tests and examples, and every name below them. */
 const RESERVED = /(?:^|\.)(?:test|example|invalid|localhost|example\.com|example\.net|example\.org)$/i;

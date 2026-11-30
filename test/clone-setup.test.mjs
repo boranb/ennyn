@@ -116,8 +116,10 @@ test("commits: the key is unset by default, its addresses are checked as a list 
   assert.deepEqual(strictest([{ addresses: ["a@x.test"], signed: false }, { addresses: ["b@x.test"], signed: false }]), { addresses: [], signed: false });
   assert.equal(strictest([null, null]), null);
   assert.ok(load({ addresses: ["1+lo-gin@users.noreply.github.com", "a@b"] }));
+  // A GitHub app's noreply address, which private-text's ADDRESS reads in a message, can be listed.
+  assert.ok(load({ addresses: ["41+helper[bot]@users.noreply.github.com"] }));
   // Accept above, reject here: a principal an allowed-signers file would read as a pattern or as two.
-  for (const bad of ["*@x.test", "a,b@x.test", "a b@x.test", "a@@x.test", "a", "", '"a"@x.test', "!a@x.test", "a@x.test ", "a?@x.test"]) {
+  for (const bad of ["*@x.test", "a,b@x.test", "a b@x.test", "a@@x.test", "a", "", '"a"@x.test', "!a@x.test", "a@x.test ", "a?@x.test", "[bot]@x.test", "a[b,c]@x.test", "a[*]@x.test", "a[b]c@x.test", "a@x[b].test"]) {
     assert.throws(() => load({ addresses: [bad] }), (e) => e instanceof ConfigError && e.problems.some((p) => p.startsWith('"commits.addresses" entries')), bad);
   }
   assert.throws(() => load({ addresses: [3] }), (e) => e instanceof ConfigError && e.problems.includes('"commits.addresses" must be a list of strings'));

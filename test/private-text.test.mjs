@@ -77,10 +77,12 @@ test("private text: a home path in its usual forms; other absolute paths and a t
 
 test("private text: an address outside the list is refused; reserved names, the list, a URL's user and scp's form are not", () => {
   const allowed = ["me@x.test", "61+login@" + "users.noreply.github.com"];
-  for (const s of [`write to ${MAILBOX}.`, `<${MAILBOX}>`, `"${MAILBOX}"`, `a\\n${MAILBOX}`, `mailto:${MAILBOX}`, `Co-Authored-By: Someone <${MAILBOX}>`, "carol@" + "mail2x.com", "carol@" + "pngs.org", "dev@" + "openssh.org", "jane@2x" + ".com", "jane@10x" + ".dev", "jane@1.5x" + ".io"]) assert.equal(addressHits(s, allowed).length, 1, s);
+  for (const s of [`write to ${MAILBOX}.`, `<${MAILBOX}>`, `"${MAILBOX}"`, `a\\n${MAILBOX}`, `mailto:${MAILBOX}`, `Co-Authored-By: Someone <${MAILBOX}>`, "Co-authored-by: helper[bot] <41+helper[bot]@" + "users.noreply.github.com>", "app[bot]@" + "qzvagent.io", "app[x][bot]@" + "qzvagent.io", "carol@" + "mail2x.com", "carol@" + "pngs.org", "dev@" + "openssh.org", "jane@2x" + ".com", "jane@10x" + ".dev", "jane@1.5x" + ".io"]) assert.equal(addressHits(s, allowed).length, 1, s);
   const accepted = [
     "a@x.test", "b@host.example", "c@nowhere.invalid", "d@box.localhost", "e@example" + ".com", "f@mail.example.org", "g@example" + ".net",
     "ME@X.Test", "61+Login@" + "users.noreply.github.com",
+    // A bracket outside the one bracketed word before the at sign is no part of the address: the address inside is read.
+    "[61+login@" + "users.noreply.github.com]", "see [61+login@" + "users.noreply.github.com](mailto:me@x.test)", "(61+login@" + "users.noreply.github.com)",
     "https://tok@github" + ".com/o/r", "git+ssh://git@github" + ".com/o/r.git", "https://user:pw@registry.npmjs" + ".org/x",
     // A URL's user with nothing after the host: only the scheme says it is no mailbox.
     "https://tok@" + "github.com", "see git+ssh://git@" + "github.com.", "https://user:pw@" + "registry.npmjs.org?x=1",
@@ -308,6 +310,7 @@ test("private text hook: each rule refuses a commit by place and rule, never the
     ["an address", { "c.txt": `ask ${MAILBOX}\n` }, "feat: probe", /c\.txt:1 \(an address commits\.addresses does not hold/],
     ["a conversation shape", { "d.txt": `ok\nValue kept: ${U} asked for it\n` }, "feat: probe", /d\.txt:2 \(an act of the user retold/],
     ["the message", { "e.txt": "plain\n" }, `feat: probe\n\nsee ${HOME}/x\n`, /the commit message, line 3 \(a home path/],
+    ["a GitHub app's co-author trailer", { "e.txt": "plain\n" }, `feat: probe\n\nCo-authored-by: helper[bot] <41+helper[bot]@${"users.noreply.github"}.com>\n`, /the commit message, line 3 \(an address commits\.addresses does not hold/],
     ["a graph source", { ".ennyn/graph.json": JSON.stringify({ nodes: [{ id: "old", title: "t", source: `${U}, ${DAY}: old words` }, { id: "new", title: "t", source: `audit: ${U}'s call` }] }, null, 2) }, "feat: probe", /\.ennyn\/graph\.json:\d+ \(a graph source that names the user/],
   ]);
   for (const [what, files, message, place] of cases) {

@@ -173,8 +173,10 @@ export const DEFAULTS = Object.freeze({
   },
 });
 
-/** What `commits.addresses` takes: an address with no character an allowed-signers file reads as syntax. */
-export const ADDRESS = /^[A-Za-z0-9._%+=-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/;
+/** What `commits.addresses` takes: an address with no character an allowed-signers file reads as syntax. Its local
+ * part may end in bracketed words, a GitHub app's noreply form (`41+name[bot]@`), the shape private-text's ADDRESS reads:
+ * an allowed-signers file matches `[` and `]` in a principal as themselves (`ssh-keygen -Y verify`). */
+export const ADDRESS = /^[A-Za-z0-9._%+=-]+(?:\[[A-Za-z0-9._-]+\])*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*$/;
 
 /** How a cycle's push is decided: `ask` the user, or `after-closing`, by itself once the closing's checks passed. */
 export const PUSH_MODES = ["ask", "after-closing"];
@@ -499,7 +501,7 @@ export function configFrom(text, { cwd, configPath, override }) {
   // a space and * ? ! in a principal as syntax, and a key written for such an address would be trusted for others.
   const addresses = /** @type {unknown[]} */ (/** @type {any} */ (cfg).commits.addresses);
   const badAddresses = addresses.filter((a) => typeof a !== "string" || !ADDRESS.test(a));
-  if (badAddresses.length) problems.push(`"commits.addresses" entries must be addresses such as a@example.test (letters, digits and . _ % + = - around one @): ${badAddresses.map((a) => JSON.stringify(a)).join(", ")}`);
+  if (badAddresses.length) problems.push(`"commits.addresses" entries must be addresses such as a@example.test (letters, digits and . _ % + = - around one @, the local part ending in bracketed words at most): ${badAddresses.map((a) => JSON.stringify(a)).join(", ")}`);
   const split = /** @type {any} */ (cfg).planner.splitAbove;
   if (split !== null && !(Number.isFinite(split) && split > 0)) problems.push(`"planner.splitAbove" must be a number above 0, or null`);
   const every = /** @type {any} */ (cfg).security.everyCycles;
