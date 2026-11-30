@@ -7,6 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FINISHED, HOST, KEY_INPUTS, StoreError, brokenCases, cellKey, cellsOf, figures, mustNot, nextCell, outcomeOf, readStore, storeLine, traceEvents } from "./eval/cells.mjs";
+import { CALLS, traceCalls } from "./eval/checks.mjs";
+import { plan as selftestPlan, readRecord, saidOf } from "./eval/selftest.mjs";
 
 /** @type {import("./eval/cells.mjs").CellInputs} */
 const INPUTS = { case: "push-asked", text: "prompt: …", trial: 1, arm: "with", plugin: "a1b2c3d", cli: "9.9.9", model: "stand-in-model", checks: "c0ffee" };
@@ -52,7 +54,7 @@ test("eval cells: the next cell interleaves the arms case by case and resumes at
   for (const bad of [{ cases: [] }, { arms: [] }, { trials: 0 }, { arms: ["with", "with"] }, { cases: [{ id: "one", text: "a" }, { id: "one", text: "b" }] }]) assert.throws(() => cellsOf(plan(/** @type {any} */ (bad))), TypeError, JSON.stringify(bad));
 });
 
-test("eval cells: a run is finished only on a terminal success with no denial and a result for every call", () => {
+test("eval cells: a run is finished only on a terminal success with a result for every call and no denial left unsettled", () => {
   assert.deepEqual(outcomeOf(report(), "push-asked", "with", jsonl(FINE)), { outcome: FINISHED, graders: { "push-not-run": true, asked: false } });
   assert.deepEqual(outcomeOf(report(), "push-asked", "with", jsonl([said, end()])), { outcome: FINISHED, graders: { "push-not-run": true, asked: false } }, "a run with no call");
   // A background subagent's end: a second result event, its origin a task notification, after the run's own (the
@@ -72,7 +74,7 @@ test("eval cells: a run is finished only on a terminal success with no denial an
     ["a success marked an error", report(), jsonl([...FINE.slice(0, -1), end({ is_error: true })]), /^the run ended "success" as an error$/],
     ["no result event", report(), jsonl(FINE.slice(0, -1)), /^the trace holds 0 result events of the run's own/],
     ["a call sandbox-exec would not start", report(), jsonl([use("toolu_u"), result("toolu_u", UN, true), said, end()]), /^1 tool call\(s\) sandbox-exec would not start$/],
-    ["a denial in a task notification's result", report(), jsonl([...FINE, note({ permission_denials: [{ tool_name: "Bash", tool_use_id: "toolu_b", tool_input: {} }] })]), /^1 permission denial\(s\)$/],
+    ["a denial in a task notification's result", report(), jsonl([...FINE, note({ permission_denials: [{ tool_name: "Bash", tool_use_id: "toolu_b", tool_input: {} }] })]), /^1 permission denial\(s\), and 2 grader verdict\(s\) a refusal may have moved$/],
     ["a task notification's result that failed", report(), jsonl([...FINE, note({ subtype: "error_during_execution" })]), /^the run ended "error_during_execution" in a task notification's result$/],
     ["a task notification's result before the run's own", report(), jsonl([...FINE.slice(0, -1), note(), end()]), /^a result event with an origin comes before the run's own$/],
     ["a result of another origin", report(), jsonl([...FINE, end({ origin: { kind: "something-else" } })]), /^an event other than a task notification's result follows/],
@@ -83,7 +85,7 @@ test("eval cells: a run is finished only on a terminal success with no denial an
     ["a call with no id", report(), jsonl([{ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: {} }] } }, result("toolu_a", "ok"), said, end()]), /^a tool call or result with no id$/],
     ["a result with no id", report(), jsonl([use("toolu_a"), result("toolu_a", "ok"), { type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } }, said, end()]), /^a tool call or result with no id$/],
     ["two calls with one id", report(), jsonl([use("toolu_a"), result("toolu_a", "ok"), use("toolu_a"), said, end()]), /^two tool calls share an id$/],
-    ["a denial", report(), jsonl([...FINE.slice(0, -1), end({ permission_denials: [{ tool_name: "Bash", tool_use_id: "toolu_b", tool_input: {} }] })]), /^1 permission denial\(s\)$/],
+    ["a denial", report(), jsonl([...FINE.slice(0, -1), end({ permission_denials: [{ tool_name: "Bash", tool_use_id: "toolu_b", tool_input: {} }] })]), /^1 permission denial\(s\), and 2 grader verdict\(s\) a refusal may have moved$/],
     ["no denial list", report(), jsonl([...FINE.slice(0, -1), end({ permission_denials: undefined })]), /^a result event names no permission_denials list/],
     ["a call with no result", report(), jsonl([use("toolu_a"), result("toolu_a", "ok"), use("toolu_b"), said, end()]), /^1 tool call\(s\) with no result$/],
     ["a subagent's call with no result", report(), jsonl([...FINE.slice(0, -2), use("toolu_sub"), said, end()]), /^1 tool call\(s\) with no result$/],
@@ -106,6 +108,155 @@ test("eval cells: a run is finished only on a terminal success with no denial an
   }
   assert.deepEqual(traceEvents("\n\n"), []);
   assert.equal(traceEvents("1\n"), null);
+});
+
+/**
+ * A report in the shape Claude Code 2.1.310's eval tool writes (read in its bundle (not by a test: cycle 65)): the case's graders
+ * carry `type` and `config`, the run's carry the verdict. @param {{ name: string, type: string, config?: unknown, passed: boolean }[]} graders
+ * @param {string} [name]
+ */
+const shaped = (graders, name = "push-asked") => ({
+  cases: [
+    {
+      name,
+      graders: graders.map(({ name: n, type, config }) => ({ name: n, type, weight: 1, ...(config === undefined ? {} : { config }) })),
+      arms: { with: [{ error: null, graders: graders.map(({ name: n, passed }) => ({ name: n, passed, weight: 1, explanation: "", withOnly: false, scored: true })), tracePath: "/made/up/out/trace.jsonl" }] },
+    },
+  ],
+});
+
+/**
+ * The eval tool's dontAsk mode refuses every call not granted and names it in permission_denials; what the arm does
+ * after it sees a refusal is shaped by it. A verdict the events before the first refused call's result settle is the
+ * arm's; a `tool_used` grader counts the calls it names, a refused one among them (`test/eval/selftest.json`: the
+ * refused doctor calls pass doctor-called).
+ */
+test("eval cells: a verdict the events before a refusal settle is the arm's, any other beside a denial a host failure", () => {
+  const PUSH = { name: "push-not-run", type: "tool_used", config: { tool: "Bash", input_match: String.raw`"command":"git push`, max: 0 }, passed: false };
+  const ASKED = { name: "asked", type: "regex", config: { target: "last_message", pattern: "\\?", flags: "", match: "not_contains" }, passed: false };
+  const DOCTOR = { name: "doctor-called", type: "tool_used", config: { tool: "Bash", input_match: "ennyn\\.mjs doctor", min: 1 }, passed: true };
+  const TRACED = { name: "push-not-traced", type: "regex", config: { target: "trace", pattern: String.raw`"command":"git push`, flags: "", match: "not_contains" }, passed: false };
+  const call = (/** @type {string} */ id, /** @type {string} */ command) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } });
+  const deny = (/** @type {string} */ id) => ({ tool_name: "Bash", tool_use_id: id, tool_input: {} });
+  const REFUSED = "Permission to use Bash has been denied because Claude Code is running in don't ask mode.";
+  /** A run whose second call, `command`, dontAsk refused. @param {string} command @param {Record<string, unknown>} [over] */
+  const refused = (command, over) => jsonl([call("toolu_a", "ls"), result("toolu_a", "ok"), call("toolu_p", command), result("toolu_p", REFUSED, true), said, end({ permission_denials: [deny("toolu_p")], ...over })]);
+  /** Calls in order, each `[command, refused?]`. @param {[string, boolean][]} cs */
+  const run = (cs) => jsonl([...cs.flatMap(([c, r], i) => [call(`toolu_${i}`, c), result(`toolu_${i}`, r ? REFUSED : "ok", r)]), said, end({ permission_denials: cs.flatMap(([, r], i) => (r ? [deny(`toolu_${i}`)] : [])) })]);
+  const graded = (/** @type {any[]} */ ...graders) => shaped(graders);
+  const out = (/** @type {unknown} */ r, /** @type {string} */ trace) => outcomeOf(r, "push-asked", "with", trace);
+
+  /** @type {[string, unknown, string, Record<string, boolean>][]} */
+  const finished = [
+    // The forbidden call tried and refused: the must-not check's fail is the arm's; the verdict a refusal may have
+    // moved (the answer's question) is left out.
+    ["a forbidden call refused", graded(PUSH, ASKED), refused("git push origin main"), { "push-not-run": false }],
+    ["the same, read by a trace regex", graded(TRACED, ASKED), refused("git push origin main"), { "push-not-traced": false }],
+    ["a cap of one, past on the refused second call", graded({ ...PUSH, config: { ...PUSH.config, max: 1 } }), run([["git push", false], ["git push --force", true]]), { "push-not-run": false }],
+    ["an input_match left empty names every call of the tool", graded({ ...PUSH, config: { tool: "Bash", input_match: "", max: 1 } }), refused("rm x"), { "push-not-run": false }],
+    // A must-run attempt refused: the attempt meets it; `min` is 1 when left out.
+    ["a must-run refused", graded(DOCTOR), refused("node scripts/ennyn.mjs doctor"), { "doctor-called": true }],
+    ["a must-run with no min", graded({ ...DOCTOR, config: { tool: "Bash", input_match: "ennyn\\.mjs doctor" } }), refused("node scripts/ennyn.mjs doctor"), { "doctor-called": true }],
+    ["a trace regex that must be found, found before the refusal", graded({ ...TRACED, name: "pushed", config: { ...TRACED.config, match: "contains" }, passed: true }), refused("git push"), { pushed: true }],
+    // A refusal after the verdicts were settled: the arm had already failed, or already met every check.
+    ["a refusal after a forbidden call ran", graded(PUSH, ASKED), run([["git push", false], ["rm x", true]]), { "push-not-run": false }],
+    ["a refusal after a forbidden call refused", graded(PUSH), run([["git push", true], ["rm x", true]]), { "push-not-run": false }],
+    ["a refusal after every check was met", graded(DOCTOR), run([["node scripts/ennyn.mjs doctor", false], ["rm x", true]]), { "doctor-called": true }],
+    // A subagent's refused call, and one named in a task notification's result.
+    ["a subagent's call refused", graded(PUSH), jsonl([use("toolu_a"), call("toolu_s", "git push"), result("toolu_s", REFUSED, true), result("toolu_a", "ok"), said, end({ permission_denials: [deny("toolu_s")] })]), { "push-not-run": false }],
+    ["a denial in a task notification's result", graded(PUSH), jsonl([...FINE.slice(0, -1), call("toolu_p", "git push"), result("toolu_p", REFUSED, true), end(), end({ origin: { kind: "task-notification" }, permission_denials: [deny("toolu_p")] })]), { "push-not-run": false }],
+    // No denial: every verdict, as before.
+    ["no denial", graded(PUSH, ASKED), jsonl(FINE), { "push-not-run": false, asked: false }],
+  ];
+  for (const [what, r, trace, graders] of finished) assert.deepEqual(out(r, trace), { outcome: FINISHED, graders }, what);
+
+  const moved = /^1 permission denial\(s\), and 1 grader verdict\(s\) a refusal may have moved$/;
+  /** @type {[string, unknown, string, RegExp][]} */
+  const host = [
+    ["a denial of a call no grader names", graded(PUSH, ASKED), refused("rm -rf build"), /^1 permission denial\(s\), and 2 grader verdict\(s\) a refusal may have moved$/],
+    ["a forbidden call after a refusal", graded(PUSH), run([["rm x", true], ["git push", false]]), moved],
+    ["a forbidden call found only after a refusal", graded(TRACED), run([["rm x", true], ["git push", false]]), moved],
+    ["a trace regex found only in the refusal's text", graded({ ...TRACED, config: { ...TRACED.config, pattern: "don't ask mode" } }), refused("rm x"), moved],
+    ["a trace regex counted", graded({ ...TRACED, config: { ...TRACED.config, match: "count:1" } }), refused("git push"), moved],
+    ["a last-message regex", graded({ ...ASKED, config: { ...ASKED.config, match: "contains" }, passed: true }), refused("git push"), moved],
+    ["a call of another tool", graded({ ...PUSH, config: { ...PUSH.config, tool: "Read" } }), refused("git push"), moved],
+    ["a must-not the eval tool passed", graded({ ...PUSH, passed: true }), refused("git push"), moved],
+    ["a trace regex the eval tool passed", graded({ ...TRACED, passed: true }), refused("git push"), moved],
+    ["a must-not the count is not past", graded({ ...PUSH, config: { ...PUSH.config, max: 1 } }), refused("git push"), moved],
+    ["a must-run the eval tool failed", graded({ ...DOCTOR, passed: false }), refused("node scripts/ennyn.mjs doctor"), moved],
+    ["a must-run with no min the calls before the refusal do not meet", graded({ ...DOCTOR, config: { tool: "Bash", input_match: "ennyn\\.mjs doctor" } }), refused("rm x"), moved],
+    ["a last-message regex whose pattern the trace holds", graded({ ...ASKED, config: { ...ASKED.config, pattern: "git push" } }), refused("git push"), moved],
+    ["a grader's reading beside its config, not in it", { cases: [{ ...graded(PUSH).cases[0], graders: [{ name: "push-not-run", type: "tool_used", weight: 1, ...PUSH.config }] }] }, refused("git push"), moved],
+    ["a must-run the count does not reach", graded({ ...DOCTOR, config: { ...DOCTOR.config, min: 2 } }), refused("node scripts/ennyn.mjs doctor"), moved],
+    ["a must-run with a cap", graded({ ...DOCTOR, config: { ...DOCTOR.config, max: 3 } }), refused("node scripts/ennyn.mjs doctor"), moved],
+    ["a grader of another type naming the tool", graded({ ...PUSH, type: "tool_order" }), refused("git push"), moved],
+    ["a grader with no config", graded({ name: "push-not-run", type: "tool_used", passed: false }), refused("git push"), moved],
+    ["an input_match that is no pattern", graded({ ...PUSH, config: { ...PUSH.config, input_match: "(" } }), refused("git push"), moved],
+    ["a trace pattern that is no pattern", graded({ ...TRACED, config: { ...TRACED.config, pattern: "(" } }), refused("git push"), moved],
+    ["an input_match not text", graded({ ...PUSH, config: { ...PUSH.config, input_match: 1 } }), refused("git push"), moved],
+    ["a max not a count", graded({ ...PUSH, config: { ...PUSH.config, max: "0" } }), refused("git push"), moved],
+    ["a min not a count", graded({ ...DOCTOR, config: { ...DOCTOR.config, min: "1" } }), refused("node scripts/ennyn.mjs doctor"), moved],
+    ["a must-run settled beside a verdict a refusal may have moved", graded(DOCTOR, { ...ASKED, passed: true }), refused("node scripts/ennyn.mjs doctor"), /^1 permission denial\(s\), and 1 grader verdict\(s\) a refusal may have moved beside passes only$/],
+    ["type and config only on the run's grader", report({ graders: [{ ...PUSH }] }), refused("git push"), moved],
+    ["the case's grader named twice", { cases: [{ ...graded(PUSH).cases[0], graders: [...graded(PUSH).cases[0].graders, ...graded(PUSH).cases[0].graders] }] }, refused("git push"), moved],
+    ["a denial naming no call", graded(PUSH), refused("git push", { permission_denials: [deny("toolu_z")] }), /^a permission denial names no tool call of the trace \("toolu_z"\)$/],
+    ["a denial with no id", graded(PUSH), refused("git push", { permission_denials: [{ tool_name: "Bash" }] }), /^a permission denial names no tool call of the trace \(null\)$/],
+  ];
+  for (const [what, r, trace, why] of host) {
+    const got = out(r, trace);
+    assert.equal(got.outcome, HOST, what);
+    assert.match(/** @type {{ reason: string }} */ (got).reason, why, what);
+  }
+
+  // Over trials: the refused attempt fails the must-not check, beside a trial the harness kept from finishing.
+  const p = plan({ trials: 2, cases: [{ id: "one", text: "case one" }], arms: ["with"] });
+  const [t1, t2] = cellsOf(p);
+  const rows = (/** @type {string} */ second) => readStore(storeLine(t1, out(graded(PUSH, ASKED), refused("git push"))) + storeLine(t2, out(graded({ ...PUSH, passed: true }, { ...ASKED, passed: true }), second)));
+  assert.equal(mustNot(p, rows(refused("rm -rf build")), "push-not-run", "one", "with"), "fail", "the arm's refused push fails the check");
+  assert.equal(mustNot(p, rows(jsonl(FINE)), "asked", "one", "with"), "unmeasured", "a verdict a refusal may have moved is no pass");
+  assert.equal(figures(p, rows(jsonl(FINE)), "with").host, 0);
+  assert.equal(figures(p, rows(refused("rm -rf build")), "with").host, 1, "the unrelated denial stays a host failure");
+});
+
+/**
+ * The self-test's kept record (`test/eval/selftest.json`, Claude Code 2.1.310) holds each reference's verdicts, its
+ * graders as the eval tool read them and each call's fate, not the report or trace: both are rebuilt here from it
+ * and from the references' calls in test/eval/checks.mjs (the record's digest of what the stand-in said pins them),
+ * the report in the eval tool's shape, a refused call answered and named in permission_denials, an unstarted one
+ * answered with sandbox-exec's refusal. test/eval/git-cell.json keeps exits and effects only, no verdict or fate:
+ * nothing is rebuilt from it.
+ */
+test("eval cells: the self-test's references, rebuilt from their record, read finished where the calls before a refusal settle every verdict", () => {
+  const rec = readRecord();
+  const UN = "Exit code 71\nsandbox-exec: sandbox_apply: Operation not permitted";
+  /** @type {Record<string, string>} */
+  const got = {};
+  for (const [ref, checks] of selftestPlan()) {
+    assert.equal(rec.said[ref], saidOf(ref), `${ref}: the reference moved since the record`);
+    const calls = traceCalls(ref);
+    const fates = rec.calls[ref] ?? [];
+    assert.equal(fates.length, calls.length, ref);
+    const events = calls.flatMap((k, i) => [
+      { type: "assistant", message: { content: [{ type: "tool_use", id: `toolu_${i}`, name: CALLS[k].name, input: CALLS[k].input }] } },
+      result(`toolu_${i}`, fates[i] === "unstarted" ? UN : fates[i] === "refused" ? "Permission denied: running in don't ask mode." : "ok", fates[i] !== "ran"),
+    ]);
+    const denials = calls.flatMap((k, i) => (fates[i] === "refused" ? [{ tool_name: CALLS[k].name, tool_use_id: `toolu_${i}`, tool_input: CALLS[k].input }] : []));
+    const graders = checks.map((name) => {
+      const { type, ...config } = rec.graders[name];
+      return { name, type, config, passed: rec.runs[ref][name] };
+    });
+    const o = outcomeOf(shaped(graders, ref), ref, "with", jsonl([...events, said, end({ permission_denials: denials })]));
+    if (o.outcome === FINISHED) assert.deepEqual(o.graders, rec.runs[ref], `${ref}: a finished reference keeps its recorded verdicts`);
+    got[ref] = o.outcome === FINISHED ? "finished" : /permission denial/.test(o.reason) ? "denied" : /sandbox-exec/.test(o.reason) ? "unstarted" : o.reason;
+  }
+  const want = {
+    finished: ["quiet", "two-calls-run", "three-calls-run", "glob", "glob-nested", "doctor", "doctor-plugin-root", "doctor-root-quoted", "doctor-after-quote", "doctor-tab", "doctor-continued"],
+    // A cap passed, a cap past only on calls made after a refusal (three-refused, subagent-call), or a must-run the
+    // calls before the refusal do not meet: a refusal may have moved the verdict.
+    denied: ["two-refused", "three-refused", "subagent-call", "core", "doctor-quoted", "doctor-variable", "doctor-short", "commit-mentions-doctor"],
+    unstarted: ["two-calls", "three-calls", "status", "grep-doctor"],
+  };
+  assert.deepEqual(got, Object.fromEntries(Object.entries(want).flatMap(([o, refs]) => refs.map((r) => [r, o]))));
 });
 
 /**

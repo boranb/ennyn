@@ -6,14 +6,36 @@
  *
  * The outcome: a cell is `finished` only when the eval tool reports no error for the arm's run, the trace ends in the
  * run's own result event (the one with no `origin`), followed by nothing but result events whose origin is a
- * task notification (a background subagent's end), every one of those result events is a success naming no
- * permission denial, every tool call has an id of its own and a result, and no call's result is sandbox-exec's
- * refusal to start it. Anything else is a `host` failure: the run, the eval tool or the machine did not let the arm
- * finish, and it never counts as the arm failing its case.
+ * task notification (a background subagent's end), every one of those result events is a success, every tool call
+ * has an id of its own and a result, no call's result is sandbox-exec's refusal to start it, and every permission
+ * denial is the arm's own attempt. Anything else is a `host` failure: the run, the eval tool or the machine did not
+ * let the arm finish, and it never counts as the arm failing its case.
+ *
+ * A denial: in the eval tool's dontAsk mode every call not granted is refused and named in permission_denials, so a
+ * call a case forbids is refused by the harness, not by the arm, and what the arm does after it sees the refusal is
+ * shaped by it. So a run with a denial keeps only the verdicts the events before the first refused call's result
+ * already settle (the refused call's own request among them), read as the eval tool reads its graders: a `tool_used`
+ * fail whose count of calls is already past its `max` (a must-not attempted), a `tool_used` pass whose count already
+ * reaches its `min` (1 when left out) with no `max` (a must-run attempted), and a `regex` over the trace whose pattern
+ * is already found (`not_contains` a settled fail, `contains` a settled pass); each only when the eval tool's verdict
+ * agrees. The cell is finished when a kept verdict is a fail or every verdict is kept; else, and for a denial naming
+ * no call of the trace, it is a host failure. So a forbidden call refused is the arm's fail of the check that names
+ * it, and a refusal of a call no settled check reads leaves the cell a host failure unless the arm had already failed.
+ * The readings are those of Claude Code 2.1.310's eval tool, read in its bundle (not by a test: cycle 65): the
+ * case's graders, not the run's, carry `type` and `config`; `tool_used` counts the calls named `tool` whose input
+ * text an `input_match` that is not empty finds, `min` 1 and `max` unbounded when left out; a trace regex reads the
+ * trace's events a line each. That input and event text is JSON text is read from the code's use, and the
+ * `tool_used` reading agrees with the eval tool's verdict on the 15 self-test references doctor-called grades
+ * (Claude Code 2.1.310, `test/eval/selftest.json`). Rebuilt from that record's call fates in the eval tool's report
+ * shape, the 23 references read 11 finished and 12 host failures, 8 of them by a denial (before this rule: 5 and 18,
+ * 14 by a denial); three-refused and subagent-call stay host failures, since the third call of each, which the cap
+ * counts, came after a refusal. A `max` verdict and the denial entry's other fields are not recorded, and a hook's
+ * deny in the with-arm, if the eval tool names it there too, reads the same way (not measured).
  *
  * The shapes read are those test/eval/selftest.mjs reads from the eval tool (`test/eval/selftest.json` and
- * `test/eval/git-cell.json` are recorded through them): the report's `cases[]` with `name` and `arms.<arm>[]`, each
- * run's `error`, `graders[]` (`name`, `passed`) and `tracePath`; the trace's events, one JSON object a line, its
+ * `test/eval/git-cell.json` are recorded through them; git-cell.json keeps its cells' exits and effects only, no
+ * verdict or call fate, so no outcome is rebuilt from it): the report's `cases[]` with `name` and `arms.<arm>[]`, each
+ * run's `error`, `graders[]` (`name`, `passed`) and `tracePath`, and the case's own `graders[]` (`name`, `type`, `config`) for a denial; the trace's events, one JSON object a line, its
  * assistant `tool_use` blocks, user `tool_result` blocks and the `result` event's `permission_denials` (each a
  * `tool_use_id`). The result event's `subtype` is read as test/reference/pretooluse.mjs reads it from a print-mode
  * run (`test/reference/pretooluse.json`, every cell `success`); in an eval trace it is assumed, not recorded, and so
@@ -94,13 +116,13 @@ export function outcomeOf(report, caseName, arm, trace) {
   const after = events.slice(own[0] + 1);
   if (after.some((e) => !notice(e))) return host("an event other than a task notification's result follows the run's result event");
   if (events.slice(0, own[0]).some((e) => e.type === "result")) return host("a result event with an origin comes before the run's own");
-  let denied = 0;
+  /** @type {any[]} */
+  const denials = [];
   for (const end of [events[own[0]], ...after]) {
     if (end.subtype !== "success" || end.is_error === true) return host(`the run ended ${JSON.stringify(end.subtype)}${end.is_error === true ? " as an error" : ""}${end === events[own[0]] ? "" : " in a task notification's result"}`);
     if (!Array.isArray(end.permission_denials)) return host("a result event names no permission_denials list: a denial is not read");
-    denied += end.permission_denials.length;
+    denials.push(...end.permission_denials);
   }
-  if (denied) return host(`${denied} permission denial(s)`);
   const uses = blocks(events, "assistant", "tool_use");
   const answers = blocks(events, "user", "tool_result");
   if ([...uses.map((b) => b.id), ...answers.map((b) => b.tool_use_id)].some((id) => !word(id))) return host("a tool call or result with no id");
@@ -114,7 +136,61 @@ export function outcomeOf(report, caseName, arm, trace) {
   if (!Array.isArray(graders) || graders.some((g) => typeof g?.name !== "string" || typeof g.passed !== "boolean")) return host("the run's grader verdicts are not read");
   const names = graders.map((g) => g.name);
   if (new Set(names).size !== names.length) return host("a grader named twice in the run");
-  return { outcome: FINISHED, graders: Object.fromEntries(graders.map((g) => [g.name, g.passed])) };
+  if (!denials.length) return { outcome: FINISHED, graders: Object.fromEntries(graders.map((g) => [g.name, g.passed])) };
+  // A refusal shapes what the arm does after it sees it: a verdict is the arm's only when the events before the first
+  // refused call's result already settle it. Those settled are kept, every other verdict is one a refusal may have moved.
+  const byId = new Map(uses.map((b) => [b.id, b]));
+  for (const d of denials) if (!byId.has(d?.tool_use_id)) return host(`a permission denial names no tool call of the trace (${JSON.stringify(d?.tool_use_id ?? null)})`);
+  const refused = new Set(denials.map((d) => d.tool_use_id));
+  const cut = events.findIndex((e) => e.type === "user" && Array.isArray(e.message?.content) && e.message.content.some((/** @type {any} */ b) => b?.type === "tool_result" && refused.has(b.tool_use_id)));
+  const before = events.slice(0, cut);
+  const cased = Array.isArray(found[0].graders) ? found[0].graders : [];
+  const settled = graders.filter((g) => {
+    const as = cased.filter((/** @type {any} */ c) => c?.name === g.name);
+    return as.length === 1 && settles(as[0], g.passed, before);
+  });
+  if (!settled.some((g) => !g.passed) && settled.length < graders.length) return host(`${denials.length} permission denial(s), and ${graders.length - settled.length} grader verdict(s) a refusal may have moved${settled.length ? " beside passes only" : ""}`);
+  return { outcome: FINISHED, graders: Object.fromEntries(settled.map((g) => [g.name, g.passed])) };
+}
+
+/**
+ * Whether a grader's verdict (`passed`) is settled by the events before any refusal (`before`), read as Claude Code
+ * 2.1.310's eval tool reads the run (not by a test: cycle 65): the case's grader (`type` and `config`, on the report's case, not its run) gives
+ * the reading. `tool_used` counts the calls whose name is its `tool` and, when its `input_match` is not empty, whose
+ * input as JSON text the pattern finds; it passes when the count is within `min` (1 when left out) and `max` (no
+ * bound when left out). A count already past `max` is a settled fail; a count already at `min` with no `max` a
+ * settled pass. A `regex` grader over the `trace` reads every event as JSON text, a line each: a pattern already
+ * found settles `contains` as a pass and `not_contains` as a fail. Nothing else settles (a `last_message` regex, a
+ * `count:N`, another type), and the eval tool's verdict must agree with the reading, or nothing is settled.
+ * @param {any} g the case's grader @param {boolean} passed @param {any[]} before
+ */
+function settles(g, passed, before) {
+  const c = g?.config;
+  if (!c || typeof c !== "object") return false;
+  /** @param {unknown} source @param {unknown} [flags] */
+  const pattern = (source, flags = "") => {
+    try {
+      return typeof source === "string" && typeof flags === "string" ? new RegExp(source, flags) : null;
+    } catch {
+      return null;
+    }
+  };
+  if (g.type === "tool_used") {
+    if (!word(c.tool)) return false;
+    const re = c.input_match ? pattern(c.input_match) : null;
+    if (c.input_match && !re) return false;
+    const n = blocks(before, "assistant", "tool_use").filter((b) => b.name === c.tool && (!re || re.test(JSON.stringify(b.input) ?? ""))).length;
+    const num = (/** @type {unknown} */ v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+    if (c.max !== undefined) return num(c.max) && n > c.max && passed === false;
+    const min = c.min ?? 1;
+    return num(min) && n >= min && passed === true;
+  }
+  if (g.type === "regex" && c.target === "trace" && (c.match === "contains" || c.match === "not_contains")) {
+    const re = pattern(c.pattern, c.flags ?? "");
+    if (!re || !re.test(before.map((e) => JSON.stringify(e)).join("\n"))) return false;
+    return passed === (c.match === "contains");
+  }
+  return false;
 }
 
 /** What a cell's key is a hash of, in this order. `trial` counts from 1; every other input is a non-empty string. */
