@@ -64,6 +64,22 @@ test("review rounds: integer required, above max needs a third-round signal with
   assert.ok(checkCommitShape("s\n\nReview-Rounds: 3\nThird-round: mutation — 4 survivors in new branch", { config: c }).ok);
 });
 
+test("review rounds: the count may carry the reviewers that did not run after \" · \", in any language; the count is still the one checked", () => {
+  // finding-schema.md, Rounds: a reviewer whose call brought no report, retried once, is not run, and the line says so.
+  const c = cfg();
+  for (const ok of ["Review-Rounds: 2 · not run: security", "Review-Rounds: 1 · not run: security, data", "Review-Rounds: 0 · çalışmadı: güvenlik"]) {
+    assert.deepEqual(checkCommitShape(`s\n\n${ok}`, { config: c }).errors, [], ok);
+  }
+  for (const bad of ["Review-Rounds: 2 ·", "Review-Rounds: 2 not run: security", "Review-Rounds: 2· not run", "Review-Rounds: · not run: security", "Review-Rounds: two · not run: security", "Review-Rounds: 2 ·  ", "Review-Rounds: x2 · not run: security"]) {
+    assert.match(checkCommitShape(`s\n\n${bad}`, { config: c }).errors.join(), /must be a whole number, or one followed by " · "/, bad);
+  }
+  assert.match(checkCommitShape("s\n\nReview-Rounds: 3 · not run: security", { config: c }).errors.join(), /^3 review rounds exceed the limit of 2/);
+  assert.ok(checkCommitShape("s\n\nReview-Rounds: 3 · not run: security\nThird-round: test — the landing suite failed", { config: c }).ok);
+  const tr = cfg({ language: "tr", review: { roundsLine: "Tur:" } });
+  assert.ok(checkCommitShape("s\n\nTur: 2 · çalışmadı: güvenlik", { config: tr }).ok);
+  assert.match(checkCommitShape("s\n\nTur: iki", { config: tr }).errors.join(), /tam sayı olmalı ya da tam sayı, " · " ve çalışmayan inceleyiciler/);
+});
+
 test("impact line required only when staged paths match the globs", () => {
   const c = cfg({ review: { impactRequiredGlobs: ["server/src/lib/auth*/**", "src/lib/engine/**"] } });
   assert.ok(checkCommitShape("s", { config: c, stagedPaths: ["docs/a.md"] }).ok);

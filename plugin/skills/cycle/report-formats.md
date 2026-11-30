@@ -18,7 +18,7 @@ The plan lists at most four graph nodes (a split's step counts as one) and names
 
 ## End of task
 
-`**Task N done:** [result] | Impact: [summary or not needed — why] | Review-Rounds: [N] | Mutation: [first a/b · last c/d] | Gate: [result · last round clean · none and why] | Checks: [passed] | Escalated: [none, or agent ids with the model asked and the model that ran, before and after] | Commit: [subject or "no commit" + why]`
+`**Task N done:** [result] | Impact: [summary or not needed — why] | Review-Rounds: [N, and ` · not run: <reviewer>` when one did not run] | Reviewers: [completed: <names> · not run: <names, or none>] | Mutation: [first a/b · last c/d] | Gate: [result · last round clean · none and why] | Checks: [passed] | Escalated: [none, or agent ids with the model asked and the model that ran, before and after] | Commit: [subject or "no commit" + why]`
 
 `**Task N stopped:** [remaining failure, or what could not run] | Failed: [count] · agents: [N] | Escalated: [as above] | Root cause: [likely] | Changed: [files] | Kept: [branch, brief] | Next: [safest step]`
 

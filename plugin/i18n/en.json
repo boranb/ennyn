@@ -3,7 +3,7 @@
   "shape.bodyTooManyLines": "Body has {n} prose lines; the limit is {max} (structured lines and trailers are not counted).",
   "shape.bodyTooLong": "Body prose is {n} characters; the limit is {max}.",
   "shape.structuredTooLong": "\"{prefix}\" line is {n} characters; the limit is {max}.",
-  "shape.roundsNotInteger": "\"{line}\" must be a whole number, got \"{value}\".",
+  "shape.roundsNotInteger": "\"{line}\" must be a whole number, or one followed by \" · \" and the reviewers that did not run; got \"{value}\".",
   "shape.thirdRoundMissing": "{rounds} review rounds exceed the limit of {max}; add \"{line} <signal> — <reason>\" naming the independent signal (test, mutation run, real measurement) that justified it.",
   "shape.impactMissing": "Staged paths need an impact table ({paths}); add a \"{line}\" line that holds the summary on that same line, or \"{line} not needed — <reason>\".",
   "shape.cochange": "Warning: {paths} changed, but not {docs}{note}. If the change shows there, update it in this commit.",

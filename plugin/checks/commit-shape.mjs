@@ -443,12 +443,14 @@ export function shapeOf(message, { config, stagedPaths = [], cleanup = "strip", 
   const roundsLine = bodyLines.find((l) => l.trimStart().startsWith(rv.roundsLine));
   if (roundsLine) {
     const raw = roundsLine.trimStart().slice(rv.roundsLine.length).trim();
-    if (!/^\d+$/.test(raw)) errors.push(t("shape.roundsNotInteger", { line: rv.roundsLine, value: raw }, lang));
-    else if (Number(raw) > rv.maxRounds) {
+    // The count, then after " · " what did not run (finding-schema.md, Rounds), in the commit's own language.
+    const count = /^(\d+)(?: · .+)?$/.exec(raw)?.[1];
+    if (count === undefined) errors.push(t("shape.roundsNotInteger", { line: rv.roundsLine, value: raw }, lang));
+    else if (Number(count) > rv.maxRounds) {
       const third = bodyLines.find((l) => l.trimStart().startsWith(rv.thirdRoundLine));
       const reason = third ? third.trimStart().slice(rv.thirdRoundLine.length).trim() : "";
       if (reason.length < 8) {
-        errors.push(t("shape.thirdRoundMissing", { rounds: raw, max: rv.maxRounds, line: rv.thirdRoundLine }, lang));
+        errors.push(t("shape.thirdRoundMissing", { rounds: count, max: rv.maxRounds, line: rv.thirdRoundLine }, lang));
       }
     }
   }

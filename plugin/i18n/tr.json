@@ -3,7 +3,7 @@
   "shape.bodyTooManyLines": "Gövdede {n} düzyazı satırı var; sınır {max} (yapısal satırlar ve trailer'lar sayılmaz).",
   "shape.bodyTooLong": "Gövde düzyazısı {n} karakter; sınır {max}.",
   "shape.structuredTooLong": "\"{prefix}\" satırı {n} karakter; sınır {max}.",
-  "shape.roundsNotInteger": "\"{line}\" tam sayı olmalı, \"{value}\" yazılmış.",
+  "shape.roundsNotInteger": "\"{line}\" tam sayı olmalı ya da tam sayı, \" · \" ve çalışmayan inceleyiciler; \"{value}\" yazılmış.",
   "shape.thirdRoundMissing": "{rounds} inceleme turu {max} sınırını aşıyor; turu gerekçelendiren bağımsız sinyali (test, kırma, gerçek ölçüm) \"{line} <sinyal> — <neden>\" satırıyla yaz.",
   "shape.impactMissing": "Stage'deki yollar etki tablosu istiyor ({paths}); özeti aynı satırda taşıyan bir \"{line}\" satırı ekle ya da \"{line} gerekmez — <neden>\" yaz.",
   "shape.cochange": "Uyarı: {paths} değişti ama {docs} değişmedi{note}. Değişiklik orada görünüyorsa bu commit'te güncelle.",

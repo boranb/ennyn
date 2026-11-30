@@ -47,6 +47,7 @@ When the table holds a core task's smallest-change row, set it against the full 
 - **Round 1:** full review.
 - **Round 2:** only the diff of round-one fixes and the impact-table delta; the same reviewer continues (its context and corpus are kept). Question: "what did this fix open?"
 - **Left after round 2:** a critical or high finding still gets its outcome (below); a failing-then-passing test proves a fix, not another round. If no test can prove it, stop and ask the user.
+- **A reviewer that did not run:** one whose call fails, times out or comes back with no report is called once more on the same brief; nothing again, it is recorded as not run, never as a reviewer with no findings, and its round is not clean. Not run in round 1, it starts fresh in round 2 on the whole change, not the fix diff, and its findings count as round 2's. Not run in the last round, it is lost ([task-brief.md](task-brief.md), Lost or waiting): one more try once the other tasks have landed or stopped, and not run again, the task stops and does not land. The end-of-task line names the reviewers completed and not run, and the commit says it after the count: `Review-Rounds: 2 · not run: security` is a round-1 miss that round 2 made up for.
 
 ## Outcome
 

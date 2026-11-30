@@ -326,7 +326,7 @@ test("plugin: rules the cycle's hand-written briefs carried are in the shipped t
   // in other words in another file is past any pin here; review reads for that.
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
   holds("skills/cycle/SKILL.md", "1. **Graph:** update every node whose status changed; every leftover real defect but a declined one, every ask of the user, and each brief rule [`### Briefs`](report-formats.md) sends to a node, becomes a node, as do step 3's class and a core split's step (nothing else does), at the end of the list, dated (`graph.fields.since`).");
-  holds("skills/cycle/SKILL.md", "7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). `ennyn.mjs findings quotes` passes each Quote before the author sees it. **Two rounds**; after them a failing test or the gate rerun, never another reader. For security work the path table replaces the round limit: list every way to reach the protected state first.");
+  holds("skills/cycle/SKILL.md", "7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). `ennyn.mjs findings quotes` passes each Quote before the author sees it. **Two rounds**; after them a failing test or the gate rerun, never another reader. A reviewer whose call fails, times out or brings no report is retried once, then recorded as not run, its round not clean (finding-schema.md, Rounds). For security work the path table replaces the round limit: list every way to reach the protected state first.");
   holds("agents/code-reviewer.md", 'You review a change you did not write. You ask two questions: **how does this break?** and **is the ask of the task\'s node met, all of it?** You report defects and gaps against the ask; you do not propose refactors, style changes or "nice to have" items.');
   holds("agents/code-reviewer.md", "- the task's node from the work graph: its ask is the requirement you check,");
   // A brief's gap read from the author's restatement before review (node brief-paraphrase): written before the first
@@ -382,6 +382,26 @@ test("plugin: rules the cycle's hand-written briefs carried are in the shipped t
   const count = (/** @type {string} */ s) => shipped.split(s.toLowerCase()).length - 1;
   for (const once of ["`git stash` in a worktree", "pipefail", "unchanged tree", "completion claim", "`unrequested`", "hand-written briefs", "`sendmessage`", "`run_in_background: false`", "`claude_code_print_bg_wait_ceiling_ms`", "`claude_code_session_attended=0`", "`subagents/agent-<id>.meta.json`", "`parentagentid`", "never retried"]) assert.equal(count(once), 1, once);
   for (const twice of ["prefer running to reading", "checked in that program"]) assert.equal(count(twice), 2, twice);
+});
+
+test("plugin: a reviewer whose call fails, times out or brings no report is retried once, then not run; no round with it is clean, and the end-of-task line and the commit's Review-Rounds name it", () => {
+  // Node reviewer-not-run: a reviewer that did not run read as one with no findings makes a round clean that nobody read.
+  // Cycles 50 to 64 recorded no such call, so nothing but these sentences stands before the first one.
+  const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
+  const has = (/** @type {string} */ file, /** @type {string} */ part) => assert.ok(read(file).includes(part), `${file}: ${part}`);
+  has("skills/cycle/SKILL.md", " A reviewer whose call fails, times out or brings no report is retried once, then recorded as not run, its round not clean (finding-schema.md, Rounds). ");
+  const rule = "- **A reviewer that did not run:** one whose call fails, times out or comes back with no report is called once more on the same brief; nothing again, it is recorded as not run, never as a reviewer with no findings, and its round is not clean. Not run in round 1, it starts fresh in round 2 on the whole change, not the fix diff, and its findings count as round 2's. Not run in the last round, it is lost ([task-brief.md](task-brief.md), Lost or waiting): one more try once the other tasks have landed or stopped, and not run again, the task stops and does not land. The end-of-task line names the reviewers completed and not run, and the commit says it after the count: `Review-Rounds: 2 · not run: security` is a round-1 miss that round 2 made up for.";
+  holds("skills/cycle/finding-schema.md", rule);
+  const schema = read("skills/cycle/finding-schema.md");
+  assert.ok(schema.indexOf(rule) > schema.indexOf("## Rounds") && schema.indexOf(rule) < schema.indexOf("## Outcome"), "the rule stands under Rounds");
+  has("skills/cycle/report-formats.md", "| Review-Rounds: [N, and ` · not run: <reviewer>` when one did not run] | Reviewers: [completed: <names> · not run: <names, or none>] |");
+  has("skills/cycle/task-brief.md", "it amends `Review-Rounds:` in, with `Third-round:` past `review.maxRounds`, and after the count ` · not run: <reviewer>` for a reviewer that did not run (finding-schema.md, Rounds).");
+  has("skills/cycle/task-brief.md", " A reviewer not run in round 1 is not lost: round 2 starts it fresh on the whole change (finding-schema.md, Rounds); one not run in the last round is lost, and this row decides |");
+  // The form the skill writes passes the commit gate, which reads the count before it.
+  const line = /`(Review-Rounds: \d+ · [^`]+)`/.exec(rule)?.[1];
+  assert.ok(line, "the rule writes the commit's form");
+  const config = loadConfig({ cwd: mkdtempSync(join(tmpdir(), "pl-rnr-")), env: {}, override: {} });
+  assert.deepEqual(checkCommitShape(`docs: x\n\n${line}`, { config }).errors, [], line);
 });
 
 test("plugin: a run of one named node or fix: SKILL.md points to one-task.md, which keeps section 2 and section 3 whole and leaves out section 1's slots", () => {

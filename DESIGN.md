@@ -95,7 +95,7 @@ One file per project: `.ennyn/config.json` (override with `ENNYN_CONFIG`; `commi
 | `commitMsg.allowMarker` | `"[commit-shape-allow:"` | bypass marker; must carry a reason |
 | `review.agents` | `[]` | reviewer agents the cycle uses (given the finding schema); empty = Ennyn's `code-reviewer`, `security-reviewer`, `data-reviewer` |
 | `review.maxRounds` | `2` | |
-| `review.roundsLine` | `"Review-Rounds:"` | body line carrying the round count |
+| `review.roundsLine` | `"Review-Rounds:"` | body line carrying the round count, then after ` · ` the reviewers that did not run |
 | `review.thirdRoundLine` | `"Third-round:"` | required when rounds > max |
 | `review.impactLine` | `"Impact:"` | body line carrying the impact summary; one with no letter or digit after its label does not count (a Hangul filler is none, a replacement character, a legacy encoding's bytes, counts) |
 | `review.impactRequiredGlobs` | `[]` | staged paths that require an impact line |
