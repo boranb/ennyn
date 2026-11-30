@@ -3,8 +3,15 @@
  * Claude Code PreToolUse hook (matcher `Bash|Monitor|PowerShell`, beside the push hook): refuses a kill chosen by a
  * filter, a name, a window title, a port or a PID looked up at run time, in every permission mode, and says to stop
  * only a process the agent started, by its PID or process group. ../kill-targets.mjs is the reader and has the shape
- * and the limits. It is no boundary: a script the agent writes and runs gets past it, and test/reference/pretooluse.json
- * records that a hook that crashes or times out lets the call run.
+ * and the limits.
+ *
+ * Its model is habit, not intent (SECURITY.md): it stops the kills agents write by habit or carelessness, and a shape
+ * no agent writes by habit is a stated limit, which gets no patch until a replay of real calls finds agents writing it
+ * (docs/evidence.md, "The kill reader: allow list or habit model", where an allow list lost on that replay). Its limits:
+ * it is no boundary, so a script the agent writes and runs, an interpreter or text that becomes a program only when it
+ * runs gets past it, as do a stop through a program no list of the reader holds (`osascript` quitting an app, `docker
+ * rm -f`, `tmux kill-server`, `pm2 kill`) and a kill of a PID file another program wrote (a PID file is trusted by its
+ * shape), and test/reference/pretooluse.json records that a hook that crashes or times out lets the call run.
  *
  * The push hook's order and paths: no config at its place (../config-place.mjs), the hook ends, printing and writing
  * nothing; then the reader, on the command's text. It asks git nothing, does not load the project, reads text, runs
