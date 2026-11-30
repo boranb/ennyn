@@ -741,7 +741,7 @@ test("lock: the queue's sweep judges only ticket-shaped names and leaves every o
   const queue = join(at.lock, "queue");
   mkdirSync(queue, { recursive: true });
   // Files someone left in the queue, each named as no writer names a ticket; the probe of cycle 33 saw them deleted.
-  const others = ["notes.txt", "README", "build-output", "2026-report-1", `job-${gone.child.pid}`, `1794654969.818353-${gone.child.pid}.tmp`, `old-0000000001.000000-${gone.child.pid}`, ".hidden"];
+  const others = ["notes.txt", "README", "build-output", "2026-report-1", `job-${gone.child.pid}`, `1794654969.818353-${gone.child.pid}.tmp`, `old-0000000001.000000-${gone.child.pid}`, ".hidden", `1794654969.81-${gone.child.pid}`, `179465496.818353-${gone.child.pid}`];
   for (const n of others) writeFileSync(join(queue, n), "data\n");
   // A ticket whose waiter is gone is still dropped.
   writeFileSync(join(queue, `0000000001.000000-${gone.child.pid}`), "");
@@ -771,6 +771,126 @@ test("lock: a queue that is a symbolic link is refused and said: no ticket writt
     assert.ok(!existsSync(join(at.lock, "suite.lock")), "the lock was never taken");
     assert.deepEqual(readdirSync(elsewhere).sort(), [...kept].sort());
   }
+});
+
+test("lock: a record of pid 0 names no process, a holder with no start counts by its pid, and a start that cannot be read counts as living", async (t) => {
+  const at = box(t);
+  const dir = join(at.lock, "suite.lock");
+  const holderPath = join(at.lock, "suite.lock.holder");
+  mkdirSync(dir, { recursive: true });
+  const st = statSync(dir, { bigint: true });
+  const put = (/** @type {object} */ r) => writeFileSync(holderPath, JSON.stringify({ v: 1, runner: null, group: null, deadline: Date.now() + 60_000, lock: `${st.ino}-${st.mtimeNs}`, ...r }));
+  const gone = run(process.execPath, ["-e", ""], { cwd: at.dir, lock: at.lock });
+  await gone.ended;
+  const goneStart = { startOf: () => null };
+  // Signal 0 to pid 0 reaches the caller's own group, so pid 0 would always read living: it names no process.
+  put({ holder: { pid: 0, start: "s" } });
+  assert.equal(deadLock(dir, holderPath, Date.now(), undefined, { startOf: () => "s" })?.why, "holder", "a holder of pid 0");
+  put({ holder: { pid: gone.child.pid, start: "s" }, group: 0 });
+  assert.equal(deadLock(dir, holderPath, Date.now(), undefined, goneStart)?.why, "holder", "a group of 0");
+  // A holder whose start was not read when it wrote the record: its pid alone counts.
+  put({ holder: { pid: process.pid, start: null } });
+  assert.equal(deadLock(dir, holderPath, Date.now(), undefined, goneStart), null, "a living pid recorded with no start");
+  put({ holder: { pid: gone.child.pid, start: null } });
+  assert.equal(deadLock(dir, holderPath, Date.now(), undefined, goneStart)?.why, "holder", "a gone pid recorded with no start");
+  // A start that cannot be read now is a living process's, never a gone one's.
+  put({ holder: { pid: process.pid, start: "s" } });
+  const unread = () => {
+    throw new Error("ps timed out");
+  };
+  assert.equal(deadLock(dir, holderPath, Date.now(), undefined, { startOf: unread }), null, "a start that cannot be read");
+});
+
+test("lock: a ticket of pid 0 is no waiter's and is swept; one that cannot be read counts as living while its pid lives", async (t) => {
+  const at = box(t);
+  const queue = join(at.lock, "queue");
+  mkdirSync(queue, { recursive: true });
+  // Signal 0 to pid 0 reaches the caller's own group: read as a living waiter, this ticket would hold the head for good.
+  writeFileSync(join(queue, "0000000001.000000-0"), "");
+  const ran = join(at.dir, "ran");
+  const first = lock(["--", ...append(ran, "ran")], { cwd: at.dir, lock: at.lock });
+  await until(() => existsSync(ran), "the run behind a ticket of pid 0", 20_000);
+  assert.equal((await first.ended).code, 0);
+  assert.deepEqual(tickets(at.lock), []);
+  // A ticket that cannot be read (a folder: EISDIR) whose pid lives is a waiter's.
+  const ahead = spawn("sleep", ["300"], { stdio: "ignore" });
+  track(ahead.pid ?? 0);
+  const unread = join(queue, `0000000001.000000-${ahead.pid}`);
+  mkdirSync(unread);
+  const after = join(at.dir, "after");
+  const waiter = lock(["--", ...append(after, "ran")], { cwd: at.dir, lock: at.lock });
+  let said = "";
+  waiter.child.stderr.on("data", (b) => (said += b));
+  await until(() => /waiting/.test(said), "the waiter waiting behind the ticket", 20_000);
+  const since = performance.now();
+  await until(() => performance.now() - since > 1500, "three polls");
+  assert.ok(existsSync(unread));
+  assert.ok(!existsSync(after), "the run went ahead of a ticket that cannot be read");
+  rmdirSync(unread);
+  assert.equal((await waiter.ended).code, 0);
+  assert.equal(readFileSync(after, "utf8"), "ran\n");
+});
+
+test("lock: a holder whose lock was taken from under it never refreshes the new lock's mtime", async (t) => {
+  const at = box(t);
+  const env = { ...process.env, ENNYN_LOCK_DIR: at.lock };
+  const release = join(at.dir, "release");
+  const dir = join(at.lock, "suite.lock");
+  /** @type {string[]} */
+  const said = [];
+  const [command, ...args] = holdUntil(release);
+  // A failure before the release below still ends the held command, so the run and the file end.
+  t.after(() => writeFileSync(release, ""));
+  const running = runLocked({ command, args, limitMs: 60_000, cwd: at.dir, env, say: (s) => said.push(s.key), refreshMs: 50, room: roomy });
+  await until(() => record(at.lock), "holder record");
+  // Taken from under the run, as locked.sh's 120-minute rule would: an old lock of another's.
+  rmdirSync(dir);
+  mkdirSync(dir);
+  const past = (Date.now() - 3_600_000) / 1000;
+  utimesSync(dir, past, past);
+  const before = statSync(dir).mtimeMs;
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(statSync(dir).mtimeMs, before, "the new lock's mtime was set by the old holder");
+  writeFileSync(release, "");
+  assert.equal(await running, 0);
+  assert.ok(said.includes("lock.notReleased"), said.join(", "));
+  assert.equal(statSync(dir).mtimeMs, before);
+});
+
+test("lock: a zombie has no start: its process reads as gone though its pid still answers", async (t) => {
+  box(t);
+  // The shell's background child ends after the shell has become sleep, which waits for no child: it is never reaped.
+  const parent = spawn("sh", ["-c", "sleep 1 & echo $!; exec sleep 30"], { stdio: ["ignore", "pipe", "ignore"] });
+  track(parent.pid ?? 0);
+  const pid = Number(await new Promise((r) => parent.stdout.once("data", (b) => r(String(b).trim()))));
+  const gone = () => {
+    try {
+      return processStart(pid) === null;
+    } catch {
+      return false;
+    }
+  };
+  await until(gone, "the ended child read as gone", 10_000);
+  assert.ok(alive(pid), "the zombie's pid still answers signal 0");
+});
+
+test("lock: a process's start is read by the system's ps, never one found earlier on PATH", (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ps-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const marker = join(dir, "ran");
+  // A planted ps that would give every process the same start.
+  writeFileSync(join(dir, "ps"), `#!/bin/sh\necho ran > "${marker}"\necho 'S    Mon Jan  1 00:00:00 2001'\n`, { mode: 0o755 });
+  const start = processStart(process.pid);
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}:${path}`;
+  try {
+    assert.equal(processStart(process.pid), start);
+    assert.ok(!existsSync(marker), "the ps on PATH ran");
+  } finally {
+    process.env.PATH = path;
+  }
+  // ps that refuses a pid says why on stderr: a start that cannot be read, never a process gone. Linux reads /proc.
+  if (process.platform === "darwin") assert.throws(() => processStart(999_999), /the start of pid 999999 could not be read: ps exit 1/);
 });
 
 /** A reader's file system: the text each path holds, null for none. @param {Record<string, string>} files */
@@ -969,4 +1089,59 @@ test("lock room: macOS's sysctl is run by its own path, never one found earlier 
   } finally {
     process.env.PATH = path;
   }
+});
+
+test("lock room: the head of the queue reads no room while the lock is held: its limit of waiting for room begins once the lock is free", async (t) => {
+  const at = box(t);
+  const env = { ...process.env, ENNYN_LOCK_DIR: at.lock };
+  const dir = join(at.lock, "suite.lock");
+  const holderPath = join(at.lock, "suite.lock.holder");
+  mkdirSync(dir, { recursive: true });
+  const st = statSync(dir, { bigint: true });
+  // A living holder: this process.
+  writeFileSync(holderPath, JSON.stringify({ v: 1, holder: { pid: process.pid, start: processStart(process.pid) }, runner: null, group: null, deadline: Date.now() + 60_000, lock: `${st.ino}-${st.mtimeNs}` }));
+  /** @type {string[]} */
+  const said = [];
+  let reads = 0;
+  let released = false;
+  const short = () => (reads++, { memory: { value: 1 }, swap: { value: 0 }, load: { value: 0 }, disk: [] });
+  // The lock is this living process's: a failure before its release below frees it here, so the waiter ends and the
+  // file with it, instead of polling for good.
+  t.after(async () => {
+    rmSync(holderPath, { force: true });
+    rmSync(dir, { recursive: true, force: true });
+    await running.catch(() => {});
+  });
+  const running = runLocked({ command: "true", args: [], limitMs: 1_000, cwd: at.dir, env, say: (s) => said.push(released ? `${s.key} after` : s.key), room: short });
+  await until(() => said.includes("lock.waiting"), "the wait for the turn");
+  // Longer than the limit: a wait for room counted from here would be over before the lock is free.
+  await new Promise((r) => setTimeout(r, 1_500));
+  assert.equal(reads, 0, "no room read while the lock is held");
+  released = true;
+  rmSync(holderPath);
+  rmdirSync(dir);
+  assert.equal(await running, 0);
+  assert.deepEqual(said.filter((k) => k.startsWith("lock.room")), ["lock.roomShort after", "lock.roomCeiling after"]);
+});
+
+test("lock room: a job past its room limit that finds the lock taken waits its turn, and says it was admitted on room once room is back", async (t) => {
+  const at = box(t);
+  const env = { ...process.env, ENNYN_LOCK_DIR: at.lock };
+  const dir = join(at.lock, "suite.lock");
+  /** @type {string[]} */
+  const said = [];
+  let reads = 0;
+  const short = { memory: { value: 1 }, swap: { value: 0 }, load: { value: 0 }, disk: [] };
+  const room = () => {
+    reads++;
+    if (reads === 2) {
+      // Another takes the lock between this look at the room and the job's own mkdir, and leaves it soon after.
+      mkdirSync(dir);
+      setTimeout(() => rmdirSync(dir), 700);
+    }
+    return reads <= 2 ? short : roomy();
+  };
+  assert.equal(await runLocked({ command: "true", args: [], limitMs: 300, cwd: at.dir, env, say: (s) => said.push(s.key), room }), 0);
+  assert.equal(reads, 3);
+  assert.deepEqual(said.filter((k) => k.startsWith("lock.room")), ["lock.roomShort", "lock.roomCeiling", "lock.roomAdmitted"]);
 });

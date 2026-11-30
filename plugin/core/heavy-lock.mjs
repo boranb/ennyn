@@ -64,6 +64,12 @@ export const STOPPED_EXIT = 124;
 export const REFRESH_MS = 60_000;
 /** How long `ps` may take to say a process's start. */
 const PS_LIMIT_MS = 5_000;
+/**
+ * Where `ps` is looked up (Node takes the PATH of the env it is given): the system's, as SYSCTL below. One found earlier
+ * on the caller's PATH (node_modules/.bin under npm run) would decide whose turn it is, and two waiters with different
+ * PATHs would read each other's starts as other processes.
+ */
+const PS_PATH = "/bin:/usr/bin";
 
 const RUNNER = fileURLToPath(new URL("../impact/reference-run.mjs", import.meta.url));
 const SIGNALS = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
@@ -236,16 +242,16 @@ export const lockDir = (env = process.env) => resolve(env.ENNYN_LOCK_DIR || join
 
 /**
  * A process's start, so a pid given again reads as another process; null once it is gone or a zombie. Linux: clock
- * ticks since boot (field 22 of /proc/<pid>/stat); elsewhere `ps`'s lstart in UTC, to the second; Windows: "" (no
- * start is read there, the pid alone counts). A start that cannot be read throws: never read as gone. The way is
- * chosen by the platform, never by a probe of /proc: a probe that failed once would give one process starts of two
- * forms, and its own ticket would read as another process's.
+ * ticks since boot (field 22 of /proc/<pid>/stat); elsewhere the lstart of the system's `ps` (PS_PATH) in UTC, to the
+ * second; Windows: "" (no start is read there, the pid alone counts). A start that cannot be read throws: never read as
+ * gone. The way is chosen by the platform, never by a probe of /proc: a probe that failed once would give one process
+ * starts of two forms, and its own ticket would read as another process's.
  * @param {number} pid @returns {string | null}
  */
 export function processStart(pid) {
   if (process.platform === "win32") return alive(pid) ? "" : null;
   if (process.platform === "linux") return statStart(pid);
-  const out = spawnSync("ps", ["-o", "stat=,lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC" }, timeout: PS_LIMIT_MS, killSignal: "SIGKILL" });
+  const out = spawnSync("ps", ["-o", "stat=,lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC", PATH: PS_PATH }, timeout: PS_LIMIT_MS, killSignal: "SIGKILL" });
   // A pid that is gone: exit 1 and nothing said.
   if (out.status === 1 && out.stdout === "" && out.stderr === "") return null;
   const [state, ...start] = out.status === 0 ? out.stdout.trim().split(/\s+/) : [];
