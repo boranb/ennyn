@@ -321,6 +321,7 @@
   "deps.reason.specSources": "listing this exact spec, {spec}, in security.deps.sources is for the user to decide",
   "deps.reason.shrinkwrap": "a package that carries its own npm-shrinkwrap.json: under it npm installs what that file names, which this lock does not show and nothing measured",
   "deps.reason.shrinkwrapInside": "{from}: flagged as carrying its own npm-shrinkwrap.json, from which npm installs what nothing judges, and npm writes no such flag for a package the repository holds: write the lock again with npm",
+  "deps.reason.shrinkwrapSourced": "{from}: a sources entry flagged as carrying its own npm-shrinkwrap.json, from which npm installs what nothing judges, on any host; a sources line cannot tell this flag from one npm wrote from a registry: list the registry that serves the package in security.deps.registries and remove the package's sources lines (its carrier is then said), or drop the flag only if the package holds no npm-shrinkwrap.json",
   "deps.reason.inRepo": "a file the repository holds: what it holds is not read",
   "deps.reason.noResolvedUnlisted": "no resolved URL: npm asks {from} for it: listing that registry in security.deps.registries is for the user to decide",
   "deps.reason.noResolvedEnv": "no resolved URL and the registry npm asks for it is set from the environment: name it by its URL in {file}",

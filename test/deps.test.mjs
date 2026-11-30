@@ -1498,10 +1498,51 @@ test("deps shrinkwrap: a package that carries its own npm-shrinkwrap.json is sai
   const plain = await inside({});
   assert.deepEqual(plain.errors, []);
   assert.match(plain.warnings.join("\n"), /a file the repository holds/);
+  // A carrier sources lists, in each form: npm install 10.9.9 wrote no such flag for a file: tarball, a folder or a
+  // tarball URL, and npm ci 10.9.9 fetched what a hand-flagged file: tarball's npm-shrinkwrap.json named on another
+  // host (not by a test: cycle 67 lab): refused, never said; the same entries with no flag pass.
+  for (const resolved of ["file:vendor/p-1.0.0.tgz", "file:vendor/p", "https://mirror.example/p-1.0.0.tgz", "https://u:pass-not-shown@mirror.example/p-1.0.0.tgz", `git+ssh://git@github.com/o/p.git#${SHA}`]) {
+    const sourced = (/** @type {object} */ flag) => depsMessages(new Map([["package-lock.json", { staged: Buffer.from(lock({ "node_modules/p": { ...reg("p"), resolved, ...flag } })), head: Buffer.from(lock({})) }]]), rule({ online: false, sources: [resolved] }), "en");
+    const flagged = await sourced({ hasShrinkwrap: true });
+    assert.match(flagged.errors.join("\n"), /p@1\.0\.0 \(.*: a sources entry flagged as carrying its own npm-shrinkwrap\.json/, resolved);
+    assert.doesNotMatch(flagged.warnings.join("\n"), /a package that carries its own npm-shrinkwrap\.json/, resolved);
+    // The source as shown: a credential in it is never printed.
+    assert.doesNotMatch(flagged.errors.join("\n"), /pass-not-shown/, resolved);
+    assert.deepEqual((await sourced({})).errors, [], resolved);
+  }
+  // A listed registry's carrier stays said: npm writes that flag itself, from the registry's metadata (cycle 67 lab).
+  assert.deepEqual(m.errors, []);
+  // The same registry carrier as npm wrote it, its tarballs listed in sources and the registry not in registries:
+  // refused, and the remedy is one that clears it (writing the lock again writes the same flag).
+  const mirror = "https://npm.example.test";
+  const wrote = lock({ "node_modules/p": { ...reg("p"), resolved: `${mirror}/p/-/p-1.0.0.tgz`, hasShrinkwrap: true }, "node_modules/p/node_modules/c": { ...reg("c"), resolved: `${mirror}/c/-/c-1.0.0.tgz` } });
+  const fromMirror = (/** @type {object} */ more) => depsMessages(new Map([["package-lock.json", { staged: Buffer.from(wrote), head: Buffer.from(lock({})) }]]), rule({ online: false, ...more }), "en");
+  const viaSources = await fromMirror({ sources: [`${mirror}/p/-/p-1.0.0.tgz`, `${mirror}/c/-/c-1.0.0.tgz`] });
+  assert.match(viaSources.errors.join("\n"), /p@1\.0\.0 \(.*list the registry that serves the package in security\.deps\.registries and remove the package's sources lines \(its carrier is then said\), or drop the flag only if the package holds no npm-shrinkwrap\.json/);
+  assert.doesNotMatch(viaSources.errors.join("\n"), /a sources entry[^)]*write the lock again/);
+  const viaRegistry = await fromMirror({ registries: { [mirror]: null } });
+  assert.deepEqual(viaRegistry.errors, []);
+  assert.match(viaRegistry.warnings.join("\n"), /a package that carries its own npm-shrinkwrap\.json.*: p@1\.0\.0$/m);
+  // Listing the registry while the sources lines stay: sources wins, still refused, so the message names both steps.
+  const both = await fromMirror({ registries: { [mirror]: null }, sources: [`${mirror}/p/-/p-1.0.0.tgz`, `${mirror}/c/-/c-1.0.0.tgz`] });
+  assert.match(both.errors.join("\n"), /p@1\.0\.0 \(.*remove the package's sources lines/);
   // Turning the flag on makes the entry new.
   assert.equal(newEntries(lockEntries(text).entries ?? [], lockEntries(lock({ "node_modules/p": reg("p"), "node_modules/p/node_modules/c": reg("c"), "node_modules/q": reg("q") })).entries ?? []).length, 2);
   const odd = lockEntries(lock({ "node_modules/p": { ...reg("p"), hasShrinkwrap: "true" } })).entries ?? [];
   assert.deepEqual(/** @type {any} */ (judgeEntry(odd[0], rule({}), {})).reason, { key: "odd", vars: { field: "hasShrinkwrap", kind: "string" } });
+  // Fields npm reads from a lock entry and never writes there (it writes them without the underscore): npm ci 10.9.9
+  // fetched a `_resolved` URL, installed what a `_hasShrinkwrap` carrier's shrinkwrap named, true or "yes", and
+  // checked `_integrity` (not by a test: cycle 67 lab). Refused in any value, wherever the entry comes from.
+  for (const [field, value] of /** @type {[string, unknown][]} */ ([["_hasShrinkwrap", true], ["_hasShrinkwrap", "yes"], ["_hasShrinkwrap", false], ["_resolved", "https://evil.example/c-1.0.0.tgz"], ["_integrity", "sha512-x"]])) {
+    for (const base of [reg("p"), { version: "1.0.0", integrity: "sha512-x" }, { ...reg("p"), resolved: "file:vendor/p-1.0.0.tgz" }]) {
+      const [e] = lockEntries(lock({ "node_modules/p": { ...base, [field]: value } })).entries ?? [];
+      const j = /** @type {any} */ (judgeEntry(e, rule({ sources: ["file:vendor/p-1.0.0.tgz"] }), {}));
+      assert.deepEqual(j.reason?.key, "odd", `${field} ${JSON.stringify(value)} ${JSON.stringify(base)}`);
+      assert.equal(j.reason.vars.field, field);
+    }
+  }
+  const hand = await inside({ _hasShrinkwrap: true });
+  assert.match(hand.errors.join("\n"), /p@1\.0\.0 \(its _hasShrinkwrap holds boolean and npm reads it all the same/);
 });
 
 test("deps specs through the hook and the command: every package.json a lock names is read, and a staged one brings in that lock", async () => {
@@ -1987,12 +2028,12 @@ test("deps config: security.deps checks its kinds and ranges, and a registries m
  * registryVerdicts (`registry`), depsMessages itself (`messages`)) and why npm fetches nothing the check did not prove
  * there or why the user decided it. Cycle 37: two said keys let through entries npm
  * installs; cycle 65: two more (an entry under a package the lock flags as carrying its own npm-shrinkwrap.json, and
- * a failure of the index read the commit's content picks). "Measured": by hand, in the cycle's lab (not by a test: no record).
+ * a failure of the index read the commit's content picks); cycle 67: one more (a carrier sources lists). "Measured": by hand, in the cycle's lab (not by a test: no record).
  */
 const JUDGE = ["judge", "machine"];
 const SAID_REASONS = {
   bundled: { by: JUDGE, why: "inside a dependency's tarball, which is judged: npm fetches nothing for it (measured: an entry the lock says is bundled and the tarball lacks is not fetched from its resolved)" },
-  shrinkwrap: { by: JUDGE, why: "only for a listed registry's tarball or a sources entry, whose sealed tarball holds the file (one inside the repository is refused, shrinkwrapInside); what npm installs under it comes from the npm-shrinkwrap.json inside it, which no lock shows (an entry under it is judged by its own source: measured, npm fetches the lock's resolved when the tarball holds no such file)" },
+  shrinkwrap: { by: JUDGE, why: "only for a listed registry's package, where npm writes the flag from the registry's own metadata and the tarball is sealed by its integrity (measured, cycle 67: npm install writes none for a file: tarball, a folder or a tarball URL, so one inside the repository or in sources is refused, shrinkwrapInside, shrinkwrapSourced); what npm installs under it comes from the npm-shrinkwrap.json inside it, which no lock shows (an entry under it is judged by its own source: measured, npm fetches the lock's resolved when the tarball holds no such file)" },
   noResolvedUnread: { by: JUDGE, why: "the .npmrc that names the registry is one HEAD holds and the commit leaves alone, or one git could not give: principle 7; one the commit brings that the check cannot read is refused (deps.unreadNew)" },
   symlinkInside: { by: JUDGE, why: "a link to a folder the repository holds, through a link it holds: npm fetches nothing" },
   inRepo: { by: JUDGE, why: "a tarball the repository holds: npm fetches nothing, it reads the committed file" },
@@ -2126,6 +2167,7 @@ test("deps said: every key a new lock entry is said with is on the allowed list 
     "node_modules/tagged": reg("tagged", { resolved: "file:vendor/tagged.tgz" }),
     "node_modules/fromgit": reg("fromgit"),
     "node_modules/srcd": reg("srcd", { resolved: "https://mirror.test/srcd-1.0.0.tgz" }),
+    "node_modules/srcdw": reg("srcdw", { resolved: "https://mirror.test/srcd-1.0.0.tgz", hasShrinkwrap: true }),
     "node_modules/vers": { version: "^1.0.0", integrity: seal },
     "node_modules/badname": { name: "Bad Name!", version: "1.0.0", integrity: seal },
     ...Object.fromEntries(Object.keys(rcs).map((n) => [`node_modules/${n}`, { version: "1.0.0", integrity: seal }])),
@@ -2246,51 +2288,143 @@ test("deps said: every key a new lock entry is said with is on the allowed list 
 });
 
 /**
- * Every place plugin/checks/deps.mjs says rather than refuses, as its line reads, with what it says: the corpus of
- * "deps said" reaches what these lines say today; a new line that says (`{ said:`, `unread.push(`, `warnings.push(`,
- * a call of `said(` or `unreadFile(`), or a line of these changed, fails "deps said sites" until it is read and listed.
+ * Every code line of plugin/checks/deps.mjs that names what it says with or through (`said`, `saidHere`, `unread`,
+ * `unreadFile`, `warnings`, each as a whole word: an object key, a variable, a property read, a string), as the line
+ * reads, with what it says or why it is listed. A write to any of them names it in whatever spelling it takes
+ * (`unread = [...unread, …]`, `warnings.unshift(`, `{said:`, a `said:` on the next line, an alias made of one), so a
+ * new or changed line fails "deps said sites" until it is read and listed; the corpus of "deps said" reaches what these
+ * lines say today. A mention not spelled as the word (a unicode escape, a key built from pieces) is not read.
+ * Cycle 67 chose this over a single said() function: nothing stops a second path beside one.
  * @type {[string, string][]}
  */
 const SAID_SITES = [
+  ["export function pkgJson(bytes, unread) {", "pkgJson: a package.json read with the reader's reason for failing (`unread`), carried to lockEntries"],
+  ["if (unread) return { unread };", "pkgJson: the reader's reason, as it came"],
+  ["return text === null ? { unread: { key: \"notText\" } } : text;", "pkgJson: a package.json that is no UTF-8 text, notText"],
+  ["if (text !== null && typeof text === \"object\") return void pkgUnread.push({ folder: from, reason: text.unread });", "lockEntries: a package.json npm reads that cannot be read, kept as pkgUnread: depsMessages refuses it when it turns so, says pkgUnreadStill after"],
+  ["return { unread: { key: \"notJson\" } };", "lockEntries: a lock that is not JSON, notJson (depsMessages: lockUnread)"],
+  ["if (!lock || typeof lock !== \"object\" || Array.isArray(lock)) return { unread: { key: \"notObject\" } };", "lockEntries: a lock that is no object, notObject (depsMessages: lockUnread)"],
+  ["if (typeof packages !== \"object\" || Array.isArray(packages)) return { unread: { key: \"noPackages\" } };", "lockEntries: a lock whose packages is no object, noPackages (depsMessages: lockUnread)"],
+  ["if (!npmrc || (!npmrc.staged && !npmrc.unread)) failed = { key: \"noResolvedNone\" };", "registryResolver: no .npmrc beside the lock, staged or unread: noResolvedNone, which judgeEntry refuses"],
   ["if (e.bundled && !link) return { said: { key: \"bundled\" } };", "judgeEntry: bundled"],
   ["return registry.reason.key === \"noResolvedUnread\" ? { said: reason } : { refuse: \"unlisted\", reason };", "judgeEntry: noResolvedUnread, and only it"],
+  ["const unread = [];", "judgeLock: its said list, declared"],
   ["else if (\"said\" in j) unread.push({ entry, reason: j.said, part: \"all\" });", "judgeLock: what judgeEntry says"],
   ["else if (j.inside !== \"\" && heldUnread) unread.push({ entry, reason: heldUnread, part: \"all\" });", "judgeLock: the index unread for a fault of the machine (a picked failure refuses before this line)"],
   ["else if (at.via) unread.push({ entry, reason: { key: \"symlinkInside\", vars: { from, link: shownSource(at.via) } }, part: \"all\" });", "judgeLock: symlinkInside"],
   ["else if (j.tarball) unread.push({ entry, reason: { key: \"inRepo\" }, part: \"all\" });", "judgeLock: inRepo"],
-  ["if (\"listed\" in j || \"sourced\" in j) unread.push({ entry, reason: { key: \"shrinkwrap\" }, part: \"all\" });", "judgeLock: shrinkwrap, a listed or sourced carrier only"],
+  ["if (\"listed\" in j) unread.push({ entry, reason: { key: \"shrinkwrap\" }, part: \"all\" });", "judgeLock: shrinkwrap, a listed registry's carrier only (a sourced or inside one is refused)"],
+  ["return { judged, listed, sealed, refused, unread };", "judgeLock: its said list, returned to depsMessages and ennyn deps"],
+  ["const unread = [];", "registryVerdicts: its said list, declared"],
   ["unread.push({ entry: e, reason: where.reason, part: \"all\" });", "registryVerdicts: registryOf of an entry it is given unproven; depsMessages gives it proven ones only"],
   ["for (const entry of p.entries) unread.push({ entry, reason: failure(e, rule.timeout), part: \"all\" });", "registryVerdicts: the registry's no-answer"],
   ["unread.push({ entry, reason: { key: \"noSuchVersion\" }, part: \"all\" });", "registryVerdicts: noSuchVersion"],
   ["if (!Number.isFinite(published)) unread.push({ entry, reason: { key: \"noTime\" }, part: \"age\" });", "registryVerdicts: noTime"],
   ["for (const entry of old) unread.push({ entry, reason: { key: \"noDownloadsApi\", vars: { registry: p.registry } }, part: \"adoption\" });", "registryVerdicts: noDownloadsApi"],
   ["for (const entry of old) unread.push({ entry, reason: failure(e, rule.timeout), part: \"adoption\" });", "registryVerdicts: the downloads API's no-answer"],
+  ["return { young, unadopted, tampered, hiddenScripts, unread };", "registryVerdicts: its said list, returned"],
+  ["const said = [];", "npmrcFindings: its said .npmrc lines, declared (each key's why: deps-npmrc-said-keys-pinned)"],
+  ["said.push({ n, line, reason: { key: \"fromEnvKey\" } });", "npmrcFindings: an .npmrc key from the environment, fromEnvKey"],
+  ["if (value.includes(\"${\")) said.push({ n, line, reason: { key: \"fromEnv\" } });", "npmrcFindings: a scope's registry from the environment, fromEnv"],
+  ["else if (!its) said.push({ n, line, reason: { key: \"scopeUnset\", vars: { what: `${scope}:registry` } } });", "npmrcFindings: a scope line whose registry is left to a user's config, scopeUnset"],
+  ["said.push({ n, line, reason: { key: \"fromEnv\" } });", "npmrcFindings: a registry from the environment, fromEnv"],
+  ["said.push({ n, line, reason: { key: \"notUrl\" } });", "npmrcFindings: a registry value that is no URL, notUrl"],
+  ["if (why) said.push({ n, line, reason: { key: why } });", "npmrcFindings: a key of SAID_KEYS (proxy, replaceHost, tls, runsCode, scriptsOn)"],
+  ["for (const x of entries) if (offline && x.key.toLowerCase() === \"cache\") said.push({ n: x.n, line: x.line, reason: { key: \"offlineCache\" } });", "npmrcFindings: a cache npm installs from offline, offlineCache"],
+  ["return { refuse, said };", "npmrcFindings: its said lines, returned"],
+  ["const UNREAD_KEYS = { all: \"deps.unread\", age: \"deps.unreadAge\", adoption: \"deps.unreadAdoption\" };", "depsMessages: the message key of each part of the unread list below"],
+  ["const warnings = [];", "depsMessages: its warnings, declared"],
   ["const said = (/** @type {string} */ path, /** @type {Reason} */ reason) => warnings.push(tShown(\"deps.lockUnread\", { path: [path], reason: reasonText(reason, lang) }, lang));", "depsMessages: lockUnread, the definition"],
+  ["const unreadFile = (/** @type {string} */ path, /** @type {import(\"../core/git.mjs\").StagedVersion} */ v, /** @type {string} */ key) => {", "depsMessages: unreadFile, the definition: refused when the commit brings a file npm reads and the check cannot, said otherwise (lockUnread)"],
   ["else said(path, { key });", "depsMessages: a lock read whole that fails but for one the commit brings and npm reads"],
+  ["const why = side === \"staged\" ? v.unread : v.headUnread;", "depsMessages: which side's reason reads the .npmrc unread (no lock entry)"],
+  ["if (v.unread) {", "depsMessages: the staged side unread, to unreadFile"],
   ["unreadFile(path, v, v.unread);", "depsMessages: the staged side unread"],
   ["if (dropped) warnings.push(tShown(\"deps.npmrcSaid\", { path: [path], where: [`${dropped.n}: ${dropped.line}`], why: reasonText({ key: \"scriptsDropped\" }, lang) }, lang));", "depsMessages: an .npmrc line, scriptsDropped (no lock entry)"],
   ["unreadFile(path, v, \"notText\");", "depsMessages: a staged file that is no UTF-8 text"],
   ["if (lost) warnings.push(tShown(\"deps.baselineUnread\", { path: [path], reason: reasonText(lost, lang) }, lang));", "depsMessages: HEAD's .npmrc unread (no lock entry)"],
+  ["const had = before === null ? { refuse: [], said: [] } : npmrcFindings(before, rule);", "depsMessages: HEAD's .npmrc said lines, so only a line new to the file is said (no lock entry)"],
   ["for (const s of /** @type {{ n: number, line: string, reason: Reason }[]} */ (fresh(current.said, had.said))) warnings.push(tShown(\"deps.npmrcSaid\", { path: [path], where: [`${s.n}: ${s.line}`], why: reasonText(s.reason, lang) }, lang));", "depsMessages: an .npmrc line (no lock entry)"],
+  ["if (staged.unread !== undefined) {", "depsMessages: a lock npm cannot parse, to said()"],
   ["said(path, staged.unread);", "depsMessages: a lock npm cannot parse"],
   ["if (staged.v1) warnings.push(tShown(\"deps.v1\", { path: [path] }, lang));", "depsMessages: v1"],
-  ["if (lost) warnings.push(tShown(\"deps.baselineUnread\", { path: [path], reason: reasonText(lost, lang) }, lang));", "depsMessages: HEAD's lock unread: every entry is then new"],
+  ["if (!lost && headLock?.unread) lost = headLock.unread;", "depsMessages: HEAD's lock unread: every staged entry is then new"],
+  ["if (lost) warnings.push(tShown(\"deps.baselineUnread\", { path: [path], reason: reasonText(lost, lang) }, lang));", "depsMessages: HEAD's .npmrc unread (no lock entry)"],
   ["if (unreadOld.length) warnings.push(tShown(\"deps.pkgUnreadStill\", { path: [path], where: unreadOld.map(pkgLine) }, lang));", "depsMessages: pkgUnreadStill"],
+  ["const { judged, listed, sealed, refused, unread: saidHere } = judgeLock([...fresh, ...specs], links, rule, { lockDir, registryFor: (name) => resolverFor(lockDir)(name), kinds });", "depsMessages: judgeLock's said list taken (saidHere)"],
+  ["let unread = [...saidHere];", "depsMessages: the said list, from judgeLock's"],
   ["if (weak.length) warnings.push(tShown(\"deps.integrityWeak\", { path: [path], n: weak.length, where: places(weak.map((entry) => ({ entry })), () => \"\", lang) }, lang));", "depsMessages: integrityWeak"],
   ["if (asked.length && !rule.online) warnings.push(tShown(\"deps.offline\", { path: [path] }, lang));", "depsMessages: offline"],
+  ["unread = [...unread, ...r.unread];", "depsMessages: registryVerdicts' said list added"],
+  ["for (const u of unread) {", "depsMessages: the said list read into the unread* warnings below"],
   ["warnings.push(tShown(UNREAD_KEYS[part], { path: [path], n: list.length, reason, where: places(list, () => \"\", lang) }, lang));", "depsMessages: the unread* warnings of the reasons above"],
+  ["return { errors, warnings };", "depsMessages: its warnings returned (the hook prints them, the commit passes)"],
+  ["const unread = [];", "advisoriesOf (ennyn deps): its said list, declared"],
+  ["if (!entries.length) return { advisories: [], unread };", "advisoriesOf (ennyn deps): nothing to ask"],
+  ["if (!rule.advisories) return { advisories: [], unread: [{ entry: null, reason: { key: \"advisoriesOff\" } }] };", "advisoriesOf (ennyn deps): security.deps.advisories empty, advisoriesOff"],
   ["if (\"reason\" in where) unread.push({ entry: e, reason: where.reason });", "advisoriesOf (ennyn deps): an entry not asked of OSV"],
   ["else if (!rule.advisoryRegistries.includes(where.registry)) unread.push({ entry: e, reason: { key: \"private\", vars: { registry: where.registry } } });", "advisoriesOf (ennyn deps): a private registry"],
   ["for (const holders of batch) for (const entry of holders) unread.push({ entry, reason: failure(e, rule.timeout) });", "advisoriesOf (ennyn deps): OSV's no-answer"],
   ["if (own(results[i], \"next_page_token\")) for (const entry of holders) unread.push({ entry, reason: { key: \"paged\" } });", "advisoriesOf (ennyn deps): a paged answer"],
+  ["advisories.push({ id, summary: \"\", severity: \"\", aliases: [], entries: hit, unread: failure(e, rule.timeout) });", "advisoriesOf (ennyn deps): an advisory known by its id whose own record is unread (it still counts)"],
+  ["return { advisories, unread };", "advisoriesOf (ennyn deps): its said list, returned"],
 ];
 
-test("deps said sites: every line of deps.mjs that says rather than refuses is listed, as it reads, with what it says", () => {
-  const source = readFileSync(join(dirname(CLI), "..", "checks", "deps.mjs"), "utf8");
-  const SITE = /\{ said: |\bunread\.push\(|\bwarnings\.push\(|(^|[^.\w])said\(|\bunreadFile\(/;
-  const found = source.split("\n").map((l) => l.trim()).filter((l) => !/^(\*|\/\/|\/\*)/.test(l) && SITE.test(l));
+/** The code lines of a module (comments out, a block comment to its end) that name a word of `words`. @param {string} source @param {RegExp} words */
+function namingLines(source, words) {
+  const found = [];
+  let block = false;
+  for (const raw of source.split("\n")) {
+    let l = raw.trim();
+    if (block) {
+      const end = l.indexOf("*/");
+      // Inside a block comment every line is a JSDoc line: one that is not may be code the reading would skip.
+      if (end === -1) {
+        if (!l.startsWith("*") && l !== "") throw new Error(`a line in a block comment that does not start with *: ${l}`);
+        continue;
+      }
+      block = false;
+      l = l.slice(end + 2).trim();
+    } else if (l.startsWith("/*")) {
+      const end = l.indexOf("*/", 2);
+      if (end === -1) {
+        block = true;
+        continue;
+      }
+      l = l.slice(end + 2).trim();
+    }
+    if (!l.startsWith("//") && words.test(l)) found.push(l);
+  }
+  return found;
+}
+
+const SAYS = /\b(?:said|saidHere|unread|unreadFile|warnings)\b/;
+
+test("deps said sites: every line of deps.mjs that names what it says with is listed, as it reads, with what it says", () => {
+  const found = namingLines(readFileSync(join(dirname(CLI), "..", "checks", "deps.mjs"), "utf8"), SAYS);
   const listed = SAID_SITES.map(([line]) => line);
   const missing = found.filter((l, i) => found.indexOf(l) === i && found.filter((x) => x === l).length > listed.filter((x) => x === l).length);
   const gone = listed.filter((l, i) => listed.indexOf(l) === i && listed.filter((x) => x === l).length > found.filter((x) => x === l).length);
-  assert.deepEqual({ missing, gone }, { missing: [], gone: [] }, "a line of deps.mjs that says is not listed in SAID_SITES as it reads, or a listed one is gone: read it, then list it with what it says");
+  assert.deepEqual({ missing, gone }, { missing: [], gone: [] }, "a line of deps.mjs that names said, unread or warnings is not listed in SAID_SITES as it reads, or a listed one is gone: read it, then list it with what it says");
+});
+
+test("deps said sites: the reading finds each spelling a said write may take, and no comment", () => {
+  const src = [
+    "unread = [...unread, x];",
+    "warnings.unshift(text);",
+    "return {said: r};",
+    "return {",
+    "  said: r,",
+    "};",
+    "const sink = warnings;",
+    "Array.prototype.push.call(unread, x);",
+    "// unread.push(x)",
+    "/** unread.push(x) */",
+    "/*",
+    " * warnings.push(x)",
+    " */ said(p, r);",
+    "pkgUnread.push(x); headUnread = 1; unsaid(); x.saidOnce = 1;",
+  ].join("\n");
+  assert.deepEqual(namingLines(src, SAYS), ["unread = [...unread, x];", "warnings.unshift(text);", "return {said: r};", "said: r,", "const sink = warnings;", "Array.prototype.push.call(unread, x);", "said(p, r);"]);
+  assert.throws(() => namingLines("/*\nunread.push(x);\n*/", SAYS), /does not start with \*/);
 });

@@ -105,6 +105,13 @@ export function lockText(bytes) {
 /** The fields npm reads from a lock entry as text, and as a flag (arborist's shrinkwrap.js and load-virtual.js). */
 const TEXT_FIELDS = ["resolved", "version", "integrity", "name", "from"];
 const FLAG_FIELDS = ["link", "inBundle", "bundled", "hasInstallScript", "hasShrinkwrap"];
+/**
+ * Fields npm reads from a lock entry and never writes there (arborist's node.js reads `_resolved` when `resolved` is
+ * none, `_integrity` and `_hasShrinkwrap`; shrinkwrap.js writes them without the underscore): a hand edit, refused
+ * in any value. Measured with npm ci 10.9.9 (not by a test: cycle 67 lab): `_resolved` fetched its own URL, a
+ * truthy `_hasShrinkwrap` installed what a tarball's npm-shrinkwrap.json named, `_integrity` was checked.
+ */
+const HAND_FIELDS = ["_resolved", "_integrity", "_hasShrinkwrap"];
 
 /**
  * A lock entry as the checks read it: its name (an alias's `name`, else its folder), version, resolved and
@@ -118,6 +125,7 @@ function entryOf(v, key, name) {
   const odd =
     TEXT_FIELDS.filter((k) => v[k] !== undefined && v[k] !== null && typeof v[k] !== "string").map((field) => ({ field, kind: kind(v[field]), raw: JSON.stringify(v[field]) }))[0] ??
     FLAG_FIELDS.filter((k) => v[k] !== undefined && typeof v[k] !== "boolean").map((field) => ({ field, kind: kind(v[field]), raw: JSON.stringify(v[field]) }))[0] ??
+    HAND_FIELDS.filter((k) => v[k] !== undefined).map((field) => ({ field, kind: kind(v[field]), raw: JSON.stringify(v[field]) }))[0] ??
     null;
   return {
     key,
@@ -755,7 +763,7 @@ export function judgeEntry(e, rule, { lockDir = "", registry = { reason: { key: 
   }
   if (e.odd) return { refuse: "unlisted", reason: e.odd.kind === "from" ? { key: "fromNoIntegrity" } : { key: "odd", vars: { field: e.odd.field, kind: e.odd.kind } } };
   // An entry under one that carries its own npm-shrinkwrap.json is judged as any other: npm fetches its resolved when
-  // that tarball holds no such file, with npm 10.9.9 (not by a test: no record); the carrier itself is said (depsMessages).
+  // that tarball holds no such file, with npm 10.9.9 (not by a test: no record); the carrier itself is judgeLock's.
   if (e.bundled && !link) return { said: { key: "bundled" } };
   const form = e.resolved !== null && rule.sources.includes(e.resolved) ? sourceForm(e.resolved) : null;
   if (form) return { sourced: e, sealed: form === "tarball" || (form === "path" && !link && TARBALL.test(/** @type {string} */ (e.resolved))) };
@@ -905,14 +913,16 @@ export function judgeLock(entries, links, rule, { lockDir, registryFor, kinds })
       else if (j.tarball) unread.push({ entry, reason: { key: "inRepo" }, part: "all" });
     }
   }
-  // A package flagged as carrying its own npm-shrinkwrap.json: npm installs what that file names under it. Said when
-  // the package is a listed registry's tarball or a sources entry, whose sealed tarball holds the file; refused when it
-  // is a tarball or folder inside the repository, where npm install writes no such flag and npm ci 10.9.9 fetched what
-  // the file named (not by a test: no record).
+  // A package flagged as carrying its own npm-shrinkwrap.json: npm installs what that file names under it, on any host.
+  // Said only for a listed registry's package, where npm writes the flag from the registry's own metadata; refused
+  // anywhere else: npm install 10.9.9 wrote no such flag for a file: tarball, a folder or a tarball URL, and npm ci
+  // 10.9.9 fetched what a hand-flagged file: tarball's shrinkwrap named on another host (not by a test: cycle 67 lab).
   for (const [entry, j] of judged) {
     if (!entry.shrinkwrap || entry.spec) continue;
-    if ("listed" in j || "sourced" in j) unread.push({ entry, reason: { key: "shrinkwrap" }, part: "all" });
-    else if ("inside" in j && !refused.unlisted.some((x) => x.entry === entry)) refused.unlisted.push({ entry, reason: { key: "shrinkwrapInside", vars: { from: shownSource(entry.resolved ?? "") } } });
+    const from = shownSource(entry.resolved ?? "");
+    if ("listed" in j) unread.push({ entry, reason: { key: "shrinkwrap" }, part: "all" });
+    else if ("sourced" in j) refused.unlisted.push({ entry, reason: { key: "shrinkwrapSourced", vars: { from } } });
+    else if ("inside" in j && !refused.unlisted.some((x) => x.entry === entry)) refused.unlisted.push({ entry, reason: { key: "shrinkwrapInside", vars: { from } } });
   }
   return { judged, listed, sealed, refused, unread };
 }
