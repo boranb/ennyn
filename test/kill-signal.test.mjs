@@ -393,3 +393,292 @@ test("kill signal: a reference command's group gets SIGTERM at the impact table'
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** The runner the impact table and `ennyn lock` run their commands through. */
+const RUNNER = join(ROOT, "plugin", "impact", "reference-run.mjs");
+
+/** What the runner said on fd 3, by line. @param {string | null | undefined} text */
+const saidLines = (text) => String(text ?? "").split("\n").filter(Boolean);
+
+test("kill signal: a reference runner asked to stop right after it started the command stops the command too", async () => {
+  // A stand-in of the runner that waits right after its spawn, so the stop lands between the command's start and
+  // whatever the runner does next: there the runner must already be holding its stop signals.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ks-race-")));
+  /** @type {import("node:child_process").ChildProcess | undefined} */
+  let runner;
+  try {
+    let text = readFileSync(RUNNER, "utf8");
+    const edits = /** @type {[string | RegExp, string][]} */ ([
+      ['import { writeSync } from "node:fs";', 'import { writeFileSync, writeSync } from "node:fs";'],
+      ['"../core/git.mjs"', JSON.stringify(new URL("../plugin/core/git.mjs", import.meta.url).href)],
+      [/(const child = spawn\(program, [^\n]*\n)/, `$1{ writeFileSync(${JSON.stringify(join(dir, "spawned"))}, ""); const t = Date.now(); while (Date.now() - t < 1500); }\n`],
+    ]);
+    for (const [from, to] of edits) {
+      const next = text.replace(from, to);
+      assert.notEqual(next, text, `the stand-in's edit no longer applies: ${from}`);
+      text = next;
+    }
+    writeFileSync(join(dir, "runner.mjs"), text);
+    // The command says its pid and holds on 20 s: one a failed run leaves ends by itself, and is stopped below.
+    const command = `echo $$ > '${dir}/pid'; exec '${SLEEP}' 20`;
+    runner = spawn(process.execPath, [join(dir, "runner.mjs"), "30000", "500", "/bin/sh", "-c", command], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
+    let said = "";
+    runner.stdio[3]?.on("data", (b) => (said += b));
+    const ended = new Promise((resolve) => runner?.on("exit", (code, signal) => resolve({ code, signal })));
+    const at = performance.now();
+    while (!existsSync(join(dir, "spawned")) && performance.now() - at < 10_000) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(existsSync(join(dir, "spawned")), "the stand-in never started the command");
+    runner.kill("SIGTERM");
+    const end = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve("still running"), 10_000))]);
+    assert.deepEqual(end, { code: 0, signal: null }, "the runner died of the stop instead of stopping its command");
+    const lines = saidLines(said);
+    assert.match(lines[0] ?? "", /^pid \d+$/);
+    assert.equal(lines[1], "interrupted SIGTERM");
+    const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
+    assert.ok(pid > 1 && waitGone(pid, 2000), "the command still runs");
+  } finally {
+    if (runner?.exitCode === null && runner.signalCode === null) runner.kill("SIGKILL");
+    const at = join(dir, "pid");
+    const pid = existsSync(at) ? Number(readFileSync(at, "utf8")) : 0;
+    if (pid > 1 && alive(pid)) process.kill(pid, "SIGKILL");
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("kill signal: an end before the reference limit is the command's own, though what it left holds its output past the limit", (t) => {
+  // The command starts a holder in its group that keeps the output pipe open, and ends DELAY_MS later; the limit
+  // falls after that end, inside the time the runner gives the output to settle (500 ms).
+  const DELAY_MS = 100;
+  const LIMIT_MS = DELAY_MS + 450;
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ks-settle-")));
+  try {
+    const script = [
+      `const c = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], { stdio: ["ignore", "inherit", "inherit"] });`,
+      `require("fs").writeFileSync(${JSON.stringify(join(dir, "holder"))}, String(c.pid));`,
+      "c.unref();",
+      `setTimeout(() => require("fs").writeFileSync(${JSON.stringify(join(dir, "ended"))}, String(Date.now())), ${DELAY_MS});`,
+    ].join("\n");
+    let decided = 0;
+    // A loaded machine may start the command so late that it ends past the limit: such a try decides nothing.
+    for (let k = 0; k < 3 && decided === 0; k++) {
+      rmSync(join(dir, "ended"), { force: true });
+      const before = Date.now();
+      const r = spawnSync(process.execPath, [RUNNER, String(LIMIT_MS), "500", process.execPath, "-e", script], { stdio: ["ignore", "pipe", "pipe", "pipe"], encoding: "utf8", timeout: 20_000, killSignal: "SIGKILL" });
+      assert.equal(r.error, undefined, String(r.error));
+      const lines = saidLines(r.output[3]);
+      const endedAt = existsSync(join(dir, "ended")) ? Number(readFileSync(join(dir, "ended"), "utf8")) : Infinity;
+      // The runner's limit starts after `before`, so a command that ended before `before + LIMIT_MS` ended before it.
+      if (endedAt >= before + LIMIT_MS) {
+        t.diagnostic(`try ${k + 1}: the command ended ${endedAt - before} ms after the start, past the limit; it decides nothing`);
+        continue;
+      }
+      decided++;
+      assert.deepEqual(lines.slice(1), ["exit 0", "left: stopped"], `the end said: ${lines.join(" | ")}`);
+      const holder = Number(readFileSync(join(dir, "holder"), "utf8"));
+      assert.ok(holder > 1 && waitGone(holder, 2000), "the holder still runs");
+    }
+    assert.equal(decided, 1, "no try ended its command before the limit");
+  } finally {
+    const at = join(dir, "holder");
+    const pid = existsSync(at) ? Number(readFileSync(at, "utf8")) : 0;
+    if (pid > 1 && alive(pid)) process.kill(pid, "SIGKILL");
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * Runs the runner on `/bin/sh -c script`; `onPid` is called once fd 3 names the command's group, `close` destroys the
+ * runner's stdout or stderr at its first byte, `lagAt` pauses the reading of stdout for a turn once that many bytes
+ * came. The run ends by itself: past `capMs` the runner gets SIGKILL, and the command's group (named on fd 3) is
+ * stopped by the caller's finally.
+ * @param {{ script: string, limitMs: number, graceMs: number, onPid?: (runner: import("node:child_process").ChildProcess) => void, close?: "stdout" | "stderr", lagAt?: number, capMs?: number }} o
+ * @returns {Promise<{ code: number | null, signal: string | null, lines: string[], out: string, err: string, group: number, ms: number }>}
+ */
+function runnerRun({ script, limitMs, graceMs, onPid, close, lagAt = Infinity, capMs = 20_000 }) {
+  return new Promise((resolve) => {
+    const at = performance.now();
+    const runner = spawn(process.execPath, [RUNNER, String(limitMs), String(graceMs), "/bin/sh", "-c", script], { stdio: ["ignore", "pipe", "pipe", "pipe"] });
+    let said = "";
+    let out = "";
+    let err = "";
+    let group = 0;
+    runner.stdio[3]?.on("data", (b) => {
+      said += b;
+      const m = /^pid (\d+)$/m.exec(said);
+      if (m && group === 0) {
+        group = Number(m[1]);
+        onPid?.(runner);
+      }
+    });
+    if (close === "stdout") runner.stdout?.once("data", () => runner.stdout?.destroy());
+    else {
+      runner.stdout?.on("data", (b) => {
+        out += b.toString("latin1");
+        if (out.length < lagAt) return;
+        lagAt = Infinity;
+        runner.stdout?.pause();
+        setTimeout(() => runner.stdout?.resume(), 0);
+      });
+    }
+    if (close === "stderr") runner.stderr?.once("data", () => runner.stderr?.destroy());
+    else runner.stderr?.on("data", (b) => (err += b.toString("latin1")));
+    const cap = setTimeout(() => runner.kill("SIGKILL"), capMs);
+    runner.on("close", (code, signal) => {
+      clearTimeout(cap);
+      resolve({ code, signal, lines: saidLines(said), out, err, group, ms: performance.now() - at });
+    });
+  });
+}
+
+/** Stops a group a runner named, left by a failed run: only groups these tests started. @param {number} group */
+function stopLeft(group) {
+  if (group <= 1) return;
+  try {
+    process.kill(-group, "SIGKILL");
+  } catch {
+    // The group is gone.
+  }
+}
+
+/** Calls `fn` once `path` is there, or after 10 s without it. @param {string} path @param {() => void} fn */
+function once(path, fn) {
+  const at = performance.now();
+  const look = setInterval(() => {
+    if (!existsSync(path) && performance.now() - at < 10_000) return;
+    clearInterval(look);
+    fn();
+  }, 10);
+}
+
+/** A shell loop that waits about `s` seconds in small sleeps, so a trap runs soon after its signal, and then ends. @param {number} s */
+const napLoop = (s) => `i=0; while [ $i -lt ${s * 20} ]; do '${SLEEP}' 0.05; i=$((i+1)); done`;
+
+test("kill signal: a reference runner says the command's own end, and passes both its streams on whole", async () => {
+  const runs = [];
+  try {
+    const plain = await runnerRun({ script: "echo out; echo err >&2; exit 3", limitMs: 20_000, graceMs: 500 });
+    runs.push(plain);
+    assert.deepEqual(plain.lines.slice(1), ["exit 3"], "a command that left nothing has no `left` line");
+    assert.equal(plain.out, "out\n");
+    assert.equal(plain.err, "err\n");
+    const killed = await runnerRun({ script: "kill -9 $$", limitMs: 20_000, graceMs: 500 });
+    runs.push(killed);
+    assert.deepEqual(killed.lines.slice(1), ["signal SIGKILL"]);
+    // Much output written at once just before the end, read by a reader that lags near its end: all of it reaches the
+    // reader before the runner ends (measured: on Linux a runner that exits without its flush lost up to 100 KB so).
+    const big = await runnerRun({ script: "head -c 4000000 /dev/zero", limitMs: 20_000, graceMs: 500, lagAt: 3_700_000 });
+    runs.push(big);
+    assert.equal(big.out.length, 4_000_000, "the runner ended before its output was passed on");
+    // Both streams outlive the command, held by processes it left: stdout closes first, stderr only once a later one
+    // has written to it and ended. That late line is the command's output too, read before the end is said.
+    const late = await runnerRun({ script: `( '${SLEEP}' 0.05 ) & ( '${SLEEP}' 0.2; echo late-err >&2 ) >/dev/null & exit 0`, limitMs: 20_000, graceMs: 500 });
+    runs.push(late);
+    assert.deepEqual(late.lines.slice(1), ["exit 0"], "the end was said before the open stream closed");
+    assert.equal(late.err, "late-err\n");
+  } finally {
+    for (const r of runs) stopLeft(r.group);
+  }
+});
+
+test("kill signal: a reference runner stopped by SIGINT, SIGHUP or SIGTERM says it once, and the limit does not take it over", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ks-ask-")));
+  const runs = [];
+  try {
+    for (const sig of /** @type {const} */ (["SIGINT", "SIGHUP"])) {
+      // A member of the group deaf to SIGTERM outlives the command, until the SIGKILL: still the run's own stop,
+      // never said as left.
+      const ready = join(dir, `ready-${sig}`);
+      const script = `( trap '' TERM; : > '${ready}'; ${napLoop(20)} ) >/dev/null 2>&1 & exec '${SLEEP}' 20`;
+      const r = await runnerRun({ script, limitMs: 20_000, graceMs: 2000, onPid: (runner) => once(ready, () => runner.kill(sig)) });
+      runs.push(r);
+      assert.deepEqual(r.lines.slice(1), [`interrupted ${sig}`], sig);
+      assert.ok(waitGone(r.group, 2000), `${sig}: the command still runs`);
+    }
+    // A command deaf to SIGTERM, stopped by a signal well before the limit: the limit falls inside the grace and must
+    // not turn the end into `stopped`, nor say the group as left.
+    const ready = join(dir, "ready");
+    const deaf = await runnerRun({ script: `trap '' TERM; : > '${ready}'; ${napLoop(20)}`, limitMs: 1500, graceMs: 3000, onPid: (runner) => once(ready, () => runner.kill("SIGTERM")) });
+    runs.push(deaf);
+    assert.deepEqual(deaf.lines.slice(1), ["interrupted SIGTERM"]);
+    assert.ok(deaf.ms > 3000, `the group went in ${Math.round(deaf.ms)} ms, before the grace: it never ignored SIGTERM`);
+    // The limit came first: a stop asked of the runner in the grace sends the group no second SIGTERM.
+    const terms = join(dir, "terms");
+    const twice = await runnerRun({
+      script: `trap 'echo t >> "${terms}"' TERM; ${napLoop(20)}`,
+      limitMs: 300,
+      graceMs: 1500,
+      onPid: (runner) => once(terms, () => runner.kill("SIGTERM")),
+    });
+    runs.push(twice);
+    assert.deepEqual(twice.lines.slice(1), ["stopped"]);
+    assert.equal(readFileSync(terms, "utf8"), "t\n", "the group got SIGTERM again");
+  } finally {
+    for (const r of runs) stopLeft(r.group);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("kill signal: what a reference command's left process writes after the end is dropped, never passed on nor left to block", async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ks-drop-")));
+  const runs = [];
+  try {
+    // The worker stays in the group and, stopped, writes 2 MB and a mark before it can clean up: more than a pipe
+    // holds, so a relay that stopped reading would hold it until the SIGKILL.
+    const worker = `trap 'head -c 2000000 /dev/zero; echo MARK-LATE; : > "${dir}/cleaned"; exit 0' TERM; echo $$ > "${dir}/worker"; ${napLoop(20)}`;
+    const r = await runnerRun({ script: `( ${worker} ) & while [ ! -s "${dir}/worker" ]; do '${SLEEP}' 0.05; done; echo main-out; exit 0`, limitMs: 20_000, graceMs: 5000 });
+    runs.push(r);
+    assert.deepEqual(r.lines.slice(1), ["exit 0", "left: stopped"]);
+    assert.match(r.out, /^main-out\n/);
+    assert.equal(r.out.includes("MARK-LATE"), false, "the left process's output after the end was passed on");
+    assert.ok(existsSync(join(dir, "cleaned")), "the left process could not clean up: its writes blocked");
+    for (const stream of /** @type {const} */ (["stdout", "stderr"])) {
+      // The reader closes the runner's stream: the run ends as SIGPIPE, and the stopped command's writes are dropped.
+      const cleaned = join(dir, `cleaned-${stream}`);
+      const fd = stream === "stdout" ? "" : " >&2";
+      const s = await runnerRun({
+        script: `trap 'head -c 2000000 /dev/zero${fd}; : > "${cleaned}"; exit 0' TERM; ( i=0; while [ $i -lt 400 ]; do head -c 65536 /dev/zero${fd}; i=$((i+1)); done ) & wait`,
+        limitMs: 20_000,
+        graceMs: 5000,
+        close: stream,
+      });
+      runs.push(s);
+      assert.deepEqual(s.lines.slice(1), ["interrupted SIGPIPE"], stream);
+      assert.ok(existsSync(cleaned), `${stream}: the command could not clean up: its writes blocked`);
+    }
+  } finally {
+    for (const r of runs) stopLeft(r.group);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("kill signal: a reference runner whose group still answers after its SIGKILL ends by itself after the grace", async () => {
+  // A stand-in of the runner whose group always answers, as one whose last process is a zombie nobody reaps (a
+  // container's PID 1 with no init) or another user's: past the SIGKILL there is nothing left to wait for.
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ks-zombie-")));
+  /** @type {import("node:child_process").ChildProcess | undefined} */
+  let runner;
+  try {
+    let text = readFileSync(RUNNER, "utf8");
+    for (const [from, to] of [
+      ['"../core/git.mjs"', JSON.stringify(new URL("../plugin/core/git.mjs", import.meta.url).href)],
+      ["function groupLives(pid) {\n", "function groupLives(pid) {\n  if (pid > 0) return true;\n"],
+    ]) {
+      const next = text.replace(from, to);
+      assert.notEqual(next, text, `the stand-in's edit no longer applies: ${from}`);
+      text = next;
+    }
+    writeFileSync(join(dir, "runner.mjs"), text);
+    const at = performance.now();
+    runner = spawn(process.execPath, [join(dir, "runner.mjs"), "20000", "300", "/bin/sh", "-c", "exit 0"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
+    let said = "";
+    runner.stdio[3]?.on("data", (b) => (said += b));
+    const ended = new Promise((resolve) => runner?.on("close", (code, signal) => resolve({ code, signal })));
+    const end = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve("still running"), 10_000))]);
+    assert.deepEqual(end, { code: 0, signal: null }, "the runner waited past the SIGKILL for a group that cannot go");
+    assert.deepEqual(saidLines(said).slice(1), ["exit 0", "left: stopped"]);
+    assert.ok(performance.now() - at >= 300, "the runner ended before the grace");
+  } finally {
+    if (runner?.exitCode === null && runner.signalCode === null) runner.kill("SIGKILL");
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

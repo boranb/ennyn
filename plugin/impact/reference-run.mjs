@@ -13,7 +13,7 @@
  * SETTLE_MS more, then the end is said and the relay stops, so a process the command left (one that left the group,
  * `setsid`, too) holds only this process's pipe, never the table's. What is left of the group is then stopped as at the
  * limit (SIGTERM, `graceMs`, SIGKILL) and said apart (`left: stopped`), without making the end a timeout. A process
- * that left the group is not reached.
+ * that left the group is not reached. The group is waited for until it is gone or has had its SIGKILL, never longer.
  *
  * Windows has no process groups: `detached` there gives the command a console of its own and no group. At the limit
  * the command's tree is stopped by taskkill /T /F (stopTree), with no SIGTERM first; nothing is stopped after the
@@ -57,9 +57,6 @@ function groupLives(pid) {
 const [limitMs, graceMs] = process.argv.slice(2, 4).map(Number);
 const [program, ...args] = process.argv.slice(4);
 const windows = process.platform === "win32";
-const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"], detached: !windows });
-child.stdout.pipe(process.stdout);
-child.stderr.pipe(process.stderr);
 let stopped = false;
 /** @type {NodeJS.Timeout | undefined} */
 let hard;
@@ -75,10 +72,20 @@ function signalGroup(signal) {
   }
 }
 
+/**
+ * Set once the group got SIGKILL. What it leaves is no longer waited for: a zombie whose new parent does not reap it
+ * (a container's PID 1 with no init, measured: node:22 run with no --init held the runner for good) or a process of
+ * another user (EPERM) still counts as the group's, and the runner would hold its caller with no end.
+ */
+let killed = false;
+
 /** SIGTERM to the group, SIGKILL `graceMs` later. */
 function stopGroup() {
   signalGroup("SIGTERM");
-  hard = setTimeout(() => signalGroup("SIGKILL"), graceMs);
+  hard = setTimeout(() => {
+    signalGroup("SIGKILL");
+    killed = true;
+  }, graceMs);
 }
 
 const soft = setTimeout(() => {
@@ -100,6 +107,8 @@ function interrupt(signal) {
   clearTimeout(soft);
   stopGroup();
 }
+// Taken before the command starts: a signal that came between its start and these would end this process by default
+// and leave the command running with no limit, its group never named (measured: a stand-in that waits after the spawn).
 for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"])) process.on(signal, () => interrupt(signal));
 // A reader that closed this process's stdout or stderr (`ennyn lock -- npm test | head`) ends the run as SIGPIPE would
 // end a command it read from; what the command still writes is dropped, so it does not block on a full pipe.
@@ -124,7 +133,6 @@ function unrelay() {
 
 /** The end is said; what is left of the group is stopped and waited for, then this process ends. @param {string} how */
 function finish(how) {
-  clearTimeout(soft);
   unrelay();
   say(stopped ? "stopped" : asked ? `interrupted ${asked}` : how);
   const pid = child.pid;
@@ -135,7 +143,7 @@ function finish(how) {
     stopGroup();
   }
   const poll = setInterval(() => {
-    if (groupLives(pid)) return;
+    if (groupLives(pid) && !killed) return;
     clearInterval(poll);
     done();
   }, POLL_MS);
@@ -147,13 +155,17 @@ function done() {
   process.stdout.write("", () => process.stderr.write("", () => process.exit(0)));
 }
 
+const child = spawn(program, args, { stdio: ["ignore", "pipe", "pipe"], detached: !windows });
 if (child.pid !== undefined) say(`pid ${child.pid}`);
+child.stdout.pipe(process.stdout);
+child.stderr.pipe(process.stderr);
 child.on("error", (e) => {
-  clearTimeout(soft);
   say(`error ${/** @type {NodeJS.ErrnoException} */ (e).code ?? "unknown"}`);
   process.exit(0);
 });
 child.on("exit", (code, signal) => {
+  // The command ended before the limit: the limit no longer applies while its output settles.
+  clearTimeout(soft);
   const how = signal ? `signal ${signal}` : `exit ${code}`;
   let ended = false;
   const settle = () => {
