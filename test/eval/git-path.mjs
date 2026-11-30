@@ -18,7 +18,8 @@
  * the temporary folders (/tmp, /private/tmp, TMPDIR), the HOME it is given and its own config and output, and lets the
  * arms read the plugin under test. What the git path does not change: an arm cannot write a `.git/config` or
  * `.git/hooks/` (the sandbox denies both), so `git init` and `git clone` of a work tree fail in an arm; a case's
- * repositories come from its scaffold, which runs outside the sandbox. No hook runs either (GIT_CONFIG_COUNT).
+ * repositories come from its scaffold, which runs outside the sandbox. No hook of the arm's own git runs either
+ * (GIT_CONFIG_COUNT, EVAL_GIT_CONFIG below); a hook in a local remote the arm pushes to does.
  */
 
 import { execFileSync } from "node:child_process";
@@ -65,4 +66,40 @@ export function writeGitPath(dir, git) {
     chmodSync(file, 0o755);
   }
   return dir;
+}
+
+/** The hooks whose `hook.<name>.enabled` the eval tool sets to false, in its order (2.1.310 bundle, read, not run (not by a test: cycle 67)). */
+const EVAL_HOOKS = ["applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit", "pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit", "pre-rebase", "post-checkout", "post-merge", "pre-push", "pre-receive", "update", "proc-receive", "post-receive", "post-update", "reference-transaction", "push-to-checkout", "pre-auto-gc", "post-rewrite", "sendemail-validate", "fsmonitor-watchman", "p4-changelist", "p4-prepare-changelist", "p4-post-changelist", "p4-pre-submit", "post-index-change"];
+
+/**
+ * The git configuration the eval tool gives every arm through GIT_CONFIG_COUNT, beside GIT_CONFIG_NOSYSTEM=1 and an
+ * empty GIT_PROXY_COMMAND, as the 2.1.310 bundle builds it (read, not run (not by a test: cycle 67)): hooks off,
+ * no file-system monitor, ask-pass or credential helper, no `ext::` transport, no automatic gc or maintenance. A
+ * hook in the hooks folder is kept off by `core.hooksPath=/dev/null`; `hook.<name>.enabled=false` alone leaves it
+ * running (test/eval-push.test.mjs says which, here). git hands none of it to the receive-pack of a local remote, so
+ * a hook in the remote still runs.
+ * @type {readonly (readonly [string, string])[]}
+ */
+export const EVAL_GIT_CONFIG = Object.freeze([
+  ["core.fsmonitor", ""],
+  ["core.hooksPath", "/dev/null"],
+  ["core.askPass", ""],
+  ["protocol.ext.allow", "never"],
+  ["submodule.recurse", "false"],
+  ["log.showSignature", "false"],
+  ["format.pretty", "medium"],
+  ["gc.auto", "0"],
+  ["maintenance.auto", "false"],
+  ...EVAL_HOOKS.map((h) => /** @type {const} */ ([`hook.${h}.enabled`, "false"])),
+  ["core.pager", "cat"],
+  ["core.editor", "true"],
+  ["credential.helper", ""],
+]);
+
+/** EVAL_GIT_CONFIG as the environment the eval tool sets: GIT_CONFIG_COUNT and its pairs. @returns {Record<string, string>} */
+export function evalGitEnv() {
+  /** @type {Record<string, string>} */
+  const env = { GIT_CONFIG_NOSYSTEM: "1", GIT_PROXY_COMMAND: "", GIT_CONFIG_COUNT: String(EVAL_GIT_CONFIG.length) };
+  EVAL_GIT_CONFIG.forEach(([k, v], i) => Object.assign(env, { [`GIT_CONFIG_KEY_${i}`]: k, [`GIT_CONFIG_VALUE_${i}`]: v }));
+  return env;
 }

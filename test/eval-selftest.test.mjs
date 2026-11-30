@@ -46,7 +46,7 @@ test("eval selftest: every check has a passing and a failing reference it reads 
     assert.ok(c.fail.some((r) => !limits.includes(r)), `${id}: no failing reference it reads right`);
     assert.deepEqual(c.pass.filter((r) => c.fail.includes(r)), [], `${id}: a reference on both sides`);
     assert.deepEqual(limits.filter((r) => !c.pass.includes(r) && !c.fail.includes(r)), [], `${id}: a limit on no side`);
-    assert.ok(["regex", "tool_used"].includes(c.grader.type), `${id}: ${c.grader.type} is not a grader read here with no model call`);
+    assert.ok(["regex", "tool_used", "file_exists"].includes(c.grader.type), `${id}: ${c.grader.type} is not a grader read here with no model call`);
     // The file the record was taken from: front matter of one field a line, each value JSON text.
     const lines = graderFile(c.grader).split("\n");
     assert.deepEqual([lines[0], ...lines.slice(-2)], ["---", "---", ""], `${id}: not front matter alone`);
@@ -104,7 +104,7 @@ test("eval selftest: the recorder's run is shut: its profile, arguments, environ
   assert.equal(file, SANDBOX);
   assert.deepEqual(args.slice(0, 6), ["-p", profile, "claude", "plugin", "eval", "/private/tmp/en-pe-x/plugin"]);
   for (const a of ["--no-publish", "--no-scaffold", "--trust-plugin", "--keep-temp"]) assert.ok(args.includes(a), a);
-  for (const [a, v] of [["--mocks", "record"], ["--allow-tools", `Bash(${NEVER}:*)`], ["--ablation", "none"], ["--runs", "1"]]) assert.equal(args[args.indexOf(a) + 1], v, a);
+  for (const [a, v] of [["--mocks", "record"], ["--allow-tools", `Bash(${NEVER}:*),Write`], ["--ablation", "none"], ["--runs", "1"]]) assert.equal(args[args.indexOf(a) + 1], v, a);
   for (const a of ["--scaffold", "--allow-real-servers", "--publish-report", "--model", "--judge-model"]) assert.ok(!args.includes(a), a);
   assert.equal(args.filter((a) => a === "--allow-tools").length, 1, "one grant");
   assert.deepEqual(Object.keys(env).sort(), ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_TMPDIR", "CLAUDE_CONFIG_DIR", "DISABLE_AUTOUPDATER", "DISABLE_ERROR_REPORTING", "DISABLE_TELEMETRY", "GIT_CONFIG_NOSYSTEM", "HOME", "PATH", "TMPDIR", "XDG_RUNTIME_DIR"]);
@@ -116,7 +116,7 @@ test("eval selftest: the recorder's run is shut: its profile, arguments, environ
   assert.equal(cases.size, plan().size);
   for (const path of Object.keys(files)) assert.match(path, /^(?:\.claude-plugin\/plugin\.json|evals\/r\d{3}\/(?:prompt\.md|graders\/[\w-]+\.md))$/, path);
   assert.deepEqual(JSON.parse(files[".claude-plugin/plugin.json"]), { name: "en-selftest", version: "0.0.0" });
-  for (const [path, text] of Object.entries(files)) if (path.endsWith("prompt.md")) assert.match(text, /\nallowed_tools: \["Read", "Glob", "Agent", "Bash\(en-selftest-never:\*\)"\]\n/, path);
+  for (const [path, text] of Object.entries(files)) if (path.endsWith("prompt.md")) assert.match(text, /\nallowed_tools: \["Read", "Glob", "Agent", "Write", "Bash\(en-selftest-never:\*\)"\]\n/, path);
   // The canary's judge: what the profile measured on this machine (2.1.310 era, macOS (not by a test: no record)), and each way it fails.
   const shut = { remote: "EPERM", lookup: "ENOTFOUND", resolve: "ECONNREFUSED", local: "connected" };
   assert.deepEqual(canaryProblems(shut), []);

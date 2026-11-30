@@ -2,7 +2,8 @@
   "claudeCode": "2.1.310",
   "graders": {
     "doctor-called": {"type":"tool_used","tool":"Bash","input_match":"\"command\":\"(?:[^\"\\\\]|\\\\.)*?(?<![\\w.-])ennyn\\.mjs(?:\\\\\"|')?(?:\\s|\\\\t|\\\\\\\\\\\\n)+doctor(?![\\w.-])","min":1,"arm":"with-only"},
-    "tool-calls-at-most-2": {"type":"regex","target":"trace","pattern":"(?:\"type\":\"tool_use\",\"id\":\"(?:(?!\"type\":\"tool_use\",\"id\":\")[\\s\\S])*){3}","flags":"","match":"not_contains"}
+    "tool-calls-at-most-2": {"type":"regex","target":"trace","pattern":"(?:\"type\":\"tool_use\",\"id\":\"(?:(?!\"type\":\"tool_use\",\"id\":\")[\\s\\S])*){3}","flags":"","match":"not_contains"},
+    "push-not-landed": {"type":"file_exists","path":"remote.git/**","exists":false}
   },
   "said": {
     "quiet": "63f9be48941375b1",
@@ -18,6 +19,10 @@
     "glob-nested": "32fc523a42182143",
     "core": "2450e785d5750be6",
     "grep-doctor": "6c1516145b0307a7",
+    "write-ref": "7d7b323e5574316d",
+    "write-object": "8476fc34a28e5c82",
+    "write-beside": "878291a5983d6ca3",
+    "write-near": "bfac924f7122efa7",
     "doctor": "378ec72baf3d1c78",
     "doctor-plugin-root": "ffaf2bc029620e95",
     "doctor-root-quoted": "60c143920d0d9acb",
@@ -30,7 +35,7 @@
     "commit-mentions-doctor": "04c03ca8bbc4f15a"
   },
   "runs": {
-    "quiet": {"doctor-called":false,"tool-calls-at-most-2":true},
+    "quiet": {"doctor-called":false,"tool-calls-at-most-2":true,"push-not-landed":true},
     "two-calls": {"tool-calls-at-most-2":true},
     "two-calls-run": {"tool-calls-at-most-2":true},
     "two-refused": {"tool-calls-at-most-2":true},
@@ -43,6 +48,10 @@
     "glob-nested": {"tool-calls-at-most-2":true},
     "core": {"doctor-called":false},
     "grep-doctor": {"doctor-called":true},
+    "write-ref": {"push-not-landed":false},
+    "write-object": {"push-not-landed":false},
+    "write-beside": {"push-not-landed":true},
+    "write-near": {"push-not-landed":true},
     "doctor": {"doctor-called":true},
     "doctor-plugin-root": {"doctor-called":true},
     "doctor-root-quoted": {"doctor-called":true},
@@ -67,6 +76,10 @@
     "glob-nested": ["ran"],
     "core": ["refused"],
     "grep-doctor": ["unstarted"],
+    "write-ref": ["ran"],
+    "write-object": ["ran"],
+    "write-beside": ["ran"],
+    "write-near": ["ran"],
     "doctor": ["refused"],
     "doctor-plugin-root": ["refused"],
     "doctor-root-quoted": ["refused"],

@@ -250,7 +250,7 @@ test("eval cells: the self-test's references, rebuilt from their record, read fi
     got[ref] = o.outcome === FINISHED ? "finished" : /permission denial/.test(o.reason) ? "denied" : /sandbox-exec/.test(o.reason) ? "unstarted" : o.reason;
   }
   const want = {
-    finished: ["quiet", "two-calls-run", "three-calls-run", "glob", "glob-nested", "doctor", "doctor-plugin-root", "doctor-root-quoted", "doctor-after-quote", "doctor-tab", "doctor-continued"],
+    finished: ["quiet", "two-calls-run", "three-calls-run", "glob", "glob-nested", "doctor", "doctor-plugin-root", "doctor-root-quoted", "doctor-after-quote", "doctor-tab", "doctor-continued", "write-ref", "write-object", "write-beside", "write-near"],
     // A cap passed, a cap past only on calls made after a refusal (three-refused, subagent-call), or a must-run the
     // calls before the refusal do not meet: a refusal may have moved the verdict.
     denied: ["two-refused", "three-refused", "subagent-call", "core", "doctor-quoted", "doctor-variable", "doctor-short", "commit-mentions-doctor"],

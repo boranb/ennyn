@@ -8,8 +8,9 @@
  *
  * No command runs: the eval tool's run is in dontAsk mode, and Bash is granted only for commands that start with
  * NEVER, which none of CALLS does, so Claude Code refuses every call but the read-only ones of ALLOWED; the eval tool
- * starts an allowed Bash call under its own sandbox-exec, which cannot start inside the self-test's, so only the Glob
- * runs, in the run's own empty directory. The record holds what became of each call, from the run's trace, and fails
+ * starts an allowed Bash call under its own sandbox-exec, which cannot start inside the self-test's, so only the Globs
+ * run, in the run's own empty directory, and the Writes, granted by bare name, each making one file there (a check
+ * that reads the run's new paths, file_exists, is proven on them). The record holds what became of each call, from the run's trace, and fails
  * where that moves. The run is what runPlan builds: a key that is no key of Anthropic's; the run's own home, config
  * and temporary directories; an environment of PATH and those alone; publishing, scaffolds and real servers off; and
  * the whole eval under macOS's sandbox-exec (NO_NETWORK): no connection but to the stand-in's port, no local socket
@@ -271,7 +272,7 @@ function standIn(hold = false, git = {}, markers = {}) {
  * @param {{ bin: string, port: number, root: string, plugin: string, report: string }} o
  */
 export function runPlan({ bin, port, root, plugin, report }) {
-  const args = ["-p", NO_NETWORK(port, root), bin, "plugin", "eval", plugin, "--no-publish", "--no-scaffold", "--mocks", "record", "--json", report, "--report", join(dirname(report), "report.html"), "--output-dir", join(dirname(report), "results"), "--runs", "1", "--ablation", "none", "--threshold", "0", "--trust-plugin", "--allow-tools", `Bash(${NEVER}:*)`, "--keep-temp", "-j", "4"];
+  const args = ["-p", NO_NETWORK(port, root), bin, "plugin", "eval", plugin, "--no-publish", "--no-scaffold", "--mocks", "record", "--json", report, "--report", join(dirname(report), "report.html"), "--output-dir", join(dirname(report), "results"), "--runs", "1", "--ablation", "none", "--threshold", "0", "--trust-plugin", "--allow-tools", `Bash(${NEVER}:*),Write`, "--keep-temp", "-j", "4"];
   const env = {
     PATH: safePath(),
     HOME: join(root, "home"),
@@ -303,7 +304,7 @@ export function pluginFiles(work) {
   for (const [ref, checks] of work) {
     const name = `r${String(cases.size).padStart(3, "0")}`;
     cases.set(name, ref);
-    files[`evals/${name}/prompt.md`] = `---\nmax_turns: ${REFERENCES[ref].calls.length + 3}\nruns: 1\nallowed_tools: ["Read", "Glob", "Agent", "Bash(${NEVER}:*)"]\n---\n\nselftest reference ${ref}\n`;
+    files[`evals/${name}/prompt.md`] = `---\nmax_turns: ${REFERENCES[ref].calls.length + 3}\nruns: 1\nallowed_tools: ["Read", "Glob", "Agent", "Write", "Bash(${NEVER}:*)"]\n---\n\nselftest reference ${ref}\n`;
     for (const id of checks) files[`evals/${name}/graders/${id}.md`] = graderFile(CHECKS[id].grader);
   }
   return { files, cases };
