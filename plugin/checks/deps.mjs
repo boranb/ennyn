@@ -33,6 +33,7 @@ import { isUtf8 } from "node:buffer";
 import { posix } from "node:path";
 import { matchAny } from "../core/glob.mjs";
 import { brings } from "./ci.mjs";
+import { machineFault } from "../core/git.mjs";
 import { t, tShown } from "../core/i18n.mjs";
 
 /**
@@ -736,7 +737,8 @@ export function registryResolver(npmrc) {
  * `.npmrc` beside the lock names no registry or leaves one key on the way open (`noResolvedNone`,
  * `noResolvedUser`: the lines that decide it are printed) and no `resolved` in a version 1 lock, which npm fills in
  * from whatever registry it is set to (`noResolvedV1`). Said: an entry inside a dependency's tarball (`bundled`,
- * fetched by nobody) and an `.npmrc` beside the lock that could not be read.
+ * fetched by nobody) and an `.npmrc` beside the lock that could not be read; every key said and why: `test/deps.test.mjs`
+ * "deps said".
  * @param {LockEntry} e @param {DepsRule} rule
  * @param {{ lockDir?: string, registry?: { url: string, user?: string } | { reason: Reason }, link?: boolean }} [opts]
  * @returns {{ listed: LockEntry } | { sourced: LockEntry, sealed: boolean } | { inside: string, tarball: boolean } | { refuse: "unlisted" | "git" | "mismatch", reason: Reason } | { said: Reason }}
@@ -752,8 +754,9 @@ export function judgeEntry(e, rule, { lockDir = "", registry = { reason: { key: 
     return "refuse" in j ? { ...j, reason: { key: "specSources", vars: { spec: shownSource(e.spec.raw ?? "") }, inner: j.reason } } : j;
   }
   if (e.odd) return { refuse: "unlisted", reason: e.odd.kind === "from" ? { key: "fromNoIntegrity" } : { key: "odd", vars: { field: e.odd.field, kind: e.odd.kind } } };
+  // An entry under one that carries its own npm-shrinkwrap.json is judged as any other: npm fetches its resolved when
+  // that tarball holds no such file, with npm 10.9.9 (not by a test: no record); the carrier itself is said (depsMessages).
   if (e.bundled && !link) return { said: { key: "bundled" } };
-  if (e.wrapped && !link) return { said: { key: "shrinkwrap" } };
   const form = e.resolved !== null && rule.sources.includes(e.resolved) ? sourceForm(e.resolved) : null;
   if (form) return { sourced: e, sealed: form === "tarball" || (form === "path" && !link && TARBALL.test(/** @type {string} */ (e.resolved))) };
   if (link) {
@@ -851,7 +854,8 @@ function followLinks(paths, kinds) {
  * A lock's new entries and links judged (judgeEntry), the registry for an entry with no resolved URL from
  * `registryFor` (asked only for such an entry), and a path inside the repository asked of the index (`kinds`):
  * it holds what the commit holds there only when the index tracks it and no symbolic link or submodule is on the
- * way; with no `kinds`, not asked. The hook and `ennyn deps` read one judgment.
+ * way; with no `kinds`, not asked. An index read that fails is said for a fault of the machine (machineFault) and
+ * refuses every path inside otherwise. The hook and `ennyn deps` read one judgment.
  * @param {LockEntry[]} entries @param {LockEntry[]} links @param {DepsRule} rule
  * @param {{ lockDir: string, registryFor: (name: string) => { url: string, user?: string } | { reason: Reason }, kinds?: (paths: string[]) => Map<string, { kind: string, link?: string, target?: string | null, rest?: string }> }} opts
  */
@@ -872,11 +876,14 @@ export function judgeLock(entries, links, rule, { lockDir, registryFor, kinds })
   let held = null;
   /** @type {Reason | null} */
   let heldUnread = null;
+  /** The index read failed for a reason no fault of the machine explains: the commit's content may pick it (a NUL in a path, a name past the argument limit), so every path inside is refused (principle 7). */
+  let picked = false;
   if (kinds && insides.length) {
     try {
       held = followLinks([...new Set(insides)], kinds);
     } catch (e) {
       heldUnread = { key: "indexUnread", vars: { error: String(/** @type {Error & { stderr?: unknown }} */ (e).stderr || /** @type {Error} */ (e).message).trim().split("\n")[0] } };
+      picked = !machineFault(e);
     }
   }
   for (const [entry, j] of judged) {
@@ -888,6 +895,7 @@ export function judgeLock(entries, links, rule, { lockDir, registryFor, kinds })
       if (j.sealed && !entry.spec) sealed.push(entry);
     } else if ("refuse" in j) refused[j.refuse].push({ entry, reason: j.reason });
     else if ("said" in j) unread.push({ entry, reason: j.said, part: "all" });
+    else if (j.inside !== "" && heldUnread && picked) refused.unlisted.push({ entry, reason: heldUnread });
     else if (j.inside !== "" && heldUnread) unread.push({ entry, reason: heldUnread, part: "all" });
     else {
       const at = j.inside === "" || !held ? { kind: "tracked" } : (held.get(j.inside) ?? { kind: "absent" });
@@ -896,6 +904,15 @@ export function judgeLock(entries, links, rule, { lockDir, registryFor, kinds })
       else if (at.via) unread.push({ entry, reason: { key: "symlinkInside", vars: { from, link: shownSource(at.via) } }, part: "all" });
       else if (j.tarball) unread.push({ entry, reason: { key: "inRepo" }, part: "all" });
     }
+  }
+  // A package flagged as carrying its own npm-shrinkwrap.json: npm installs what that file names under it. Said when
+  // the package is a listed registry's tarball or a sources entry, whose sealed tarball holds the file; refused when it
+  // is a tarball or folder inside the repository, where npm install writes no such flag and npm ci 10.9.9 fetched what
+  // the file named (not by a test: no record).
+  for (const [entry, j] of judged) {
+    if (!entry.shrinkwrap || entry.spec) continue;
+    if ("listed" in j || "sourced" in j) unread.push({ entry, reason: { key: "shrinkwrap" }, part: "all" });
+    else if ("inside" in j && !refused.unlisted.some((x) => x.entry === entry)) refused.unlisted.push({ entry, reason: { key: "shrinkwrapInside", vars: { from: shownSource(entry.resolved ?? "") } } });
   }
   return { judged, listed, sealed, refused, unread };
 }
@@ -1430,9 +1447,8 @@ export async function depsMessages(versions, rule, lang, { now = Date.now(), bes
     const lockDir = dirOf(path);
     const links = newEntries(staged.links, lost ? [] : (headLock?.links ?? []));
     const { judged, listed, sealed, refused, unread: saidHere } = judgeLock([...fresh, ...specs], links, rule, { lockDir, registryFor: (name) => resolverFor(lockDir)(name), kinds });
-    // An entry that carries its own npm-shrinkwrap.json: what npm installs under it is that file's, unmeasured.
     /** @type {{ entry: LockEntry, reason: Reason, part: "all" | "age" | "adoption" }[]} */
-    let unread = [...saidHere, ...fresh.filter((e) => e.shrinkwrap).map((entry) => ({ entry, reason: { key: "shrinkwrap" }, part: /** @type {const} */ ("all") }))];
+    let unread = [...saidHere];
     const proven = (/** @type {LockEntry} */ e) => {
       const j = judged.get(e);
       return j && "listed" in j ? j.listed : e;
