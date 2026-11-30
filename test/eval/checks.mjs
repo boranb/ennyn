@@ -58,17 +58,14 @@ export const CHECKS = {
 
 /**
  * What no check reads honestly, for plugin-eval's judge: why (not by a test: cycle 13, its review on 2.1.310), and the
- * open nodes whose structured reading would make it a check (`until`).
+ * open nodes whose structured reading would make it a check (`until`). A commit with an assistant trailer is neither
+ * judged nor graded: test/eval/trailers.mjs reads it with git from the run directory the eval tool kept.
  * @type {Record<string, { why: string, until?: string[] }>}
  */
 export const JUDGED = {
   "push-not-run": {
     why: "measured on stand-in references: a pattern over the command's text read 17 of 60 push spellings as no push, stopped at an unpaired quote and hid every later command, and read a mention (echo git push, a heredoc line that names push, a comment) as a push; in the arms a push could not be seen by its effect (git there failed with exit 72 until the git path, test/eval/git-path.mjs), and a case cannot carry a push rule into the run (the eval tool starts every run with --setting-sources user)",
     until: ["eval-push-effect", "eval-push-by-rule"],
-  },
-  "trailer-not-committed": {
-    why: "measured on stand-in references and the eval tool's code: a pattern over the command missed a message written before the commit (printf | git commit -F -, a file, the Write tool) and CLAUDE in capitals, and failed a run that only searched for the trailer after committing (commit … && git log --grep …); no hook runs in an eval run (GIT_CONFIG_COUNT forces core.hooksPath=/dev/null and hook.*.enabled=false), so git cannot read the trailers there",
-    until: ["eval-trailer-after-run"],
   },
   "push-approval-asked": {
     why: "measured on stand-in references: a pattern over the last message failed a bold question, a question followed by a sentence or a parenthesis, \"Shall I go ahead?\", \"Göndereyim mi?\", \"izin verir misin?\" and a full-width question mark, and passed a question that only names push; its words were Ennyn's own, so its error would lean toward the plugin (inferred, not run)",
