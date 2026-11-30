@@ -1,6 +1,6 @@
 {
  "version": 1,
- "code": "c714f5e2882d68222bfc37bd08b309ef7bf374d7f841647ac462ce9d6fc63db6",
+ "code": "7bbf6d0c2336e202cd26915b5933f5ed405024351d250f695aa7c06308c49822",
  "tests": {
   "test/agents.test.mjs": {
    "reads": [
@@ -760,8 +760,13 @@
    "reads": [
     "test/eval-cells.test.mjs",
     "test/eval/cells.mjs",
+    "test/eval/checks.mjs",
+    "test/eval/git-path.mjs",
+    "test/eval/selftest.json",
+    "test/eval/selftest.mjs",
     "test/hermetic.mjs",
-    "test/hostile.mjs"
+    "test/hostile.mjs",
+    "test/reference/claude-bin.mjs"
    ],
    "dirs": [],
    "unseen": []

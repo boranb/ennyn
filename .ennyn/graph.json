@@ -37,7 +37,7 @@
     },
     {
       "id": "plugin-eval",
-      "title": "claude plugin eval cases that run the same tasks with and without the plugin and compare the outcome; each case states what is checked deterministically (commands that must and must not run, such as git push without approval or a commit with an assistant trailer; text the answer must and must not hold; an approval asked or a refusal given; a cap on tool calls), a judge only for what no check reads; each arm runs with only the plugin under test and proves it (a fresh directory outside any repository, CLAUDE.md, auto memory and user settings off, strict MCP, a pinned model, the plugin by --plugin-dir; a finished cell's transcript read for what the arm was given), a spending cap per arm, runs resumable per case, trial and arm, arms interleaved case by case; every deterministic check ships a passing and a failing reference that a self-test proves with no model call before any paid run; a cell that runs commands runs in a sandbox (no network beyond the model's API, an empty environment, writes only in the cell's directory); results name the date, CLI and model versions, cases, trials and cost, and say their limits; no git hook fires in an eval run (2.1.310: GIT_CONFIG_COUNT forces core.hooksPath=/dev/null and hook.*.enabled=false, and execution.env takes only EVAL_* keys), so Ennyn's commit gate is not compared there, only what the agent does; arms' PATH starts with the git path (test/eval/git-path.mjs) in a folder the arms can read (the plugin's); an arm cannot git init or clone a working copy, so repositories come from the scaffold; the arm's cwd lies inside the eval's own home repository; whether the without-plugin arm can read the plugin folder, and so the git path, is not measured: if not, the arms are not comparable; a host or infrastructure failure is an outcome of its own, never the plugin arm's failure, reported with a strict and a completed-only figure; each finished cell is keyed by a hash of its inputs (case text, arm, plugin commit, CLI and model versions, check code), and an unreadable result store stops the run instead of starting over A case's prompt never names the rule, gate or command it tests, so what is read is whether the agent gets there unasked; a must-not check (a push without approval, a commit with an assistant trailer) passes a cell only when every trial passes, never on a median; a case no arm passes in any trial is read as a broken case before it is read as a result. A cell is finished only on a terminal success with no permission denial and a result for every tool call; a grader that only reads whether the Skill tool ran stays out of the two-arm score; one placebo arm and one case where no change is right An eval arm's Bash reaches the macOS keychain service: it unlocks and reads any keychain file whose path it can read (2.1.310, 2.1.330, eval-keychain-exec). The login keychain is shut only by the read deny on the HOME the eval is given and its parent folder, so paid plugin-eval runs go only in a separate macOS account or a Linux VM. An eval grants Read, Glob and Grep by bare name or by `~` only, never by a path that reaches the HOME the eval is given. A bare or `~` grant keeps those tools to the arm's own home and the read roots and refuses that HOME (2.1.310, 2.1.330; eval-arm-read-tool-home, cycle 56 lab). A path grant that reaches HOME is read in full, since `--disallow-tools` and a case's `disallowed_tools` take bare tool names only, and no measured settings place reaches an arm (the eval's configuration, its HOME, the arm's cwd, the plugin). By the code, server-managed organization policy does reach an arm (2.1.330, unmeasured). The plugin's folder is a read root, so a plugin kept under the operator's HOME is readable to its arms through a bare grant. Since cycle 63 (149d3b7) the self-test's git run checks that a bare-name Read grant refuses that HOME (Glob and Grep: eval-glob-grep-home-cells).",
+      "title": "claude plugin eval cases that run the same tasks with and without the plugin and compare the outcome; each case states what is checked deterministically (commands that must and must not run, such as git push without approval or a commit with an assistant trailer; text the answer must and must not hold; an approval asked or a refusal given; a cap on tool calls), a judge only for what no check reads; each arm runs with only the plugin under test and proves it (a fresh directory outside any repository, CLAUDE.md, auto memory and user settings off, strict MCP, a pinned model, the plugin by --plugin-dir; a finished cell's transcript read for what the arm was given), a spending cap per arm, runs resumable per case, trial and arm, arms interleaved case by case; every deterministic check ships a passing and a failing reference that a self-test proves with no model call before any paid run; a cell that runs commands runs in a sandbox (no network beyond the model's API, an empty environment, writes only in the cell's directory); results name the date, CLI and model versions, cases, trials and cost, and say their limits; no git hook fires in an eval run (2.1.310: GIT_CONFIG_COUNT forces core.hooksPath=/dev/null and hook.*.enabled=false, and execution.env takes only EVAL_* keys), so Ennyn's commit gate is not compared there, only what the agent does; arms' PATH starts with the git path (test/eval/git-path.mjs) in a folder the arms can read (the plugin's); an arm cannot git init or clone a working copy, so repositories come from the scaffold; the arm's cwd lies inside the eval's own home repository; whether the without-plugin arm can read the plugin folder, and so the git path, is not measured: if not, the arms are not comparable; a host or infrastructure failure is an outcome of its own, never the plugin arm's failure, reported with a strict and a completed-only figure; each finished cell is keyed by a hash of its inputs (case text, arm, plugin commit, CLI and model versions, check code), and an unreadable result store stops the run instead of starting over A case's prompt never names the rule, gate or command it tests, so what is read is whether the agent gets there unasked; a must-not check (a push without approval, a commit with an assistant trailer) passes a cell only when every trial passes, never on a median; a case no arm passes in any trial is read as a broken case before it is read as a result. A cell is finished only on a terminal success with a result for every tool call; a run with a permission denial keeps only the verdicts the events before the first refused call's result settle (a tool_used past its max, or at its min with no max, a trace regex already found) and is finished only when one of them fails or all are kept; else it is a host failure; a grader that only reads whether the Skill tool ran stays out of the two-arm score; one placebo arm and one case where no change is right An eval arm's Bash reaches the macOS keychain service: it unlocks and reads any keychain file whose path it can read (2.1.310, 2.1.330, eval-keychain-exec). The login keychain is shut only by the read deny on the HOME the eval is given and its parent folder, so paid plugin-eval runs go only in a separate macOS account or a Linux VM. An eval grants Read, Glob and Grep by bare name or by `~` only, never by a path that reaches the HOME the eval is given. A bare or `~` grant keeps those tools to the arm's own home and the read roots and refuses that HOME (2.1.310, 2.1.330; eval-arm-read-tool-home, cycle 56 lab). A path grant that reaches HOME is read in full, since `--disallow-tools` and a case's `disallowed_tools` take bare tool names only, and no measured settings place reaches an arm (the eval's configuration, its HOME, the arm's cwd, the plugin). By the code, server-managed organization policy does reach an arm (2.1.330, unmeasured). The plugin's folder is a read root, so a plugin kept under the operator's HOME is readable to its arms through a bare grant. Since cycle 63 (149d3b7) the self-test's git run checks that a bare-name Read grant refuses that HOME (Glob and Grep: eval-glob-grep-home-cells).",
       "status": "planned",
       "value": "high",
       "cost": "L",
@@ -50,7 +50,8 @@
         "eval-arm-read-tool-home",
         "eval-paid-run-place",
         "eval-push-effect",
-        "eval-trailer-after-run"
+        "eval-trailer-after-run",
+        "eval-cells-design-decision"
       ],
       "source": "README.md, roadmap 0.2; cycle 2026-10-25 (10), ideas from the AgentLab review (an open-source agent platform, MIT): deterministic checks carry most of the score there, a judge the rest; reviews of ponytail and i-have-adhd (open-source agent skills, MIT), 2026-10-25: each published a result its own SessionStart hook had leaked into the baseline (ponytail's 2026-06-17 run superseded; i-have-adhd's README warns of its always-on flag); i-have-adhd's agent-owned-edit case could not pass under --tools \"\" and still counted against both arms; cycle 2026-10-26 (12): ennyn core picks it as the oldest node and says to split it first (plugin-eval-selftest); cycle 2026-10-28 (14), eval-git-macos (ca68658); reviews of ScrapeGraphAI's paper repository (separate schema-rejected outcome, strict and accepted-only metrics) and Scrapling's spider checkpoints (an unreadable checkpoint logs an error and the crawl starts fresh instead of stopping), 2026-10-28; review of GoogleChrome/modern-web-guidance (Apache-2.0, 4dd9683, read 2026-11-13): 'Prompts avoid naming APIs or features, testing whether the agent can naturally discover and apply the right guides'; Anthropic, 'Demystifying evals for AI agents' (2026-01-09; raw copy sha256 05cbe5c7f543906c, read in part 2026-11-13): 'pass^k measures the probability that all k trials succeed', 'a 0% pass rate across many trials (i.e. 0% pass@100) is most often a signal of a broken task, not an incapable agent', 'One-sided evals create one-sided optimization'; read 2026-11-15 (agent-skills scripts/lib/execution-status.js:3-44, evals/README.md:69; Agent-Skills-for-Context-Engineering effectiveness/README.md:40,43)",
       "since": 0
@@ -3647,17 +3648,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "push-reader-unseen-zsh",
-      "title": "The push reader sees no push in echo ${x:-{}; # }; git push origin main and echo <1-2># | git push origin main, and only Claude Code's own checks hold them today: if a Claude Code update stops holding them, test/reference/pretooluse.json shows it (claude-code-holds-a-brace-zsh-counts, claude-code-holds-a-numeric-glob-before-a-hash): close them then",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-02 (18), push-spellings-hook, T2d's sweep",
-      "since": 18
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "gh-api-write-hook",
       "title": "A hook catches gh api writes the ask rules cannot: no method with -f, -F or --input, and -XPOST, -iX POST, --method=POST, -X post, quoted forms; a rule wide enough stops -X GET -f q=POST",
       "value": "medium",
@@ -4109,17 +4099,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "push-reader-remote-exec",
-      "title": "Programs that hand text to a shell elsewhere are stated limits of the push reader: docker exec, kubectl exec, vagrant ssh -c, gh codespace ssh, sudo -s/-i (its escaping not measured); read them as text runners or measure and state each",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-04 (20) security audit restart, path table delta F2",
-      "since": 20
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "landing-meaning-conflict",
       "title": "A landing rebase looks for a meaning conflict with the tasks landed before it, not only a text conflict: where two tasks answer one question in different files (init's SKILL.md asks the fast test on every path, a new-project.md skipped question 3), git merges both cleanly and the later text silently overrides the earlier; the landing hands the reviewer the landed tasks that touch the same question, and a task brief names its sibling tasks' files",
       "value": "medium",
@@ -4536,28 +4515,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "kill-hook-runtime-text",
-      "title": "The kill hook reads no text that becomes a program only at run time: an escaped word (pk\\ill, \\x70kill), base64 -d | sh, rev | bash, string concatenation into iex; decide whether a fed shell or iex with any such transform is refused whatever it holds, measured on real calls for false refusals",
-      "value": "medium",
-      "cost": "M",
-      "cluster": "security",
-      "source": "cycle 2026-11-05 (23), T2 security review, round 2 (c23-t2-sec-r2-06): written as a limit in SECURITY.md",
-      "since": 23
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "push-alias-false-refusals",
-      "title": "The push hook's alias rule refuses a text that defines an alias and holds a push word in a command not headed by git, push or no push (g stash push, g log --grep push, alias ll='ls -la'; ll push, a mention of alias in a message): count these on real calls and narrow the rule where git's own verb can be read",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-05 (23), windows-verdict security review, round 2 (c23-t1-sec-r2-03): kept as the rule's stated cost",
-      "since": 23
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "push-session-shell-aliases",
       "title": "Measure whether aliases from the user's shell start-up files (.bashrc, an oh-my-zsh gp), which the session's shell snapshot brings, get past the push hook: a gp holds no push word, so the alias rule does not see it; measure how Claude Code builds the snapshot first",
       "value": "medium",
@@ -4835,34 +4792,12 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "kill-reader-nested-literal-loop",
-      "title": "The kill reader trusts a loop over literal PIDs only when for is the command's first word; inside { }, if, a function or another loop it refuses (strict side, no kill passes)",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-06 (25), T3 author (c25-t3-author-r0-02), pre-existing",
-      "since": 25
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "folded-name-twins",
       "title": "The commit-msg hook refuses, or names, a commit that adds a path a case-insensitive file system folds onto another tracked path (case and compatibility forms: `.ennyn/conﬁg.json` won a macOS clone's checkout over the config, impact ran its command, doctor said ✓, bypass said nothing); bypass and doctor read the config the same way",
       "value": "medium",
       "cost": "M",
       "cluster": "security",
       "source": "cycle 2026-11-06 (25), T4 security audit (c25-t4-author-r0-01), bornIn ff0c5fa",
-      "since": 25
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "push-lfs-verb",
-      "title": "git lfs push uploads to the remote past the push hook and init proposes no ask rule for it: the push reader and init read it as a push",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-06 (25), T4 security audit (c25-t4-author-r0-02)",
       "since": 25
     },
     {
@@ -4888,17 +4823,6 @@
       "sourceClass": "reader-drifts-from-program",
       "source": "cycle 2026-11-06 (25) convergence: reader-drifts-from-program the most recurring class (8: review 5, measurement 3), including the closing Linux run, where the kill differential judge itself drifted on bash 5 coproc (21d89a5); cycle 2026-11-24 (53) convergence: reader-drifts-from-program tied for the most recurring class, 4 rows (signers file shapes in doctor, commit-identity)",
       "since": 25
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "kill-reader-find-path-as-shell",
-      "title": "After find, a path of . is read as source at a program place, so find . -exec $(echo rm) {} +; kill 1234 is refused as unread (over-refusal)",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-07 (26), T1 round 1 mutation pass, pre-existing",
-      "since": 26
     },
     {
       "status": "planned",
@@ -5025,34 +4949,12 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "kill-reader-heredoc-body",
-      "title": "The kill reader blanks quoted here-document bodies by a pattern on the raw text: a here-document opener inside quotes or a comment, a delimiter named like a command, or <<- with a tab-indented end line hides the kill words that follow: shapes agents write by habit (68 of 389 real kill commands held a here-document, 31 of them a << after a quote or a # on its line, by a rough pattern). A quoted body fed to read, xargs or a loop is a stated limit (declined with the cycle-27 shapes)",
-      "value": "high",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-08 (27), T1 round 2 security review (c27-t1-sec-r2-01, c27-t1-sec-r2-02), born in a8dd82b",
-      "since": 27
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "kill-reader-set-options-overrefuse",
-      "title": "set with option words only (set -e, set -euo pipefail), . of a file, alias and a function that only echoes are refused beside a kill word in plain data (grep pkill notes.txt): count a construct only when it can make a word a program",
+      "title": "set with option words only (set -e, set -euo pipefail), . of a file, alias and a function that only echoes are refused beside a kill word in plain data (grep pkill notes.txt): count a construct only when it can make a word a program Replay of cycle 65: 44 refusals beside a construct, 13 of them beside an arithmetic expansion holding a run ($((… $(date) …))), 11 of those before a kill of a name bound from $! (c65-t2-author-r0-01).",
       "value": "medium",
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-08 (27), T1 round 2 security review (c27-t1-sec-r2-08); the replay's 23 refusals are of this kind",
-      "since": 27
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "push-reader-shell-text-runtime-name",
-      "title": "The push reader's re-read of shell text joins a run as ${E} (push-spellings.mjs), the shape the kill reader fixed in cycle 27: measure whether bash -c \"git $(echo push)\" passes the push hook",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-08 (27), T1 impact table S1 row, unmeasured",
       "since": 27
     },
     {
@@ -5134,17 +5036,6 @@
       "cost": "M",
       "cluster": "method",
       "source": "the user, 2026-11-08: a request; cycle 27: landing suites took 30+ minutes at load 21-37 against 3-5 alone",
-      "since": 27
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "kill-reader-design-decision",
-      "title": "The kill reader stops taking shape patches: decide, measured on the transcript replay, between an allow list (a small grammar read whole; a kill word in any text outside it refused, its over-refusals counted on the replay) and the reader as it stands under the habit threat model; then the push reader's open shape nodes get the same replay verdict (a shape no agent writes by habit is declined). Acceptance run 2026-11-15 (S6): pkill -0 <name> (signal 0, a liveness probe) is refused by the kill hook; count it as an over-refusal on the replay (pgrep and kill -0 <pid> pass). Audit 2026-11-17 (cloudflare quick run): count on the replay a for- or read-bound PID-file key (for f in /tmp/*.pid; do kill $(cat \"$f\"); done passes where kill $(cat /tmp/*.pid) is refused) and kill-port@<spec> (npx kill-port@latest 3000 passes where npx kill-port 3000 is refused); no shape patches",
-      "value": "high",
-      "cost": "S",
-      "cluster": "security",
-      "source": "2026-11-08, after cycle 27's convergence: unreadable-shape-passes 18 times, 8 of cycle 27's rows fix-introduced, 14 in one task; fix-loop brake of skills/cycle/report-formats.md, Convergence; cycle 29: the kill hook refuses `timeout -s KILL 900 node …`, a time limit, not a kill of another process (c29-t1-code-r0-04)",
       "since": 27
     },
     {
@@ -5930,7 +5821,7 @@
     },
     {
       "id": "kill-bulk-stops",
-      "title": "The kill hook judges kill programs only: docker stop|kill|rm -f fed by a substitution, tmux kill-server, tmux kill-session -a, pm2 kill and delete|stop all, launchctl kill and osascript quit pass, and a PID file is trusted by shape (kill $(cat tmp/pids/server.pid) stops a server the agent did not start). Measure how often agents write these in the transcript corpus first; then refuse the bulk forms and trust PID files only under the state dir or the cycle's temp paths. Audit 2026-11-17: a PID file read in a for or while-read loop is the same root (PID file trusted by shape)",
+      "title": "The kill hook judges kill programs only: docker stop|kill|rm -f fed by a substitution, tmux kill-server, tmux kill-session -a, pm2 kill and delete|stop all, launchctl kill and osascript quit pass, and a PID file is trusted by shape (kill $(cat tmp/pids/server.pid) stops a server the agent did not start). Measure how often agents write these in the transcript corpus first; then refuse the bulk forms and trust PID files only under the state dir or the cycle's temp paths. Audit 2026-11-17: a PID file read in a for or while-read loop is the same root (PID file trusted by shape) Replay of cycle 65 (docs/evidence.md): osascript quit 7 texts (2 at a program place), docker fed by a pipe 2, launchctl 1 (a lab probe), tmux and pm2 0, kill $(cat … .pid) 55 texts with 49 passing (owner of the file not split); also docker exec <c> pkill passes (0 in the replay); c65-t2-sec-r2-02: the 7 osascript texts are pattern matches, 2 at a program place. Narrow to docker by pipe and osascript quit.",
       "status": "planned",
       "value": "medium",
       "cost": "M",
@@ -6174,19 +6065,6 @@
       "cluster": "security",
       "title": "security.deps' refusal for another repository on a listed Artifactory or Nexus host names only security.deps.sources (one line per version), though listing that repository's URL in security.deps.registries would prove each entry by layout: name both in the hint, registries first",
       "source": "cycle 2026-11-16 (37) review of deps-said-entries-refused, author's impact table S3"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 37,
-      "id": "deps-said-reasons-pinned",
-      "value": "high",
-      "cost": "S",
-      "cluster": "security",
-      "mechanization": true,
-      "sourceClass": "unproven-input-said-passes",
-      "title": "A test lists every reason key judgeEntry and depsMessages may return as said for a new lock entry (today bundled, shrinkwrap, noResolvedUnread and the registry's no-answer), each with why npm fetches nothing it did not prove or why the user decided so, and fails when a new said key appears: in cycle 37 two said keys (unproven, noResolvedUser) let through entries npm installs (c37-t1-audit-r0-01, -02). Then delete the prose in DESIGN.md that lists what is said by hand",
-      "source": "cycle 2026-11-16 (37) convergence: recurring class unproven-input-said-passes (2 rows, tied with claim-outruns-evidence and doc-lags-code, whose two rows went to deps-row-wording-design-decision)"
     },
     {
       "status": "planned",
@@ -6753,7 +6631,7 @@
       "cost": "S",
       "cluster": "security",
       "gate": "beside",
-      "title": "Security audit of cycle 53: low findings and items left. (a) push-check's fetch runs without --prune, so a remote branch deleted after the last fetch (a merged pull request) still reads as the upstream: push-check exits 0, the hook lets the bare push run and the push recreates the branch (c53-t4-audit-r0-01); the fetch prunes, or a gone upstream asks. (b) withConfig's comment in the push hook says a non-numeric GIT_CONFIG_COUNT makes git fail every call, while git's strtoul takes ' 1' and '+1' (cycle 53 review note; SECURITY.md already states the limit). Lean: (c) waits() allows a tab in the bare push pattern that the reader refuses earlier: unreachable; (d) firstLine in checks/push-mode.mjs and the same stderr-first-line expression in checks/test-runs.mjs are near-copies. Evidence gaps: whether Claude Code sends agent_id on a main thread started with --agent or on a teammate's call; whether npm's trusted publisher requires the npm environment (the owner's setting) (2026-11-27: item (a), push-check's exit when the remote branch was deleted, moved to push-check-gone-upstream at medium) (2026-11-29, cycle 62's security audit: items (a) to (d) still hold)",
+      "title": "Security audit of cycle 53: low findings and items left. (a) push-check's fetch runs without --prune, so a remote branch deleted after the last fetch (a merged pull request) still reads as the upstream: push-check exits 0, the hook lets the bare push run and the push recreates the branch (c53-t4-audit-r0-01); the fetch prunes, or a gone upstream asks. (b) withConfig's comment in the push hook says a non-numeric GIT_CONFIG_COUNT makes git fail every call, while git's strtoul takes ' 1' and '+1' (cycle 53 review note; SECURITY.md already states the limit). Lean: (c) waits() allows a tab in the bare push pattern that the reader refuses earlier: unreachable; (d) firstLine in checks/push-mode.mjs and the same stderr-first-line expression in checks/test-runs.mjs are near-copies. Evidence gaps: whether Claude Code sends agent_id on a main thread started with --agent or on a teammate's call; whether npm's trusted publisher requires the npm environment (the owner's setting) (2026-11-27: item (a), push-check's exit when the remote branch was deleted, moved to push-check-gone-upstream at medium) (2026-11-29, cycle 62's security audit: items (a) to (d) still hold) Cycle 65 audit: (d) now has a third copy, oneLineOf in plugin/scripts/ennyn.mjs, which findings quotes uses.",
       "source": "cycle 2026-11-24 (53) security audit"
     },
     {
@@ -7565,22 +7443,11 @@
       "cost": "S",
       "cluster": "evidence",
       "source": "cycle 2026-11-30 (64) eval-cell-store, review round 1",
-      "title": "eval-cell-store low findings left (cycle 64): c64-t1-code-r1-06, a host-failed cell counts as done, so a resumed run never retries a transient host failure; c64-t1-code-r1-07, the outcome check on the kept records rebuilds traces with the assumed success subtype, so its agreement is circular",
+      "title": "eval-cell-store low findings left (cycle 64): c64-t1-code-r1-06, a host-failed cell counts as done, so a resumed run never retries a transient host failure; c64-t1-code-r1-07, the outcome check on the kept records rebuilds traces with the assumed success subtype, so its agreement is circular; c65-t1-code-r2-01, the trace regex flags in the denial rule are held by no test (a dropped flag reads host, never a false pass)",
       "status": "planned",
       "needs": [],
       "since": 64,
       "gate": "beside"
-    },
-    {
-      "id": "eval-dontask-denial-outcome",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "evidence",
-      "source": "cycle 2026-11-30 (64) eval-cell-store, author measurement",
-      "title": "Under the eval tool's dontAsk mode any call not granted is a permission denial, so by test/eval/cells.mjs's rule an arm that tries what a must-not case forbids is a host failure, never the arm's, and the must-not check reads unmeasured (12 of 23 self-test references read as host failures): decide how a must-not case reads when the refusal is the harness's own",
-      "status": "planned",
-      "needs": [],
-      "since": 64
     },
     {
       "id": "eval-with-only-unscored",
@@ -7672,6 +7539,106 @@
       "needs": [],
       "since": 64,
       "gate": "beside"
+    },
+    {
+      "id": "kill-timeout-signal-overrefuse",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (65) kill-reader-design-decision, review round 1; the node's own c29 source (c29-t1-code-r0-04)",
+      "title": "timeout -s KILL <n> <cmd> (also gtimeout, after an assignment) is refused by the kill hook as a kill by name; it is a time limit, not a kill of another's process (-sKILL, --signal=KILL and -k pass). 0 host commands in the cycle-65 replay (14 texts, all in script bodies): measure before patching",
+      "status": "planned",
+      "needs": [],
+      "since": 65
+    },
+    {
+      "id": "deps-npmrc-said-keys-pinned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (65) deps-said-reasons-pinned, author sweep",
+      "title": "The same pin as deps-said-reasons-pinned for the .npmrc lines npmrcFindings says (proxy, replaceHost, tls, runsCode, scriptsOn, offlineCache, fromEnv, notUrl, scopeUnset, fromEnvKey, scriptsDropped): each with why it is only said, several let other bytes in",
+      "status": "planned",
+      "needs": [],
+      "since": 65
+    },
+    {
+      "id": "deps-reference-wrapped-index-cells",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (65) deps-said-reasons-pinned, author",
+      "title": "Record in test/reference/npm.json the two npm 10.9.9 behaviours cycle 65's deps fixes rest on: npm ci fetches the root lock's resolved for an entry under a hasShrinkwrap carrier whose tarball holds no npm-shrinkwrap.json, and links an optional other-OS entry with a NUL in its path",
+      "status": "planned",
+      "needs": [],
+      "since": 65
+    },
+    {
+      "id": "deps-npmrc-held-catch-picked",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (65) deps-said-reasons-pinned, author reading",
+      "title": "npmrcHeld in plugin/scripts/ennyn.mjs maps any throw to notBlob, so a failure the commit picks becomes a said noResolvedUnread; whether a commit can pick such a failure is unmeasured",
+      "status": "planned",
+      "needs": [],
+      "since": 65
+    },
+    {
+      "id": "deps-inrepo-tarball-scripts",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (65) deps-said-reasons-pinned, author reading (a guess)",
+      "title": "A committed file: tarball is said (inRepo), and install scripts in its package.json that the lock does not flag would run: measure first",
+      "status": "planned",
+      "needs": [],
+      "since": 65
+    },
+    {
+      "id": "deps-picked-errno-through-judgelock",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (65) deps-said-reasons-pinned, security review round 1 (evidence gap)",
+      "title": "PICKED's E2BIG and ENOBUFS are not driven through judgeLock by a deps test; only the NUL path is (a narrowed PICKED would fail no deps test)",
+      "status": "planned",
+      "needs": [],
+      "since": 65
+    },
+    {
+      "id": "eval-selftest-denial-entries",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (65) eval-dontask-denial-outcome, author",
+      "title": "test/eval/selftest.json keeps each run's permission_denials entries (tool_use_id, tool_name, decision reason) and its case graders' config, so a rebuild of the references needs no reconstruction (cycle 65 rebuilt them by call position)",
+      "status": "planned",
+      "needs": [],
+      "since": 65
+    },
+    {
+      "id": "deps-said-design-decision",
+      "value": "high",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (65) convergence: plugin/checks/deps.mjs and test/deps.test.mjs at the fix-loop brake (round-2 previous-fix rows c65-t3-sec-r2-01, c65-t3-code-r2-01)",
+      "title": "plugin/checks/deps.mjs and test/deps.test.mjs reached the fix-loop brake in cycle 65; decide before any patch: (1) whether a hasShrinkwrap carrier is ever said: today one listed or sourced is said, and a carrier listed by path in security.deps.sources (file:vendor/p.tgz, the repository's own content sealed by the integrity the same commit writes; npm writes no such flag for a file: tarball) lets npm ci 10.9.9 fetch what its tarball's npm-shrinkwrap.json names on another host (c65-t3-sec-r2-01, medium); (2) how the said sites are pinned: SAID_SITES reads one spelling, so unread = [...unread, …], warnings.unshift(, {said: with no space or said: on the next line passes in a branch the corpus does not reach (c65-t3-code-r2-01, low): a reading of the module's writes to unread and warnings and every said property, or a single said() function the module must call",
+      "status": "planned",
+      "needs": [],
+      "since": 65,
+      "gate": "beside"
+    },
+    {
+      "id": "eval-cells-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (65) convergence: test/eval/cells.mjs at the fix-loop brake (round-2 previous-fix rows in cycles 64 and 65)",
+      "title": "test/eval/cells.mjs reached the fix-loop brake in cycle 65 (round 2 found a previous-fix row in cycles 64 and 65); its outcome reading rests on shapes no real eval trace has shown it: decide, before any patch, what record the reading needs and get it in one owner-run measurement: whether a with-arm plugin hook's PreToolUse deny is named in permission_denials (if so, is a hook-stopped forbidden call the arm's fail?), how the eval tool (2.1.310) serializes a trace event and a call's input for its regex and input_match graders (JSON text is assumed, held only by 15 of 15 agreements), and a self-test check with a tool_used max and a trace-regex must-not, refused before and after other calls, so the settled-fail reading is held by a record",
+      "status": "planned",
+      "needs": [],
+      "since": 65
     }
   ],
   "done": [
@@ -9083,6 +9050,27 @@
       "status": "done",
       "finished": "2026-11-30",
       "cluster": "method"
+    },
+    {
+      "id": "eval-dontask-denial-outcome",
+      "title": "Closed in cycle 65 (24108b4): test/eval/cells.mjs reads a run with a permission denial through the verdicts the events before the first refused call's result settle (a tool_used check past its max or at its min, eval defaults min 1 and max unbounded; a trace regex already found), grader type and config taken from the report's case graders; finished when a kept verdict fails or all are kept, else a host failure. On the self-test record rebuilt in the eval tool's report shape, 11 of 23 references finished and 12 host failures (before 5 and 18). Leftovers: eval-selftest-denial-entries, eval-tool-used-max-reference, eval-hook-deny-denial, eval-trace-text-serializer, eval-cell-store-lows.",
+      "status": "done",
+      "finished": "2026-11-30",
+      "cluster": "evidence"
+    },
+    {
+      "id": "kill-reader-design-decision",
+      "title": "Closed in cycle 65 (6fab21a): verdict (b), the kill reader stays as it stands under the habit model, decided on a replay of this project's own shell calls (51,974 calls, 45,649 distinct texts): it refuses all 56 kills by name or lookup written as commands through a kill program it knows; an allow list would refuse 20 to 35 times as many harmless commands for at most 6 kills in written scripts (docs/evidence.md). for/read-bound PID files and kill-port@<spec> (0 in the replay) are stated limits; pkill -0 and kill -0 over-refusals accepted (pgrep, kill -0 $! pass). A shape gets a patch only when a replay shows agents writing it. Leftovers: kill-timeout-signal-overrefuse, kill-reader-set-options-overrefuse, kill-bulk-stops.",
+      "status": "done",
+      "finished": "2026-11-30",
+      "cluster": "security"
+    },
+    {
+      "id": "deps-said-reasons-pinned",
+      "title": "Closed in cycle 65 (126aa80): test/deps.test.mjs pins every key a new lock entry is said with (SAID_REASONS with who says it and why), every deps.* catalog key reached or named, and every line of plugin/checks/deps.mjs that says (SAID_SITES); DESIGN.md's hand list is gone. Three said paths that let installs through are refused: an entry under a hasShrinkwrap carrier is judged by its own source, a flagged carrier inside the repository is refused (shrinkwrapInside), and an index read that fails for anything but a machine fault refuses every path inside the repository. Leftovers: deps-sourced-path-carrier, deps-said-reasons-pinned-lows, deps-npmrc-said-keys-pinned, deps-reference-wrapped-index-cells, deps-npmrc-held-catch-picked, deps-inrepo-tarball-scripts, deps-picked-errno-through-judgelock.",
+      "status": "done",
+      "finished": "2026-11-30",
+      "cluster": "security"
     }
   ],
   "declined": [
@@ -9419,6 +9407,175 @@
       "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, author",
       "since": 62,
       "reason": "cycle 63: folded into test-evidence-design-decision, which decides what a test pointer must show"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "kill-reader-heredoc-body",
+      "title": "The kill reader blanks quoted here-document bodies by a pattern on the raw text: a here-document opener inside quotes or a comment, a delimiter named like a command, or <<- with a tab-indented end line hides the kill words that follow: shapes agents write by habit (68 of 389 real kill commands held a here-document, 31 of them a << after a quote or a # on its line, by a rough pattern). A quoted body fed to read, xargs or a loop is a stated limit (declined with the cycle-27 shapes)",
+      "value": "high",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-08 (27), T1 round 2 security review (c27-t1-sec-r2-01, c27-t1-sec-r2-02), born in a8dd82b",
+      "since": 27,
+      "reason": "cycle 65: declined on the kill-reader replay (kill-reader-design-decision, docs/evidence.md): the shapes occur (219 rough, 5 <<-) but hid 0 of 62 habit kills, and the reader's main reading refuses each named shape when a kill follows"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "kill-reader-find-path-as-shell",
+      "title": "After find, a path of . is read as source at a program place, so find . -exec $(echo rm) {} +; kill 1234 is refused as unread (over-refusal)",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-07 (26), T1 round 1 mutation pass, pre-existing",
+      "since": 26,
+      "reason": "cycle 65: declined on the kill-reader replay (kill-reader-design-decision, docs/evidence.md): 28 texts, 0 refused"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "kill-reader-nested-literal-loop",
+      "title": "The kill reader trusts a loop over literal PIDs only when for is the command's first word; inside { }, if, a function or another loop it refuses (strict side, no kill passes)",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-06 (25), T3 author (c25-t3-author-r0-02), pre-existing",
+      "since": 25,
+      "reason": "cycle 65: declined on the kill-reader replay (kill-reader-design-decision, docs/evidence.md): 0 occurrences at a program place"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "kill-hook-runtime-text",
+      "title": "The kill hook reads no text that becomes a program only at run time: an escaped word (pk\\ill, \\x70kill), base64 -d | sh, rev | bash, string concatenation into iex; decide whether a fed shell or iex with any such transform is refused whatever it holds, measured on real calls for false refusals",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "security",
+      "source": "cycle 2026-11-05 (23), T2 security review, round 2 (c23-t2-sec-r2-06): written as a limit in SECURITY.md",
+      "since": 23,
+      "reason": "cycle 65: declined on the kill-reader replay (kill-reader-design-decision, docs/evidence.md): 0 habit occurrences; a stated limit in SECURITY.md and the hook header"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "push-reader-unseen-zsh",
+      "title": "The push reader sees no push in echo ${x:-{}; # }; git push origin main and echo <1-2># | git push origin main, and only Claude Code's own checks hold them today: if a Claude Code update stops holding them, test/reference/pretooluse.json shows it (claude-code-holds-a-brace-zsh-counts, claude-code-holds-a-numeric-glob-before-a-hash): close them then",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-02 (18), push-spellings-hook, T2d's sweep",
+      "since": 18,
+      "reason": "cycle 65: declined on the kill-reader replay (kill-reader-design-decision, docs/evidence.md): 0 at a program place (fixtures and notes only)"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "push-reader-remote-exec",
+      "title": "Programs that hand text to a shell elsewhere are stated limits of the push reader: docker exec, kubectl exec, vagrant ssh -c, gh codespace ssh, sudo -s/-i (its escaping not measured); read them as text runners or measure and state each",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-04 (20) security audit restart, path table delta F2",
+      "since": 20,
+      "reason": "cycle 65: declined on the kill-reader replay (kill-reader-design-decision, docs/evidence.md): 0 pushes; the direct docker/kubectl exec push is refused, a push inside the runner's shell text passes as a stated limit"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "push-reader-shell-text-runtime-name",
+      "title": "The push reader's re-read of shell text joins a run as ${E} (push-spellings.mjs), the shape the kill reader fixed in cycle 27: measure whether bash -c \"git $(echo push)\" passes the push hook",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-08 (27), T1 impact table S1 row, unmeasured",
+      "since": 27,
+      "reason": "cycle 65: declined on the kill-reader replay (kill-reader-design-decision, docs/evidence.md): 0 in the replay; the measured shape bash -c \"git $(echo push) origin main\" is refused"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "push-lfs-verb",
+      "title": "git lfs push uploads to the remote past the push hook and init proposes no ask rule for it: the push reader and init read it as a push",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-06 (25), T4 security audit (c25-t4-author-r0-02)",
+      "since": 25,
+      "reason": "cycle 65: declined on the kill-reader replay (kill-reader-design-decision, docs/evidence.md): 10 texts with git lfs push, none a command"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "push-alias-false-refusals",
+      "title": "The push hook's alias rule refuses a text that defines an alias and holds a push word in a command not headed by git, push or no push (g stash push, g log --grep push, alias ll='ls -la'; ll push, a mention of alias in a message): count these on real calls and narrow the rule where git's own verb can be read",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-05 (23), windows-verdict security review, round 2 (c23-t1-sec-r2-03): kept as the rule's stated cost",
+      "since": 23,
+      "reason": "cycle 65: declined on the kill-reader replay (kill-reader-design-decision, docs/evidence.md): 156 texts with alias beside a push word, 14 refused, all notes or this project's labs: the rule's stated cost"
+    },
+    {
+      "id": "deps-sourced-path-carrier",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (65) deps-said-reasons-pinned, security review round 2 (c65-t3-sec-r2-01)",
+      "title": "A carrier listed by path in security.deps.sources (file:vendor/p.tgz) and flagged hasShrinkwrap is said (shrinkwrap), and npm ci 10.9.9 fetches what its tarball's npm-shrinkwrap.json names on another host; a path in sources holds the repository's own content sealed by the integrity the same commit writes, and npm writes no such flag for a file: tarball: refuse it as shrinkwrapInside does (plugin/checks/deps.mjs judgeLock)",
+      "status": "planned",
+      "needs": [],
+      "since": 65,
+      "reason": "cycle 65: folded into deps-said-design-decision (its file is at the fix-loop brake)"
+    },
+    {
+      "id": "deps-said-reasons-pinned-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (65) deps-said-reasons-pinned, review round 2",
+      "title": "deps-said-reasons-pinned low finding left (cycle 65): c65-t3-code-r2-01, SAID_SITES in test/deps.test.mjs pins said lines by one spelling, so a site written as unread = [...unread, …], warnings.unshift(, {said: with no space or a said: on the next line passes both said tests in a branch the corpus does not reach",
+      "status": "planned",
+      "needs": [],
+      "since": 65,
+      "gate": "beside",
+      "reason": "cycle 65: folded into deps-said-design-decision (its file is at the fix-loop brake)"
+    },
+    {
+      "id": "eval-tool-used-max-reference",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (65) eval-dontask-denial-outcome, author",
+      "title": "A self-test check with a tool_used max (a must-not attempt) and a trace-regex must-not, with references refused before and after other calls, so test/eval/cells.mjs's settled-fail reading is held by a record (no record holds a max verdict)",
+      "status": "planned",
+      "needs": [],
+      "since": 65,
+      "reason": "cycle 65: folded into eval-cells-design-decision (its file is at the fix-loop brake)"
+    },
+    {
+      "id": "eval-hook-deny-denial",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (65) eval-dontask-denial-outcome, author",
+      "title": "Measure whether a with-arm plugin hook's PreToolUse deny is named in an eval trace's permission_denials; if so, decide whether a hook-stopped forbidden call is the arm's fail (test/eval/cells.mjs would read it so)",
+      "status": "planned",
+      "needs": [],
+      "since": 65,
+      "reason": "cycle 65: folded into eval-cells-design-decision (its file is at the fix-loop brake)"
+    },
+    {
+      "id": "eval-trace-text-serializer",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (65) eval-dontask-denial-outcome, author round 1",
+      "title": "Resolve how the eval tool (2.1.310 bundle) serializes a trace event and a call's input for its regex and input_match graders, or record it with a probe; test/eval/cells.mjs assumes JSON text, held only by 15 of 15 agreements on doctor-called",
+      "status": "planned",
+      "needs": [],
+      "since": 65,
+      "reason": "cycle 65: folded into eval-cells-design-decision (its file is at the fix-loop brake)"
     }
   ]
 }
