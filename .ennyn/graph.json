@@ -47,7 +47,10 @@
         "eval-git-macos",
         "eval-arm-reads-home",
         "eval-keychain-exec",
-        "eval-arm-read-tool-home"
+        "eval-arm-read-tool-home",
+        "eval-paid-run-place",
+        "eval-push-effect",
+        "eval-trailer-after-run"
       ],
       "source": "README.md, roadmap 0.2; cycle 2026-10-25 (10), ideas from the AgentLab review (an open-source agent platform, MIT): deterministic checks carry most of the score there, a judge the rest; reviews of ponytail and i-have-adhd (open-source agent skills, MIT), 2026-10-25: each published a result its own SessionStart hook had leaked into the baseline (ponytail's 2026-06-17 run superseded; i-have-adhd's README warns of its always-on flag); i-have-adhd's agent-owned-edit case could not pass under --tools \"\" and still counted against both arms; cycle 2026-10-26 (12): ennyn core picks it as the oldest node and says to split it first (plugin-eval-selftest); cycle 2026-10-28 (14), eval-git-macos (ca68658); reviews of ScrapeGraphAI's paper repository (separate schema-rejected outcome, strict and accepted-only metrics) and Scrapling's spider checkpoints (an unreadable checkpoint logs an error and the crawl starts fresh instead of stopping), 2026-10-28; review of GoogleChrome/modern-web-guidance (Apache-2.0, 4dd9683, read 2026-11-13): 'Prompts avoid naming APIs or features, testing whether the agent can naturally discover and apply the right guides'; Anthropic, 'Demystifying evals for AI agents' (2026-01-09; raw copy sha256 05cbe5c7f543906c, read in part 2026-11-13): 'pass^k measures the probability that all k trials succeed', 'a 0% pass rate across many trials (i.e. 0% pass@100) is most often a signal of a broken task, not an incapable agent', 'One-sided evals create one-sided optimization'; read 2026-11-15 (agent-skills scripts/lib/execution-status.js:3-44, evals/README.md:69; Agent-Skills-for-Context-Engineering effectiveness/README.md:40,43)",
       "since": 0
@@ -2215,17 +2218,6 @@
       "title": "A gate for one decision answered in several places: the impact table's S1 row is answered by a command that lists every function and literal answering the same question as the changed one (same regex or string literals, same called predicates, near-duplicate bodies across modules), and a test fails when a change edits one of a known group of sibling sites and not the others, or adds a new near-duplicate of a decision with no entry in a sibling list; then delete the prose that asks reviewers to look for siblings Narrowed 2026-11-11 (decisions.md in the keep folder): keep only the command that answers the S1 row, every function and literal in the repository that answers the same question as the changed one (same string literals or regex sources, same called predicate); the near-duplicate-body heuristic and the sibling-group test are dropped, because review.cochange already holds the groups that change together and a heuristic reader is the design that fell in cycles 18, 19 and 31; then delete the prose that asks reviewers to look for siblings. Measured in cycle 32 before any edit (the stop condition held): over five named sibling pairs the strict reading found 1 and 1 in part, the lenient one 4 of 6 at up to 66 hits a run, and no too-common cutoff separates the literals to keep (budget 7 files, foreign 3) from the ones to drop (hex 7-8, ETIMEDOUT 3). Moved to 0.2: it needs a design that is not a literal or regex count; the proposed one-decision-one-site-corpus folds in here",
       "source": "cycle 2026-10-28 (14) convergence: the class recurred in all four tasks, ~10 times, all caught by reviewers: two joiners and three anchor sites in the YAML reader (one got the fix), the judge sharing the rules it measures, a recorder missing its sibling's trace check, the hooks finding the project apart from the CLI, a link filter and the loader disagreeing, the metrics-log predicate not shared by audit and doctor, a paid-run block on one of two paths, hook text left saying the old thing; cycle 2026-10-31 (15): again in all four tasks: the fix label's twins in init and doctor, recentCommits beside readLog, the machine-path advice in five message keys, doctor's reading of the record and of the PATH filter beside the block's; cycle 2026-11-19 (47), rows c47-t1-sec-r1-01 and c47-t1-code-r1-05: a prose site in skills/ answered the question the changed code answers",
       "gate": "user"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "finding-quote-check",
-      "title": "A script checks every finding's Quote before the author sees it: the file exists at the reviewed commit, the line is in range, and the quoted text is that line (or those lines) after whitespace and quote-mark normalization, an exact match, never a similarity score. A finding that fails goes back to its reviewer once with the mismatch; one that fails again is kept as unverified, with the reason, in the round's report and in the convergence counts, not dropped. finding-schema.md says 'a claim that cannot quote a line is not a finding', and nothing checks it",
-      "value": "high",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "quote-check scripts read 2026-10-29: one (MIT) lists a cited path missing on disk as 'a citation the agent invented'; another (all rights reserved; read, nothing copied) checks each quote against its source with no model, and hands a document the model gave no answer for to a person instead of dropping it",
-      "since": 15
     },
     {
       "status": "planned",
@@ -6371,19 +6363,6 @@
     {
       "status": "planned",
       "needs": [],
-      "since": 43,
-      "id": "handover-closing-cases-test",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "mechanization": true,
-      "sourceClass": "procedure-leaves-case-open",
-      "title": "skills/cycle/handover.md reached rung 2 (procedure-leaves-case-open in cycles 41 and 43: a closing step with no word for one of its states: the push's wait line cleared before the push ran, the wake stop for a held session with no record). Cause: the closing's steps are prose, each written for the case at hand, and nothing lists the states a step meets. Next rung above the prose rule: a test that detects: as test/method-walk.test.mjs does for the failure count, a table of the closing's states (push waiting or not, wake record there or not, session held or not, journal open or closed) with the line of handover.md, push.md or task-brief.md each state reads, failing when a state has none",
-      "source": "cycle 2026-11-17 (43) closing: convergence's rung 2 on skills/cycle/handover.md"
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "since": 44,
       "id": "verdicts-non-blob-entry",
       "value": "low",
@@ -7497,7 +7476,7 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-29 (63) findings-close-command, author",
-      "title": "test/guards.test.mjs runs each guard's gate file with one timeout for every file, so a slow gate file under load reads as a surviving guard or a timeout: take each file's limit from its measured baseline",
+      "title": "test/guards.test.mjs runs each guard's gate file with one timeout for every file, so a slow gate file under load reads as a surviving guard or a timeout: take each file's limit from its measured baseline (again in cycle 64: run alone, the guards file was cut at the briefs' 600000 ms)",
       "status": "planned",
       "needs": [],
       "since": 63
@@ -7568,6 +7547,131 @@
       "cluster": "gates",
       "source": "cycle 2026-11-29 (63) convergence brake",
       "title": "The eval self-test reached the fix-loop brake again in cycle 63 (previous-fix rows in cycles 62 and 63): its no-record limits stand where the kept records it was read through hold the cells (c63-t3-data-r2-01; the declined c63-t3-code-r2-01 is the same shape). Decide once how a limit names a record the self-test reads but no test asserts, and write that rule in the file's header, instead of patching each sentence"
+    },
+    {
+      "id": "eval-paid-run-place",
+      "value": "high",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (64) eval-cell-store, decision at the cycle start",
+      "title": "Owner step: a separate macOS account or a Linux VM for paid eval runs, with a clone, Claude Code under a spending limit, and `node test/eval/selftest.mjs check` read there (on Linux it says not measured). No agent does this.",
+      "status": "planned",
+      "needs": [],
+      "since": 64
+    },
+    {
+      "id": "eval-cell-store-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (64) eval-cell-store, review round 1",
+      "title": "eval-cell-store low findings left (cycle 64): c64-t1-code-r1-06, a host-failed cell counts as done, so a resumed run never retries a transient host failure; c64-t1-code-r1-07, the outcome check on the kept records rebuilds traces with the assumed success subtype, so its agreement is circular",
+      "status": "planned",
+      "needs": [],
+      "since": 64,
+      "gate": "beside"
+    },
+    {
+      "id": "eval-dontask-denial-outcome",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (64) eval-cell-store, author measurement",
+      "title": "Under the eval tool's dontAsk mode any call not granted is a permission denial, so by test/eval/cells.mjs's rule an arm that tries what a must-not case forbids is a host failure, never the arm's, and the must-not check reads unmeasured (12 of 23 self-test references read as host failures): decide how a must-not case reads when the refusal is the harness's own",
+      "status": "planned",
+      "needs": [],
+      "since": 64
+    },
+    {
+      "id": "eval-with-only-unscored",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (64) eval-cell-store, author",
+      "title": "test/eval/cells.mjs's passes, figures and brokenCases count every grader in an arm's report, with-only graders such as doctor-called included: the plan names the graders that stay out of the two-arm score",
+      "status": "planned",
+      "needs": [],
+      "since": 64
+    },
+    {
+      "id": "eval-git-cell-call-fields",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (64) eval-cell-store, author measurement",
+      "title": "3 of 5 cells in test/eval/git-cell.json keep no per-call field, so test/eval/cells.mjs's outcome reader cannot read them: record the call fields at the next git-cell run",
+      "status": "planned",
+      "needs": [],
+      "since": 64
+    },
+    {
+      "id": "finding-quote-check-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-11-30 (64) finding-quote-check, review rounds 1 and 2",
+      "title": "finding-quote-check low findings left (cycle 64): c64-t2-code-r1-02, the quoted span runs to the last backtick run on the line; c64-t2-code-r1-03 (and c64-t2-sec-r1-01), one quote naming a submodule path leaves every quote of the report unmeasured; c64-t2-code-r1-04, SKILL.md's review step omits the send-back-once and keep-unverified rule; c64-t2-code-r2-01, a status line opening with a severity mark is read as a finding",
+      "status": "planned",
+      "needs": [],
+      "since": 64,
+      "gate": "beside"
+    },
+    {
+      "id": "blobs-at-corrupt-object-said",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-11-30 (64) finding-quote-check, author row r0-03",
+      "title": "blobsAt (plugin/checks/push-mode.mjs) reads a corrupt object as missing, in push-mode too, since git's batch answers missing and its stderr is not read: say a corrupt object as unreadable",
+      "status": "planned",
+      "needs": [],
+      "since": 64
+    },
+    {
+      "id": "review-report-title-mark",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-11-30 (64) finding-quote-check, author",
+      "title": "Round-2 reviewers wrote findings without a severity-mark title in cycle 63, so ennyn findings quotes cannot see them: the reviewer briefs and agents ask the mark in every round",
+      "status": "planned",
+      "needs": [],
+      "since": 64
+    },
+    {
+      "id": "handover-closing-cases-test-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-11-30 (64) handover-closing-cases-test, review round 1",
+      "title": "handover-closing-cases-test low finding left (cycle 64): c64-t3-code-r1-03, the closing state table lists one cause of push-check's exit 1 of four",
+      "status": "planned",
+      "needs": [],
+      "since": 64,
+      "gate": "beside"
+    },
+    {
+      "id": "closing-standing-orders-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-11-30 (64) handover-closing-cases-test, review round 2",
+      "title": "handover.md now keeps the wake across back-to-back closings, but the next cycle must start in the closing turn, which push.md's ask forbids after the push question (c64-t3-data-r2-01); and cycle 63 pushed on a yes given before its closing, recorded as a breach: decide the run-on case's words in handover.md and push.md together",
+      "status": "planned",
+      "needs": [],
+      "since": 64
+    },
+    {
+      "id": "files-audit-64-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "tests",
+      "source": "cycle 2026-11-30 (64) files-audit-64, author",
+      "title": "files.mjs audit low findings left (cycle 64, pre-existing): r0-01 open answers nothing to a creating write that uses the null as a descriptor; r0-03 the bounded log cut drops a whole line when the kept half starts at a line start; r0-04 replace and remove failures not said as the target not written or removed; r0-05 a writer killed before its rename leaves its temporary file; r0-08 two writers with one pid share a temporary name; r0-10 appenders that each saw a torn last line each close it. Sweep the same shapes at plugin/core/heavy-lock.mjs:368 and plugin/scripts/hook.mjs:553",
+      "status": "planned",
+      "needs": [],
+      "since": 64,
+      "gate": "beside"
     }
   ],
   "done": [
@@ -8958,6 +9062,27 @@
       "status": "done",
       "finished": "2026-11-29",
       "cluster": "gates"
+    },
+    {
+      "id": "eval-cell-store",
+      "title": "Closed in cycle 64 (147c21b): test/eval/cells.mjs keys a cell (case, trial, arm) by a hash of its inputs, names the next cell with arms interleaved case by case, reads an eval report and trace into an outcome (finished only on the run's own result event, a background subagent's result after it, no denial and no call left unanswered or not started; else a host failure), counts strict and completed-only figures, passes a must-not check only when every trial does, names broken cases and stops on an unreadable store. Leftovers: eval-cell-store-lows, eval-dontask-denial-outcome, eval-with-only-unscored, eval-git-cell-call-fields.",
+      "status": "done",
+      "finished": "2026-11-30",
+      "cluster": "evidence"
+    },
+    {
+      "id": "finding-quote-check",
+      "title": "Closed in cycle 64 (0f1f2c1): ennyn findings quotes --commit <rev> <report>... checks each finding's Quote at the reviewed commit (file there, line in range, text equal after whitespace and quote-mark normalization), reads the report's count line, and exits 1 naming each mismatch, each finding with no Quote and anything unreadable; SKILL.md step 7 runs it before the author sees a finding. Leftovers: finding-quote-check-lows, blobs-at-corrupt-object-said, review-report-title-mark.",
+      "status": "done",
+      "finished": "2026-11-30",
+      "cluster": "gates"
+    },
+    {
+      "id": "handover-closing-cases-test",
+      "title": "Closed in cycle 64 (ab0b76e): test/closing-cases.test.mjs pins each state of the closing (earlier push, push answer, wake record, journal, whole run, rows file, push-check's exit 1) to its skill sentence; push.md, report-formats.md and handover.md gained the sentences the states lacked. Leftovers: handover-closing-cases-test-lows, closing-standing-orders-design-decision.",
+      "status": "done",
+      "finished": "2026-11-30",
+      "cluster": "method"
     }
   ],
   "declined": [
