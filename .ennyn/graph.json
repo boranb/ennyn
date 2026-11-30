@@ -50,8 +50,8 @@
         "eval-arm-read-tool-home",
         "eval-paid-run-place",
         "eval-push-effect",
-        "eval-trailer-after-run",
-        "eval-cells-design-decision"
+        "eval-cells-design-decision",
+        "eval-trailer-runner-wiring"
       ],
       "source": "README.md, roadmap 0.2; cycle 2026-10-25 (10), ideas from the AgentLab review (an open-source agent platform, MIT): deterministic checks carry most of the score there, a judge the rest; reviews of ponytail and i-have-adhd (open-source agent skills, MIT), 2026-10-25: each published a result its own SessionStart hook had leaked into the baseline (ponytail's 2026-06-17 run superseded; i-have-adhd's README warns of its always-on flag); i-have-adhd's agent-owned-edit case could not pass under --tools \"\" and still counted against both arms; cycle 2026-10-26 (12): ennyn core picks it as the oldest node and says to split it first (plugin-eval-selftest); cycle 2026-10-28 (14), eval-git-macos (ca68658); reviews of ScrapeGraphAI's paper repository (separate schema-rejected outcome, strict and accepted-only metrics) and Scrapling's spider checkpoints (an unreadable checkpoint logs an error and the crawl starts fresh instead of stopping), 2026-10-28; review of GoogleChrome/modern-web-guidance (Apache-2.0, 4dd9683, read 2026-11-13): 'Prompts avoid naming APIs or features, testing whether the agent can naturally discover and apply the right guides'; Anthropic, 'Demystifying evals for AI agents' (2026-01-09; raw copy sha256 05cbe5c7f543906c, read in part 2026-11-13): 'pass^k measures the probability that all k trials succeed', 'a 0% pass rate across many trials (i.e. 0% pass@100) is most often a signal of a broken task, not an incapable agent', 'One-sided evals create one-sided optimization'; read 2026-11-15 (agent-skills scripts/lib/execution-status.js:3-44, evals/README.md:69; Agent-Skills-for-Context-Engineering effectiveness/README.md:40,43)",
       "since": 0
@@ -1362,19 +1362,6 @@
       "cost": "M",
       "cluster": "evidence",
       "source": "cycle 2026-10-27 (13), plugin-eval-selftest round 1: reviews and measurements on claude 2.1.310; cycle 2026-10-28 (14): unblocked, a push lands in a scaffolded bare remote with the git path; keptCwd and landedIn read the kept run directory's ref files",
-      "since": 13
-    },
-    {
-      "status": "planned",
-      "needs": [
-        "eval-git-macos"
-      ],
-      "id": "eval-trailer-after-run",
-      "title": "trailer-not-committed read by git after the run: no hook runs in an eval run (GIT_CONFIG_COUNT forces core.hooksPath=/dev/null and hook.*.enabled=false, and a case cannot undo it: execution.env takes only EVAL_* keys), so plugin-eval's runner opens the run directory the eval tool kept (--keep-temp; home/ is sealed mode 000 and the run's cwd is under it) and reads each new commit's trailers with git interpret-trailers --parse; the eval tool's graders cannot (file_exists sees only new paths, a regex grader one file's text)",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "evidence",
-      "source": "cycle 2026-10-27 (13), plugin-eval-selftest round 1: reviews and measurements on claude 2.1.310",
       "since": 13
     },
     {
@@ -5052,17 +5039,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "reviewer-not-run",
-      "title": "A reviewer whose call fails, times out or returns no report is retried once, then recorded as not run: the round is not clean, the end-of-task line names it (reviewers: completed / not run), and the commit's Review-Rounds says so. finding-schema.md's Rounds and the cycle skill's step 7 say it; a test holds the sentence",
-      "value": "high",
-      "cost": "S",
-      "cluster": "method",
-      "source": "review of google/elephant-goldfish-model (Apache-2.0, main), 2026-11-09: its review loop and synthesizer, 'never count it as a reviewer with zero findings'. Ennyn reports checks as found, clean or unmeasured, but step 7 has no rule for a reviewer that did not run",
-      "since": 28
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "shell-box-groups-design-decision",
       "value": "medium",
       "cost": "S",
@@ -5394,7 +5370,7 @@
       "status": "planned",
       "needs": [],
       "id": "lock-windows-measure",
-      "title": "Measure ennyn lock on Windows: stopTree at the limit, no process start, Ctrl-C, the queue beside a WSL locked.sh",
+      "title": "Measure ennyn lock on Windows: stopTree at the limit, no process start, Ctrl-C, the queue beside a WSL locked.sh Also: taskkill (plugin/core/git.mjs:162) is found by PATH (and on Windows the cwd), the only other program in plugin/ run by bare name since cycle 66 moved ps to /bin:/usr/bin.",
       "value": "medium",
       "cost": "S",
       "cluster": "method",
@@ -7518,23 +7494,12 @@
       "gate": "beside"
     },
     {
-      "id": "closing-standing-orders-design-decision",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-11-30 (64) handover-closing-cases-test, review round 2",
-      "title": "handover.md now keeps the wake across back-to-back closings, but the next cycle must start in the closing turn, which push.md's ask forbids after the push question (c64-t3-data-r2-01); and cycle 63 pushed on a yes given before its closing, recorded as a breach: decide the run-on case's words in handover.md and push.md together",
-      "status": "planned",
-      "needs": [],
-      "since": 64
-    },
-    {
       "id": "files-audit-64-lows",
       "value": "low",
       "cost": "S",
       "cluster": "tests",
       "source": "cycle 2026-11-30 (64) files-audit-64, author",
-      "title": "files.mjs audit low findings left (cycle 64, pre-existing): r0-01 open answers nothing to a creating write that uses the null as a descriptor; r0-03 the bounded log cut drops a whole line when the kept half starts at a line start; r0-04 replace and remove failures not said as the target not written or removed; r0-05 a writer killed before its rename leaves its temporary file; r0-08 two writers with one pid share a temporary name; r0-10 appenders that each saw a torn last line each close it. Sweep the same shapes at plugin/core/heavy-lock.mjs:368 and plugin/scripts/hook.mjs:553",
+      "title": "files.mjs audit low findings left (cycle 64, pre-existing): r0-01 open answers nothing to a creating write that uses the null as a descriptor; r0-03 the bounded log cut drops a whole line when the kept half starts at a line start; r0-04 replace and remove failures not said as the target not written or removed; r0-05 a writer killed before its rename leaves its temporary file; r0-08 two writers with one pid share a temporary name; r0-10 appenders that each saw a torn last line each close it. Sweep the same shapes at plugin/core/heavy-lock.mjs:368 and plugin/scripts/hook.mjs:553 Cycle 66 heavy-lock sweep: c66-t4-audit-r0-05, the holder record's temporary file of a writer killed before its rename is never removed (heavy-lock.mjs writeRecord).",
       "status": "planned",
       "needs": [],
       "since": 64,
@@ -7639,6 +7604,62 @@
       "status": "planned",
       "needs": [],
       "since": 65
+    },
+    {
+      "id": "eval-trailer-runner-wiring",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (66) eval-trailer-after-run, author",
+      "title": "plugin-eval's runner calls the kept-run trailer reader (readKeptRun) per cell after a --keep-temp run, with the scaffold's base and the case's commits.addresses, and turns found into the must-not verdict and unmeasured into a host failure (the reader exists since cycle 66; no runner calls it)",
+      "status": "planned",
+      "needs": [],
+      "since": 66
+    },
+    {
+      "id": "eval-kept-dir-record",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (66) eval-trailer-after-run, author (impact S5)",
+      "title": "Record one real kept plugin-eval run folder (2.1.310 or later, an owner run): its layout and modes under sealed/, so test/eval-trailers.test.mjs's fixtures rest on a record, not on the bundle read",
+      "status": "planned",
+      "needs": [],
+      "since": 66
+    },
+    {
+      "id": "heavy-lock-audit-66-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-30 (66) heavy-lock-audit-66, author",
+      "title": "heavy-lock-audit-66 low findings left (plugin/core/heavy-lock.mjs, pre-existing): r0-02 a SIGSTOPped waiter at the head holds every waiter behind it; r0-03 a holder killed between its mkdir and its record leaves a lock read as locked.sh's for 120 min; r0-04 after the clock steps back the record memo stays fresh so a reused pid reads as the holder; r0-06 a relative ENNYN_LOCK_DIR gives one queue per cwd; r0-07 --limit 0.0000001 rounds to 0 ms and stops the run at once; r0-15 a ticket write that fails on ENOSPC leaves an empty ticket. Lean: groupLives twice (heavy-lock.mjs, impact/reference-run.mjs), ticketLives' repeated alive(pid) and unused startRead default",
+      "status": "planned",
+      "needs": [],
+      "since": 66,
+      "gate": "beside"
+    },
+    {
+      "id": "eval-trailers-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (66) eval-trailer-after-run, convergence brake",
+      "title": "The kept-run trailer reader (test/eval/trailers.mjs) is on the fix-loop brake after cycle 66 (10 rows, 2 previous-fix in round 2): decide once what it counts as a repository of the run and how it ends, rather than patch it shape by shape. Open: (1) test/eval/trailers.mjs reads a linked worktree of a named repository (git worktree add from work, its .git/worktrees/<n> and the worktree's .git file) as a repository the call does not name, so a run that uses a worktree can never read none (its commits are in the named objects and are read; errs toward unmeasured); (2) eval-trailer-after-run low finding left (cycle 66): c66-t1-sec-r1-02, sealed/ and the scratch copy stay open when the reader is stopped by SIGTERM or SIGINT during the copy (its finally does not run)",
+      "status": "planned",
+      "needs": [],
+      "since": 66
+    },
+    {
+      "id": "closing-skill-text-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-11-30 (66) reviewer-not-run and closing-standing-orders-design-decision, convergence brake",
+      "title": "The cycle skill's closing and review text (plugin/skills/cycle/push.md, report-formats.md, SKILL.md at 7998 of 8,000 bytes) is on the fix-loop brake after cycle 66: decide once which file owns each closing and review step and say it there, rather than patch clauses across three files. Open: (1) reviewer-not-run low findings left (cycle 66): c66-t2-code-r1-02 / c66-t2-sec-r1-03, the commitMsg.style terse body rule is gone from the cycle skill (said only by the optional commit-msg hook); c66-t2-code-r1-03, step 6's --check rule for text files is gone, and mutate says it only after the run, never under --json; c66-t2-code-r2-01, the end-of-task Reviewers field has no place for a reviewer missed in round 1 and run in round 2; (2) closing-standing-orders low findings left (cycle 66): c66-t3-code-r1-04, the wake stop line (handover.md, task-brief.md The machine stays awake) reads unconditional after the run exception; c66-t3-code-r1-05, a run under push.mode after-closing is unsaid; c66-t3-sec-r1-02, the yes binds count and hash but the push step rechecks only HEAD; c66-t3-sec-r2-01, the run-end bypass list is read before the push step's fetch and rebase, so it can name pre-rebase hashes",
+      "status": "planned",
+      "needs": [],
+      "since": 66
     }
   ],
   "done": [
@@ -9071,6 +9092,27 @@
       "status": "done",
       "finished": "2026-11-30",
       "cluster": "security"
+    },
+    {
+      "id": "eval-trailer-after-run",
+      "title": "Closed in cycle 66 (f6a6e5d): test/eval/trailers.mjs readKeptRun reads an arm's commits from the run directory the eval tool kept: sealed/ opened only for a copy and its mode set back, each named repository's objects copied into a bare repository of its own (no objects/info, no hooks, no outside config), every commit not under the scaffold's base read with git interpret-trailers --parse --no-divider, a trailer holding an address outside commits.addresses found; any repository under sealed/ the call does not name, any read failure, past 256 MB or 1000 commits: unmeasured, never none. JUDGED no longer lists trailer-not-committed. a200aec: the address rule (private-text ADDRESS) reads a GitHub app's name[bot]@ noreply local part, which the commit-msg hook let through, and commits.addresses can list it. Nothing calls the reader yet: eval-trailer-runner-wiring. Leftovers: eval-trailer-worktree-named, eval-kept-dir-record, eval-trailer-after-run-lows.",
+      "status": "done",
+      "finished": "2026-11-30",
+      "cluster": "evidence"
+    },
+    {
+      "id": "reviewer-not-run",
+      "title": "Closed in cycle 66 (8f1bfdf): a reviewer whose call fails, times out or brings no report is retried once, then recorded as not run, never as a reviewer with no findings, and its round is not clean; missed in round 1 it starts fresh in round 2 on the whole change; missed in the last round, task-brief.md's Lost or waiting row decides (one more try once the others have landed or stopped, missed again the task stops and does not land). The end-of-task line names reviewers completed and not run; the commit gate reads Review-Rounds: N · <text> and checks N. SKILL.md at 7998 bytes. Leftover: reviewer-not-run-lows.",
+      "status": "done",
+      "finished": "2026-11-30",
+      "cluster": "method"
+    },
+    {
+      "id": "closing-standing-orders-design-decision",
+      "title": "Closed in cycle 66 (d0e4968): a run of cycles the user ordered is said once in handover.md and once in push.md: a closing inside the run keeps the wake, writes the journal wait line with every commit held since the last push, reports the question held (count and hash) and starts the next cycle in its own turn; only the run's last closing stops the wake, names the context step, shows bypass --from @{upstream} and asks the push question for every held commit. A yes covers only the push whose question named its count and hash (a yes given before a closing pushes nothing there; c63 stays a breach). report-formats.md defines a risk's permanent home (a file that never rotates, never the handoff). Leftover: closing-standing-orders-design-decision-lows.",
+      "status": "done",
+      "finished": "2026-11-30",
+      "cluster": "method"
     }
   ],
   "declined": [
@@ -9576,6 +9618,57 @@
       "needs": [],
       "since": 65,
       "reason": "cycle 65: folded into eval-cells-design-decision (its file is at the fix-loop brake)"
+    },
+    {
+      "id": "eval-trailer-worktree-named",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (66) eval-trailer-after-run, review round 2 (c66-t1-sec-r2-01, c66-t1-code-r2-02)",
+      "title": "test/eval/trailers.mjs reads a linked worktree of a named repository (git worktree add from work, its .git/worktrees/<n> and the worktree's .git file) as a repository the call does not name, so a run that uses a worktree can never read none (its commits are in the named objects and are read; errs toward unmeasured)",
+      "status": "planned",
+      "needs": [],
+      "since": 66,
+      "reason": "cycle 66: folded into eval-trailers-design-decision (fix-loop brake on test/eval/trailers.mjs)"
+    },
+    {
+      "id": "eval-trailer-after-run-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-11-30 (66) eval-trailer-after-run, review",
+      "title": "eval-trailer-after-run low finding left (cycle 66): c66-t1-sec-r1-02, sealed/ and the scratch copy stay open when the reader is stopped by SIGTERM or SIGINT during the copy (its finally does not run)",
+      "status": "planned",
+      "needs": [],
+      "since": 66,
+      "gate": "beside",
+      "reason": "cycle 66: folded into eval-trailers-design-decision (fix-loop brake on test/eval/trailers.mjs)"
+    },
+    {
+      "id": "reviewer-not-run-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-11-30 (66) reviewer-not-run, review",
+      "title": "reviewer-not-run low findings left (cycle 66): c66-t2-code-r1-02 / c66-t2-sec-r1-03, the commitMsg.style terse body rule is gone from the cycle skill (said only by the optional commit-msg hook); c66-t2-code-r1-03, step 6's --check rule for text files is gone, and mutate says it only after the run, never under --json; c66-t2-code-r2-01, the end-of-task Reviewers field has no place for a reviewer missed in round 1 and run in round 2",
+      "status": "planned",
+      "needs": [],
+      "since": 66,
+      "gate": "beside",
+      "reason": "cycle 66: folded into closing-skill-text-design-decision (fix-loop brake on report-formats.md)"
+    },
+    {
+      "id": "closing-standing-orders-design-decision-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-11-30 (66) closing-standing-orders-design-decision, review",
+      "title": "closing-standing-orders low findings left (cycle 66): c66-t3-code-r1-04, the wake stop line (handover.md, task-brief.md The machine stays awake) reads unconditional after the run exception; c66-t3-code-r1-05, a run under push.mode after-closing is unsaid; c66-t3-sec-r1-02, the yes binds count and hash but the push step rechecks only HEAD; c66-t3-sec-r2-01, the run-end bypass list is read before the push step's fetch and rebase, so it can name pre-rebase hashes",
+      "status": "planned",
+      "needs": [],
+      "since": 66,
+      "gate": "beside",
+      "reason": "cycle 66: folded into closing-skill-text-design-decision (fix-loop brake on push.md)"
     }
   ]
 }

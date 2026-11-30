@@ -226,7 +226,8 @@
         "new: hostile fixture values mix shapes so one shape is never alone",
         "new: stall shorter than the bound it tests",
         "new: test checks inclusion where it means the whole",
-        "new: empty literal leaves its type unknown"
+        "new: empty literal leaves its type unknown",
+        "new: pin read through an extraction that can come back empty"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, it holds inside the listed gates only. Named in cycle 5."
     },
@@ -468,7 +469,8 @@
         "new: program runs its words",
         "new: chosen command stored where commands are not read",
         "new: check reads one settings scope of several",
-        "new: hand tokenizer misreads a slash context"
+        "new: hand tokenizer misreads a slash context",
+        "new: call options the kill signal reader cannot read"
       ]
     },
     {
@@ -527,7 +529,8 @@
         "new: new config list not registered with its type check",
         "new: general rule left beside its exception",
         "new: method text contradicts the rule it sits beside",
-        "new: rule handed on in part"
+        "new: rule handed on in part",
+        "new: two rules for one event disagree"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: no gate, it recurred in all four tasks of cycle 15. Named in cycle 14, first seen in cycle 8. Counting cycle 12's two readers of one decision here is this reconstruction's merge."
     },
@@ -829,7 +832,9 @@
         "new: count over memberships read as distinct rows",
         "new: location checked, name inside a foreign tool's directory not",
         "new: assumed event count splits a run",
-        "new: temporary name unique per process id only"
+        "new: temporary name unique per process id only",
+        "new: copy drops what the ancestor walk needs",
+        "new: shared object store read as another repository"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate.",
       "gates": [
@@ -907,7 +912,8 @@
         "new: no-process id passed to a group kill",
         "new: empty variable read as a set value",
         "new: printed node assumed a tree",
-        "new: cyclic node breaks json output"
+        "new: cyclic node breaks json output",
+        "new: repository at the run's cwd cannot be named"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate."
     },
@@ -990,7 +996,8 @@
         "new: commit message over the project's shape limit",
         "new: size limit passed by own edit",
         "new: text limit found only by the gate",
-        "new: gate test added without its guard"
+        "new: gate test added without its guard",
+        "new: meaning cut to fit a size limit"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate."
     },
@@ -1184,7 +1191,8 @@
         "new: ask part left undone",
         "new: requirement partial",
         "new: dead-lock check gated on queue head",
-        "new: oracle corpus cannot hold the known parting it exists for"
+        "new: oracle corpus cannot hold the known parting it exists for",
+        "new: decision reads against its brief"
       ],
       "judged": "Named in cycle 23 by the orchestrator, from the rows that named it."
     },
@@ -1267,7 +1275,10 @@
         "new: removal breaks a repository that borrows its objects",
         "new: pointer not kept by a later rewrite",
         "new: hook pinned to a transient install path",
-        "new: licence notice left out of the distributed copy"
+        "new: licence notice left out of the distributed copy",
+        "new: guard targets text a change removes",
+        "new: rule dropped for room, said only by an optional gate",
+        "new: unrequested rule removal"
       ],
       "judged": "Named in cycle 31 by the orchestrator, from rows of the cycle's delete and lock tasks."
     },
@@ -1326,7 +1337,8 @@
       "nodes": [],
       "linked": [
         "new: remedy text not followable as written",
-        "new: failure said without the path it was for"
+        "new: failure said without the path it was for",
+        "new: failure reason names another cause"
       ],
       "judged": "Named in cycle 37 by the orchestrator, from a round-one correctness row (a hint joining two config lines into one)."
     },
