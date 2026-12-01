@@ -54,6 +54,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { safePath } from "./claude-bin.mjs";
 import { RUNNER_HEAD, ciFindingsOf, clones, holdsRef, localPath, pinnedUses, runFetches, workspaceDir, yamlRead } from "../../plugin/checks/ci.mjs";
 import { git as gitCall } from "../../plugin/core/git.mjs";
 import { shown } from "../../plugin/core/i18n.mjs";
@@ -329,14 +330,20 @@ export function recordText(rec) {
 // ---------------------------------------------------------------------------------------------------------
 // Recording: GitHub's parser, built from its pinned source and run where it can reach nothing.
 
+/**
+ * This process's environment with PATH as safePath reads it, for docker, tar and git: Node looks a program up in the
+ * env's PATH, and a docker, tar or git in a node_modules/.bin that `npm run` puts first would run in its place.
+ */
+const safeEnv = () => ({ ...process.env, PATH: safePath() });
+
 /** @param {string[]} args @param {import("node:child_process").SpawnSyncOptions} [opts] */
-const docker = (args, opts = {}) => spawnSync("docker", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: 15 * 60_000, killSignal: "SIGKILL", ...opts });
+const docker = (args, opts = {}) => spawnSync("docker", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, timeout: 15 * 60_000, killSignal: "SIGKILL", env: safeEnv(), ...opts });
 
 /**
  * A git call of the recorder's, through core/git.mjs: with no GIT_DIR, GIT_WORK_TREE or other variable a hook's
  * environment leaks into it, no prompt, and a time limit. @param {string[]} args @param {string} cwd
  */
-const git = (args, cwd) => gitCall(args, { cwd, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }, walk: true });
+const git = (args, cwd) => gitCall(args, { cwd, env: { ...safeEnv(), GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }, walk: true });
 
 /**
  * The pinned source in `dir`/runner: only the files the build reads, each held to its git id.
@@ -371,7 +378,7 @@ export function readAll(cells) {
   try {
     fetchSource(dir);
     cpSync(PROBE, join(dir, "probe"), { recursive: true });
-    const tar = spawnSync("tar", ["--no-xattrs", "-C", dir, "-cf", "-", "runner", "probe"], { maxBuffer: 256 * 1024 * 1024, env: { ...process.env, COPYFILE_DISABLE: "1" } });
+    const tar = spawnSync("tar", ["--no-xattrs", "-C", dir, "-cf", "-", "runner", "probe"], { maxBuffer: 256 * 1024 * 1024, env: { ...safeEnv(), COPYFILE_DISABLE: "1" } });
     if (tar.status !== 0) throw new Error(`tar: ${String(tar.stderr).trim()}`);
     if (docker(["volume", "create", volume]).status !== 0) throw new Error(`docker volume create ${volume} failed`);
     // Only the restore reaches the network (NuGet, in locked mode); the build and the probe reach nothing. Every

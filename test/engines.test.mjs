@@ -9,8 +9,10 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, dirname, posix, sep } from "node:path";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, dirname, posix, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GIT_FLOOR, git } from "../plugin/core/git.mjs";
 import { DEFAULTS } from "../plugin/core/config.mjs";
@@ -313,4 +315,27 @@ test("engines: no tracked file imports by name a builtin export the Node floor l
   const files = git(["ls-files", "-z"], { cwd: ROOT }).split("\0").filter((f) => /\.[cm]?js$/.test(f) && f !== "test/engines.test.mjs");
   assert.ok(files.includes("test/short.mjs"), "the test files are read");
   assert.deepEqual(files.flatMap((f) => lateImports(read(f)).map((late) => `${f}: ${late}`)), []);
+});
+
+test("linux run: docker and git are looked up on safePath, never in a node_modules/.bin first on PATH", () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "en-linux-path-")));
+  try {
+    const bin = join(top, "node_modules", ".bin");
+    const sys = join(top, "sys");
+    const tmp = join(top, "tmp");
+    for (const d of [bin, sys, tmp]) mkdirSync(d, { recursive: true });
+    const mark = (/** @type {string} */ name) => `touch '${join(top, name)}'`;
+    // What npm run puts first on PATH: each leaves a mark and fails.
+    for (const name of ["docker", "git"]) writeFileSync(join(bin, name), `#!/bin/sh\n${mark(`nm-${name}`)}\nexit 1\n`, { mode: 0o755 });
+    // Stand-ins in a folder safePath keeps: docker is up, git status finds nothing, git bundle fails, which ends the run.
+    writeFileSync(join(sys, "docker"), `#!/bin/sh\n${mark("sys-docker")}\necho 1.0\n`, { mode: 0o755 });
+    writeFileSync(join(sys, "git"), `#!/bin/sh\n${mark("sys-git")}\n[ "$1" = bundle ] && { echo stand-in >&2; exit 1; }\nexit 0\n`, { mode: 0o755 });
+    const r = spawnSync(process.execPath, [join(ROOT, "test", "linux-run.mjs")], { cwd: top, env: { ...process.env, TMPDIR: tmp, PATH: `${bin}${delimiter}${sys}${delimiter}${process.env.PATH ?? ""}` }, encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL" });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /git bundle failed: stand-in/);
+    assert.deepEqual(["docker", "git"].filter((n) => existsSync(join(top, `nm-${n}`))), [], "a program from node_modules/.bin ran");
+    assert.deepEqual(readdirSync(tmp), [], "a temporary folder left");
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
 });

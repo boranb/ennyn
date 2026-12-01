@@ -49,7 +49,9 @@ const mentioned = new RegExp(`(?:${tops.map(esc).join("|")})(?=$|[/\\\\\\s"',;:}
 const start = mkdtempSync(join(tmpdir(), "en-cwd-"));
 process.chdir(start);
 for (const [k, v = ""] of Object.entries(process.env)) {
-  if (k === "PATH") process.env.PATH = v.split(delimiter).filter((p) => !names(p)).join(delimiter);
+  // npm run also puts every ancestor's node_modules/.bin first (~/node_modules/.bin, one under /tmp any user may
+  // make): a git or a sh found there would run as the owner in every test, so no absolute one stays either.
+  if (k === "PATH") process.env.PATH = v.split(delimiter).filter((p) => !names(p) && !(isAbsolute(p) && /(^|[\\/])node_modules[\\/]\.bin[\\/]*$/.test(p))).join(delimiter);
   else if (v.split(delimiter).some(names) || mentioned.test(v)) delete process.env[k];
 }
 process.env.PWD = start;

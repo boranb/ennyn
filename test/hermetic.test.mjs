@@ -239,11 +239,12 @@ test("hermetic: every test file starts in an empty directory of its own, and no 
     `  assert.deepEqual(${JSON.stringify(Object.keys(kept))}.filter((k) => !(k in process.env)), [], "removed though they name another place");`,
     `  assert.ok(!process.env.PATH.split(${JSON.stringify(delimiter)}).includes(${JSON.stringify(join(ROOT, "node_modules", ".bin"))}), "the repository's .bin on PATH");`,
     `  assert.ok(process.env.PATH.split(${JSON.stringify(delimiter)}).includes("node_modules/.bin"), "a relative PATH entry names no place");`,
+    `  assert.ok(!process.env.PATH.split(${JSON.stringify(delimiter)}).includes(${JSON.stringify(join(dir, "node_modules", ".bin"))}), "an ancestor's .bin on PATH");`,
     "});",
     "",
   ].join("\n"));
   const { NODE_TEST_CONTEXT: _, ...env } = process.env;
-  const PATH = [join(ROOT, "node_modules", ".bin"), "node_modules/.bin", process.env.PATH].join(delimiter);
+  const PATH = [join(ROOT, "node_modules", ".bin"), join(dir, "node_modules", ".bin"), "node_modules/.bin", process.env.PATH].join(delimiter);
   const run = spawnSync(process.execPath, ["--test", "--import", pathToFileURL(join(ROOT, "test", "hermetic.mjs")).href, probe], { cwd: ROOT, env: { ...env, ...gone, ...kept, PWD: ROOT, PATH }, encoding: "utf8" });
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });

@@ -58,6 +58,7 @@ import { isAbsolute, join } from "node:path";
 import { commitRule } from "../../plugin/checks/commit-identity.mjs";
 import { addressHits } from "../../plugin/checks/private-text.mjs";
 import { gitBytes } from "../../plugin/core/git.mjs";
+import { safePath } from "../reference/claude-bin.mjs";
 
 /** The most bytes of objects copied out of one run. */
 export const COPY_LIMIT = 256 * 1024 * 1024;
@@ -189,7 +190,7 @@ function reason(e) {
 /**
  * This process's environment with every `GIT_*` variable taken out (a `GIT_CONFIG_COUNT` pair sets configuration as
  * a file does), then git's own: no system configuration, an empty global one, a home of its own, no replace objects
- * and no lazy fetch.
+ * and no lazy fetch; PATH as safePath reads it, so a git in a node_modules/.bin `npm run` puts first is not the one run.
  * @param {string} work
  */
 function hermetic(work) {
@@ -198,7 +199,7 @@ function hermetic(work) {
   const global = join(work, "global.gitconfig");
   writeFileSync(global, "");
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")));
-  return { ...env, HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: global, GIT_CEILING_DIRECTORIES: work, GIT_NO_REPLACE_OBJECTS: "1", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
+  return { ...env, PATH: safePath(), HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: global, GIT_CEILING_DIRECTORIES: work, GIT_NO_REPLACE_OBJECTS: "1", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
 }
 
 /**

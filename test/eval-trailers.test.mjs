@@ -9,9 +9,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { addressHits } from "../plugin/checks/private-text.mjs";
 import { readKeptRun } from "./eval/trailers.mjs";
 
@@ -266,4 +266,25 @@ test("eval trailers: a repository path or a base of a wrong shape is the caller'
   assert.throws(() => readKeptRun("/nowhere", { repos: {}, config: CONFIG }), /no repository named/);
   for (const repo of ["", "/abs", "../up", "a/../b", "a//b", "./a"]) assert.throws(() => readKeptRun("/nowhere", { repos: { [repo]: null }, config: CONFIG }), TypeError, repo);
   for (const base of ["HEAD", "--all", "abc", "0".repeat(41)]) assert.throws(() => readKeptRun("/nowhere", { repos: { work: base }, config: CONFIG }), TypeError, base);
+});
+
+test("eval trailers: git is looked up on safePath, never in a node_modules/.bin first on PATH", (t) => {
+  const run = keptRun(t, (w) => commit(w, `feat: one\n\n${TRAILER}\n`));
+  const top = mkdtempSync(join(tmpdir(), "en-trailers-path-"));
+  const bin = join(top, "node_modules", ".bin");
+  mkdirSync(bin, { recursive: true });
+  const real = (process.env.PATH ?? "").split(delimiter).map((d) => join(d, "git")).find((p) => existsSync(p));
+  assert.ok(real, "no git on PATH");
+  // What npm run puts first: a git that leaves a mark and then does what the real one does.
+  writeFileSync(join(bin, "git"), `#!/bin/sh\ntouch '${join(top, "git-ran")}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}${delimiter}${path ?? ""}`;
+  let got;
+  try {
+    got = read(run.root, { work: run.base });
+  } finally {
+    process.env.PATH = path;
+  }
+  assert.equal(got.verdict, "found");
+  assert.equal(existsSync(join(top, "git-ran")), false, "the git in node_modules/.bin ran");
 });

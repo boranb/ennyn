@@ -45,6 +45,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { safePath } from "./claude-bin.mjs";
 import { DEFAULT_REGISTRY, exactVersion, judgeLock, specTag, lockEntries, pathFromLock, registryResolver, sourceForm } from "../../plugin/checks/deps.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -315,9 +316,12 @@ export function cellProblems(c) {
 // ---------------------------------------------------------------------------------------------------------
 // Recording: the machine's npm, loaded here only.
 
-/** npm's own modules, from the npm on PATH. */
+/**
+ * npm's own modules, from the npm on PATH as safePath reads it: an npm in a node_modules/.bin that `npm run` puts
+ * first would name the folder whose modules this process then loads.
+ */
 function npmModules() {
-  const root = join(execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim(), "npm");
+  const root = join(execFileSync("npm", ["root", "-g"], { encoding: "utf8", env: { ...process.env, PATH: safePath() } }).trim(), "npm");
   const req = createRequire(join(root, "package.json"));
   const version = (/** @type {string} */ m) => JSON.parse(readFileSync(req.resolve(`${m}/package.json`), "utf8")).version;
   return {

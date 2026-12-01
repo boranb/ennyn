@@ -99,7 +99,8 @@ createInterface({ input: process.stdin }).on("line", (l) => {
 
 /**
  * A child's group and every process below it, killed: script(1) puts what it runs in a session of its own, outside
- * the group. The descendants are read before the group goes, while their parents still hold them.
+ * the group. The descendants are read before the group goes, while their parents still hold them. `ps` is looked up
+ * on safePath, as the children are: a `ps` in a node_modules/.bin that `npm run` puts first would choose what is killed.
  * @param {number | undefined} pid
  */
 function killGroup(pid) {
@@ -108,7 +109,7 @@ function killGroup(pid) {
   let below = [];
   try {
     const parent = new Map();
-    for (const line of execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", timeout: 10_000, killSignal: "SIGKILL" }).split("\n")) {
+    for (const line of execFileSync("ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", env: { ...process.env, PATH: safePath() }, timeout: 10_000, killSignal: "SIGKILL" }).split("\n")) {
       const [p, pp] = line.trim().split(/\s+/).map(Number);
       if (p) parent.set(p, pp);
     }
@@ -288,7 +289,7 @@ export async function reading(c, bin) {
  */
 async function interactive(bin, cwd, R, env, prompt, hookRan) {
   const fifo = join(R, "keys");
-  execFileSync("mkfifo", [fifo]);
+  execFileSync("mkfifo", [fifo], { env: { ...process.env, PATH: safePath() } });
   // Read and write, so the open does not wait for a writer and the input never ends.
   const fd = openSync(fifo, "r+");
   const args = process.platform === "darwin" ? ["-q", "/dev/null", bin, "--model", MODEL] : ["-q", "-e", "-c", `"${bin}" --model ${MODEL}`, "/dev/null"];

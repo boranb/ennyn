@@ -315,6 +315,84 @@ test("reference control: the secret-transcript recorder stopped by a signal leav
   }
 });
 
+test("reference control: the secret-transcript recorder runs no ps or mkfifo from a node_modules/.bin on its PATH", async () => {
+  const top = realpathSync(mkdtempSync(join(existsSync("/tmp") ? "/tmp" : tmpdir(), "en-ref-path-")));
+  try {
+    const cells = join(top, "cells");
+    const bin = join(top, "node_modules", ".bin");
+    mkdirSync(cells);
+    mkdirSync(bin, { recursive: true });
+    // What npm run puts first on PATH: a ps and a mkfifo that leave a mark and then do what the system's would.
+    for (const name of ["ps", "mkfifo"]) {
+      const real = ["/bin", "/usr/bin"].map((d) => join(d, name)).find((p) => existsSync(p));
+      assert.ok(real, `no system ${name}`);
+      writeFileSync(join(bin, name), `#!/bin/sh\ntouch '${join(top, `${name}-ran`)}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    }
+    // A claude that ends at once: the interactive cell makes its FIFO, its terminal ends, and the cell's end kills
+    // what is left of the group through the process walk.
+    const fake = join(top, "claude");
+    writeFileSync(fake, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const runner = join(top, "run.mjs");
+    const recorder = fileURLToPath(new URL("./reference/secret-transcript.mjs", import.meta.url));
+    writeFileSync(runner, `import { CELLS, reading } from ${JSON.stringify(recorder)};\nawait reading(CELLS["prompt-interactive-passed"], ${JSON.stringify(fake)});\n`);
+    const r = spawnSync(process.execPath, [runner], { env: { ...process.env, TMPDIR: cells, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(["ps", "mkfifo"].filter((name) => existsSync(join(top, `${name}-ran`))), [], "a program from node_modules/.bin ran");
+    assert.deepEqual(readdirSync(cells), [], "a cell folder left");
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
+});
+
+test("reference control: the npm recorder loads npm from no node_modules/.bin on its PATH", () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "en-ref-npm-")));
+  try {
+    const bin = join(top, "node_modules", ".bin");
+    mkdirSync(bin, { recursive: true });
+    const real = (process.env.PATH ?? "").split(delimiter).map((d) => join(d, "npm")).find((p) => existsSync(p));
+    assert.ok(real, "no npm on PATH");
+    writeFileSync(join(bin, "npm"), `#!/bin/sh\ntouch '${join(top, "npm-ran")}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    const runner = join(top, "run.mjs");
+    const recorder = fileURLToPath(new URL("./reference/npm.mjs", import.meta.url));
+    writeFileSync(runner, `import { readAll } from ${JSON.stringify(recorder)};\nprocess.stdout.write(JSON.stringify((await readAll([])).versions));\n`);
+    const r = spawnSync(process.execPath, [runner], { cwd: top, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(JSON.parse(r.stdout).npm, /^\d+\.\d+\.\d+$/);
+    assert.equal(existsSync(join(top, "npm-ran")), false, "the npm in node_modules/.bin ran");
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
+});
+
+test("reference control: the actions-yaml recorder runs no docker, git or tar from a node_modules/.bin on its PATH", () => {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "en-ref-ay-")));
+  try {
+    const cells = join(top, "cells");
+    const bin = join(top, "node_modules", ".bin");
+    const sys = join(top, "sys");
+    for (const d of [cells, bin, sys]) mkdirSync(d, { recursive: true });
+    const mark = (/** @type {string} */ name) => `touch '${join(top, name)}'`;
+    // What npm run puts first on PATH: each leaves a mark and fails.
+    for (const name of ["docker", "git", "tar"]) writeFileSync(join(bin, name), `#!/bin/sh\n${mark(`nm-${name}`)}\nexit 1\n`, { mode: 0o755 });
+    // Stand-ins in a folder safePath keeps: docker is up, git makes the folder it inits and gives the pinned ids, and tar fails, which ends the
+    // reading before anything is built.
+    writeFileSync(join(sys, "docker"), `#!/bin/sh\n${mark("sys-docker")}\necho 1.0\n`, { mode: 0o755 });
+    writeFileSync(join(sys, "tar"), `#!/bin/sh\n${mark("sys-tar")}\necho stand-in >&2\nexit 1\n`, { mode: 0o755 });
+    const ids = Object.fromEntries(Object.entries(ay.PARSER.trees).map(([p, id]) => [`${ay.PARSER.commit}:${p}`, id]));
+    writeFileSync(join(sys, "git"), `#!${process.execPath}\nrequire("fs").writeFileSync(${JSON.stringify(join(top, "sys-git"))}, "");\nif (process.argv.includes("init")) require("fs").mkdirSync(process.argv.at(-1), { recursive: true });\nconst ids = ${JSON.stringify(ids)};\nconst at = process.argv.find((a) => a in ids);\nif (at) process.stdout.write(ids[at] + "\\n");\n`, { mode: 0o755 });
+    const runner = join(top, "run.mjs");
+    const recorder = fileURLToPath(new URL("./reference/actions-yaml.mjs", import.meta.url));
+    writeFileSync(runner, `import { readAll } from ${JSON.stringify(recorder)};\ntry { readAll([]); } catch (e) { process.stdout.write(String(e.message)); }\n`);
+    const r = spawnSync(process.execPath, [runner], { cwd: top, env: { ...process.env, TMPDIR: cells, PATH: `${bin}${delimiter}${sys}${delimiter}${process.env.PATH ?? ""}` }, encoding: "utf8", timeout: 120_000, killSignal: "SIGKILL" });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^tar: stand-in/);
+    assert.deepEqual(["docker", "git", "tar"].filter((n) => existsSync(join(top, `nm-${n}`))), [], "a program from node_modules/.bin ran");
+    assert.deepEqual(["docker", "git", "tar"].filter((n) => !existsSync(join(top, `sys-${n}`))), [], "a stand-in on safePath did not run");
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
+});
+
 test("reference: the gap the compaction hook waits for is the earliest idle compaction in the record", () => {
   const { idle } = precompact.readRecord();
   assert.deepEqual(idle, { minTokens: 200000, tokensFloor: 100000, fraction: 0.9, fractionFloor: 0.5, fractionTop: 0.95, hourMs: 3600000 });

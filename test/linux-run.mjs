@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GIT_FLOOR, parseVersion } from "../plugin/core/git.mjs";
+import { safePath } from "./reference/claude-bin.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -148,9 +149,15 @@ export function failureDetails(out) {
   return (shown.length ? shown : lines.slice(-30)).filter((l) => l.trim());
 }
 
+/**
+ * This process's environment with PATH as safePath reads it, for docker and git: Node looks a program up in the env's
+ * PATH, and `npm run test:linux` puts every ancestor's node_modules/.bin first.
+ */
+const safeEnv = () => ({ ...process.env, PATH: safePath() });
+
 /** @param {string[]} args @param {{ input?: string | Buffer, cwd?: string }} [opts] */
 function docker(args, opts = {}) {
-  return spawnSync("docker", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...opts });
+  return spawnSync("docker", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: safeEnv(), ...opts });
 }
 
 /** Inside each container: clone the bundle from stdin, say the versions, run the suite. */
@@ -176,7 +183,7 @@ function main() {
     return 2;
   }
   // No index refresh: a commit running in the same tree must not meet this run's lock.
-  const dirty = spawnSync("git", ["status", "--porcelain"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
+  const dirty = spawnSync("git", ["status", "--porcelain"], { cwd: ROOT, encoding: "utf8", env: { ...safeEnv(), GIT_OPTIONAL_LOCKS: "0" } });
   if (dirty.status !== 0) {
     console.error(`git status failed: ${dirty.stderr.trim()}`);
     return 2;
@@ -186,7 +193,7 @@ function main() {
   const tmp = mkdtempSync(join(tmpdir(), "ennyn-linux-"));
   try {
     const bundle = join(tmp, "head.bundle");
-    const made = spawnSync("git", ["bundle", "create", bundle, "HEAD"], { cwd: ROOT, encoding: "utf8" });
+    const made = spawnSync("git", ["bundle", "create", bundle, "HEAD"], { cwd: ROOT, encoding: "utf8", env: safeEnv() });
     if (made.status !== 0) {
       console.error(`git bundle failed: ${made.stderr.trim()}`);
       return 2;
