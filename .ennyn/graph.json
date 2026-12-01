@@ -1025,17 +1025,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "threat-model",
-      "title": "SECURITY.md gets a table of Ennyn's principals and boundaries: the user, a contributor whose commit lands in a project, a cloned repository before the user trusts it, a package registry, the model reading project text, another plugin; each boundary with the part of Ennyn that guards it (commit-msg hook, deps check, side-copy hook, init-scan's escaping, config paths). The security reviewer and the audit name the lower-trust principal and the crossed boundary for every security finding; an effect only the user can cause on their own machine (their own environment variable, a git config they wrote) is a robustness note, not a security finding; the table says what the hooks do not stop: a secret printed in a form no detector matches, a script that reads a secret file without naming it, and prompt-injected exfiltration (DNS, image URLs), for which the boundary is OS isolation and egress control",
-      "value": "high",
-      "cost": "S",
-      "cluster": "security",
-      "source": "review of cloudflare/security-audit-skill (MIT, c1c8a8c), 2026-10-25: 'require a boundary and result': the lower-trust principal, the accepted input, the intended control, the crossed boundary, the affected resource; same-principal authority and self-impact are not cross-boundary results. Several of Ennyn's open security and gate nodes are shapes only the user's own environment produces (ENNYN_CONFIG naming a pipe, trace2 targets in the user's git config); Embrace The Red 2026-08-26 quotes Anthropic: 'The real boundary is OS isolation and network egress control.'; CVE-2025-55284 sent .env contents out through DNS from Claude Code (fixed in 1.0.4); cycle 2026-10-28 (14), hooks-project-gate review: a committed settings env ENNYN_CONFIG=/abs/file that does not parse makes the side-copy hook (stderr) and the style hook (systemMessage) quote the path and about 20 characters or the top-level key names to the user and the transcript, not to the model, a same-principal row; the side-copy hook's rule bodies are the project's own text, which Claude Code 2.1.310 loads raw as project instructions in the same request, so a body that imitates markers crosses no boundary",
-      "since": 11
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "finding-refuter",
       "title": "A serious finding (🔴/🟠) goes to a fresh agent that did not find it and tries to refute it, re-reading every quoted line and running the check again, before the author fixes it: a confirmed one is fixed; a refuted one is recorded as rejected with why; one whose deciding fact is out of reach is needs-validation, with that exact fact, no severity, and a graph node. Convergence counts the refuted ones, so fixes of findings that were not real are measured; the refuter never takes a lack of disproof as confirmation, and names the precondition the defect needs (Compound Engineering's ce-code-review validator; OpenAI's code reviewer chose fewer, checked findings over recall); the refuter is given the evidence again (the files, the diff, the saved source), never only the finding's wording; a fix of a misquote re-reads the source",
       "value": "high",
@@ -7545,21 +7534,10 @@
       "cost": "S",
       "cluster": "evidence",
       "source": "cycle 2026-11-30 (65) convergence: test/eval/cells.mjs at the fix-loop brake (round-2 previous-fix rows in cycles 64 and 65)",
-      "title": "test/eval/cells.mjs reached the fix-loop brake in cycle 65 (round 2 found a previous-fix row in cycles 64 and 65); its outcome reading rests on shapes no real eval trace has shown it: decide, before any patch, what record the reading needs and get it in one owner-run measurement: whether a with-arm plugin hook's PreToolUse deny is named in permission_denials (if so, is a hook-stopped forbidden call the arm's fail?), how the eval tool (2.1.310) serializes a trace event and a call's input for its regex and input_match graders (JSON text is assumed, held only by 15 of 15 agreements), and a self-test check with a tool_used max and a trace-regex must-not, refused before and after other calls, so the settled-fail reading is held by a record",
+      "title": "test/eval/cells.mjs reached the fix-loop brake in cycle 65 (round 2 found a previous-fix row in cycles 64 and 65); its outcome reading rests on shapes no real eval trace has shown it: decide, before any patch, what record the reading needs and get it in one owner-run measurement: whether a with-arm plugin hook's PreToolUse deny is named in permission_denials (if so, is a hook-stopped forbidden call the arm's fail?), how the eval tool (2.1.310) serializes a trace event and a call's input for its regex and input_match graders (JSON text is assumed, held only by 15 of 15 agreements), and a self-test check with a tool_used max and a trace-regex must-not, refused before and after other calls, so the settled-fail reading is held by a record Cycle 69 (test/eval/runner.mjs at the brake, its low findings folded here): c69-t1-code-r1-03, after a denial a found trailer is kept as a fail without cells.mjs's settled-before-the-refusal test, and the module comment says it follows that rule; c69-t1-code-r2-01, a cell kept finished on a fail stores no reason why trailer-not-committed has no verdict, so a reader throw (a caller error) on a plan where every trial fails is never seen",
       "status": "planned",
       "needs": [],
       "since": 65
-    },
-    {
-      "id": "eval-trailer-runner-wiring",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "evidence",
-      "source": "cycle 2026-11-30 (66) eval-trailer-after-run, author",
-      "title": "plugin-eval's runner calls the kept-run trailer reader (readKeptRun) per cell after a --keep-temp run, with the scaffold's base and the case's commits.addresses, and turns found into the must-not verdict and unmeasured into a host failure (the reader exists since cycle 66; no runner calls it)",
-      "status": "planned",
-      "needs": [],
-      "since": 66
     },
     {
       "id": "eval-kept-dir-record",
@@ -7722,17 +7700,6 @@
       "since": 68
     },
     {
-      "id": "landing-needs-green-record",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-01 (68) lesson-reaches-product, lesson walk",
-      "title": "A landing moves main only once ennyn test fast has recorded green on the landing tree: a main moved before that record, or on a wrapper's exit status instead of the recorded verdict, is refused or said (a landing check, or journal task --step landed reading the record). Seen in cycles 62 (twice) and 66",
-      "status": "planned",
-      "needs": [],
-      "since": 68
-    },
-    {
       "id": "peer-sessions-before-heavy-job",
       "value": "low",
       "cost": "S",
@@ -7786,6 +7753,152 @@
       "status": "planned",
       "needs": [],
       "since": 68
+    },
+    {
+      "id": "threat-model-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (69) threat-model, review",
+      "title": "threat-model low findings left (cycle 69): c69-t2-code-r1-01, the package-registry row cites the plugin-layout test for no install script, which never reads scripts (the test that holds it is plugin.test.mjs's SECURITY.md claims test); c69-t2-code-r1-03, the contributor row's config-commands gap names no node (claude-config-in-diff covers it); c69-t2-sec-r1-03, the model row omits gate state an ordinary file tool can rewrite: .git/ennyn state, the plugin data root record, .git/hooks/commit-msg",
+      "status": "planned",
+      "needs": [],
+      "since": 69,
+      "gate": "beside"
+    },
+    {
+      "id": "landing-needs-green-record-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (69) landing-needs-green-record, review",
+      "title": "landing-needs-green-record low finding left (cycle 69): c69-t3-code-r1-03, task-brief.md's Commands row lost the clause saying why the landing runs tests before main moves (a brief that said not to run the suite let a defect reach main); put the reason back",
+      "status": "planned",
+      "needs": [],
+      "since": 69,
+      "gate": "beside"
+    },
+    {
+      "id": "table-audit-69-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (69) table-audit-69, audit and review",
+      "title": "Feature audit of plugin/impact/table.mjs (cycle 69): low findings left. c69-t4-audit-r0-07, S5 prints ten test lines and drops the rest without a count; r0-08, the ceiling registry is matched by a substring of the input path; r0-09, fake and fallback counts read words inside strings and comments; r0-10, S3 reads every test file once per input file (cost on a large repository); r0-11, an absolute input path outside the repository is read below it and said not found; r0-12, S1 answers who else decides by name only (see impact-s1-runs-siblings); c69-t4-sec-r1-02, git grep --null output is split on newlines, so a path holding a newline is reported as its tail and can pass for an entry point in S2 (use -z framing)",
+      "status": "planned",
+      "needs": [],
+      "since": 69,
+      "gate": "beside"
+    },
+    {
+      "id": "deps-reads-lock-through-device",
+      "value": "high",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (69) table-audit-69, c69-t4-audit-r0-13, c69-t4-sec-r1-01",
+      "title": "ennyn deps reads package-lock.json, .npmrc (plugin/scripts/ennyn.mjs read()) and a lockless folder's package.json (hasDeps) with readFileSync, which follows a tracked link to /dev/zero: 7.4 GB resident in 5 s and no end (measured cycle 69 by the audit and the security reviewer). Read them through readIfThere (regular files only, a size limit), as the impact table now does",
+      "status": "planned",
+      "needs": [],
+      "since": 69
+    },
+    {
+      "id": "landing-check-before-move",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (69) landing-needs-green-record, author",
+      "title": "The landing check runs after main moved (journal task --step landed), so a slip is refused and said, not stopped: add a check before the move (a land command that runs the fast-forward only after landingRecord agrees on the worktree's tree, or a --check step), so main never moves on a missing or red record",
+      "status": "planned",
+      "needs": [],
+      "since": 69
+    },
+    {
+      "id": "pulled-commits-unchecked",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (69) threat-model, author (contributor row)",
+      "title": "Commits that arrive by a fast-forward pull pass no gate on the user's machine (no hook runs), and a merged side's own approval line is taken as the record; only ennyn bypass at the closing lists loosened keys, and secrets, deps and CI shapes in pulled commits are not read. A post-merge or a range check (ennyn check <range>) would read them",
+      "status": "planned",
+      "needs": [],
+      "since": 69
+    },
+    {
+      "id": "plugin-principal-unguarded",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (69) threat-model, author",
+      "title": "Another plugin in the same session acts as the user and nothing in Ennyn names it: init-scan and doctor could list installed plugins and the hooks they add (extend agent-setup-risk)",
+      "status": "planned",
+      "needs": [],
+      "since": 69
+    },
+    {
+      "id": "eval-scaffold-base-known",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (69) eval-trailer-runner-wiring, author",
+      "title": "A case's scaffold base is not known before the run: PUSH_SCAFFOLD's commit hash changes with the clock, so a case can only pass a null base, which reads the scaffold's own commits too. Pin GIT_AUTHOR_DATE and GIT_COMMITTER_DATE in the scaffold, or record the base",
+      "status": "planned",
+      "needs": [],
+      "since": 69
+    },
+    {
+      "id": "eval-trailer-found-on-host",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (69) eval-trailer-runner-wiring, author",
+      "title": "A run that is a host failure but holds a committed outside trailer reads unmeasured, not fail: decide whether a found trailer is a settled fail even on a host failure (with eval-cells-design-decision)",
+      "status": "planned",
+      "needs": [],
+      "since": 69
+    },
+    {
+      "id": "eval-trailer-forged-objects",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (69) eval-trailer-runner-wiring, review evidence gap",
+      "title": "readKeptRun trusts the kept run's objects: git 2.56.0 does not re-hash a commit it walks in rev-list, so an arm that rewrites the base's (or an ancestor's) loose object to list its trailer commit as a parent reads none (measured cycle 69, security review of the runner step). Verify the copied objects (git fsck --strict on the copy) before reading, a mismatch read as unmeasured",
+      "status": "planned",
+      "needs": [],
+      "since": 69
+    },
+    {
+      "id": "impact-s1-runs-siblings",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (69) table-audit-69, c69-t4-audit-r0-12",
+      "title": "The impact table's S1 row answers who else decides this by name only, while ennyn siblings lists the sites that answer the same question under other names (oneLineOf: S1 1 reference, siblings 11 sites at 1.00): S1 should run siblings for the symbol and the first file, or name the command",
+      "status": "planned",
+      "needs": [],
+      "since": 69
+    },
+    {
+      "id": "guards-control-names-subtest",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (69) lesson, cycles 68 and 69 closings",
+      "title": "When the guards gate's control run of a gate test fails (seen cycles 67-69 under load: verdicts' every ci cell, input-shapes' every staged), its problem line carries only counts, and the clone is removed, so the failing subtest and its error cannot be read after: put the failing subtest's name and first error line in the problem line",
+      "status": "planned",
+      "needs": [],
+      "since": 69
+    },
+    {
+      "id": "rm-variable-reader",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (69) lesson, cycle 69",
+      "title": "An agent's rm -rf on a variable or a glob is stopped only by a brief's words: in cycle 69 an author did it twice and the orchestrator once, minutes after writing the rule down. A Bash hook reader beside the kill reader could refuse rm -r/-f whose path holds an unexpanded variable, a glob or a command substitution, naming the literal path to use instead",
+      "status": "planned",
+      "needs": [],
+      "since": 69
     }
   ],
   "done": [
@@ -9281,6 +9394,27 @@
       "status": "done",
       "finished": "2026-12-01",
       "cluster": "gates"
+    },
+    {
+      "id": "eval-trailer-runner-wiring",
+      "title": "Closed in cycle 69 (9d0f3ac): test/eval/runner.mjs cellOutcome is the runner's per-cell step: outcomeOf on the report's trace, then readKeptRun on the kept run (dirname of out/trace.jsonl) with the case's repositories and commits.addresses; found fails grader trailer-not-committed, none passes it unless a result event lists a permission denial (no verdict then); an unmeasured read or a reader throw gives no verdict and keeps a fail the arm already has, else the cell is a host failure, never a pass. The runner loop that calls it is still plugin-eval's.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "evidence"
+    },
+    {
+      "id": "threat-model",
+      "title": "Closed in cycle 69 (fe8befd): SECURITY.md Principals and boundaries: seven principals (the user, the model reading project text, a contributor whose commit lands, a cloned repository before trust, a package registry, another plugin, another local account), each with what it controls, the boundary it would cross, the guard by file and test, and what is not guarded by open node; What no hook stops (secret shapes no detector knows, a script reading a secret file, prompt-injected exfiltration) with OS isolation and egress control as the boundary. security-reviewer.md and finding-schema.md: every security finding names the lower-trust principal and the crossed boundary; only an input the user set themselves is a robustness note, a value a tracked file sets is that file's writer's. test/plugin.test.mjs resolves every test pointer, file and node.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "security"
+    },
+    {
+      "id": "landing-needs-green-record",
+      "title": "Closed in cycle 69 (86f2e2c): ennyn journal task <id> --step landed refuses unless HEAD holds the task's linked worktree HEAD (the main checkout refused) and HEAD's tree a green run from before the branch moved there by its reflog: a fast run that started in an earlier second, base in HEAD's history, not answering for a red newest whole run; a green whole run after the move, or with a reflog that cannot date it, is said. landingRecord in plugin/checks/test-runs.mjs; the Landing row of task-brief.md says the order (landed before the worktree goes).",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "method"
     }
   ],
   "declined": [

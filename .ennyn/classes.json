@@ -174,7 +174,9 @@
         "new: narrowed run recorded as whole",
         "new: a skip of a repeated action read as the action",
         "new: check left out without a line",
-        "new: future timestamp holds a liveness probe open"
+        "new: future timestamp holds a liveness probe open",
+        "new: unmeasured side reading discards a measured fail",
+        "new: reason of an unmeasured reading dropped"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, failed reads held, the same mistake in logic recurs and writes are not covered. Named in cycle 4."
     },
@@ -360,7 +362,8 @@
         "new: inserted branch captures the else",
         "new: inserted branch rebinds a dangling else",
         "new: narrowed rule strands state the old value located",
-        "new: tightened rule turns an accepted config into a gate-off state"
+        "new: tightened rule turns an accepted config into a gate-off state",
+        "new: unrequested removal of a rule's reason"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, it holds past probes only. Named in cycle 8."
     },
@@ -842,7 +845,9 @@
         "new: copy drops what the ancestor walk needs",
         "new: shared object store read as another repository",
         "new: shared folder read as one agent liveness",
-        "new: timeout exit reads as success"
+        "new: timeout exit reads as success",
+        "new: rule classes by its example, not by who set the input",
+        "new: narrower green run overrides wider red"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate.",
       "gates": [
@@ -922,7 +927,8 @@
         "new: printed node assumed a tree",
         "new: cyclic node breaks json output",
         "new: repository at the run's cwd cannot be named",
-        "new: wall clock step moves a deadline"
+        "new: wall clock step moves a deadline",
+        "new: path shape checked, not containment"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate."
     },
