@@ -1,5 +1,6 @@
 /**
- * The record of test runs, by tree hash, and what a push needs from it (push-check, skills/cycle/push.md).
+ * The record of test runs, by tree hash, and what a push (push-check, skills/cycle/push.md) and a landing (`ennyn journal
+ * task <id> --step landed`) need from it.
  *
  * `ennyn test fast|whole` runs the project's command (`commands.fastTest`, `commands.wholeTest`) and appends one line
  * to `<stateDir>/test-runs.jsonl`: the tree it ran on, the kind, the exit status, when. The state dir lies under the
@@ -13,7 +14,8 @@
  * caller's word, as `push-check --tested` is, and no line turns push.mode ask into a push.
  */
 
-import { join } from "node:path";
+import { realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { appendBounded, readRegular } from "../core/files.mjs";
 import { commonDir, git, gitMaybe, gitRun, resolveStateDir, stateRoot } from "../core/git.mjs";
 import { matchAny } from "../core/glob.mjs";
@@ -131,6 +133,106 @@ export function lastRun(runs, tree, kind, fits) {
     return r;
   }
   return null;
+}
+
+/** What a refused landing does next. */
+const tail = ". The main branch moves on a green `ennyn test fast` of the landing tree; once it has moved, `ennyn test whole` on it records one";
+
+/**
+ * When HEAD's branch moved to HEAD, in whole seconds, from its reflog: the oldest of the newest entries that name HEAD
+ * (a reset to the same commit is no move). Null when HEAD is on no branch or the reflog does not end at HEAD (none kept,
+ * expired, or the ref moved without one). The time is git's committer time, as `GIT_COMMITTER_DATE` sets it.
+ * @param {string} cwd @param {string} head
+ */
+export function movedAt(cwd, head) {
+  const ref = gitMaybe(["symbolic-ref", "-q", "HEAD"], { cwd, absent: [1] });
+  if (!ref) return null;
+  const log = gitMaybe(["reflog", "show", "--date=unix", "--format=%H %gd", ref, "--"], { cwd, absent: [128] }) ?? "";
+  let at = null;
+  for (const line of log.split("\n")) {
+    const m = /^([0-9a-f]{40,64}) \S*@\{(\d+)\}$/.exec(line);
+    if (!m || m[1] !== head) break;
+    at = Number(m[2]);
+  }
+  return at;
+}
+
+/**
+ * Whether a landing may be written as done (`ennyn journal task <id> --step landed`, after the main branch moved): the
+ * task's worktree HEAD is in HEAD, and HEAD's tree holds a green run recorded before the branch moved there. Read newest
+ * first over the runs on that tree: a red run decides; a green whole run answers, also one made after the move (it
+ * tests the whole tree, whatever the branch held: `late` says so, as it says a reflog that cannot date the move); a
+ * green fast run answers only when it started (a skip line: the run it rests on, by its end) in a second before the
+ * move's, by the branch's reflog, and its base is in HEAD's history, and not while the newest whole run on the tree is
+ * red: a narrower green does not answer for a wider red. A fast run after the move chose its tests against the landed
+ * commit, whatever base it wrote. The reflog counts whole seconds, so a run started in the move's own second counts as
+ * after it: a quick run chained right after the move is refused, and so is a run that started and ended within the
+ * second before a move chained to it. The task's worktree is a linked one, never the main checkout, whose HEAD is HEAD
+ * itself. With no test command set nothing can be recorded: unchecked, and nothing else is read.
+ * @param {string} cwd the repository's top @param {any} config @param {string | null} worktree the task's, as the journal holds it
+ * @returns {{ ok: true, late?: string } | { unchecked: string } | { refused: string }}
+ */
+export function landingRecord(cwd, config, worktree) {
+  if (typeof config.commands.fastTest !== "string" && typeof config.commands.wholeTest !== "string") return { unchecked: "commands.fastTest and commands.wholeTest name no command" };
+  const head = gitMaybe(["rev-parse", "--verify", "-q", "HEAD^{commit}"], { cwd, absent: [1] });
+  if (!head) return { refused: "HEAD names no commit" };
+  // The task in HEAD: its worktree's HEAD, read from this repository's worktree list (no git runs in that folder).
+  if (!worktree) return { refused: "the journal names no worktree for the task: `--worktree <path>` names it, before the worktree goes" };
+  const want = realOrSelf(resolve(cwd, worktree));
+  /** @type {string | null} */
+  let taskHead = null;
+  const blocks = git(["worktree", "list", "--porcelain", "-z"], { cwd }).split("\0\0");
+  for (const [i, block] of blocks.entries()) {
+    const fields = block.split("\0");
+    const path = fields.find((f) => f.startsWith("worktree "))?.slice(9);
+    if (path === undefined || realOrSelf(path) !== want) continue;
+    // The first entry is the main checkout: its HEAD is HEAD, so it would hold any task.
+    if (i === 0) return { refused: `${worktree} is the main checkout, not the task's worktree: the landing is written before the task's worktree goes` };
+    taskHead = fields.find((f) => f.startsWith("HEAD "))?.slice(5) ?? null;
+  }
+  if (!taskHead) return { refused: `${worktree} is no worktree of this repository: the landing is written before the task's worktree goes` };
+  if (!within(cwd, taskHead, head)) return { refused: `the task's worktree HEAD ${taskHead.slice(0, 10)} is not in HEAD ${head.slice(0, 10)}: the main branch has not moved to the task` };
+  const tree = git(["rev-parse", `${head}^{tree}`], { cwd });
+  const at = `the tree ${tree.slice(0, 12)} (HEAD ${head.slice(0, 10)})`;
+  const movedSecond = movedAt(cwd, head);
+  // A reflog that cannot date the move: no fast run can be shown to come before it, and a green whole run still answers.
+  const moved = movedSecond ?? -Infinity;
+  /** @type {Run[]} */
+  let runs;
+  try {
+    runs = readRuns(cwd, config).runs;
+  } catch (e) {
+    return { refused: `${at} holds no green fast or whole run: the test record could not be read: ${/** @type {Error} */ (e).message.split("\n")[0]}` };
+  }
+  const mine = runs.filter((r) => r.tree === tree);
+  const lastWhole = mine.filter((r) => r.kind === "whole").at(-1);
+  /** @type {string | null} */
+  let passed = null;
+  for (let i = mine.length - 1; i >= 0; i--) {
+    const r = mine[i];
+    if (r.exit !== 0) return { refused: `${at} holds no green fast or whole run: its last run is red (${r.kind}, exit ${r.exit}, ${r.end})${tail}` };
+    if (r.kind === "whole") {
+      if (movedSecond === null) return { ok: true, late: `when the branch moved to HEAD cannot be read from its reflog; the green whole run on ${at} ended ${r.end}` };
+      return Math.floor(Date.parse(r.skipOf ?? r.end) / 1000) > moved ? { ok: true, late: `the green whole run on ${at} ended ${r.end}, after the branch moved to HEAD` } : { ok: true };
+    }
+    const began = Math.floor(Date.parse(r.skipOf ?? r.start) / 1000);
+    if (lastWhole && lastWhole.exit !== 0) return { refused: `${at}: its newest whole run is red (exit ${lastWhole.exit}, ${lastWhole.end}), and a fast run does not answer for it${tail}` };
+    if (!(r.base && within(cwd, r.base, head))) passed ??= "its green fast runs chose their tests against a commit outside HEAD's history";
+    else if (movedSecond === null) passed ??= "when the branch moved to HEAD cannot be read from its reflog, so no fast run can be shown to come before the move";
+    else if (began >= moved) passed ??= `its green fast runs started after the branch moved to HEAD (${new Date(moved * 1000).toISOString()}), or in its second, so they chose their tests against the landed commit`;
+    else return { ok: true };
+  }
+  const found = passed ?? (runs.length ? `no run is recorded on it; the newest is a ${runs[runs.length - 1].kind} run on the tree ${runs[runs.length - 1].tree.slice(0, 12)}` : "the record holds no run");
+  return { refused: `${at} holds no green fast or whole run: ${found}${tail}` };
+}
+
+/** @param {string} p */
+function realOrSelf(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
 }
 
 /**

@@ -1842,8 +1842,10 @@ const COMMANDS = {
       event = { ev: "close" };
     } else throw new UsageError(`journal: unknown event ${inQuotes(verb)}`);
     try {
-      const { path, state } = writeEvent({ cwd, config: cfg, event });
+      const { path, state, landing } = writeEvent({ cwd, config: cfg, event });
       out(tShown("journal.written", { event: verb, cycle: state.cycle, path }, cfg.language));
+      if (landing?.unchecked) out(t("journal.landingUnchecked", { why: landing.unchecked }, cfg.language));
+      if (landing?.late) out(t("journal.landingLate", { why: landing.late }, cfg.language));
       return 0;
     } catch (e) {
       if (!(e instanceof RangeError)) throw e;

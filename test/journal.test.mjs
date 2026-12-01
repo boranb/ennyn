@@ -413,3 +413,207 @@ test("status: a start record that cannot be read leaves the journal shown, HEAD 
   assert.equal(start.status, 1);
   assert.match(start.stderr, /cycle-start\.json is no start record: not a start record of this version[^\n]*leftovers --start/);
 });
+
+test("journal: a task lands only once HEAD holds its worktree and its tree a green run recorded before the move", LIMIT, () => {
+  // Node landing-needs-green-record: in cycles 62 (twice) and 66 main moved with no record on its tree, or on a
+  // wrapper's exit status while the record said red. The runs here are the CLI's own (`ennyn test fast|whole`); the
+  // order of run and move is read from the branch's reflog, whose time a move made with GIT_COMMITTER_DATE sets.
+  const commands = { fastTest: "node check.mjs", wholeTest: "node check.mjs" };
+  /** A cycle open in the main checkout, the task's linked worktree named in the journal; `state` red or T_RED fails the command. */
+  const landing = (/** @type {{ upstream?: boolean }} */ { upstream = false } = {}) => {
+    const dir = project({ commands });
+    writeFileSync(join(dir, "check.mjs"), 'import { readFileSync } from "node:fs";\nprocess.exit(readFileSync("state", "utf8").trim() === "red" || process.env.T_RED ? 1 : 0);\n');
+    writeFileSync(join(dir, "state"), "green\n");
+    git(["add", "-A"], { cwd: dir });
+    git([...ID, "commit", "-q", "-m", "chore: base"], { cwd: dir });
+    if (upstream) {
+      // As in a cycle: main tracks an upstream it is ahead of, so a fast run's base is the upstream's commit.
+      const up = `${dir}-up.git`;
+      git(["init", "-q", "--bare", "-b", "main", up], { cwd: dir });
+      git(["--git-dir", up, "fetch", "-q", dir, "main:main"], { cwd: dir });
+      git(["remote", "add", "origin", up], { cwd: dir });
+      git(["fetch", "-q", "origin"], { cwd: dir });
+      git(["branch", "-q", "-u", "origin/main"], { cwd: dir });
+      writeFileSync(join(dir, "a"), "a\n");
+      git(["add", "a"], { cwd: dir });
+      git([...ID, "commit", "-q", "-m", "feat: unpushed"], { cwd: dir });
+    }
+    assert.equal(cli(dir, "leftovers", "--start").status, 0);
+    assert.equal(cli(dir, "journal", "start", "--cycle", "3", "--tasks", "T1").status, 0);
+    const wt = `${dir}-task`;
+    git(["worktree", "add", "-q", "-b", "task", wt], { cwd: dir });
+    assert.equal(cli(dir, "journal", "task", "T1", "--worktree", wt).status, 0);
+    /** The task's commit in its worktree. @param {string} state */
+    const work = (state) => (writeFileSync(join(wt, "state"), `${state}\n`), git([...ID, "commit", "-q", "-am", "feat: x"], { cwd: wt }));
+    const run = (/** @type {string} */ cwd, /** @type {string} */ kind, /** @type {Record<string, string>} */ env = {}) => spawnSync(process.execPath, [CLI, "test", kind], { cwd, env: { ...process.env, ...env }, encoding: "utf8" });
+    /** The fast-forward; `ago` seconds back on the reflog, so a run made now comes after it. */
+    // A negative `ago` puts the move a second ahead: a run made just before it then starts in an earlier second.
+    const move = (ago = -1) => git(["merge", "-q", "--ff-only", "task"], { cwd: dir, env: { ...process.env, ...(ago ? { GIT_COMMITTER_DATE: `@${Math.floor(Date.now() / 1000) - ago} +0000` } : {}) } });
+    const land = () => cli(dir, "journal", "task", "T1", "--step", "landed");
+    const step = () => status(dir).tasks[0].step;
+    return { dir, wt, work, run, move, land, step };
+  };
+  const refused = (/** @type {ReturnType<typeof cli>} */ r, /** @type {RegExp} */ found) => {
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /task T[12] is not landed: /);
+    assert.match(r.stderr, found);
+  };
+  const NO_GREEN = /the tree [0-9a-f]{12} \(HEAD [0-9a-f]{10}\) holds no green fast or whole run: /;
+
+  // A green fast run on the task's tree before main moved: landed, with nothing more said.
+  for (const upstream of [false, true]) {
+    const good = landing({ upstream });
+    good.work("green-1");
+    assert.equal(good.run(good.wt, "fast").status, 0);
+    good.move();
+    const ok = good.land();
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(good.step(), "landed");
+    assert.doesNotMatch(ok.stdout, /not checked|before its record/);
+  }
+
+  // A red record on the landing tree (the wrapper's exit status is not read): refused, nothing written.
+  const red = landing();
+  red.work("red");
+  assert.equal(red.run(red.wt, "fast").status, 1);
+  red.move();
+  refused(red.land(), /its last run is red \(fast, exit 1, /);
+  assert.equal(red.step(), "planned");
+
+  // A red run after a green one on the same tree decides: the last run.
+  const after = landing();
+  after.work("green-6");
+  assert.equal(after.run(after.wt, "fast").status, 0);
+  assert.equal(after.run(after.wt, "whole", { T_RED: "1" }).status, 1);
+  after.move();
+  refused(after.land(), /its last run is red \(whole, exit 1, /);
+
+  // A green fast run after a red whole run on the tree: a narrower green does not answer for a wider red.
+  const wider = landing();
+  wider.work("green-8");
+  assert.equal(wider.run(wider.wt, "whole", { T_RED: "1" }).status, 1);
+  assert.equal(wider.run(wider.wt, "fast").status, 0);
+  wider.move();
+  refused(wider.land(), /its newest whole run is red \(exit 1, .*a fast run does not answer for it/);
+
+  // No record at all: refused.
+  const none = landing();
+  none.work("green-2");
+  none.move();
+  refused(none.land(), /the record holds no run\./);
+
+  // A record of another tree: the author's green run, then the base moved and the landing merged.
+  const other = landing();
+  other.work("green-3");
+  assert.equal(other.run(other.wt, "fast").status, 0);
+  writeFileSync(join(other.dir, "o"), "o\n");
+  git(["add", "o"], { cwd: other.dir });
+  git([...ID, "commit", "-q", "-m", "feat: moved base"], { cwd: other.dir });
+  git([...ID, "merge", "-q", "--no-edit", "task"], { cwd: other.dir });
+  refused(other.land(), /no run is recorded on it; the newest is a fast run on the tree [0-9a-f]{12}\./);
+
+  // Main moved first, the fast run after it, with an upstream (its base then reads as before HEAD) and without: the
+  // reflog's time of the move decides. A whole run after the move answers, and the landing says it moved first.
+  for (const upstream of [false, true]) {
+    const late = landing({ upstream });
+    late.work("green-4");
+    late.move(60);
+    assert.equal(late.run(late.dir, "fast").status, 0);
+    refused(late.land(), /its green fast runs started after the branch moved to HEAD \(.*\), or in its second, so they chose their tests against the landed commit\. .*`ennyn test whole` on it records one/);
+    assert.equal(late.run(late.dir, "whole").status, 0);
+    const said = late.land();
+    assert.equal(said.status, 0, said.stderr);
+    assert.match(said.stdout, /The landing moved the main branch before its record: the green whole run on the tree [0-9a-f]{12} \(HEAD [0-9a-f]{10}\) ended .*, after the branch moved to HEAD\./);
+  }
+
+  // A skip line rests on the green run it names: when the record was cut to its newer half and only a skip written
+  // after the move is left, its `skipOf` (the run's end, before the move) decides. The line is the run's own,
+  // written as `ennyn test` writes a skip.
+  const cut = landing();
+  cut.work("green-11");
+  assert.equal(cut.run(cut.wt, "fast").status, 0);
+  cut.move();
+  const record = join(cut.dir, ".git", "ennyn", "test-runs.jsonl");
+  const ran = JSON.parse(readFileSync(record, "utf8").trim());
+  const later = new Date(Date.parse(ran.end) + 5000).toISOString();
+  writeFileSync(record, `${JSON.stringify({ ...ran, start: later, end: later, skipOf: ran.end })}\n`);
+  assert.equal(cut.land().status, 0);
+
+  // A green fast run whose base is outside HEAD's history (main rewritten under it, the same tree on top) chose its
+  // tests against a commit main never held.
+  const rewritten = landing();
+  rewritten.work("green-7");
+  assert.equal(rewritten.run(rewritten.wt, "fast").status, 0);
+  const tree = git(["rev-parse", "task^{tree}"], { cwd: rewritten.dir });
+  const lone = git([...ID, "commit-tree", tree, "-m", "chore: rewritten"], { cwd: rewritten.dir });
+  git(["reset", "-q", "--hard", lone], { cwd: rewritten.dir });
+  git(["reset", "-q", "--hard", lone], { cwd: rewritten.wt });
+  refused(rewritten.land(), /its green fast runs chose their tests against a commit outside HEAD's history/);
+
+  // The task must be in HEAD: written before the move, on the previous landing's green tree, it is refused.
+  const early = landing();
+  early.work("green-9");
+  assert.equal(early.run(early.wt, "fast").status, 0);
+  refused(early.land(), /the task's worktree HEAD [0-9a-f]{10} is not in HEAD [0-9a-f]{10}: the main branch has not moved to the task/);
+  // A journal with no worktree for the task, or one that is gone, cannot tie the landing to it.
+  assert.equal(cli(early.dir, "journal", "task", "T2").status, 0);
+  refused(cli(early.dir, "journal", "task", "T2", "--step", "landed"), /the journal names no worktree for the task/);
+  refused(cli(early.dir, "journal", "task", "T1", "--step", "landed", "--worktree", `${early.dir}-gone`), /-gone is no worktree of this repository/);
+
+  // A branch whose reflog says nothing of the move: no run can be shown to come before it.
+  const blind = landing();
+  blind.work("green-10");
+  assert.equal(blind.run(blind.wt, "fast").status, 0);
+  blind.move();
+  rmSync(join(blind.dir, ".git", "logs", "refs", "heads", "main"));
+  refused(blind.land(), /when the branch moved to HEAD cannot be read from its reflog, so no fast run can be shown to come before the move/);
+  // A green whole run still answers there, and the landing says the move could not be dated.
+  assert.equal(blind.run(blind.dir, "whole").status, 0);
+  const dated = blind.land();
+  assert.equal(dated.status, 0, dated.stderr);
+  assert.match(dated.stdout, /The landing moved the main branch before its record: when the branch moved to HEAD cannot be read from its reflog; the green whole run/);
+
+  // A quick fast run chained right after the move, in the move's own second: refused (it starts in that second).
+  const chained = landing();
+  chained.work("green-12");
+  chained.move(0);
+  assert.equal(chained.run(chained.dir, "fast").status, 0);
+  refused(chained.land(), /its green fast runs started after the branch moved to HEAD \(.*\), or in its second/);
+
+  // The main checkout named as the task's worktree holds every task (its HEAD is HEAD): refused.
+  const self = landing();
+  self.work("green-13");
+  assert.equal(self.run(self.wt, "fast").status, 0);
+  self.move();
+  refused(cli(self.dir, "journal", "task", "T1", "--step", "landed", "--worktree", "."), /\. is the main checkout, not the task's worktree/);
+  assert.equal(self.land().status, 0);
+
+  // A record that cannot be read is refused, never read as none.
+  const broken = landing();
+  broken.work("green-5");
+  assert.equal(broken.run(broken.wt, "fast").status, 0);
+  broken.move();
+  const runs = join(broken.dir, ".git", "ennyn", "test-runs.jsonl");
+  rmSync(runs);
+  mkdirSync(runs);
+  refused(broken.land(), new RegExp(NO_GREEN.source + "the test record could not be read: "));
+
+  // A whole command alone can record a run: the check holds there too.
+  const whole = project({ commands: { wholeTest: "node -e 0" } });
+  cli(whole, "leftovers", "--start");
+  assert.equal(cli(whole, "journal", "start", "--cycle", "5", "--tasks", "T1").status, 0);
+  git(["worktree", "add", "-q", "--detach", `${whole}-wt`], { cwd: whole });
+  assert.equal(cli(whole, "journal", "task", "T1", "--worktree", `${whole}-wt`).status, 0);
+  refused(cli(whole, "journal", "task", "T1", "--step", "landed"), /the record holds no run\./);
+  assert.equal(cli(whole, "test", "whole").status, 0);
+  assert.equal(cli(whole, "journal", "task", "T1", "--step", "landed").status, 0);
+
+  // Only the landed step reads the record; with no test command set it is said unchecked, and the task lands.
+  assert.equal(cli(none.dir, "journal", "task", "T1", "--step", "landing").status, 0);
+  const bare = project();
+  cli(bare, "leftovers", "--start");
+  assert.equal(cli(bare, "journal", "start", "--cycle", "4", "--tasks", "T1").status, 0);
+  const said = cli(bare, "journal", "task", "T1", "--step", "landed");
+  assert.equal(said.status, 0, said.stderr);
+  assert.match(said.stdout, /The landing's test record was not checked: commands\.fastTest and commands\.wholeTest name no command\./);
+});

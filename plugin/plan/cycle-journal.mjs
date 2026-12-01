@@ -14,6 +14,7 @@ import { READ_LIMIT, readRegular, readTail, writeState } from "../core/files.mjs
 import { gitMaybe, repoPath, stateRoot } from "../core/git.mjs";
 import { UNSHOWN } from "../core/i18n.mjs";
 import { readStart, startPath, treeFile } from "../metrics/leftovers.mjs";
+import { landingRecord } from "../checks/test-runs.mjs";
 
 /** The steps of a task, in order; the percent counts them, never time. */
 export const STEPS = /** @type {const} */ (["planned", "brief", "author", "review", "landing", "landed"]);
@@ -136,9 +137,11 @@ export function journalAt({ cwd, config, env = process.env }) {
  * Writes one event to the journal of the work tree at `cwd`. `start` needs no open cycle and a start record of this
  * cycle (noted at the current HEAD, newer than the one the last journal began from), and replaces the journal; every
  * other event needs an open cycle, `wait` a started one, and is appended. An event that is not one, a journal that cannot be read, or a line
- * that would take the journal past JOURNAL_LIMIT writes nothing.
+ * that would take the journal past JOURNAL_LIMIT writes nothing; nor does a task's `landed` step while HEAD does not hold
+ * the task's worktree HEAD or its tree no green test run from before the move (landingRecord); `landing` says a record
+ * not looked for, or a whole run made after the move.
  * @param {{ cwd: string, config: any, event: Record<string, unknown>, env?: NodeJS.ProcessEnv, now?: Date }} opts
- * @returns {{ path: string, state: JournalState }}
+ * @returns {{ path: string, state: JournalState, landing?: { unchecked?: string, late?: string } }}
  */
 export function writeEvent({ cwd, config, event, env = process.env, now = new Date() }) {
   const { top, path, state, error } = journalAt({ cwd, config, env });
@@ -162,6 +165,14 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
   }
   const problem = eventProblem(e);
   if (problem) throw new RangeError(problem);
+  // A task lands once main holds it and its tree has a green run recorded before the move (checks/test-runs.mjs landingRecord).
+  /** @type {{ unchecked?: string, late?: string } | undefined} */
+  let landing;
+  if (e.ev === "task" && e.step === "landed") {
+    const res = landingRecord(top, config, e.worktree ?? state?.tasks[e.id]?.worktree ?? null);
+    if ("refused" in res) throw new RangeError(`task ${e.id} is not landed: ${res.refused}`);
+    landing = "unchecked" in res ? { unchecked: res.unchecked } : res.late ? { late: res.late } : undefined;
+  }
   const line = JSON.stringify(e) + "\n";
   const root = stateRoot(top, path);
   // A line past the read cap would leave a journal no call can read: refused before it is written. Two writers at
@@ -171,7 +182,7 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
   writeState(root, path, line, e.ev === "start" ? "replace" : "append");
   const after = readJournal(top, path).state;
   if (!after) throw new Error(`${path} holds no cycle after the write`);
-  return { path, state: after };
+  return { path, state: after, landing };
 }
 
 /**
