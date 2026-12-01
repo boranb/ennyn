@@ -3,7 +3,7 @@
  * ennyn CLI.
  *
  * Exit codes: 0 ok · 1 check failed, config error or runtime error (a git call that failed included) ·
- * 2 usage error · 141 stdout closed before the output was written, as for a process ended by SIGPIPE.
+ * 2 usage error · 3 push-check's asked push, and watch's silent end · 4 watch's deadline end · 141 stdout closed before the output was written, as for a process ended by SIGPIPE.
  */
 
 import { spawnSync } from "node:child_process";
@@ -45,6 +45,7 @@ import { recordWrite, uninstall, writtenPath } from "../setup/uninstall.mjs";
 import { instructionBudget, readBudgets, recordBudget, previousBudget, replacedAt } from "../setup/budget.mjs";
 import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJournal, runMutants, summarizeMutants } from "../metrics/mutation.mjs";
 import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs";
+import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
 import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, roomThresholds, runLocked } from "../core/heavy-lock.mjs";
 import { READ_LINE_MAX, ALIASES, TranscriptError, agentUsage, claudeConfigDir, defaultSession, namedFolder, projectFolder, projectsDir } from "../adapters/claude-code/agent-usage.mjs";
 
@@ -134,6 +135,11 @@ Commands:
   worktrees [--remove] [<path>...]                  the worktrees the cycle marked (a lock whose reason is ennyn:<cycle>), each with whether
                                                     removing it loses nothing, or why not; --remove removes those that pass, checked again first,
                                                     never with --force; paths: only those. Exit 1 when one could not be checked or removed
+  watch <silentMin> <maxMin> <dir>...               a wait on a background agent or job that ends by itself: the newest modification time under
+                                                    the folders (each folder's own too, .git and node_modules skipped, ${MAX_DEPTH} levels deep), checked every
+                                                    ${CHECK_MS / 60_000} minutes and at each deadline; minutes may be decimals, silentMin at most maxMin. One line,
+                                                    then exit 3 when nothing changed for silentMin minutes, 4 when maxMin minutes have passed; a read that
+                                                    failed is counted in the line. Exit 2 when a folder is not there, 1 when one could not be listed at the start
   gate-record --start <epoch-s> --exit <code> [--kind full|message] [--commit <rev>] [--step <name>] [--runner <name>]
                                                     record one commit-gate attempt (called by the commit wrapper)
   gate-stats [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
@@ -2297,6 +2303,40 @@ const COMMANDS = {
     if (found.others && !positional.length) say("worktrees.others", { n: found.others });
     if (failed) err(t("worktrees.incomplete", { n: failed }, lang));
     return failed ? 1 : 0;
+  },
+
+  async watch(args) {
+    const { positional, help } = parseArgs(args, { positional: Infinity });
+    if (help) return (out(USAGE), 0);
+    const [silent, max, ...dirs] = positional;
+    if (silent === undefined || max === undefined || !dirs.length) throw new UsageError("watch takes <silentMin> <maxMin> <dir>...");
+    /** @param {string} v @param {string} name */
+    const minutesOf = (v, name) => {
+      const n = /^\d+(\.\d+)?$/.test(v) ? Number(v) : NaN;
+      if (!(n > 0) || !Number.isFinite(n * 60_000)) throw new UsageError(`${name} must be a number of minutes above 0`);
+      return n;
+    };
+    const silentMin = minutesOf(silent, "silentMin");
+    const maxMin = minutesOf(max, "maxMin");
+    // A silence longer than the wait could never be reported: the watch would end at max every time.
+    if (silentMin > maxMin) throw new UsageError("silentMin must be at most maxMin");
+    // The language of the project the command runs in, when there is one: the watch itself reads no project.
+    let lang = "en";
+    try {
+      lang = config(projectDir()).language;
+    } catch {
+      // English outside a project.
+    }
+    const bad = badFolder(dirs);
+    if (bad?.why === "missing") throw new UsageError(`watch: ${inQuotes(bad.dir)} is not a folder`);
+    if (bad) return (err(tShown("watch.unread", { dir: [bad.dir], error: bad.error }, lang)), 1);
+    const r = await watchFolders({ dirs, silentMs: silentMin * 60_000, maxMs: maxMin * 60_000 });
+    const n = r.newest;
+    const newest = n.path === null ? t("watch.noneRead", {}, lang) : tShown("watch.newest", { path: [n.path], at: new Date(n.ms).toISOString() }, lang);
+    const unread = n.unread ? tShown("watch.unreadEntries", { n: n.unread, path: [String(n.firstUnread)] }, lang) : "";
+    const vars = { silent: silentMin, max: maxMin, quiet: Math.floor((r.at - n.ms) / 60_000), newest: { shown: newest }, unread: { shown: unread } };
+    out(t(r.end === "silent" ? "watch.silent" : "watch.max", vars, lang));
+    return r.end === "silent" ? 3 : 4;
   },
 
   "gate-record"(args) {

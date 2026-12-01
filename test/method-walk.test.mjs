@@ -102,6 +102,15 @@ const SENTENCES = {
   "stopped-report": ["Stopped", "The report gives it a line ([report-formats.md](report-formats.md)) and the handoff names it."],
   "stopped-user": ["Stopped", "Only the user sends it round again"],
   unnamed: ["A state this", "A state this table does not name is the orchestrator's decision, written in the cycle report, never a silent wait."],
+  "wait-three": ["Every wait ends", "Each wait on a background agent or job starts with three things."],
+  "wait-deadline": ["Every wait ends", "A deadline: the brief's expected length."],
+  "wait-probe": ["Every wait ends", "A liveness probe that does not read the success artifact: the newest change under the folders that are the agent's own, its worktree and its lab (never the shared rows folder, where another agent's write would keep a lost one alive), the agent's state where the host lists agents, a job's process by its PID."],
+  "wait-wake": ["Every wait ends", "A wake that does not hang on the agent: `ennyn.mjs watch <silent minutes> <deadline minutes> <worktree> <lab>`, started in the background with its `timeout` past the deadline, which prints one line and ends by itself: exit 3 when nothing under the folders changed for the silent minutes, 4 when the deadline has passed (2: a usage error; 1: a folder it could not list)."],
+  "wait-never": ["Every wait ends", "Never a loop whose only exit is the success file: another project's unattended run lost most of a day to one whose glob failed when nothing matched, so it never woke."],
+  "wait-quiet": ["Every wait ends", "The silent minutes stay above the longest quiet stretch of a working agent, whose long jobs log into its lab, so a run is no silence."],
+  "wait-silent": ["Every wait ends", "Exit 3 before the deadline: the orchestrator reads the host's state once, and an agent that shows no work there is Lost or waiting now; one still at work gets a new watch on the deadline's remaining minutes, its silent minutes cut to those when fewer, never the first ones, so the deadline does not slide."],
+  "wait-max": ["Every wait ends", "Exit 4: the agent is Lost or waiting unless the host lists it running and its folders changed within the silent minutes; then one last watch of the silent minutes alone (the same number twice), and any end of it makes the agent Lost or waiting."],
+  "wait-runner": ["Every wait ends", "A runner in a terminal keeps its turn's foreground wait and its 30-minute transcript rule above; the watch is for the waits a session leaves in the background."],
   "esc-applies": ["Escalation", "It applies only where the author is a subagent that the brief put, by its Model row and the Agent call's `model`, on a model cheaper than the session's (`sonnet` under a stronger session)."],
   "esc-stands": ["Escalation", "A task the brief put on the session's model, a host with no subagents, or one whose Agent call takes no model: the failure table stands as written."],
   "esc-reads": ["Escalation", "At the first failed verification the orchestrator reads the author's `ran` in `ennyn agents` (each model that ran, with its calls, most calls first)."],
@@ -121,7 +130,7 @@ const SENTENCES = {
   "corr-count": ["A correction sent to a fresh agent", "It is not the restart: the count does not move, and the second failure still restarts the task (four of the eight went on to one)."],
 };
 /** Sentences that decide no (state, event) pair: what is written, who reads what, why. */
-const NARRATIVE = ["intro", "restart-reviewers", "landing-same-tree", "landing-repeat", "landing-clean", "landing-delta", "stopped-ends", "stopped-stays", "stopped-gate", "stopped-report", "lost-reviewer", "unnamed", "esc-reads", "esc-why", "esc-brief", "corr-size", "corr-evidence", "corr-picked", "corr-reads", "corr-place"];
+const NARRATIVE = ["intro", "restart-reviewers", "landing-same-tree", "landing-repeat", "landing-clean", "landing-delta", "stopped-ends", "stopped-stays", "stopped-gate", "stopped-report", "lost-reviewer", "unnamed", "wait-three", "wait-deadline", "wait-probe", "wait-wake", "wait-never", "wait-quiet", "wait-runner", "esc-reads", "esc-why", "esc-brief", "corr-size", "corr-evidence", "corr-picked", "corr-reads", "corr-place"];
 
 /** Where a task stands between events. `name` is bold in the prose, `says` a sentence id. */
 const PHASES = /** @type {Record<Phase, { name?: string, says?: string }>} */ ({
@@ -214,8 +223,9 @@ function rowsFor(sources, exempt, tries) {
     { phase: ["landing"], event: ["conflict"], when: { others: true, rebased: false }, next: { phase: "work", rebased: true }, says: ["landing-suite"] },
     { phase: ["landing"], event: ["conflict"], when: { others: true, rebased: true }, next: null, why: "the main branch holds still: the one more conflict has come" },
     { phase: ["work", "gate"], event: ["conflict"], next: null, why: "a conflict comes from the rebase, at landing" },
-    { phase: AT_WORK, event: GONE, when: { others: false }, next: { phase: "lost", from: "here" }, outside: true, says: ["lost-none"] },
-    { phase: AT_WORK, event: GONE, when: { others: true, tried: false }, next: { phase: "lost", from: "here" }, says: ["lost-none"] },
+    // Silence past the deadline is how a wait learns the agent is lost.
+    { names: ["Every wait ends"], phase: AT_WORK, event: GONE, when: { others: false }, next: { phase: "lost", from: "here" }, outside: true, says: ["lost-none", "wait-silent", "wait-max"] },
+    { names: ["Every wait ends"], phase: AT_WORK, event: GONE, when: { others: true, tried: false }, next: { phase: "lost", from: "here" }, says: ["lost-none", "wait-silent", "wait-max"] },
     { phase: AT_WORK, event: GONE, when: { others: true, tried: true }, next: { phase: "stopped" }, says: ["lost-try"] },
     { phase: ["lost"], event: ["resumed"], when: { others: false }, next: { phase: "from" }, outside: true, says: ["lost-resume"] },
     { phase: ["lost"], event: ["resumed"], when: { others: true }, next: { phase: "from", tried: true }, says: ["lost-try"] },

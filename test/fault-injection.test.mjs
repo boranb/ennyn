@@ -33,7 +33,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { availableParallelism, tmpdir } from "node:os";
 import { delimiter, dirname, join, sep } from "node:path";
@@ -118,6 +118,14 @@ function put(dir, files) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), text);
   }
+}
+/** Sets a folder and everything under it to one time in the past, the deepest first. @param {string} path */
+function aged(path) {
+  for (const name of readdirSync(path, { withFileTypes: true })) {
+    if (name.isDirectory()) aged(join(path, name.name));
+    else utimesSync(join(path, name.name), 1767225600, 1767225600);
+  }
+  utimesSync(path, 1767225600, 1767225600);
 }
 /** @param {number} day @param {string} message @param {Record<string, string>} files */
 function commit(day, message, files) {
@@ -559,6 +567,9 @@ const CASES = [
   { args: ["lock", "--min-memory", "0", "--max-load", "1000", "--min-disk", "0", "--", process.execPath, "-e", "0"], writes: true, env: { ENNYN_LOCK_DIR: ".git/lock" } },
   { args: ["worktrees"], setup: (repo) => worktrees(repo) },
   { args: ["worktrees", "--remove"], writes: true, setup: (repo) => worktrees(repo) },
+  // The watch reads git only for the language of its line, and the times under the folder it is named. Those are set in
+  // the past and the silence is a fraction of a second, so every run ends silent with the same line.
+  { args: ["watch", "0.001", "1", "src"], setup: (repo) => aged(join(repo, "src")) },
   { args: ["gate-record", "--start", START, "--exit", "0", "--commit", "HEAD"], writes: true },
   { args: ["gate-record", "--start", START, "--exit", "1"], writes: true },
   { args: ["gate-stats"] },
