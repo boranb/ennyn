@@ -26,6 +26,8 @@ If the task's impact table (rows S1–S5) was given, check its S2 row against yo
 
 **A backstop is no boundary.** A check SECURITY.md calls a backstop (the push and kill hooks read text) stops a command an agent writes by habit. A shape only an attacker writes is an evidence gap, not a finding, unless the project's replay of real agent commands holds it (finding-schema.md); a shape SECURITY.md lists as not reached is neither.
 
+**Name who crosses what.** For every security finding, name in its Scenario the lower-trust principal whose input it needs and the boundary that input crosses, in the names of the project's threat model where it keeps one (Ennyn's: SECURITY.md, Principals and boundaries). An effect only the user can cause on their own machine, with an input they set themselves (an environment variable they exported, a git config they wrote), crosses no boundary: it is a robustness note, not a security finding. A value a tracked file sets (a committed `.claude/settings.json` `env`, a tracked `.npmrc` or `.envrc`) is the input of that file's writer, a contributor or a cloned repository, and crosses their boundary (finding-schema.md).
+
 **Stop only a process you started, by its PID or process group**: never a kill chosen by a filter, a name, a window title or a port (`taskkill /FI` or `/IM`, `Stop-Process -Name`, `pkill`, `killall`, `kill $(lsof …)`); the user's own programs may be open.
 
 ## Output

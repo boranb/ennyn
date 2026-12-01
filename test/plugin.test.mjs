@@ -1293,3 +1293,64 @@ test("hooks: one predicate says whether a project has a config, found where the 
   assert.equal(hookProjectDir({ cwd: "/b" }, {}), "/b");
   for (const input of [null, "text", { cwd: "" }, { cwd: 7 }, {}]) assert.equal(hookProjectDir(input, { CLAUDE_PROJECT_DIR: "" }), process.cwd(), JSON.stringify(input));
 });
+
+test("plugin: SECURITY.md's principals and boundaries hold: each guard names a file there and a test that exists, each gap an open node, and the reviewer and the audit name a row for every security finding", () => {
+  // Graph node threat-model: a finding names the lower-trust principal and the boundary it crosses, and the table it
+  // names them from says what guards each boundary, by a file and a test, or that nothing does.
+  const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
+  const security = read("/SECURITY.md");
+  const heading = "## Principals and boundaries";
+  assert.equal(security.split("\n").filter((l) => l === heading).length, 1, "one section");
+  const section = security.slice(security.indexOf(heading)).split(/\n## /)[0];
+  assert.ok(security.indexOf(heading) < security.indexOf("## What Ennyn runs on a machine"), "the frame comes before the mechanisms");
+  const rows = section.split("\n").filter((l) => l.startsWith("| ")).map((l) => l.slice(2, -2).split(" | "));
+  assert.deepEqual(rows[0], ["Principal", "Controls", "Boundary it would cross", "Guarded by", "Not guarded"]);
+  assert.ok(section.includes("\n|---|---|---|---|---|\n"), "a table of five columns");
+  const body = rows.slice(1);
+  assert.deepEqual(body.map((r) => r[0]), ["The user", "The model reading project text", "A contributor whose commit lands in the project", "A cloned repository before the user trusts it", "A package registry", "Another plugin", "Another local account"]);
+  /** Each test title a file holds, its string read as JavaScript reads a double-quoted literal. @param {string} file */
+  const titles = (file) => [...readFileSync(join(TOP, file), "utf8").matchAll(/^test\("((?:\\.|[^"\\])*)"/gm)].map((m) => JSON.parse(`"${m[1]}"`));
+  /** The pointers of a cell: a test file in a code span and the title after it. @param {string} cell */
+  const pointers = (cell) => [...cell.matchAll(/`(test\/[^`]+\.test\.mjs)` "([^"]+)"/g)].map((m) => ({ file: m[1], title: m[2] }));
+  const graph = JSON.parse(readFileSync(join(TOP, ".ennyn/graph.json"), "utf8"));
+  const nodes = new Map((Array.isArray(graph) ? graph : graph.nodes).map((/** @type {any} */ n) => [n.id, n]));
+  for (const row of body) {
+    assert.equal(row.length, 5, row[0]);
+    const [principal, , , guard, gap] = row;
+    // A guard is a file of the repository and a test that holds it; "none" says nothing stands there.
+    const items = guard.replace(/`[^`]*`|"[^"]*"/g, (s) => s.replace(/;/g, ",")).split("; ");
+    if (/^none\b/.test(guard)) assert.equal(pointers(guard).length, 0, `${principal}: none names no test`);
+    else for (const item of items) assert.ok(pointers(item).length > 0, `${principal}: a guard with no test: ${item}`);
+    for (const { file, title } of [...pointers(guard), ...pointers(gap)]) {
+      assert.ok(existsSync(join(TOP, file)), `${principal}: ${file}`);
+      assert.ok(titles(file).some((t) => t.startsWith(title)), `${principal}: no test in ${file} titled ${title}`);
+    }
+    for (const [, file] of guard.matchAll(/`((?:plugin|test)\/[^`\s]+\.mjs)`/g)) assert.ok(existsSync(join(TOP, file)), `${principal}: ${file}`);
+    // A gap the work graph holds is named by its node, and the node is still open.
+    for (const [, id] of gap.matchAll(/\(node `([a-z0-9-]+)`\)/g)) assert.ok(nodes.has(id) && nodes.get(id).status !== "done", `${principal}: node ${id}`);
+    assert.ok(gap.length > 0, `${principal}: a gap cell is "—" or says what is not guarded`);
+  }
+  // Each case the hooks never stop is named, and the boundary that stands against it.
+  const limits = section.split("\n").find((l) => l.startsWith("**What no hook stops.**")) ?? "";
+  for (const part of ["a secret printed in a form no detector matches", "a script that reads a secret file without naming it", "a DNS lookup or an image URL", "the boundary is the operating system's", "egress control"]) assert.ok(limits.includes(part), part);
+  // The reviewer and the audit's finding rules name a row for every security finding, in the table's names.
+  const rule = "An effect only the user can cause on their own machine, with an input they set themselves (an environment variable they exported, a git config they wrote), crosses no boundary: it is a robustness note, not a security finding. A value a tracked file sets (a committed `.claude/settings.json` `env`, a tracked `.npmrc` or `.envrc`) is the input of that file's writer, a contributor or a cloned repository, and crosses their boundary";
+  const reviewer = `**Name who crosses what.** For every security finding, name in its Scenario the lower-trust principal whose input it needs and the boundary that input crosses, in the names of the project's threat model where it keeps one (Ennyn's: SECURITY.md, Principals and boundaries). ${rule} (finding-schema.md).`;
+  holds("agents/security-reviewer.md", reviewer);
+  const agent = read("agents/security-reviewer.md");
+  assert.ok(agent.indexOf(reviewer) > agent.indexOf("**A backstop is no boundary.**") && agent.indexOf(reviewer) < agent.indexOf("## Output"), "the reviewer reads it beside the backstop rule, before its output");
+  const schemaLine = `**A security finding names who crosses what.** Every security finding, a reviewer's or the security audit's, names in its Scenario the lower-trust principal whose input it needs and the boundary that input crosses, in the names of the project's threat model where it keeps one (Ennyn's: SECURITY.md, Principals and boundaries); a finding that cannot name both is no security finding. ${rule}; a robustness note's row's \`input\` is \`writer\` unless normal use reaches it.`;
+  holds("skills/cycle/finding-schema.md", schemaLine);
+  const schema = read("skills/cycle/finding-schema.md");
+  assert.ok(schema.indexOf(schemaLine) > schema.indexOf("**A backstop is judged against habit") && schema.indexOf(schemaLine) < schema.indexOf("## Quotes"), "beside the backstop rule, before the quotes");
+  // The audit reads the schema: the cycle's audit row sends its findings there.
+  assert.ok(read("skills/cycle/SKILL.md").split("\n").some((l) => l.startsWith("| Legacy audit ×1 |") && l.includes("Security audit:") && l.includes("Findings: [finding-schema.md](finding-schema.md)")), "the security audit's findings follow the schema");
+  assert.ok(section.includes("an effect only the user can cause on their own machine, with an input they set themselves, crosses no boundary and is a robustness note, not a security finding; a value a tracked file sets is the input of that file's writer."), "SECURITY.md says the same rule");
+  // Who set the input decides, not its kind: the user's row sends a value a tracked file sets to the rows of that file's writer.
+  const user = body.find((r) => r[0] === "The user") ?? [];
+  assert.ok(user[1]?.includes("the environment variables they set themselves") && user[4]?.includes("is that file's writer's input"), "the user's row: their own input only");
+  // A clone's config that names a graph module runs it in the commands that import it, measured: said as a gap, not under a guard.
+  const clone = body.find((r) => r[0] === "A cloned repository before the user trusts it") ?? [];
+  assert.ok(clone[4]?.includes("`ennyn doctor`, `core`, `mechanization`, and `status` when the journal names a release, import a `paths.graph` module the clone's config names, which runs its code; init-scan does not (node `claude-config-in-diff`)"), "the clone's graph module is a gap");
+  assert.ok(clone[3]?.startsWith("Ennyn's git calls refuse a bare-looking folder, so its git config starts no program there:"), "the bare-folder guard says only what its test holds");
+});
