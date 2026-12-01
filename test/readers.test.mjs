@@ -43,6 +43,7 @@ const LOG_READERS = "oracle: the log readers return what git stores";
 export const READERS = [
   { module: "plugin/adapters/claude-code/compact-boundary.mjs", program: "Claude Code", harness: "test/reference.test.mjs", test: "reference: the PreCompact record holds what the compaction hook stands on", kind: "record" },
   { module: "plugin/adapters/claude-code/kill-targets.mjs", program: "bash", harness: "test/kill-targets.test.mjs", test: "kill reader: a real bash agrees", kind: "live" },
+  { module: "plugin/adapters/claude-code/rm-targets.mjs", program: "bash", harness: "test/rm-targets.test.mjs", test: "rm reader: a real bash agrees", kind: "live" },
   { module: "plugin/adapters/claude-code/push-spellings.mjs", program: "bash", harness: "test/push-spellings.test.mjs", test: "push reader: a real shell and a real git agree", kind: "live" },
   { module: "plugin/adapters/claude-code/push-spellings.mjs", program: "bash", harness: "test/push-spellings.test.mjs", test: "push reader: on generated texts a real bash agrees", kind: "live" },
   { module: "plugin/adapters/claude-code/push-spellings.mjs", program: "Claude Code", harness: "test/reference.test.mjs", test: "reference: the PreToolUse record holds what the push hook stands on", kind: "record" },
@@ -104,6 +105,7 @@ export const NOT_READERS = {
   "plugin/adapters/claude-code/hooks/kill-targets.mjs": HOOK_ENTRY,
   "plugin/adapters/claude-code/hooks/plugin-root.mjs": "writes the plugin's version record from the values Claude Code hands a hook",
   "plugin/adapters/claude-code/hooks/push-spellings.mjs": HOOK_ENTRY,
+  "plugin/adapters/claude-code/hooks/rm-targets.mjs": HOOK_ENTRY,
   "plugin/adapters/claude-code/hooks/side-copy-reset.mjs": "removes Ennyn's own state",
   "plugin/adapters/claude-code/hooks/side-copy-rules.mjs": "a hook's entry file: the reading is rules-index.mjs's and map-path.mjs's",
   "plugin/checks/secrets.mjs": "secret shapes are their issuers' documented prefixes and lengths, no program's reading",

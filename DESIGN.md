@@ -26,7 +26,7 @@ plugin/                             what Claude Code installs: no package.json, 
   LICENSE                           the MIT notice an install carries, the repository's LICENSE byte for byte (test/plugin.test.mjs)
   skills/                           the method (SKILL.md files, at most 8,000 bytes each, Codex's cut, and the on-demand files each one links)
   agents/                           reviewer agents sharing one finding schema (model: inherit); scout and summarizer (haiku, no shell)
-  hooks/hooks.json                  Claude Code hooks (push refusal, kill refusal, side-copy rule bridge, conversation style, idle compaction, the summary's request and the re-read and cycle lines after it: only in a project with a config; plugin version record)
+  hooks/hooks.json                  Claude Code hooks (push refusal, kill refusal, rm refusal, side-copy rule bridge, conversation style, idle compaction, the summary's request and the re-read and cycle lines after it: only in a project with a config; plugin version record)
   scripts/ennyn.mjs                 CLI entry (no top-level bin/ — claude.ai/Cowork reject it)
   core/                             config, glob, git, i18n, a JavaScript tokenizer (zero dependencies, Node >= 22)
   checks/                           commit-shape, CI files (ci), dependencies (deps), secrets, the commit's own config and what it loosens (loosening), closeout (later)

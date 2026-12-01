@@ -179,7 +179,7 @@ const names = (w) => {
   return [...new Set([nameOf(w), seg.replace(/\.(exe|cmd|bat|com)$/i, "")].map((n) => n.toLowerCase()))].map((n) => (n === "skill" && exe ? "skill.exe" : n));
 };
 /** Whether a program's name, either reading, passes `re`. @param {Word} w @param {RegExp} re */
-const is = (w, re) => names(w).some((n) => re.test(n));
+export const is = (w, re) => names(w).some((n) => re.test(n));
 
 /**
  * How many words at `k` stand before a program's name: assignments, shell grammar, a PowerShell block's opening and
@@ -221,7 +221,7 @@ const SUB = /^(exec|x|dlx)$/i;
  * after ssh, the words after its destination.
  * @param {Word[]} words @returns {{ at: number[], built: number[] }}
  */
-function programs(words) {
+export function programs(words) {
   const n = words.length;
   // The head that starts at each word, read backwards once.
   const next = new Array(n + 2).fill(-1);
@@ -823,7 +823,7 @@ const killish = (text) => KILL_WORD.test(text) || KILL_WORD.test(text.replace(/[
  * text (a shell's, read again whole) and stays as it is.
  * @param {Word[]} words @returns {Word[]}
  */
-const unglued = (words) =>
+export const unglued = (words) =>
   words.flatMap((w) => {
     if (!/[{}]/.test(w.text) || /\s/.test(w.text) || /^[{}]$/.test(w.text)) return [w];
     const parts = w.text.split(/([{}])/).filter((p) => p !== "");
