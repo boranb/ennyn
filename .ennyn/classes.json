@@ -284,7 +284,8 @@
         "new: identity record parsed with a separator its value holds",
         "new: output lines the parser does not match dropped from a fact",
         "new: gate test declared in a form the guards reader cannot see",
-        "new: near spelling outside the fold"
+        "new: near spelling outside the fold",
+        "new: one unreadable file stops the whole report"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, reviewers found more shapes after it landed. Named in cycle 7."
     },
@@ -905,7 +906,9 @@
         "new: link target decoded as text",
         "new: marker read through a linked node",
         "new: digit match anywhere in the pointed text",
-        "new: marker word matched in prose"
+        "new: marker word matched in prose",
+        "new: refusal of a shape that cannot reach past its own value",
+        "new: subcommand word read as the program after a runner"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate."
     },

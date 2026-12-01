@@ -870,7 +870,7 @@
       "status": "planned",
       "needs": [],
       "id": "project-reads-regular",
-      "title": "Lock files, the files mutate edits and map-path still read with readFileSync: a FIFO hangs them, a device streams, a committed link leads out; read them with readRegular (no link at any component, regular only), not readIfThere (statSync follows links)",
+      "title": "Lock files, the files mutate edits and map-path still read with readFileSync: a FIFO hangs them, a device streams, a committed link leads out; read them with readRegular (no link at any component, regular only), not readIfThere (statSync follows links) Cycle 70: ennyn deps now reads lock files through readIfThere (regular, 16 MB) but still follows a link to a regular file; map-path and mutate remain.",
       "value": "medium",
       "cost": "S",
       "cluster": "gates",
@@ -2504,7 +2504,7 @@
       "status": "planned",
       "needs": [],
       "id": "deletion-target-hook",
-      "title": "A PreToolUse hook refuses a deletion whose target is built at run time or reaches too far: rm -r, find -delete, rmdir, git clean or a shell's remove on a variable or substitution ($T, ${T}, $(…), an unquoted glob after a variable) unless written ${T:?} or as a literal path; a target that resolves to /, a top-level directory, home, the repository root or one of its parents; a kill by name (pkill -f, killall); a machine-wide prune (docker system, volume, network or image prune without a label filter). The refusal names ennyn cleanup. It shares the hook and the measurement of push-spellings-hook (whether a deny holds in bypassPermissions); the report says a script the agent writes and then runs gets past it",
+      "title": "A PreToolUse hook refuses a deletion whose target is built at run time or reaches too far: rm -r, find -delete, rmdir, git clean or a shell's remove on a variable or substitution ($T, ${T}, $(…), an unquoted glob after a variable) unless written ${T:?} or as a literal path; a target that resolves to /, a top-level directory, home, the repository root or one of its parents; a kill by name (pkill -f, killall); a machine-wide prune (docker system, volume, network or image prune without a label filter). The refusal names ennyn cleanup. It shares the hook and the measurement of push-spellings-hook (whether a deny holds in bypassPermissions); the report says a script the agent writes and then runs gets past it Cycle 70: rm -r/-f and find -delete on a variable, substitution or glob are covered by the rm reader (rm-targets.mjs); rimraf, git clean, rmdir, critical-path targets and docker prunes remain.",
       "value": "high",
       "cost": "M",
       "cluster": "security",
@@ -2815,17 +2815,6 @@
       "cost": "S",
       "cluster": "method",
       "source": "measured, cycle 16: mutation gave 37 findings, 0 high, 3 medium, for 4.74 agent-hours of waiting; 31 of the 37 closed with a test, which is its product; T4 narrowed by hand to one test file and finished its first pass in 4.1 + 9.1 minutes, T2b's first run took 43.8 alone (different mutants and load, so direction only). Stryker and cargo-mutants also ask for a periodic full run",
-      "since": 16
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "task-stop-condition",
-      "title": "A brief names the one measurement its task's claim rests on; the author runs it before writing the rest, and when it does not hold, writing stops and the task goes back to the orchestrator. No separate plan reviewer. Enforced by the brief's table, since a limit that lives only in prose gets lost. A design decision a brief states is a claim to measure as well: refuted, the agent stops and says so",
-      "value": "high",
-      "cost": "S",
-      "cluster": "method",
-      "source": "measured, cycle 16: the two longest items were T2's rewrite (191 minutes) and first design (149); T2's own lab showed 0 of 9 recorded compactions would be held as soon as the writing ended, and the design changed only after review. superpowers removed its plan reviewer after 5 trials over 5 versions showed the same quality at double the time, and lost a five-round limit to a compaction, running 18 rounds (its release notes, self-reported); cycle 2026-11-01 (17), carried by hand in every brief: T1's measure took 2 minutes and held; T2's found the cause was no load at all, in about an hour, before a fix was written; T5 stopped at a critical (an unstaged config edit) and it became T4's scope; T5b stopped on a third test on git 2.39.5; T3b's stop table made the scope rule. None of them lost a design to a late review; cycle 2026-11-02 (18), by hand in every brief: T3's stop found a real wrong verdict in 20 minutes, T2's found a size limit and the deny held, T2b's and T2c's held the redesigns to numbers; a design the orchestrator wrote in a brief was refuted three times, each by measurement: 'Bash(gh api * -X POST *)', the undo rule, sole-plain-only; cycle 2026-11-02 (19), brief-rules-in-skill's gap table (G1, G2): both did work in cycles 17-18 and are absent from the shipped text; in cycle 19 every brief carried a stop condition by hand, and three fired before any code (T1 a node wider than its list, T2 the hook's folder, T3 a predicate that lost data)",
       "since": 16
     },
     {
@@ -7791,17 +7780,6 @@
       "gate": "beside"
     },
     {
-      "id": "deps-reads-lock-through-device",
-      "value": "high",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-01 (69) table-audit-69, c69-t4-audit-r0-13, c69-t4-sec-r1-01",
-      "title": "ennyn deps reads package-lock.json, .npmrc (plugin/scripts/ennyn.mjs read()) and a lockless folder's package.json (hasDeps) with readFileSync, which follows a tracked link to /dev/zero: 7.4 GB resident in 5 s and no end (measured cycle 69 by the audit and the security reviewer). Read them through readIfThere (regular files only, a size limit), as the impact table now does",
-      "status": "planned",
-      "needs": [],
-      "since": 69
-    },
-    {
       "id": "landing-check-before-move",
       "value": "low",
       "cost": "S",
@@ -7890,15 +7868,106 @@
       "since": 69
     },
     {
-      "id": "rm-variable-reader",
+      "id": "task-stop-condition-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (70) task-stop-condition, review",
+      "title": "task-stop-condition low finding left (cycle 70): c70-t2-code-r1-02, a stop condition that cannot run is sent to the orchestrator step that branches only on held and refuted, while the Stopped line also claims what could not run: say which line and what the rerun does when it cannot run either",
+      "status": "planned",
+      "needs": [],
+      "since": 70,
+      "gate": "beside"
+    },
+    {
+      "id": "rm-variable-reader-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (70) rm-variable-reader, review",
+      "title": "rm-variable-reader low finding left (cycle 70): c70-t3-code-r1-01, settings() reads any NAME= word as a setting of the shell variable (a prefix assignment, an argument word, a subshell, a branch not taken, a function's local), so a later rm -rf \"/tmp/$X\" passes as the text's own while bash deletes /tmp/ (measured with a stub rm)",
+      "status": "planned",
+      "needs": [],
+      "since": 70,
+      "gate": "beside"
+    },
+    {
+      "id": "rm-reader-shell-stdin",
       "value": "medium",
       "cost": "S",
       "cluster": "method",
-      "source": "cycle 2026-12-01 (69) lesson, cycle 69",
-      "title": "An agent's rm -rf on a variable or a glob is stopped only by a brief's words: in cycle 69 an author did it twice and the orchestrator once, minutes after writing the rule down. A Bash hook reader beside the kill reader could refuse rm -r/-f whose path holds an unexpanded variable, a glob or a command substitution, naming the literal path to use instead",
+      "source": "cycle 2026-12-01 (70) rm-variable-reader, review evidence gaps",
+      "title": "The rm reader does not read text fed to a shell by a here-document, a here-string or a pipe (sh <<'X' rm -rf \"$D/a\" X; bash <<< …; echo … | sh), which the kill reader refuses as unread; and cd $D && rm -rf build with D unset deletes ~/build. Read both as the kill reader does, or refuse unread",
       "status": "planned",
       "needs": [],
-      "since": 69
+      "since": 70
+    },
+    {
+      "id": "rm-reader-subcommand-after-runner",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (70) rm-variable-reader, author",
+      "title": "An rm the reader judges after a runner (xargs, sudo, env) may be another program's subcommand: xargs -r docker rm -f was refused as rm (cycle 70 replay)",
+      "status": "planned",
+      "needs": [],
+      "since": 70
+    },
+    {
+      "id": "rm-reader-powershell-remove-item",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (70) rm-variable-reader, author",
+      "title": "Remove-Item -Recurse on a variable path in the PowerShell tool is not read by the rm reader",
+      "status": "planned",
+      "needs": [],
+      "since": 70
+    },
+    {
+      "id": "landing-worktree-must-be-journaled",
+      "value": "high",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (70) runs-audit-70, c70-t4-code-r1-01",
+      "title": "journal task <id> --step landed takes a --worktree that replaces the one the task was journaled with, unchecked (cycle-journal.mjs), so another worktree whose HEAD main holds (a detached one or one on another branch at HEAD, an earlier task's) passes the task-in-HEAD check: refuse a landed --worktree that differs from the journaled one, or compare the task's branch (measured cycle 70 review)",
+      "status": "planned",
+      "needs": [],
+      "since": 70
+    },
+    {
+      "id": "staged-names-ignore-submodules",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (70) runs-audit-70, c70-t4-audit-r0-03",
+      "title": "The commit gate's staged-name readers (plugin/core/git.mjs staged names, plugin/adapters/claude-code/compact-boundary.mjs) read a diff that honours diff.ignoreSubmodules=all, so a staged submodule bump is missed: pass --ignore-submodules=none as cleanTree and pushNeeds now do",
+      "status": "planned",
+      "needs": [],
+      "since": 70
+    },
+    {
+      "id": "test-runs-audit-70-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (70) runs-audit-70, audit",
+      "title": "Feature audit of plugin/checks/test-runs.mjs (cycle 70): low findings left. c70-t4-audit-r0-04, runBase is null when the upstream shares no history with HEAD and never tries main; r0-06, two runs cutting the record at its 1 MB bound at once may drop a red line",
+      "status": "planned",
+      "needs": [],
+      "since": 70,
+      "gate": "beside"
+    },
+    {
+      "id": "consolidated-brief-stop-condition",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (70) task-stop-condition, author",
+      "title": "The consolidated brief (restart or escalation) carries no Stop condition row; add it as the task brief has",
+      "status": "planned",
+      "needs": [],
+      "since": 70
     }
   ],
   "done": [
@@ -9412,6 +9481,27 @@
     {
       "id": "landing-needs-green-record",
       "title": "Closed in cycle 69 (86f2e2c): ennyn journal task <id> --step landed refuses unless HEAD holds the task's linked worktree HEAD (the main checkout refused) and HEAD's tree a green run from before the branch moved there by its reflog: a fast run that started in an earlier second, base in HEAD's history, not answering for a red newest whole run; a green whole run after the move, or with a reflog that cannot date it, is said. landingRecord in plugin/checks/test-runs.mjs; the Landing row of task-brief.md says the order (landed before the worktree goes).",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "method"
+    },
+    {
+      "id": "deps-reads-lock-through-device",
+      "title": "Closed in cycle 70 (fdfb8e9): ennyn deps reads locks, .npmrc (also outside a repository), a lockless folder's package.json and the top package.json through readIfThere/readBytesIfThere (regular files only, 16 MB), and the package.json files a lock names through readRegular with the same limit; a device, a pipe or a larger file is said `? <file> was not checked` with exit 1 (was: 2.6-4.6 GB and no end, or a FIFO waiting forever). The commit gate reads index blobs and was not affected.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "security"
+    },
+    {
+      "id": "task-stop-condition",
+      "title": "Closed in cycle 70 (005c4a9): task-brief.md's **Stop condition** row: the one measurement the claim rests on (a stated design included), run before anything else is written; refuted or unable to run, the agent stops and reports; the Report row opens with its result. report-formats.md: the `**Task N refuted:**` line, the orchestrator reruns the measurement (held: go on; refuted: node rewritten, a new brief for a fresh agent, or the task ends), outside the failure count; the cycle report's Stopped section lists refuted tasks too. Cycles 60-69: 20 of 34 briefs named a first measurement, 6 refutations, no author stopped.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "method"
+    },
+    {
+      "id": "rm-variable-reader",
+      "title": "Closed in cycle 70 (7ae6554): PreToolUse rm reader (plugin/adapters/claude-code/rm-targets.mjs) refuses rm -r/-f whose path a variable starts (naming the literal path when the text set it), a variable whose value is not the text's own (mktemp, literal for-loops, ~/$HOME/$PWD paths and ${X:?} pass), a substitution, an unquoted glob, ~user/~+/~-/~N, rm after xargs/parallel, and find -delete/-exec rm under such a starting point; shell text re-read with the outer settings. Replay of 48,357 recorded commands: 458 refused, 3 for no reason; all 6 of cycle 69's slips refused.",
       "status": "done",
       "finished": "2026-12-01",
       "cluster": "method"
