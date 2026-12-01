@@ -36,7 +36,7 @@ const SECTION = "## 3. End of cycle";
 /** Each dimension of the closing and the states it takes. A state the table drops fails as one with no line. */
 const DIMENSIONS = {
   "earlier push": ["waiting", "none"],
-  "push answer": ["asked", "yes to this question", "yes, HEAD moved since", "no yes", "earlier or standing yes", "after a clear", "push failed on the yes", "after-closing"],
+  "push answer": ["asked", "yes to this question", "yes, HEAD moved since", "no yes", "earlier or standing yes", "after a clear", "push failed on the yes", "after-closing", "after-closing, a push rule held", "after-closing, a settings file unmeasured"],
   wake: ["record, the run's last closing", "next cycle in the same session, wake kept", "record, PID reused", "held by another, no record", "not held, no record"],
   journal: ["open", "closed", "compaction at the closing", "new session after the close"],
   "whole run": ["green on HEAD's tree", "red", "no whole command", "HEAD moved, after-closing", "HEAD moved, ask"],
@@ -62,6 +62,8 @@ const CASES = [
   { dim: "push answer", state: "earlier or standing yes", seen: "text", breached: "cycle 63: pushed on a yes given that morning for a named later push, no hash asked", says: [["push.md", "Never on an earlier yes or a standing one"], ["push.md", "A yes covers only the push its question named, the count and hash asked: a yes given before a closing, to an earlier question or for a push not asked yet (this closing's, the run's end), pushes nothing there, and that closing asks its own question where this file says."]] },
   { dim: "push answer", state: "after a clear", seen: "text", says: [["handover.md", "The waiting line is data: after a clear or in a new chat, a push is asked again before it runs."]] },
   { dim: "push answer", state: "push failed on the yes", seen: "text", says: [["push.md", "any other failure is followed only by `journal wait` writing the line again."]] },
+  { dim: "push answer", state: "after-closing, a push rule held", seen: "text", says: [["push.md", "a line that a settings file holds a git push rule (the project's two, the user's own in Claude Code's config folder, or a managed one) means the bare push would wait on a prompt with nobody there, so ask, as in `ask`."]] },
+  { dim: "push answer", state: "after-closing, a settings file unmeasured", seen: "text", says: [["push.md", "An unmeasured line about such a file (one that could not be read or gives no rule) is no clean reading: ask, as in `ask`."]] },
   { dim: "push answer", state: "after-closing", seen: "text", says: [["push.md", "Exit 0: push with a bare `git push` (those two words, nothing after them), in a call of its own, from the repository's top, and name the push in the report (remote, branch, hash)."]] },
   { dim: "wake", state: "record, the run's last closing", seen: "cycle 61", says: [["handover.md", "Before the closing's last message, the run's wake process is stopped by its recorded PID"]] },
   { dim: "wake", state: "next cycle in the same session, wake kept", seen: "cycles 62, 63, 64, 65", says: [["handover.md", "It keeps the wake process and its record, names no context step and asks no question;"]] },

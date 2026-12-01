@@ -11,8 +11,8 @@
 import { loadConfig, ConfigError } from "../core/config.mjs";
 import { loadGraph, readyNodes, readyMechanization, graphProblems, heldNodes, GraphError } from "../plan/mechanization.mjs";
 import { MAYBE_TEST_COMMAND, MIN_HISTORY, TEST_COMMAND, indexMatches, recentCommits, productionSubjects, projectCommands, projectFiles, remotesByHost } from "./scan.mjs";
-import { askRules, capped, ghApplies, outwardCommands, GH_COMMANDS, SETTINGS, SETTINGS_LIMIT } from "./permissions.mjs";
-import { secretSetup } from "./secret-setup.mjs";
+import { askRules, capped, ghApplies, managedDir, outwardCommands, pushRulesIn, readScope, readSettings, scopeFiles, GH_COMMANDS, SETTINGS, SETTINGS_LIMIT } from "./permissions.mjs";
+import { configDir, secretSetup } from "./secret-setup.mjs";
 import { ORPHANED, PLUGIN_RECORD, hookStatus, idleReason, npxHook, replacedRoot, sessionOf, versionNote } from "./hook.mjs";
 import { instructionBudget, readBudgets } from "./budget.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -203,7 +203,7 @@ function fastTestReport(cwd, config, add) {
  * `read` replaces the readers (tests).
  * @param {string} cwd @param {string[] | null} files tracked files; null when git could not list them
  * @param {(level: DoctorItem["level"], key: string, vars?: DoctorItem["vars"]) => void} add
- * @param {{ read?: (rel: string, opts?: { limit?: number }) => string | null | undefined, remotes?: (cwd: string) => { github: string[], others: string[] }, headFile?: typeof headFile, configured?: boolean, pushMode?: string }} [readers] `configured`: an Ennyn config was found, where the push hook acts; `pushMode`: the push mode the closing acts on (checks/push-mode.mjs)
+ * @param {{ read?: (rel: string, opts?: { limit?: number }) => string | null | undefined, remotes?: (cwd: string) => { github: string[], others: string[] }, headFile?: typeof headFile, configured?: boolean, pushMode?: string, env?: NodeJS.ProcessEnv, managed?: string }} [readers] `configured`: an Ennyn config was found, where the push hook acts; `pushMode`: the push mode the closing acts on (checks/push-mode.mjs); `env` and `managed`: pushRuleScopes's
  */
 export function askReport(cwd, files, add, readers = {}) {
   const project = projectFiles(cwd);
@@ -263,9 +263,44 @@ export function askReport(cwd, files, add, readers = {}) {
   if (at("shared").length) add("ok", "doctor.askOk", { n: at("shared").length });
   // Another question from the same text: what the hook does. It acts only with a config, and speaks of a rule on push.
   if (readers.configured && rules.some((r) => r.where !== null && /\(git push\b/.test(r.rule))) add("ok", "doctor.pushHook", {});
-  // A push rule left in after-closing stops the closing's own push: said, not counted as held.
-  const held = after ? askRules(pf, ["git push"]).rules.filter((r) => r.where !== null && r.where !== "unknown") : [];
-  if (held.length) add("warn", "doctor.pushModeRule", { rules: named(held) });
+  if (after) pushRuleScopes(pf, add, readers);
+}
+
+/**
+ * Under after-closing, a git push rule in any settings file Claude Code applies stops the closing's own push: each is
+ * said with its file and its rules as the file spells them, the project's two files (as the work tree holds them),
+ * the user's file and the managed ones (permissions.mjs scopeFiles). A file not read, or one that gives no rule, is
+ * unmeasured, never read as holding none.
+ * @param {{ read: (rel: string, opts?: { limit?: number }) => string | null | undefined }} pf
+ * @param {(level: DoctorItem["level"], key: string, vars?: DoctorItem["vars"]) => void} add
+ * @param {{ env?: NodeJS.ProcessEnv, managed?: string }} readers `env`: where the user's config folder is; `managed`: the managed folder (tests)
+ */
+function pushRuleScopes(pf, add, { env = process.env, managed = managedDir() }) {
+  for (const path of SETTINGS) {
+    // A read that failed or gave nothing is said by the ask lines above.
+    const read = readSettings(pf, path);
+    const rules = read && "json" in read ? pushRulesIn(read.json) : [];
+    if (rules.length) add("warn", "doctor.pushModeRule", { path: [path], rules: capped(rules) });
+  }
+  const { files, errors } = scopeFiles({ user: configDir(env), managed });
+  for (const error of errors) add("unmeasured", "doctor.pushModeRuleUnread", { error });
+  for (const file of files) {
+    /** @type {ReturnType<typeof readScope>} */
+    let read;
+    try {
+      read = readScope(file.path);
+    } catch (e) {
+      add("unmeasured", "doctor.pushModeRuleUnread", { error: oneLine(e) });
+      continue;
+    }
+    if (read === null) continue;
+    if ("unread" in read) {
+      add("unmeasured", "doctor.pushModeRuleSkipped", { list: [read.unread] });
+      continue;
+    }
+    const rules = pushRulesIn(read.json);
+    if (rules.length) add("warn", file.scope === "user" ? "doctor.pushModeRuleUser" : "doctor.pushModeRuleManaged", { path: [file.path], rules: capped(rules) });
+  }
 }
 
 /**
@@ -468,11 +503,12 @@ function worktreesReport(cwd, add) {
 const OWN_ROOT = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
 
 /**
- * @param {{ cwd: string, env?: NodeJS.ProcessEnv, self?: string }} opts `self`: the Ennyn root doctor runs
- *   from (this file's own; a test gives a plugin version of its making)
+ * @param {{ cwd: string, env?: NodeJS.ProcessEnv, self?: string, managed?: string }} opts `self`: the Ennyn root doctor runs
+ *   from (this file's own; a test gives a plugin version of its making); `managed`: the folder Claude Code's managed
+ *   settings are read from (this platform's; a test gives one of its making)
  * @returns {Promise<DoctorResult>}
  */
-export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT }) {
+export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, managed }) {
   /** @type {DoctorItem[]} */
   const items = [];
   /** @param {DoctorItem["level"]} level @param {string} key @param {DoctorItem["vars"]} [vars] */
@@ -678,7 +714,7 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT }) {
         add("fail", "doctor.privateListUnread", { error: oneLine(e) });
       }
     }
-    askReport(cwd, files, add, { configured: Boolean(config.configPath), pushMode: push.mode });
+    askReport(cwd, files, add, { configured: Boolean(config.configPath), pushMode: push.mode, env, ...(managed === undefined ? {} : { managed }) });
     worktreesReport(cwd, add);
     secretReport(cwd, env, add);
     /** @type {ReturnType<typeof instructionBudget> | null} */

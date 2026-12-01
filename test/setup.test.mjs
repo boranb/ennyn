@@ -3283,15 +3283,157 @@ test("push.mode: doctor names the mode both ways; with after-closing no git push
   assert.match(tShown("doctor.pushModeAfter", {}, "en"), /--tested, which the push hook does not take/);
   assert.match(tShown("doctor.pushModeHeld", held[1][2], "en"), /^push\.mode is after-closing, but the closing would still ask: push\.mode is after-closing, but the commit that set it \([0-9a-f]{12}\) holds no User-Approved-Loosening: push\.mode line/);
   assert.deepEqual(scanned(after.dir), []);
-  // A rule left on push stops the closing's own push: said, in either file.
+  // A rule left on push stops the closing's own push: said, in either file, with the file and the rule as it is spelled.
   after.commit("chore: rule", { ".claude/settings.json": JSON.stringify({ permissions: { ask: ["Bash(git push *)"] } }), ".claude/settings.local.json": JSON.stringify({ permissions: { deny: ["PowerShell(git push:*)"] } }) });
-  assert.deepEqual(push(await checkSetup({ cwd: after.dir, env: {} })).filter(([, key]) => key !== "doctor.pushModeHeld"), [["ok", "doctor.pushModeAfter", {}], ["warn", "doctor.pushModeRule", { rules: both }]]);
+  const managed = mkdtempSync(join(tmpdir(), "en-managed-"));
+  assert.deepEqual(push(await checkSetup({ cwd: after.dir, env: {}, managed })).filter(([, key]) => key !== "doctor.pushModeHeld"), [
+    ["ok", "doctor.pushModeAfter", {}],
+    ["warn", "doctor.pushModeRule", { path: [".claude/settings.json"], rules: ["Bash(git push *)"] }],
+    ["warn", "doctor.pushModeRule", { path: [".claude/settings.local.json"], rules: ["PowerShell(git push:*)"] }],
+  ]);
   // The work tree set back to ask, not committed: the closing asks, and the split is said.
   put(after.dir, { ".ennyn/config.json": "{}" });
   assert.deepEqual(push(await checkSetup({ cwd: after.dir, env: {} })).slice(0, 2), [["warn", "doctor.pushModeSplit", { head: "after-closing", work: "ask" }], ["ok", "doctor.pushModeAsk", {}]]);
   // Turned on in the work tree only: no commit holds it, so the closing still asks.
   put(asks.dir, { ".ennyn/config.json": JSON.stringify({ push: { mode: "after-closing" } }) });
   assert.deepEqual(push(await checkSetup({ cwd: asks.dir, env: {} })).slice(0, 2), [["warn", "doctor.pushModeSplit", { head: "ask", work: "after-closing" }], ["ok", "doctor.pushModeAsk", {}]]);
+});
+
+/**
+ * A project with push.mode after-closing, a user config folder and a managed folder of its own, and what doctor says
+ * about git push rules in each, every other line left out.
+ */
+function afterClosing() {
+  const graph = { nodes: [{ id: "a" }] };
+  const r = elsewhere(setup({ push: { mode: "after-closing" } }, graph));
+  const root = mkdtempSync(join(tmpdir(), "en-scopes-"));
+  const home = join(root, "home");
+  const managed = join(root, "managed");
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  mkdirSync(managed);
+  /** @param {NodeJS.ProcessEnv} [env] @param {string} [folder] */
+  const said = async (env = { HOME: home }, folder = managed) =>
+    (await checkSetup({ cwd: r.dir, env, managed: folder })).items.filter((i) => i.key.startsWith("doctor.pushModeRule")).map((i) => [i.level, i.key, i.vars]);
+  return { r, root, home, managed, said };
+}
+const pushAsk = (/** @type {string[]} */ rules, key = "ask") => JSON.stringify({ permissions: { [key]: rules } });
+
+test("push.mode after-closing: doctor reads a git push rule in the user's settings, in HOME's config folder or CLAUDE_CONFIG_DIR, and names the file", async () => {
+  const { home, root, said } = afterClosing();
+  assert.deepEqual(await said(), []);
+  const user = join(home, ".claude", "settings.json");
+  writeFileSync(user, pushAsk(["Bash(git push *)", "Read(x)", "Bash(git status *)"]));
+  assert.deepEqual(await said(), [["warn", "doctor.pushModeRuleUser", { path: [user], rules: ["Bash(git push *)"] }]]);
+  assert.match(tShown("doctor.pushModeRuleUser", { path: [user], rules: ["Bash(git push *)"] }, "en"), /^push\.mode is after-closing and your own settings file .*settings\.json holds Bash\(git push \*\), which Claude Code applies in every project and which asks before every git push: the closing's own push waits for a person/);
+  // CLAUDE_CONFIG_DIR moves the user's file: HOME's is no longer applied, the folder's is.
+  const config = join(root, "config");
+  mkdirSync(config);
+  assert.deepEqual(await said({ HOME: home, CLAUDE_CONFIG_DIR: config }), []);
+  writeFileSync(join(config, "settings.json"), pushAsk(["PowerShell(git *)"], "deny"));
+  assert.deepEqual(await said({ HOME: home, CLAUDE_CONFIG_DIR: config }), [["warn", "doctor.pushModeRuleUser", { path: [join(config, "settings.json")], rules: ["PowerShell(git *)"] }]]);
+  // A tool-wide rule is not counted, as in the project's files.
+  writeFileSync(user, pushAsk(["Bash", "Bash(*)"]));
+  assert.deepEqual(await said(), []);
+});
+
+/**
+ * Rule spellings in the user's file under after-closing, each with whether Claude Code 2.1.332 stops a bare `git push`
+ * with it, its matcher read in its binary (not by a test: no record), and so whether doctor says it. Where Claude Code
+ * collapses spaces for Bash only and ignores case for PowerShell only, doctor reads both for both: it says more, never less.
+ */
+const PUSH_SPELLINGS = [
+  { id: "star", rule: "Bash(git push *)", said: true },
+  { id: "exact", rule: "Bash(git push)", said: true },
+  { id: "wildcard-around", rule: "Bash(*git push*)", said: true },
+  { id: "leading-space", rule: "Bash( git push *)", said: true },
+  { id: "double-space", rule: "Bash(git  push *)", said: true },
+  { id: "tab", rule: "Bash(git\tpush *)", said: true },
+  { id: "glued-star", rule: "Bash(git push*)", said: true },
+  { id: "star-inside", rule: "Bash(git * push*)", said: false },
+  { id: "git-star", rule: "Bash(git *)", said: true },
+  { id: "short-prefix", rule: "Bash(git p*)", said: true },
+  { id: "colon-push", rule: "Bash(git push:*)", said: true },
+  { id: "colon-git", rule: "Bash(git:*)", said: true },
+  { id: "powershell-case", rule: "PowerShell(Git Push *)", said: true },
+  { id: "powershell-exact", rule: "PowerShell(git push)", said: true },
+  { id: "bash-case-over-says", rule: "Bash(GIT PUSH)", said: true },
+  { id: "tool-wide", rule: "Bash(*)", said: false },
+  { id: "tool-name", rule: "Bash", said: false },
+  { id: "another-command", rule: "Bash(git status *)", said: false },
+  { id: "push-with-more", rule: "Bash(git push origin *)", said: false },
+  { id: "escaped-star", rule: "Bash(git push \\*)", said: false },
+  { id: "tail-only", rule: "Bash(push)", said: false },
+  { id: "head-only", rule: "Bash(git pu)", said: false },
+  { id: "other-tool", rule: "Read(git push)", said: false },
+];
+
+for (const { id, rule, said: expected } of PUSH_SPELLINGS) {
+  test(`push.mode after-closing: a rule in the user's settings is said when Claude Code stops a bare git push with it: ${id}`, async () => {
+    const { home, said } = afterClosing();
+    const user = join(home, ".claude", "settings.json");
+    writeFileSync(user, pushAsk([rule]));
+    assert.deepEqual(await said(), expected ? [["warn", "doctor.pushModeRuleUser", { path: [user], rules: [rule] }]] : []);
+  });
+}
+
+test("push.mode after-closing: doctor reads a git push rule in the managed settings file and each managed-settings.d entry Claude Code reads", async () => {
+  const { managed, said } = afterClosing();
+  const file = join(managed, "managed-settings.json");
+  writeFileSync(file, pushAsk(["Bash(git push:*)"]));
+  assert.deepEqual(await said(), [["warn", "doctor.pushModeRuleManaged", { path: [file], rules: ["Bash(git push:*)"] }]]);
+  rmSync(file);
+  const drop = join(managed, "managed-settings.d");
+  mkdirSync(drop);
+  // Claude Code reads a name that ends in .json and does not start with a dot, a file or a link, in name order.
+  put(drop, { "b.json": pushAsk(["Bash(git push *)"]), "a.json": pushAsk(["PowerShell(git push *)"], "deny"), ".hidden.json": pushAsk(["Bash(git push *)"]), "c.txt": pushAsk(["Bash(git push *)"]) });
+  mkdirSync(join(drop, "d.json"));
+  symlinkSync(join(drop, "b.json"), join(drop, "e.json"));
+  assert.deepEqual(await said(), [
+    ["warn", "doctor.pushModeRuleManaged", { path: [join(drop, "a.json")], rules: ["PowerShell(git push *)"] }],
+    ["warn", "doctor.pushModeRuleManaged", { path: [join(drop, "b.json")], rules: ["Bash(git push *)"] }],
+    ["warn", "doctor.pushModeRuleManaged", { path: [join(drop, "e.json")], rules: ["Bash(git push *)"] }],
+  ]);
+});
+
+test("push.mode after-closing: a settings file outside the project that cannot be read, or gives no rule, is unmeasured, never read as none", async () => {
+  const { home, managed, root, said } = afterClosing();
+  const user = join(home, ".claude", "settings.json");
+  writeFileSync(user, "{ not json");
+  assert.deepEqual(await said(), [["unmeasured", "doctor.pushModeRuleSkipped", { list: [user] }]]);
+  writeFileSync(user, JSON.stringify({ permissions: { ask: "Bash(git push *)" } }));
+  assert.deepEqual(await said(), [["unmeasured", "doctor.pushModeRuleSkipped", { list: [`${user} permissions.ask`] }]]);
+  rmSync(user);
+  mkdirSync(user);
+  const dir = await said();
+  assert.deepEqual(dir.map(([level, key]) => [level, key]), [["unmeasured", "doctor.pushModeRuleUnread"]]);
+  assert.match(String(/** @type {any} */ (dir[0][2]).error), /settings\.json could not be read/);
+  rmSync(user, { recursive: true });
+  writeFileSync(join(managed, "managed-settings.json"), " ".repeat(2 * 1024 * 1024 + 1));
+  assert.deepEqual((await said()).map(([level, key]) => [level, key]), [["unmeasured", "doctor.pushModeRuleUnread"]]);
+  // A managed folder that is a file: no drop-in folder there, nothing to say.
+  const plain = join(root, "plain");
+  writeFileSync(plain, "");
+  assert.deepEqual(await said({ HOME: home }, plain), []);
+  // A drop-in folder that is there and cannot be listed (a link to itself): unmeasured, never empty.
+  rmSync(join(managed, "managed-settings.json"));
+  symlinkSync(join(managed, "managed-settings.d"), join(managed, "managed-settings.d"));
+  const loop = await said();
+  assert.deepEqual(loop.map(([level, key]) => [level, key]), [["unmeasured", "doctor.pushModeRuleUnread"]]);
+  assert.match(String(/** @type {any} */ (loop[0][2]).error), /managed-settings\.d could not be listed: ELOOP/);
+});
+
+test("push.mode after-closing: the managed folder is the one Claude Code 2.1.332 spells for each platform", async () => {
+  const { managedDir } = await import("../plugin/setup/permissions.mjs");
+  assert.deepEqual(["darwin", "win32", "linux", "freebsd"].map((p) => managedDir(/** @type {NodeJS.Platform} */ (p))), ["/Library/Application Support/ClaudeCode", "C:\\Program Files\\ClaudeCode", "/etc/claude-code", "/etc/claude-code"]);
+});
+
+test("push.mode ask: doctor reads no settings file outside the project", async () => {
+  const graph = { nodes: [{ id: "a" }] };
+  const r = elsewhere(setup({}, graph));
+  const root = mkdtempSync(join(tmpdir(), "en-scopes-"));
+  put(root, { "home/.claude/settings.json": pushAsk(["Bash(git push *)"]), "managed/managed-settings.json": "{ not json" });
+  const items = (await checkSetup({ cwd: r.dir, env: { HOME: join(root, "home") }, managed: join(root, "managed") })).items;
+  assert.deepEqual(items.filter((i) => i.key.startsWith("doctor.pushModeRule")), []);
 });
 
 test("ask rules: doctor says which file holds each rule and whether it is committed, with where Claude Code applies it; init-scan lists them", async () => {

@@ -24,9 +24,15 @@
  * default: a rule reads command text and cannot tell a task's worktree from the main checkout, so one on these
  * commands stops an unattended cycle. The record holds that too (ask-worktree-*).
  *
- * Only the project's own files are read, through the scan's projectFiles rule; user and managed settings are
- * not the repository's. A read that fails throws, as the scan's reads do; doctor names it.
+ * The ask rules are read from the project's own files, through the scan's projectFiles rule. Under `push.mode`
+ * after-closing a git push rule in any file Claude Code applies stops the closing's own push, so doctor also reads the
+ * user's settings file and the managed ones (scopeFiles, pushRulesIn). A read that fails throws, as the scan's reads
+ * do; doctor names it.
  */
+
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { readIfThere } from "../core/files.mjs";
 
 /** The project's settings files, shared first: committed, it reaches every clone. */
 export const SETTINGS = /** @type {const} */ ([".claude/settings.json", ".claude/settings.local.json"]);
@@ -330,3 +336,101 @@ export function askRules(pf, commands, { committed = () => null, failed = new Se
     head,
   };
 }
+
+/**
+ * The folder Claude Code reads managed settings from on a platform, as the 2.1.332 binary spells it; it takes no
+ * override for it (not by a test: no record). WSL reads Linux's.
+ * @param {NodeJS.Platform} [platform]
+ */
+export const managedDir = (platform = process.platform) =>
+  platform === "darwin" ? "/Library/Application Support/ClaudeCode" : platform === "win32" ? "C:\\Program Files\\ClaudeCode" : "/etc/claude-code";
+
+/**
+ * The settings files outside the project that Claude Code 2.1.332 takes permission rules from, read in its binary (not
+ * by a test: no record): the user's `settings.json` in the config folder, applied in every project, and the managed
+ * `managed-settings.json` with each entry of `managed-settings.d` whose name ends in `.json` and does not start with a
+ * dot, a file or a link, in name order, applied over every other file. Not read: managed settings from MDM, the
+ * registry or the server (when one of those is set, Claude Code may not apply the managed files: a rule found in them
+ * then over-says), a `--settings` file, and `allowManagedPermissionRulesOnly`, which drops the user's and the
+ * project's rules. `errors`: a drop-in folder that is there and could not be listed, never read as empty.
+ * @param {{ user: string, managed: string }} dirs the config folder and the managed folder
+ * @returns {{ files: { path: string, scope: "user" | "managed" }[], errors: string[] }}
+ */
+export function scopeFiles({ user, managed }) {
+  /** @type {{ path: string, scope: "user" | "managed" }[]} */
+  const files = [
+    { path: join(user, "settings.json"), scope: "user" },
+    { path: join(managed, "managed-settings.json"), scope: "managed" },
+  ];
+  /** @type {string[]} */
+  const errors = [];
+  const dropIns = join(managed, "managed-settings.d");
+  try {
+    const names = readdirSync(dropIns, { withFileTypes: true })
+      .filter((d) => (d.isFile() || d.isSymbolicLink()) && d.name.endsWith(".json") && !d.name.startsWith("."))
+      .map((d) => d.name)
+      .sort();
+    files.push(...names.map((name) => ({ path: join(dropIns, name), scope: /** @type {const} */ ("managed") })));
+  } catch (e) {
+    const code = /** @type {NodeJS.ErrnoException} */ (e)?.code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") errors.push(`${dropIns} could not be listed: ${String(/** @type {Error} */ (e)?.message ?? e).split("\n")[0]}`);
+  }
+  return { files, errors };
+}
+
+/**
+ * A settings file outside the project, read as parseSettings reads the project's: null when nothing is there; a file
+ * over 2 MB, or one that cannot be read, throws.
+ * @param {string} path
+ */
+export function readScope(path) {
+  const text = readIfThere(path, { limit: SETTINGS_LIMIT });
+  return text === null ? null : parseSettings(text, path);
+}
+
+/** Runs of spaces and every tab as one space, as Claude Code reads a Bash rule and command. @param {string} s */
+const oneSpace = (s) => s.replace(/[ \t]{2,}|\t/g, " ");
+
+/**
+ * Whether a rule's content matches `command` as Claude Code 2.1.332 matches a shell rule, read in its binary (not by a
+ * test: no record): the content trimmed; runs of spaces and tabs one space, in rule and command; a `*` anywhere any
+ * text (`\*` and `\\` are themselves to Claude Code, and to this a backslash is: the same for a command with neither);
+ * the whole command matched; a content whose one `*` ends it after a space also matches
+ * the command without that space and star (`git push *` matches `git push`); `<prefix>:*` with no other `*` the
+ * prefix alone or followed by a space. Claude Code collapses spaces for Bash only and ignores case for PowerShell only:
+ * here both get both, so a rule this reads as matching and Claude Code does not is said, never one the other way.
+ * A content with a NUL matches nothing. Unlike ruleCovers, which decides what a proposed rule covers, this answers
+ * whether a rule a file holds stops one command.
+ * @param {string} content @param {string} command
+ */
+export function contentMatches(content, command) {
+  if (content.includes("\0")) return false;
+  const rule = oneSpace(content.trim()).toLowerCase();
+  const text = oneSpace(command).toLowerCase();
+  if (rule.endsWith(":*") && !rule.slice(0, -2).includes("*")) {
+    const prefix = rule.slice(0, -2).trim();
+    return text === prefix || text.startsWith(`${prefix} `);
+  }
+  // The literal pieces between the stars. A backslash is kept as itself: Claude Code reads `\*` and `\\` as a star
+  // and a backslash, and a command that holds neither (a bare git push) matches neither reading.
+  const pieces = rule.split("*");
+  const escape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const sources = pieces.map(escape);
+  if (pieces.length === 2 && pieces[0] && pieces[1] === "") sources[0] = sources[0].replace(/ $/, "(?: |$)");
+  return new RegExp(`^${sources.join("[\\s\\S]*")}$`).test(text);
+}
+
+/**
+ * The rules, in `ask` or `deny`, that stop a bare `git push`, the closing's own push, for a shell tool, as the file
+ * spells them: `Bash(<content>)` or `PowerShell(<content>)` whose content matches `git push` (contentMatches). A
+ * tool-wide rule (`Bash`, `Bash(*)`) is not counted: with the sandbox on, Claude Code auto-allows a sandboxed command
+ * past it, and it is no rule on push.
+ * @param {Record<string, any>} json a file parseSettings kept
+ * @returns {string[]}
+ */
+export const pushRulesIn = (json) =>
+  [...(json.permissions?.ask ?? []), ...(json.permissions?.deny ?? [])].filter((r) => {
+    if (typeof r !== "string") return false;
+    const m = /^(Bash|PowerShell)\((.*)\)$/s.exec(r);
+    return m !== null && m[2].trim() !== "*" && contentMatches(m[2], "git push");
+  });
