@@ -12,7 +12,7 @@ Skip when the diff can be told in one sentence and is local (text, style, a sing
 
 | # | Question | How to answer |
 |---|---|---|
-| S1 | Who else reads or decides this? | reference search (`impact.referenceCommand` or `git grep -w`), configured twins, co-change history; next to each reader write the **question it asks** — two different questions mean two predicates |
+| S1 | Who else reads or decides this? | reference search (`impact.referenceCommand` or `git grep -w`), configured twins, co-change history; the sites that answer the same question under other names: `ennyn.mjs siblings --symbol <name> --file <path>` (or `--literal <text>`); next to each reader write the **question it asks** — two different questions mean two predicates |
 | S2 | Which other paths reach this state? | count the input shapes (spelling × mode × what the other system returns), not code branches; every entry point (route, job, import, CLI) |
 | S3 | What is newly accepted or rejected? | count the accepted set before and after on a corpus; **which of the newly accepted are wrong?** |
 | S4 | What happens at the ceiling, or when measurement fails? | ceiling registry; `catch` branches and empty returns in the target; is "could not measure" treated as "clean"? |

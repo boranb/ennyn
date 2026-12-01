@@ -471,6 +471,8 @@ const CASES = [
       git(["sparse-checkout", "set", "test"], { cwd: repo });
     },
   },
+  // Every code file is read: one that cannot be read, or git's list, ends the command with no ranking.
+  { args: ["siblings", "--symbol", "add", "--file", "src/add.js"] },
   { args: ["rework"] },
   { args: ["rework", "--since", "2026-01-01", "--json"] },
   { args: ["rework"], cwd: "src", first: true },

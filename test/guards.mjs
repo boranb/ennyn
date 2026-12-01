@@ -1233,6 +1233,7 @@ export const NOT_GATES = {
   "test/classes.test.mjs": CLI_ONLY,
   "test/findings.test.mjs": CLI_ONLY,
   "test/cli.test.mjs": CLI_ONLY,
+  "test/siblings.test.mjs": CLI_ONLY,
   "test/clone-setup.test.mjs": CLI_ONLY,
   "test/push-check-oracle.test.mjs": CLI_ONLY,
   "test/push-hook-folder-oracle.test.mjs": { reason: "runs the PreToolUse push hook on temporary projects; reads its time limit in hooks.json", allow: '"\\.\\./plugin/(adapters/claude-code/hooks/push-spellings\\.mjs|hooks/hooks\\.json)", import\\.meta\\.url' },

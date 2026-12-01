@@ -28,10 +28,10 @@ plugin/                             what Claude Code installs: no package.json, 
   agents/                           reviewer agents sharing one finding schema (model: inherit); scout and summarizer (haiku, no shell)
   hooks/hooks.json                  Claude Code hooks (push refusal, kill refusal, side-copy rule bridge, conversation style, idle compaction, the summary's request and the re-read and cycle lines after it: only in a project with a config; plugin version record)
   scripts/ennyn.mjs                 CLI entry (no top-level bin/ — claude.ai/Cowork reject it)
-  core/                             config, glob, git, i18n (zero dependencies, Node >= 22)
+  core/                             config, glob, git, i18n, a JavaScript tokenizer (zero dependencies, Node >= 22)
   checks/                           commit-shape, CI files (ci), dependencies (deps), secrets, the commit's own config and what it loosens (loosening), closeout (later)
   side-copy/                        map a side-copy path back to the project path
-  impact/                           impact table runner
+  impact/                           impact table runner; the sites that answer the same question as a changed one (siblings)
   metrics/                          rework (SZZ-style), convergence, gate-attempt log, mutation ledger, defect class registry, findings ledger, what a cycle leaves in the work tree
   plan/                             core and mechanization slot selection over the work graph; the audit slot (security audit due or not); the cycle's worktrees (which may go); the cycle journal and `ennyn status`
   setup/                            /ennyn:init survey (init-scan), setup check (doctor), the commit-msg hook (install-hook) and its removal (uninstall-hook)

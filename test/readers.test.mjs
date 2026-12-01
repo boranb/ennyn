@@ -95,6 +95,8 @@ const OWN = "reads only Ennyn's own formats";
 export const NOT_READERS = {
   "scripts/ennyn.mjs": "the CLI's place before the plugin moved: runs plugin/scripts/ennyn.mjs with the same arguments and reads nothing",
   "plugin/impact/reference-run.mjs": "runs the reference command and passes its output on unread; it reads only how the command ended",
+  "plugin/impact/siblings.mjs": "ranks the project's own source sites by the literals and calls they share, for a person to read: no verdict on what a program does; git's -z file list taken whole",
+  "plugin/core/js-tokens.mjs": "splits JavaScript text into tokens for its readers (test/kill-signal.mjs, impact/siblings.mjs); it returns no verdict of its own",
   "plugin/adapters/claude-code/config-place.mjs": "finds the config by the folders Claude Code names a hook (its input and environment)",
   "plugin/adapters/claude-code/project.mjs": "finds the project's config; git through core/git.mjs, taken whole",
   "plugin/adapters/claude-code/hooks/compact-boundary.mjs": HOOK_ENTRY,

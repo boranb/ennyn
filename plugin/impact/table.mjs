@@ -61,7 +61,7 @@ const normPath = (p) => p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$
  * as git leaves it. One outside stays.
  * @param {string} cwd @param {string} p
  */
-function repoPath(cwd, p) {
+export function repoPath(cwd, p) {
   if (!isAbsolute(p)) return normPath(p);
   const roots = [cwd];
   try {

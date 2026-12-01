@@ -26,6 +26,7 @@ import { addressFold, commitRule } from "../checks/commit-identity.mjs";
 import { API, apiBase, isAddress, isLogin, noreplyLogin, setupCommands, signersPath, signersText, signingKeys, writeSigners } from "../setup/clone-setup.mjs";
 import { cleanTree, lastRun, readRuns, recordRun, runBase, within } from "../checks/test-runs.mjs";
 import { buildImpactTable, formatImpactTable } from "../impact/table.mjs";
+import { FILE_LIMIT, FLOOR, SHOWN, SiblingsError, featureText, findSiblings } from "../impact/siblings.mjs";
 import { REWORK_DAYS, reworkRate } from "../metrics/szz.mjs";
 import { bypassUses } from "../metrics/bypass.mjs";
 import { leftovers, readStart, recordStart, startPath } from "../metrics/leftovers.mjs";
@@ -62,6 +63,10 @@ Commands:
                                                     refuses them in added lines, added names and the message; a word matches in any case unless --exact
   deps [--json]                                     known advisories (OSV), install scripts and unlisted sources of the lock files; exit 1 unless all measured clean
   impact --symbol <s> [--files a,b]                 five-row impact table (markdown)
+  siblings --symbol <s> --file <path> [--line <n>] [--all]
+                                                    S1 by what a site decides: every function and constant sharing the rare literals, regex parts and
+  siblings --literal <text> [--all]                 calls of the one named (or of one literal: "text" as written between its quotes, or /regex/), ranked;
+                                                    the first 20 unless --all
   rework [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--days N] [--json]
                                                     SZZ-style rework rate: commits from --since to --until (local days) whose lines a fix changed
                                                     within --days N (the window after each commit, not the range; default ${REWORK_DAYS})
@@ -1657,6 +1662,44 @@ const COMMANDS = {
     const files = typeof opts.files === "string" ? opts.files.split(",").map((s) => s.trim()).filter(Boolean) : [];
     const symbol = typeof opts.symbol === "string" ? opts.symbol : null;
     out(formatImpactTable(buildImpactTable({ cwd, config: cfg, symbol, files }), cfg));
+    return 0;
+  },
+
+  siblings(args) {
+    const { opts, help } = parseArgs(args, { options: ["symbol", "file", "line", "literal"], flags: ["all"] });
+    if (help) return (out(USAGE), 0);
+    const literal = typeof opts.literal === "string" ? opts.literal : null;
+    if (literal !== null && (opts.symbol !== undefined || opts.file !== undefined || opts.line !== undefined)) throw new UsageError("--literal goes alone, without --symbol, --file or --line");
+    if (literal === "") throw new UsageError("--literal needs a value");
+    if (literal === null && (typeof opts.symbol !== "string" || !opts.symbol || typeof opts.file !== "string" || !opts.file)) throw new UsageError("siblings needs --symbol and --file, or --literal");
+    const line = opts.line === undefined ? null : intOpt(opts.line, "line");
+    if (line === 0) throw new UsageError("--line counts from 1");
+    const cwd = projectDir();
+    const cfg = config(cwd);
+    const lang = cfg.language;
+    let found;
+    try {
+      found = findSiblings({ cwd, config: cfg, file: literal === null ? /** @type {string} */ (opts.file) : null, symbol: literal === null ? /** @type {string} */ (opts.symbol) : null, line, literal });
+    } catch (e) {
+      if (e instanceof SiblingsError) return (err(`✗ ${tShown(e.key, e.vars, lang)}`), 1);
+      return (err(`✗ ${tShown("siblings.unread", { error: oneLineOf(e) }, lang)}`), 1);
+    }
+    const { query, hits, skipped } = found;
+    const what = "literal" in query ? tShown("siblings.ofLiteral", { literal: query.literal }, lang) : tShown("siblings.ofSite", { file: query.file, line: query.line, name: query.name }, lang);
+    out(tShown("siblings.head", { what: { shown: what }, features: found.features, sites: found.sites, files: found.files }, lang));
+    /** @param {string[]} list */
+    const some = (list) => (list.length > 5 ? [...list.slice(0, 5), t("impact.more", { n: list.length - 5 }, lang)] : list);
+    if (skipped.links.length) out(tShown("siblings.links", { n: skipped.links.length, files: some(skipped.links) }, lang));
+    if (skipped.large.length) out(tShown("siblings.large", { n: skipped.large.length, mb: FILE_LIMIT / 1024 / 1024, files: some(skipped.large) }, lang));
+    if (skipped.gone.length) out(tShown("siblings.gone", { n: skipped.gone.length, files: some(skipped.gone) }, lang));
+    if (skipped.modules.length) out(tShown("siblings.modules", { n: skipped.modules.length }, lang));
+    const floor = FLOOR.toFixed(2);
+    if (!hits.length) return (out(t("siblings.none", { floor }, lang)), 0);
+    for (const h of opts.all ? hits : hits.slice(0, SHOWN)) {
+      const shares = { shown: h.shared.slice(0, 4).map(featureText).join(", ") + (h.shared.length > 4 ? ", …" : "") };
+      out(tShown("siblings.hit", { score: h.score.toFixed(2), file: h.site.file, line: h.site.line, name: h.site.name, shares }, lang));
+    }
+    if (!opts.all && hits.length > SHOWN) out(t("siblings.more", { n: hits.length - SHOWN, floor }, lang));
     return 0;
   },
 

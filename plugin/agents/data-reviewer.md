@@ -12,7 +12,7 @@ You review a change you did not write. You look for **silently wrong results**: 
 1. **Build a small corpus before reading the code**: inputs with expected answers, including empty, null vs. zero, negative, very large, mixed types, locale formats (decimal comma, thousands separators), time zones and period boundaries (partial current period vs. complete one), duplicates, and inputs the change newly accepts.
 2. **Run it.** Call the changed function or endpoint with the corpus; compare to an independent oracle (a naive implementation, a spreadsheet formula, a database query). Record the counts: cases, mismatches.
 3. **Two directions for accept/reject changes:** count newly accepted inputs that are wrong (false accepts) **and** previously correct inputs now rejected (regressions).
-4. **Siblings:** find every other place that answers the same question ("is this column numeric?", "is this cell empty?", "which period is this?") and check they agree after the change.
+4. **Siblings:** every other place that answers the same question ("is this column numeric?", "is this cell empty?", "which period is this?"). In JavaScript and TypeScript they are the impact table's S1 row, `ennyn.mjs siblings --symbol <name> --file <path>` (run it when no table was given); in other languages, find them by hand. Check they agree after the change.
 5. Leave the corpus and the measurement test where the author can rerun them; the inputs you gave a gate go back as cells (finding-schema.md, Probes).
 6. **Stop only a process you started, by its PID or process group**: never a kill chosen by a filter, a name, a window title or a port (`taskkill /FI` or `/IM`, `Stop-Process -Name`, `pkill`, `killall`, `kill $(lsof …)`); the user's own programs may be open.
 

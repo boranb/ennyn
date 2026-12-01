@@ -354,6 +354,8 @@ test("plugin: rules the cycle's hand-written briefs carried are in the shipped t
   holds("agents/code-reviewer.md", `5. ${kill}`);
   holds("agents/security-reviewer.md", kill);
   holds("agents/data-reviewer.md", `6. ${kill}`);
+  // The command answers the sibling step in the languages it reads; the hand search stays for the rest (node one-decision-one-site).
+  assert.ok(read("agents/data-reviewer.md").includes("In JavaScript and TypeScript they are the impact table's S1 row, `ennyn.mjs siblings --symbol <name> --file <path>` (run it when no table was given); in other languages, find them by hand."), "data-reviewer's sibling step names the command");
   const brief = read("skills/cycle/task-brief.md");
   assert.ok(brief.indexOf(rules) < brief.indexOf("## What the orchestrator keeps"), "the rules are a part of the brief");
   // Cycles 36 to 41 gave this one only in briefs and the handoff: claude -p stops background work its ceiling after the last
