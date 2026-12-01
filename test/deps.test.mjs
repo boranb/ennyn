@@ -11,6 +11,7 @@ import { ANSWER_LIMIT, HELD_LIMIT, advisoriesOf, depsMessages, fetchJson, judgeL
 import { git, indexKinds } from "../plugin/core/git.mjs";
 import { loadConfig, ConfigError } from "../plugin/core/config.mjs";
 import { catalog } from "../plugin/core/i18n.mjs";
+import { READ_LIMIT } from "../plugin/core/files.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
 /** Answers recorded from the real services on 2026-10-24 and cut down; each file names its request. */
@@ -2427,4 +2428,85 @@ test("deps said sites: the reading finds each spelling a said write may take, an
   ].join("\n");
   assert.deepEqual(namingLines(src, SAYS), ["unread = [...unread, x];", "warnings.unshift(text);", "return {said: r};", "said: r,", "const sink = warnings;", "Array.prototype.push.call(unread, x);", "said(p, r);"]);
   assert.throws(() => namingLines("/*\nunread.push(x);\n*/", SAYS), /does not start with \*/);
+});
+
+/**
+ * `ennyn deps` under a limit: a read that waits on a pipe or streams a device is killed and shows as `signal`.
+ * @param {string} cwd @returns {Promise<{ status: number | null, signal: string | null, stdout: string }>}
+ */
+function depsWithin(cwd) {
+  return new Promise((done) => {
+    const child = spawn(process.execPath, [CLI, "deps"], { cwd, env: process.env });
+    let stdout = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    const timer = setTimeout(() => child.kill("SIGKILL"), 20000);
+    child.on("close", (status, signal) => (clearTimeout(timer), done({ status, signal, stdout })));
+  });
+}
+
+test("deps command: a lock, .npmrc or package.json that is a link to a device or a pipe is said as not checked, naming the file, and the command ends", async () => {
+  // No entry asks the network: the origin is never called.
+  const origin = "http://127.0.0.1:9";
+  const fifo = (/** @type {string} */ path) => assert.equal(spawnSync("mkfifo", [path]).status, 0, "mkfifo");
+  /** @type {[string, string, (r: ReturnType<typeof repo>) => void][]} */
+  const shapes = [
+    ["a tracked lock linked to /dev/zero", "package-lock.json", (r) => (r.put({ "package.json": "{}\n" }), symlinkSync("/dev/zero", join(r.dir, "package-lock.json")), r.put({}))],
+    ["a tracked .npmrc linked to /dev/zero", ".npmrc", (r) => (r.put({ "package.json": "{}\n", "package-lock.json": lock({}) }), symlinkSync("/dev/zero", join(r.dir, ".npmrc")), r.put({}))],
+    ["a lockless folder's package.json linked to /dev/zero", "sub/package.json", (r) => (mkdirSync(join(r.dir, "sub")), symlinkSync("/dev/zero", join(r.dir, "sub", "package.json")), r.put({}))],
+    ["the top package.json linked to /dev/zero", "package.json", (r) => (symlinkSync("/dev/zero", join(r.dir, "package.json")), r.put({}))],
+    // Untracked, the top one is found by reading it: no other listing names it.
+    ["an untracked top package.json that is a pipe", "package.json", (r) => fifo(join(r.dir, "package.json"))],
+    ["a lock beside a package.json that is a pipe", "package-lock.json", (r) => (r.put({ "package.json": "{}\n" }), fifo(join(r.dir, "package-lock.json")))],
+    ["an .npmrc beside a lock that is a pipe", ".npmrc", (r) => (r.put({ "package.json": "{}\n", "package-lock.json": lock({}) }), fifo(join(r.dir, ".npmrc")))],
+    ["a lockless folder's package.json that is a pipe", "sub/package.json", (r) => (r.put({ "sub/package.json": "{}\n" }), rmSync(join(r.dir, "sub", "package.json")), fifo(join(r.dir, "sub", "package.json")))],
+  ];
+  for (const [what, path, build] of shapes) {
+    const r = repo(origin, { advisories: "" });
+    build(r);
+    const run = await depsWithin(r.dir);
+    assert.deepEqual([run.signal, run.status], [null, 1], `${what}: the command ends, and not clean`);
+    assert.match(run.stdout, new RegExp(`^\\? ${path.replace(/\./g, "\\.")} was not checked: ENOTREG: not a regular file`, "m"), what);
+    assert.match(run.stdout, /unmeasured: [1-9]/, what);
+  }
+  // A lock linked to nothing is no lock measured; one linked to /dev/null reads as empty, as npm reads it.
+  for (const [target, said] of [["nothing-here", "nothing is there"], ["/dev/null", "not JSON"]]) {
+    const r = repo(origin, { advisories: "" });
+    r.put({ "package.json": "{}\n" });
+    symlinkSync(target, join(r.dir, "package-lock.json"));
+    r.put({});
+    const run = await depsWithin(r.dir);
+    assert.deepEqual([run.signal, run.status], [null, 1], target);
+    assert.match(run.stdout, new RegExp(`^\\? package-lock\\.json was not checked: ${said}$`, "m"), target);
+  }
+  // Outside a repository the .npmrc beside a lock names the registry of an entry with no resolved URL, read from the work tree.
+  const loose = mkdtempSync(join(tmpdir(), "en-deps-loose-"));
+  mkdirSync(join(loose, ".ennyn"));
+  writeFileSync(join(loose, ".ennyn", "config.json"), JSON.stringify({ security: { deps: { registries: { [origin]: origin }, advisories: "" } } }));
+  writeFileSync(join(loose, "package.json"), "{}\n");
+  writeFileSync(join(loose, "package-lock.json"), lock({ "node_modules/a": { version: "1.0.0" } }));
+  symlinkSync("/dev/zero", join(loose, ".npmrc"));
+  const outside = await depsWithin(loose);
+  assert.deepEqual([outside.signal, outside.status], [null, 1], "outside a repository: the command ends, and not clean");
+  assert.match(outside.stdout, /^\? \.npmrc was not checked: ENOTREG: not a regular file/m);
+  assert.match(outside.stdout, /^\? a@1\.0\.0 \(package-lock\.json\).*\.npmrc beside the lock could not be read/m);
+});
+
+test("deps command: a lock or package.json past the read limit is said as not checked, and what it holds is not read", async () => {
+  const origin = "http://127.0.0.1:9";
+  // Valid JSON past the limit by its padding: read whole, it would show an entry with install scripts.
+  const padded = (/** @type {string} */ text) => Buffer.concat([Buffer.from(text), Buffer.alloc(READ_LIMIT + 1 - Buffer.byteLength(text), 0x20)]);
+  const big = repo(origin, { advisories: "" });
+  big.put({ "package.json": "{}\n", "package-lock.json": padded(lock(entry(origin, "nat", "1.0.0", { hasInstallScript: true }))) });
+  const run = await depsWithin(big.dir);
+  assert.deepEqual([run.signal, run.status], [null, 1]);
+  assert.match(run.stdout, /^\? package-lock\.json was not checked: EFBIG: larger than 16 MB$/m);
+  assert.ok(!/nat/.test(run.stdout), run.stdout);
+  assert.match(run.stdout, /entries: 0 · .* unmeasured: 1$/m);
+  // The package.json npm reads beside the lock for the root's specs, past the limit: unmeasured, never no dependencies.
+  const pkg = repo(origin, { advisories: "" });
+  pkg.put({ "package.json": padded(JSON.stringify({ dependencies: { x: "git+https://evil.example/x.git" } })), "package-lock.json": lock({}) });
+  const root = await depsWithin(pkg.dir);
+  assert.deepEqual([root.signal, root.status], [null, 1]);
+  assert.match(root.stdout, /^\? package\.json was not checked: .*EFBIG: larger than 16 MB$/m);
+  assert.ok(!/evil/.test(root.stdout), root.stdout);
 });

@@ -75,7 +75,17 @@ function readUpTo(fd, limit) {
 }
 
 /**
- * A file's text, or null when nothing is there; a file that is there but cannot be read throws, naming the
+ * A file's text, or null when nothing is there: readBytesIfThere, decoded as UTF-8.
+ * @param {string} path
+ * @param {{ limit?: number, head?: boolean, given?: boolean }} [opts]
+ * @returns {string | null}
+ */
+export function readIfThere(path, opts) {
+  return readBytesIfThere(path, opts)?.toString("utf8") ?? null;
+}
+
+/**
+ * A file's bytes, or null when nothing is there; a file that is there but cannot be read throws, naming the
  * path (Node's EISDIR message names none). A file found in the project is read only when it is a regular file
  * (/dev/null reads as empty): it is looked at before it is opened, so a pipe is never opened (opening one would
  * wait for a writer) and a device never read, and the open descriptor is looked at again; a directory throws
@@ -84,9 +94,9 @@ function readUpTo(fd, limit) {
  * substitution, /dev/stdin.
  * @param {string} path
  * @param {{ limit?: number, head?: boolean, given?: boolean }} [opts]
- * @returns {string | null}
+ * @returns {Buffer | null}
  */
-export function readIfThere(path, { limit = READ_LIMIT, head = false, given = false } = {}) {
+export function readBytesIfThere(path, { limit = READ_LIMIT, head = false, given = false } = {}) {
   /** @param {unknown} err */
   const named = (err) => {
     const e = /** @type {NodeJS.ErrnoException} */ (err);
@@ -97,7 +107,7 @@ export function readIfThere(path, { limit = READ_LIMIT, head = false, given = fa
   const refused = (code, text) => named(Object.assign(new Error(`${code}: ${text}`), { code }));
   if (given) {
     try {
-      return readFileSync(path, "utf8");
+      return readFileSync(path);
     } catch (err) {
       if (gone(err)) return null;
       throw named(err);
@@ -111,7 +121,7 @@ export function readIfThere(path, { limit = READ_LIMIT, head = false, given = fa
     throw named(err);
   }
   if (st.isDirectory()) throw refused("EISDIR", "illegal operation on a directory");
-  if (isDevNull(st)) return "";
+  if (isDevNull(st)) return Buffer.alloc(0);
   if (!st.isFile()) throw refused("ENOTREG", "not a regular file (a pipe, a socket or a device)");
   let fd;
   try {
@@ -125,7 +135,7 @@ export function readIfThere(path, { limit = READ_LIMIT, head = false, given = fa
     if (!fstatSync(fd).isFile()) throw refused("ENOTREG", "not a regular file (a pipe, a socket or a device)");
     const bytes = readUpTo(fd, limit);
     if (bytes.length > limit && !head) throw refused("EFBIG", tooLarge(limit));
-    return (head ? bytes.subarray(0, limit) : bytes).toString("utf8");
+    return head ? bytes.subarray(0, limit) : bytes;
   } catch (err) {
     if (/** @type {Error} */ (err).message.startsWith(`${path} could not be read: `)) throw err;
     throw named(err);

@@ -18,7 +18,7 @@ import { foldTarget, forbiddenResult, nameShown, secretErrors, shapeOf, storedMe
 import { anyTextRule, lineHits, listMissing, listShown, literalEntry, literalsPath, newLines, privateErrors, privateShown, readLiterals, sourceHits, textRules } from "../checks/private-text.mjs";
 import { ciCallees, ciMessages } from "../checks/ci.mjs";
 import { advisoriesOf, depsMessages, dirOf, judgeEntry, judgeLock, lockEntries, lockPath, lockText, npmrcFindings, npmrcPath, pkgJson, pkgJsonPath, pkgPathOf, reasonText, registryOf, registryResolver } from "../checks/deps.mjs";
-import { readIfThere, readRegular, writeState } from "../core/files.mjs";
+import { READ_LIMIT, readBytesIfThere, readIfThere, readRegular, writeState } from "../core/files.mjs";
 import { SecretScanner, masked, secretsOff } from "../checks/secrets.mjs";
 import { ConfigPicked, ConfigUnread, LOOSENING_LINE, commitConfig, looseningErrors } from "../checks/loosening.mjs";
 import { pushVerdict, saidText } from "../checks/push-mode.mjs";
@@ -1477,7 +1477,15 @@ const COMMANDS = {
     const off = !rule.paths.length;
     /** @type {{ path: string, reason: import("../checks/deps.mjs").Reason }[]} */
     const unreadFiles = [];
-    const hasTopPackage = readIfThere(resolve(cwd, "package.json")) !== null;
+    // Every project file is read as readIfThere reads: a link to a device, a pipe, a file past READ_LIMIT throws,
+    // naming the path, and is said as not checked. A top package.json that cannot be read is there: hasDeps says it.
+    const hasTopPackage = (() => {
+      try {
+        return readIfThere(resolve(cwd, "package.json")) !== null;
+      } catch {
+        return true;
+      }
+    })();
     const pkgDirs = off ? [] : [...new Set([...tracked.filter((f) => /(^|\/)package\.json$/.test(f) && !f.split("/").includes("node_modules")).map(dirOf), ...(hasTopPackage ? [""] : [])])].sort();
     const near = pkgDirs.flatMap((dir) => {
       try {
@@ -1500,13 +1508,22 @@ const COMMANDS = {
     const specs = [];
     /** @type {{ path: string, line: string, reason?: import("../checks/deps.mjs").Reason, kind?: "registry" | "indirect" }[]} */
     const npmrcLines = [];
+    // A read that failed, said by the repository's name for the file: the reader's message names the absolute path.
+    const failed = (/** @type {string} */ path, /** @type {unknown} */ e) => {
+      const error = oneLine(/** @type {Error} */ (e).message);
+      const named = `${resolve(cwd, path)} could not be read: `;
+      unreadFiles.push({ path, reason: { key: "readFailed", vars: { error: error.startsWith(named) ? error.slice(named.length) : error } } });
+    };
     const read = (/** @type {string} */ path) => {
       try {
-        const text = lockText(readFileSync(resolve(cwd, path)));
+        const bytes = readBytesIfThere(resolve(cwd, path));
+        // Listed a moment ago (a link to nothing, or gone since): npm reads no file there either, and none was measured.
+        if (bytes === null) throw new Error("nothing is there");
+        const text = lockText(bytes);
         if (text === null) unreadFiles.push({ path, reason: { key: "notText" } });
         return text;
       } catch (e) {
-        unreadFiles.push({ path, reason: { key: "readFailed", vars: { error: oneLine(/** @type {Error} */ (e).message) } } });
+        failed(path, e);
         return null;
       }
     };
@@ -1518,7 +1535,7 @@ const COMMANDS = {
       const pkgAt = (folder) => {
         const at = pkgPathOf(path, folder);
         try {
-          return pkgJson(readRegular(cwd, resolve(cwd, at)));
+          return pkgJson(readRegular(cwd, resolve(cwd, at), { limit: READ_LIMIT }));
         } catch (e) {
           return { unread: { key: "readFailed", vars: { error: oneLine(/** @type {Error} */ (e).message) } } };
         }
@@ -1571,7 +1588,8 @@ const COMMANDS = {
       const name = here.find((p) => p === ".npmrc" || p.endsWith("/.npmrc")) ?? here[0];
       if (name === undefined) return undefined;
       try {
-        return { staged: readFileSync(resolve(cwd, name)) };
+        const staged = readBytesIfThere(resolve(cwd, name));
+        return staged === null ? { staged: null, unread: "readFailed" } : { staged };
       } catch {
         return { staged: null, unread: "readFailed" };
       }
@@ -1613,12 +1631,22 @@ const COMMANDS = {
       e ? `${e.spec ? `${e.name} ← ${e.spec.from}` : e.version ? `${e.name}@${e.version}` : e.name} (${e.path}${(sources.get(`${e.path}\0${e.name}@${e.version}`)?.size ?? 0) > 1 ? `; ${originOf(e)}` : ""})` : "—";
     // A package.json with dependencies and no lock beside it or above it (a workspace's lock sits at its root):
     // what npm installs there is unmeasured. One it cannot read may have some.
+    // One that cannot be read is said with why; one that does not parse may have some.
     const hasDeps = (/** @type {string} */ dir) => {
+      const path = dir ? `${dir}/package.json` : "package.json";
+      let text;
       try {
-        const pkg = JSON.parse(readFileSync(resolve(cwd, dir, "package.json"), "utf8"));
-        return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].some((k) => pkg?.[k] && typeof pkg[k] === "object" && Object.keys(pkg[k]).length);
+        text = readIfThere(resolve(cwd, path));
       } catch (e) {
-        return /** @type {NodeJS.ErrnoException} */ (e).code !== "ENOENT";
+        failed(path, e);
+        return false;
+      }
+      if (text === null) return false;
+      try {
+        const pkg = JSON.parse(text);
+        return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].some((k) => pkg?.[k] && typeof pkg[k] === "object" && Object.keys(pkg[k]).length);
+      } catch {
+        return true;
       }
     };
     const lockless = pkgDirs.filter((d) => ![...lockDirs].some((l) => l === "" || l === d || d.startsWith(`${l}/`)) && hasDeps(d));
