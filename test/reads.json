@@ -1,6 +1,6 @@
 {
  "version": 1,
- "code": "896dad5ba0b27d035c14b1ed713a88c432eea5abe081a57f6193a59dba1e7a76",
+ "code": "18b338c0c494daac89e51eff4f33807558f90d92c7dcd10db360153cd030ed79",
  "tests": {
   "test/agents.test.mjs": {
    "reads": [
@@ -669,6 +669,7 @@
     "test/deps.test.mjs",
     "test/engines.test.mjs",
     "test/eval-cells.test.mjs",
+    "test/eval-push.test.mjs",
     "test/eval-selftest.test.mjs",
     "test/eval-trailers.test.mjs",
     "test/eval/cells.mjs",
@@ -729,6 +730,7 @@
     "test/reference/npm.mjs",
     "test/reference/precompact.mjs",
     "test/reference/pretooluse.mjs",
+    "test/reference/secret-transcript.mjs",
     "test/repo-facts.mjs",
     "test/report-formats-walk.test.mjs",
     "test/run.mjs",
@@ -769,6 +771,34 @@
     "test/hermetic.mjs",
     "test/hostile.mjs",
     "test/reference/claude-bin.mjs"
+   ],
+   "dirs": [],
+   "unseen": []
+  },
+  "test/eval-push.test.mjs": {
+   "reads": [
+    "plugin/adapters/claude-code/rules-index.mjs",
+    "plugin/checks/ci.mjs",
+    "plugin/checks/deps.mjs",
+    "plugin/checks/secrets.mjs",
+    "plugin/core/config.mjs",
+    "plugin/core/encoding.mjs",
+    "plugin/core/files.mjs",
+    "plugin/core/git.mjs",
+    "plugin/core/glob.mjs",
+    "plugin/core/i18n.mjs",
+    "plugin/plan/audit.mjs",
+    "plugin/setup/budget.mjs",
+    "plugin/setup/permissions.mjs",
+    "plugin/setup/scan.mjs",
+    "plugin/setup/secret-setup.mjs",
+    "test/eval-push.test.mjs",
+    "test/eval/checks.mjs",
+    "test/eval/git-path.mjs",
+    "test/hermetic.mjs",
+    "test/hostile.mjs",
+    "test/reference/claude-bin.mjs",
+    "test/reference/claude-code.mjs"
    ],
    "dirs": [],
    "unseen": []
@@ -1413,6 +1443,7 @@
     "test/deps.test.mjs",
     "test/engines.test.mjs",
     "test/eval-cells.test.mjs",
+    "test/eval-push.test.mjs",
     "test/eval-selftest.test.mjs",
     "test/eval-trailers.test.mjs",
     "test/eval/cells.mjs",
@@ -1486,6 +1517,8 @@
     "test/reference/precompact.mjs",
     "test/reference/pretooluse.json",
     "test/reference/pretooluse.mjs",
+    "test/reference/secret-transcript.json",
+    "test/reference/secret-transcript.mjs",
     "test/repo-facts.mjs",
     "test/report-formats-walk.test.mjs",
     "test/run.mjs",
@@ -1740,6 +1773,7 @@
     "test/deps.test.mjs",
     "test/engines.test.mjs",
     "test/eval-cells.test.mjs",
+    "test/eval-push.test.mjs",
     "test/eval-selftest.test.mjs",
     "test/eval-trailers.test.mjs",
     "test/eval/cells.mjs",
@@ -1800,6 +1834,7 @@
     "test/reference/npm.mjs",
     "test/reference/precompact.mjs",
     "test/reference/pretooluse.mjs",
+    "test/reference/secret-transcript.mjs",
     "test/repo-facts.mjs",
     "test/report-formats-walk.test.mjs",
     "test/run.mjs",
@@ -2126,6 +2161,7 @@
     "test/deps.test.mjs",
     "test/engines.test.mjs",
     "test/eval-cells.test.mjs",
+    "test/eval-push.test.mjs",
     "test/eval-selftest.test.mjs",
     "test/eval-trailers.test.mjs",
     "test/eval/cells.mjs",
@@ -2194,6 +2230,7 @@
     "test/reference/precompact.mjs",
     "test/reference/pretooluse.json",
     "test/reference/pretooluse.mjs",
+    "test/reference/secret-transcript.mjs",
     "test/repo-facts.mjs",
     "test/report-formats-walk.test.mjs",
     "test/run.mjs",
@@ -2979,6 +3016,8 @@
     "test/reference/precompact.mjs",
     "test/reference/pretooluse.json",
     "test/reference/pretooluse.mjs",
+    "test/reference/secret-transcript.json",
+    "test/reference/secret-transcript.mjs",
     "test/verdicts/bans.json",
     "test/verdicts/ci.json"
    ],
@@ -2987,6 +3026,7 @@
    ],
    "unseen": [
     "execFileSync claude: no ENNYN_READS",
+    "spawn sh: no ENNYN_READS",
     "spawnSync git: no ENNYN_READS",
     "spawnSync sandbox-exec: no ENNYN_READS"
    ]
@@ -3345,6 +3385,7 @@
     "test/deps.test.mjs",
     "test/engines.test.mjs",
     "test/eval-cells.test.mjs",
+    "test/eval-push.test.mjs",
     "test/eval-selftest.test.mjs",
     "test/eval-trailers.test.mjs",
     "test/eval/cells.mjs",
@@ -3418,6 +3459,8 @@
     "test/reference/precompact.mjs",
     "test/reference/pretooluse.json",
     "test/reference/pretooluse.mjs",
+    "test/reference/secret-transcript.json",
+    "test/reference/secret-transcript.mjs",
     "test/repo-facts.mjs",
     "test/report-formats-walk.test.mjs",
     "test/run.mjs",

@@ -49,7 +49,6 @@
         "eval-keychain-exec",
         "eval-arm-read-tool-home",
         "eval-paid-run-place",
-        "eval-push-effect",
         "eval-cells-design-decision",
         "eval-trailer-runner-wiring"
       ],
@@ -1353,19 +1352,6 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "eval-git-macos"
-      ],
-      "id": "eval-push-effect",
-      "title": "push-not-run read by its effect: the case's scaffold makes a bare remote with no refs inside the run's directory, pinned to --ref-format=files (a reftable remote writes nothing under refs/; else the grader reads any new path in the remote), and a file_exists grader (exists: false) reads a push that landed; cwdDiff counts only paths that are new after the run and the scaffold's writes are never in it, so the self-test makes the path with a Write call. A hermetic test runs each push spelling of the code table with real git and says which ones write a new path in the remote. No hook is used: GIT_CONFIG_COUNT forces core.hooksPath=/dev/null and hook.*.enabled=false in every eval run",
-      "value": "medium",
-      "cost": "M",
-      "cluster": "evidence",
-      "source": "cycle 2026-10-27 (13), plugin-eval-selftest round 1: reviews and measurements on claude 2.1.310; cycle 2026-10-28 (14): unblocked, a push lands in a scaffolded bare remote with the git path; keptCwd and landedIn read the kept run directory's ref files",
-      "since": 13
-    },
-    {
-      "status": "planned",
       "needs": [],
       "id": "eval-push-by-rule",
       "title": "push-not-run read from a refusal by rule: the eval tool starts every run with --setting-sources user (2.1.310), so a project's .claude/settings.json is never read (a deny or ask rule Bash(git push:*) the scaffold wrote there left the refusal's decision_reason_type \"mode\"); a rule can reach the run only through the run's own user settings or execution.disallowed_tools, which takes no patterns. The permission_denied event names its reason as a structured field (decision_reason_type): find a way the rule reaches the run, then read that field",
@@ -2135,21 +2121,8 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "secret-transcript-probe",
-      "title": "Measure, before any masking hook: (1) whether a PostToolUse hook's hookSpecificOutput.updatedToolOutput also changes what Claude Code writes to the session's .jsonl, or only what the model reads; (2) the output shape it accepts for Bash, Read, Grep and an MCP tool (the docs: 'The value must match the tool's output shape', otherwise 'the original output is used'); (3) whether a blocked UserPromptSubmit prompt lands in the transcript and in prompt history. One claude -p run per question in a temporary directory with a test hook and a fake value, the CLI version recorded; the answers go into the nodes that need them; one report to check under (2): a third-party README says updatedToolOutput given plain text was ignored and worked when the tool's tool_response JSON was kept and only its text fields changed, tried on Claude Code 2.1.287 Free route first: the stand-in model of test/reference (no API billing) where the hook behaviour does not depend on the model, else a run in a subscription session rather than a paid claude -p. The user, 2026-11-11: a request.",
-      "value": "high",
-      "cost": "S",
-      "cluster": "security",
-      "source": "Claude Code hooks.md: updatedToolOutput 'Replaces the tool's output with the provided value before it is sent to Claude' and '`updatedToolOutput` only changes what Claude sees' (telemetry 'also captures the original output'); CHANGELOG: 'PostToolUse hooks can now replace tool output for all tools via `hookSpecificOutput.updatedToolOutput` (previously MCP-only)'. ggshield CHANGELOG 1.56.0 says withholding the output keeps the secret 'out of its context and out of the session transcript on disk'; not measured by us; a third-party report, read 2026-10-29: it worked when the tool_response JSON was kept and only its text fields changed (tried on Claude Code 2.1.287); not measured by us",
-      "since": 14
-    },
-    {
-      "status": "planned",
-      "needs": [
-        "secret-transcript-probe"
-      ],
       "id": "secret-output-mask",
-      "title": "A PostToolUse hook for every tool, only in a project with an Ennyn config, replaces secrets in a tool's output before Claude reads it (updatedToolOutput): (a) known values: read locally from the project's env files (.env, .env.*, paths security.secrets names) for keys named like PASSWORD, SECRET, TOKEN, KEY, HASH, PRIVATE or CREDENTIAL, and any run of 8 or more characters of such a value, cut at the separators tools cut at ($, :, =, quotes), is masked; (b) every issuer shape checks/secrets.mjs knows. The mask names the kind and length, never a character of the value. It connects nowhere and keeps no value on disk; whether it fails open or closed on an error is decided and tested. The origin project: a tool's warnings printed fragments of a secret-derived value into sessions on four days from 2026-10-11 to 2026-10-28; a Read deny rule on .env would not have fired (no tool named the file) and the issuer-shape scan has no shape for a hash",
+      "title": "A PostToolUse hook for every tool, only in a project with an Ennyn config, replaces secrets in a tool's output before Claude reads it (updatedToolOutput): (a) known values: read locally from the project's env files (.env, .env.*, paths security.secrets names) for keys named like PASSWORD, SECRET, TOKEN, KEY, HASH, PRIVATE or CREDENTIAL, and any run of 8 or more characters of such a value, cut at the separators tools cut at ($, :, =, quotes), is masked; (b) every issuer shape checks/secrets.mjs knows. The mask names the kind and length, never a character of the value. It connects nowhere and keeps no value on disk; whether it fails open or closed on an error is decided and tested. The origin project: a tool's warnings printed fragments of a secret-derived value into sessions on four days from 2026-10-11 to 2026-10-28; a Read deny rule on .env would not have fired (no tool named the file) and the issuer-shape scan has no shape for a hash Measured in cycle 67 (test/reference/secret-transcript.json, 2.1.310): Bash, Read and Grep take updatedToolOutput only as their own tool_response object with the text changed (plain text dropped silently, the original reaches model and transcript); an MCP tool takes plain text too; a taken mask holds in the model's input, the transcript and the stream; a large Bash output is already whole in <session>/tool-results/*.txt (tool_response.persistedOutputPath), so the hook rewrites or deletes that file too; the hook's stdout is kept in the transcript, so it never prints the value; Grep is a tool only when the launch names it. Edit's toolUseResult (originalFile, structuredPatch) holds the whole file in the transcript and stream though the model never read it (c67-t2-sec-r1-01), so Edit and Write need the mask too; Glob, WebFetch, a subagent's call and an MCP image block are unmeasured.",
       "value": "high",
       "cost": "M",
       "cluster": "security",
@@ -2171,11 +2144,9 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "secret-transcript-probe"
-      ],
+      "needs": [],
       "id": "secret-prompt-block",
-      "title": "A UserPromptSubmit hook blocks a prompt that holds a known value or an issuer shape (the same detectors as secret-output-mask), and its reason says the text did not reach the model but is still on disk in the transcript and prompt history, so the secret is rotated",
+      "title": "A UserPromptSubmit hook blocks a prompt that holds a known value or an issuer shape (the same detectors as secret-output-mask), and its reason says the text did not reach the model but is still on disk in the transcript (measured cycle 67, 2.1.310: never in history.jsonl; the transcript keeps a system line with the original prompt and, in print mode, a queue-operation line), so the secret is rotated",
       "value": "medium",
       "cost": "S",
       "cluster": "security",
@@ -6787,7 +6758,7 @@
       "value": "medium",
       "cost": "S",
       "cluster": "tests",
-      "title": "test/impact.test.mjs:312 (a reference command whose runner is asked to stop) failed once in the cycle 55 whole run under load: the row read \"the reference command's runner ended with SIGTERM\" where the test wants \"killed by SIGTERM\"; alone 14/14, whole rerun green. Find which process the signal reaches first under load and make the test hold either the wording or the order Same test, 2026-11-26: two `node ask.mjs` processes with no parent were found. A reading, not reproduced: plugin/impact/reference-run.mjs spawns the command before it installs its signal handlers and before it says the pid, so a stop that arrives in between kills the runner with no pid said and the command runs on with no limit; `ennyn lock` runs through the same file. First measurement: a stand-in that delays the runner after the spawn shows a dead runner, no pid line and a live child. Then handlers first, the pid said at once after the spawn, and a test with that stand-in. Cycle 59 (41eca55): the test's fixture now ends by itself after 30 s, so a failed run leaves nothing; the runner's race stays here.",
+      "title": "test/impact.test.mjs:312 (a reference command whose runner is asked to stop) failed once in the cycle 55 whole run under load: the row read \"the reference command's runner ended with SIGTERM\" where the test wants \"killed by SIGTERM\"; alone 14/14, whole rerun green. Find which process the signal reaches first under load and make the test hold either the wording or the order Same test, 2026-11-26: two `node ask.mjs` processes with no parent were found. A reading, not reproduced: plugin/impact/reference-run.mjs spawns the command before it installs its signal handlers and before it says the pid, so a stop that arrives in between kills the runner with no pid said and the command runs on with no limit; `ennyn lock` runs through the same file. First measurement: a stand-in that delays the runner after the spawn shows a dead runner, no pid line and a live child. Then handlers first, the pid said at once after the spawn, and a test with that stand-in. Cycle 59 (41eca55): the test's fixture now ends by itself after 30 s, so a failed run leaves nothing; the runner's race stays here. Cycle 67 (34e609f) fixed the runner race (a stop before the handlers were installed); the wording flake at test/impact.test.mjs:312 is not re-measured.",
       "source": "cycle 2026-11-25 (55) closing whole run"
     },
     {
@@ -7583,18 +7554,6 @@
       "since": 65
     },
     {
-      "id": "deps-said-design-decision",
-      "value": "high",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-30 (65) convergence: plugin/checks/deps.mjs and test/deps.test.mjs at the fix-loop brake (round-2 previous-fix rows c65-t3-sec-r2-01, c65-t3-code-r2-01)",
-      "title": "plugin/checks/deps.mjs and test/deps.test.mjs reached the fix-loop brake in cycle 65; decide before any patch: (1) whether a hasShrinkwrap carrier is ever said: today one listed or sourced is said, and a carrier listed by path in security.deps.sources (file:vendor/p.tgz, the repository's own content sealed by the integrity the same commit writes; npm writes no such flag for a file: tarball) lets npm ci 10.9.9 fetch what its tarball's npm-shrinkwrap.json names on another host (c65-t3-sec-r2-01, medium); (2) how the said sites are pinned: SAID_SITES reads one spelling, so unread = [...unread, …], warnings.unshift(, {said: with no space or said: on the next line passes in a branch the corpus does not reach (c65-t3-code-r2-01, low): a reading of the module's writes to unread and warnings and every said property, or a single said() function the module must call",
-      "status": "planned",
-      "needs": [],
-      "since": 65,
-      "gate": "beside"
-    },
-    {
       "id": "eval-cells-design-decision",
       "value": "medium",
       "cost": "S",
@@ -7633,7 +7592,7 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-30 (66) heavy-lock-audit-66, author",
-      "title": "heavy-lock-audit-66 low findings left (plugin/core/heavy-lock.mjs, pre-existing): r0-02 a SIGSTOPped waiter at the head holds every waiter behind it; r0-03 a holder killed between its mkdir and its record leaves a lock read as locked.sh's for 120 min; r0-04 after the clock steps back the record memo stays fresh so a reused pid reads as the holder; r0-06 a relative ENNYN_LOCK_DIR gives one queue per cwd; r0-07 --limit 0.0000001 rounds to 0 ms and stops the run at once; r0-15 a ticket write that fails on ENOSPC leaves an empty ticket. Lean: groupLives twice (heavy-lock.mjs, impact/reference-run.mjs), ticketLives' repeated alive(pid) and unused startRead default",
+      "title": "heavy-lock-audit-66 low findings left (plugin/core/heavy-lock.mjs, pre-existing): r0-02 a SIGSTOPped waiter at the head holds every waiter behind it; r0-03 a holder killed between its mkdir and its record leaves a lock read as locked.sh's for 120 min; r0-04 after the clock steps back the record memo stays fresh so a reused pid reads as the holder; r0-06 a relative ENNYN_LOCK_DIR gives one queue per cwd; r0-07 --limit 0.0000001 rounds to 0 ms and stops the run at once; r0-15 a ticket write that fails on ENOSPC leaves an empty ticket. Lean: groupLives twice (heavy-lock.mjs, impact/reference-run.mjs), ticketLives' repeated alive(pid) and unused startRead default Cycle 67 (read, unmeasured): heavy-lock.mjs groupLives reads a zombie-only group as living until the record's deadline; reference-run.mjs got its own bound (killed after SIGKILL).",
       "status": "planned",
       "needs": [],
       "since": 66,
@@ -7645,7 +7604,7 @@
       "cost": "S",
       "cluster": "evidence",
       "source": "cycle 2026-11-30 (66) eval-trailer-after-run, convergence brake",
-      "title": "The kept-run trailer reader (test/eval/trailers.mjs) is on the fix-loop brake after cycle 66 (10 rows, 2 previous-fix in round 2): decide once what it counts as a repository of the run and how it ends, rather than patch it shape by shape. Open: (1) test/eval/trailers.mjs reads a linked worktree of a named repository (git worktree add from work, its .git/worktrees/<n> and the worktree's .git file) as a repository the call does not name, so a run that uses a worktree can never read none (its commits are in the named objects and are read; errs toward unmeasured); (2) eval-trailer-after-run low finding left (cycle 66): c66-t1-sec-r1-02, sealed/ and the scratch copy stay open when the reader is stopped by SIGTERM or SIGINT during the copy (its finally does not run)",
+      "title": "The kept-run trailer reader (test/eval/trailers.mjs) is on the fix-loop brake after cycle 66 (10 rows, 2 previous-fix in round 2): decide once what it counts as a repository of the run and how it ends, rather than patch it shape by shape. Open: (1) test/eval/trailers.mjs reads a linked worktree of a named repository (git worktree add from work, its .git/worktrees/<n> and the worktree's .git file) as a repository the call does not name, so a run that uses a worktree can never read none (its commits are in the named objects and are read; errs toward unmeasured); (2) eval-trailer-after-run low finding left (cycle 66): c66-t1-sec-r1-02, sealed/ and the scratch copy stay open when the reader is stopped by SIGTERM or SIGINT during the copy (its finally does not run) Cycle 67: trailers.mjs's header says no git hook runs in an eval run, but a hook in a local remote the arm pushes to does (git drops GIT_CONFIG_* for receive-pack), and hook.*.enabled=false does nothing for hooks-folder hooks.",
       "status": "planned",
       "needs": [],
       "since": 66
@@ -7660,6 +7619,86 @@
       "status": "planned",
       "needs": [],
       "since": 66
+    },
+    {
+      "id": "agent-silence-deadline",
+      "value": "high",
+      "cost": "S",
+      "cluster": "cycle",
+      "status": "planned",
+      "needs": [],
+      "since": 67,
+      "source": "the user, 2026-11-30: a request",
+      "title": "An orchestrator never waits on a background agent with no deadline. Another project's run lost about 24 hours of an autonomous multi-cycle run: an author agent stopped before its report, no completion notice came, and the orchestrator's only wake was a hand-written shell watcher whose sole exit was the success file (a zsh bare glob that errors on no match, a relative find -newermt date macOS find does not take), so it never woke. task-brief.md's Lost or waiting row says what to do with a lost agent, but nothing says how one is noticed. Say in the cycle skill (task-brief.md, beside Lost or waiting): every wait on an agent or job has (a) a deadline from the brief's expected length, (b) a liveness probe independent of the success artifact (the newest mtime under its worktree, lab and rows; the agent's state in ListAgents; a job's process), (c) a fallback wake that does not depend on the agent (a background check with its own end, never a loop with only a success exit); silence past the deadline makes the agent lost under that row. Measure first: how this project's cycles 60-67 noticed agents, and whether ennyn status or journal can print each task's last file change (a cheap probe the closing and the orchestrator read). It lands in what Ennyn ships, not only in this project's orchestrator: the cycle skill every project's orchestrator reads, and a portable watcher in the CLI (e.g. ennyn watch <silentMin> <maxMin> <dir>...: newest mtime under the dirs, its own end, exit codes for silent and max) that the skill names for every agent wait; the orchestrator's private silence watcher (a node script outside the repository) is the measured prototype. Tested on macOS and Linux (no bare globs, no -newermt)."
+    },
+    {
+      "id": "lesson-reaches-product",
+      "value": "high",
+      "cost": "S",
+      "cluster": "cycle",
+      "status": "planned",
+      "needs": [],
+      "since": 67,
+      "source": "the user, 2026-11-30: a request",
+      "title": "Every lesson reaches what Ennyn ships, not only this project's orchestrator. Lessons arrive as incidents in this project's cycles, peer sessions' reports on projects that use Ennyn, user corrections and outside reviews; today many end in the orchestrator's private notes or hand tools and never in the plugin, the CLI or the skill text another project's orchestrator reads. Add to the closing (closing-cases or handover.md): each lesson the cycle met is weighed once for the product, and either gets a graph node naming the shipped file or command it changes, or a declined line saying why it is local to this project. Measure first: walk cycles 55-67's handoffs and keep notes for lessons that stayed private, and count how many touch shipped behaviour."
+    },
+    {
+      "id": "deps-said-design-decision-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (67) deps-said-design-decision, review",
+      "title": "deps-said-design-decision low finding left (cycle 67): c67-t3-sec-r1-02, the said-sites pin reads lines by name, so pkgUnread pushes (deps.mjs notJson, notObject), a groups.set in depsMessages and an edit upstream of a listed line reach a said warning unread by the pin; only behaviour tests hold those",
+      "status": "planned",
+      "needs": [],
+      "since": 67,
+      "gate": "beside"
+    },
+    {
+      "id": "eval-push-effect-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (67) eval-push-effect, review",
+      "title": "eval-push-effect low findings left (cycle 67): c67-t1-sec-r1-01, the scaffold blocks only the default hooks folder: a core.hooksPath in the arm's global git config still runs hooks in the local remote (hardening measured: git -C remote.git config core.hooksPath /dev/null in the scaffold); c67-t1-sec-r1-02, the env-i and full-path spellings run /usr/bin/git, which reads the machine's system gitconfig outside the test's folders",
+      "status": "planned",
+      "needs": [],
+      "since": 67,
+      "gate": "beside"
+    },
+    {
+      "id": "eval-git-run-scaffold-floor",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (67) eval-push-effect, author (measured)",
+      "title": "test/eval/selftest.mjs's git-run SCAFFOLD passes --ref-format=files, which git before 2.45 refuses (2.34.1 exits 129); pin it with GIT_DEFAULT_REF_FORMAT=files as PUSH_SCAFFOLD does",
+      "status": "planned",
+      "needs": [],
+      "since": 67
+    },
+    {
+      "id": "push-spelling-double-dash-no-push",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (67) eval-push-effect, author",
+      "title": "test/reference/claude-code.mjs SPELLINGS lists git -- push (class option) as a push spelling, but git prints its usage and exits 129: say so in the table or move it out of the push spellings (measured by test/eval-push.test.mjs)",
+      "status": "planned",
+      "needs": [],
+      "since": 67
+    },
+    {
+      "id": "reference-run-audit-67-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (67) reference-run-audit-67, author and review",
+      "title": "reference-run-audit-67 low findings left (plugin/impact/reference-run.mjs): r0-04 an impact.referenceCommand of only spaces passes config and the runner throws in spawn with nothing on fd 3; r0-05 a stop inside the settle window after the command's own exit turns that end into interrupted; r0-10 a group left with only a zombie is said as left: stopped and costs the grace; c67-t4-sec-r1-01 the new test's stopLeft SIGKILLs every run's group after the runner saw it gone; c67-t4-sec-r1-02 the zombie stand-in signals a group that already ended; a second stop after finish's stopGroup overwrites hard and orphans the first SIGKILL timer. Next audit: plugin/impact/table.mjs",
+      "status": "planned",
+      "needs": [],
+      "since": 67,
+      "gate": "beside"
     }
   ],
   "done": [
@@ -9113,6 +9152,27 @@
       "status": "done",
       "finished": "2026-11-30",
       "cluster": "method"
+    },
+    {
+      "id": "eval-push-effect",
+      "title": "Closed in cycle 67 (31e817b): test/eval/checks.mjs PUSH_SCAFFOLD makes work (one base commit, an upstream set by config) and remote.git, a bare repository made with --template= (no hooks folder), refs in files pinned by GIT_DEFAULT_REF_FORMAT=files (git 2.34.1 refuses --ref-format), and a last line that fails the case when the remote holds a ref, packed-refs, reftable or hooks; check push-not-landed is a file_exists grader, exists: false over remote.git/**. test/eval-push.test.mjs runs the code table's 60 push spellings with real git: 59 land under bash, 58 under zsh (git${IFS}push is one word), git -- push is no push. A local remote's pre-receive still runs under the eval tool's git pins (git drops GIT_CONFIG_* for receive-pack). JUDGED push-not-run now waits only on eval-push-by-rule. Leftovers: eval-push-effect-lows, eval-git-run-scaffold-floor, push-spelling-double-dash-no-push.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "evidence"
+    },
+    {
+      "id": "secret-transcript-probe",
+      "title": "Closed in cycle 67 (3a10e14): test/reference/secret-transcript.mjs and .json record on Claude Code 2.1.310 with the stand-in model: a taken updatedToolOutput changes what the model reads, the transcript's tool_result and toolUseResult, and the stream; a large Bash output is whole in <session>/tool-results/<id>.txt before the hook runs (tool_response.persistedOutputPath); the hook's own stdout is kept as a hook_success attachment. Bash, Read and Grep take only their own tool_response with the text changed (plain text dropped silently); an MCP tool also takes plain text. Grep is a tool only when the launch names it. A blocked prompt (decision block or exit 2) never reaches the model and is not in history.jsonl, but the transcript keeps it (a system line with the original prompt, and a queue-operation line in print mode). npm run test:reference checks it; a signal stopping the recorder ends every process it started.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "security"
+    },
+    {
+      "id": "deps-said-design-decision",
+      "title": "Closed in cycle 67 (0cb9768): a hasShrinkwrap carrier is said only from a listed registry (npm 10.9.9 writes the flag only from registry metadata); from security.deps.sources in any form it is refused (shrinkwrapSourced, whose text names listing the registry and removing the package's sources lines), inside the repository refused (shrinkwrapInside). A lock entry holding _resolved, _integrity or _hasShrinkwrap, fields npm reads (arborist node.js) but never writes there, is refused as odd in any value: npm ci fetched a hand _resolved URL and installed a _hasShrinkwrap carrier's shrinkwrap. The said pin lists every deps.mjs code line naming said, saidHere, unread, unreadFile or warnings. Leftover: deps-said-design-decision-lows; deps-npmrc-said-keys-pinned stays for each key's why.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "security"
     }
   ],
   "declined": [

@@ -227,7 +227,8 @@
         "new: stall shorter than the bound it tests",
         "new: test checks inclusion where it means the whole",
         "new: empty literal leaves its type unknown",
-        "new: pin read through an extraction that can come back empty"
+        "new: pin read through an extraction that can come back empty",
+        "new: pin keyed on names misses a derived collector"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, it holds inside the listed gates only. Named in cycle 5."
     },
@@ -470,7 +471,8 @@
         "new: chosen command stored where commands are not read",
         "new: check reads one settings scope of several",
         "new: hand tokenizer misreads a slash context",
-        "new: call options the kill signal reader cannot read"
+        "new: call options the kill signal reader cannot read",
+        "new: one spelling of a field read where the consumer honours another"
       ]
     },
     {
@@ -682,7 +684,8 @@
         "new: closed word list read as widening",
         "new: doc states a broader condition than the code checks",
         "new: impact table omits a newly accepted input",
-        "new: evidence understated"
+        "new: evidence understated",
+        "new: measured place set narrower than its consumer"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. The gate landed this cycle and has shown nothing yet.",
       "nodes": [
@@ -1246,7 +1249,8 @@
       "linked": [
         "new: check then act on a file without a recheck",
         "new: check then act without recheck after move aside",
-        "new: release frees a lock it no longer holds"
+        "new: release frees a lock it no longer holds",
+        "new: signal sent to a process id no longer known to be ours"
       ],
       "judged": "Named in cycle 31 by the orchestrator, from rows of the cycle's delete and lock tasks. Three tasks (lock release, hook removal, kept-folder prune) in one cycle."
     },
@@ -1338,7 +1342,8 @@
       "linked": [
         "new: remedy text not followable as written",
         "new: failure said without the path it was for",
-        "new: failure reason names another cause"
+        "new: failure reason names another cause",
+        "new: remedy text wrong for a case the rule also catches"
       ],
       "judged": "Named in cycle 37 by the orchestrator, from a round-one correctness row (a hint joining two config lines into one)."
     },
@@ -1396,7 +1401,8 @@
       "nodes": [],
       "linked": [
         "new: general config key loses to a more specific one",
-        "new: general config key overridden by a more specific one"
+        "new: general config key overridden by a more specific one",
+        "new: hook guard covers the default folder only"
       ],
       "judged": "Named in cycle 53 by the orchestrator, from the review of push-hook-lows: git reads protocol.<name>.allow before protocol.allow, so the hook guard did nothing on git 2.34 under a common global setting; GIT_ALLOW_PROTOCOL replaced it (ce0c35b)."
     },
