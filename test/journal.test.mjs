@@ -587,6 +587,15 @@ test("journal: a task lands only once HEAD holds its worktree and its tree a gre
   self.move();
   refused(cli(self.dir, "journal", "task", "T1", "--step", "landed", "--worktree", "."), /\. is the main checkout, not the task's worktree/);
   assert.equal(self.land().status, 0);
+  // So does a linked worktree the cycle runs in, named as the task's: its HEAD is HEAD there, a green whole run on it.
+  const linked = `${self.dir}-cycle`;
+  git(["worktree", "add", "-q", "-b", "cycle", linked], { cwd: self.dir });
+  assert.equal(cli(linked, "leftovers", "--start").status, 0);
+  assert.equal(cli(linked, "journal", "start", "--cycle", "6", "--tasks", "T1").status, 0);
+  assert.equal(cli(linked, "test", "whole").status, 0);
+  refused(cli(linked, "journal", "task", "T1", "--step", "landed", "--worktree", "."), /\. is the work tree the landing is written in, not the task's worktree/);
+  refused(cli(linked, "journal", "task", "T1", "--step", "landed", "--worktree", linked), /-cycle is the work tree the landing is written in/);
+  assert.equal(cli(linked, "journal", "task", "T1", "--step", "landed", "--worktree", self.wt).status, 0);
 
   // A record that cannot be read is refused, never read as none.
   const broken = landing();

@@ -965,6 +965,33 @@ test("cli: a run recorded in a linked worktree counts for the main checkout afte
   assert.match(lone.stdout, /What the push needs is unmeasured \(the branch has no upstream\)/);
 });
 
+test("cli: push-check names a submodule bump the push sends, whatever submodule ignore setting hides it from git diff", async () => {
+  // Under diff.ignoreSubmodules or a .gitmodules ignore = all, git diff --name-only leaves the bump out (git 2.56.0,
+  // `test/cli.test.mjs` "cli: push-check names a submodule bump"): the push would need a fast run while it changes a path push.codeGlobs names.
+  const { pushNeeds } = await import("../plugin/checks/test-runs.mjs");
+  const { loadConfig } = await import("../plugin/core/config.mjs");
+  const sub = mkdtempSync(join(tmpdir(), "pl-cli-sub-"));
+  git(["init", "-q", "-b", "main"], { cwd: sub });
+  const ID = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+  git([...ID, "commit", "-q", "--allow-empty", "-m", "s1"], { cwd: sub });
+  for (const hide of ["diff.ignoreSubmodules", ".gitmodules"]) {
+    const p = recorded({ push: { codeGlobs: ["lib"] } });
+    git(["-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "lib"], { cwd: p.dir });
+    p.commit({}, "c2");
+    git(["push", "-q"], { cwd: p.dir });
+    git([...ID, "commit", "-q", "--allow-empty", "-m", "s2"], { cwd: join(p.dir, "lib") });
+    p.commit({}, "c3");
+    // The setting after the bump: git add itself skips a submodule .gitmodules marks ignore = all (git 2.56.0,
+    // `test/cli.test.mjs` "cli: push-check names a submodule bump").
+    if (hide === "diff.ignoreSubmodules") git(["config", "diff.ignoreSubmodules", "all"], { cwd: p.dir });
+    else (git(["config", "-f", ".gitmodules", "submodule.lib.ignore", "all"], { cwd: p.dir }), p.commit({}, "c4"));
+    assert.match(git(["diff", "--name-only", "@{upstream}", "HEAD"], { cwd: p.dir }), hide === "diff.ignoreSubmodules" ? /^$/ : /^\.gitmodules\n?$/, `${hide}: git diff hides the bump`);
+    const needs = pushNeeds(p.dir, loadConfig({ cwd: p.dir, env: {} }), { fetch: false });
+    assert.ok(!("unmeasured" in needs) && needs.ahead > 0 && needs.need === "whole" && needs.code === "lib", `${hide}: ${JSON.stringify(needs)}`);
+    assert.match(p.go(p.dir, ["push-check"]).stdout, /needs a green whole run on HEAD's tree .* \(lib matches push\.codeGlobs\)/, hide);
+  }
+});
+
 test("cli: under after-closing a green record on HEAD's tree lets push-check say push; a red one refuses --tested, which counts only where the record is silent", () => {
   const p = recorded({ push: { mode: "after-closing", codeGlobs: ["**/*.mjs"] } });
   p.commit({ "src/y.mjs": "export {};\n" }, "c2");

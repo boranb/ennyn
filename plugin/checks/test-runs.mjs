@@ -167,8 +167,9 @@ export function movedAt(cwd, head) {
  * red: a narrower green does not answer for a wider red. A fast run after the move chose its tests against the landed
  * commit, whatever base it wrote. The reflog counts whole seconds, so a run started in the move's own second counts as
  * after it: a quick run chained right after the move is refused, and so is a run that started and ended within the
- * second before a move chained to it. The task's worktree is a linked one, never the main checkout, whose HEAD is HEAD
- * itself. With no test command set nothing can be recorded: unchecked, and nothing else is read.
+ * second before a move chained to it. The task's worktree is a linked one, never the main checkout nor the work tree
+ * the landing is written in, whose HEAD is HEAD itself. With no test command set nothing can be recorded: unchecked,
+ * and nothing else is read.
  * @param {string} cwd the repository's top @param {any} config @param {string | null} worktree the task's, as the journal holds it
  * @returns {{ ok: true, late?: string } | { unchecked: string } | { refused: string }}
  */
@@ -188,6 +189,8 @@ export function landingRecord(cwd, config, worktree) {
     if (path === undefined || realOrSelf(path) !== want) continue;
     // The first entry is the main checkout: its HEAD is HEAD, so it would hold any task.
     if (i === 0) return { refused: `${worktree} is the main checkout, not the task's worktree: the landing is written before the task's worktree goes` };
+    // So is the linked worktree the landing is written in.
+    if (want === realOrSelf(cwd)) return { refused: `${worktree} is the work tree the landing is written in, not the task's worktree: the landing is written before the task's worktree goes` };
     taskHead = fields.find((f) => f.startsWith("HEAD "))?.slice(5) ?? null;
   }
   if (!taskHead) return { refused: `${worktree} is no worktree of this repository: the landing is written before the task's worktree goes` };
@@ -274,7 +277,10 @@ export function pushNeeds(cwd, config, { fetch = true } = {}) {
   const behind = count(`HEAD..${upstream}`);
   const ahead = count(`${upstream}..HEAD`);
   const tree = git(["rev-parse", "HEAD^{tree}"], { cwd });
-  const paths = ahead ? git(["diff", "--no-renames", "--name-only", "-z", upstream, "HEAD", "--"], { cwd, walk: true }).split("\0").filter(Boolean) : [];
+  // --ignore-submodules=none: under `diff.ignoreSubmodules` or `.gitmodules` `ignore = all` git leaves a submodule
+  // bump out of the list (git 2.56.0, `test/cli.test.mjs` "cli: push-check names a submodule bump"), and the push
+  // would need less than it sends.
+  const paths = ahead ? git(["diff", "--no-renames", "--ignore-submodules=none", "--name-only", "-z", upstream, "HEAD", "--"], { cwd, walk: true }).split("\0").filter(Boolean) : [];
   const code = paths.find((p) => matchAny(p, config.push.codeGlobs)) ?? null;
   // Commits whose net change is nothing still send commits: a fast run on that tree.
   const need = behind || !ahead ? null : code === null ? "fast" : "whole";
