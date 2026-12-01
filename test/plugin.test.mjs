@@ -326,7 +326,7 @@ test("plugin: rules the cycle's hand-written briefs carried are in the shipped t
   // Each rule is pinned as its whole line: a label pin let 9 of 10 hedges through in review (cycle 19). A rule contradicted
   // in other words in another file is past any pin here; review reads for that.
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
-  holds("skills/cycle/SKILL.md", "1. **Graph:** update every node whose status changed; every leftover real defect but a declined one, every ask of the user, and each brief rule [`### Briefs`](report-formats.md) sends to a node, becomes a node, as do step 3's class and a core split's step (nothing else does), at the end of the list, dated (`graph.fields.since`).");
+  holds("skills/cycle/SKILL.md", "1. **Graph:** update every node whose status changed; every leftover real defect but a declined one, every ask of the user, and each brief rule or lesson [the report](report-formats.md) sends to a node, becomes a node, as do step 3's class and a core split's step (nothing else does), at the end of the list, dated (`graph.fields.since`).");
   holds("skills/cycle/SKILL.md", "7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). `ennyn.mjs findings quotes` passes each Quote before the author sees it. **Two rounds**; after them a failing test or the gate rerun, never another reader. A reviewer whose call fails, times out or brings no report is retried once, then recorded as not run, its round not clean (finding-schema.md, Rounds). For security work the path table replaces the round limit: list every way to reach the protected state first.");
   holds("agents/code-reviewer.md", 'You review a change you did not write. You ask two questions: **how does this break?** and **is the ask of the task\'s node met, all of it?** You report defects and gaps against the ask; you do not propose refactors, style changes or "nice to have" items.');
   holds("agents/code-reviewer.md", "- the task's node from the work graph: its ask is the requirement you check,");
@@ -383,6 +383,22 @@ test("plugin: rules the cycle's hand-written briefs carried are in the shipped t
   const count = (/** @type {string} */ s) => shipped.split(s.toLowerCase()).length - 1;
   for (const once of ["`git stash` in a worktree", "pipefail", "unchanged tree", "completion claim", "`unrequested`", "hand-written briefs", "`sendmessage`", "`run_in_background: false`", "`claude_code_print_bg_wait_ceiling_ms`", "`claude_code_session_attended=0`", "`subagents/agent-<id>.meta.json`", "`parentagentid`", "never retried"]) assert.equal(count(once), 1, once);
   for (const twice of ["prefer running to reading", "checked in that program"]) assert.equal(count(twice), 2, twice);
+});
+
+test("plugin: the closing weighs each lesson the cycle met for what the project ships: written in the state dir when met, a node naming the shipped file or command, or a declined line", () => {
+  // Node lesson-reaches-product: of 25 lessons cycles 55 to 67 met, 7 ended only in the handoff, state notes or a hand
+  // tool, 4 of them about shipped behaviour (the cycle's lesson walk, cycle 68). Each rule is pinned as its whole line.
+  const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
+  holds("skills/cycle/report-formats.md", "**Lessons for the product** (step 1): a lesson is an incident, a slip, a correction of the user's, a peer session's report from another project or an outside review that changed how the cycle is run. When it is met, at any step, the orchestrator adds it at once as one line to `lessons.md` in the state dir (`paths.stateDir`: under `.git/`, never tracked): the cycle, what happened, what it changed. Never only in the agent host's memory notes or a brief, which no other project's orchestrator reads. A line, and the node made from it, holds a generic shape only: a correction of the user's by its date, never their words; a peer session as `a peer session, <date>`; no other project's name or paths, no person, no memory note's text. Step 1 weighs every line the file holds, an earlier cycle's too, and the memory notes changed since the start, once: one that would change what the project ships becomes a node naming that file or command; one local to this project (its machine, its paths, its operator) gets a declined line under `### Lessons` saying why. A lesson a node or a shipped line already holds is named with it, not weighed again. Each line weighed leaves the file; one met after step 1 waits there for the next closing.");
+  // Step 1 makes the node: a lesson outside its list would be one of the things that do not become a node.
+  const skill = read("skills/cycle/SKILL.md");
+  const step1 = skill.split("\n").find((l) => l.startsWith("1. **Graph:**")) ?? "";
+  assert.ok(step1.includes("each brief rule or lesson [the report](report-formats.md) sends to a node, becomes a node"), step1);
+  assert.ok(skill.indexOf(step1) > skill.indexOf("## 3. End of cycle"), "step 1 of the closing");
+  // The report says each one, so a declined lesson is read by the user and not dropped in silence.
+  const close = read("skills/cycle/report-formats.md").split("## End of cycle")[1] ?? "";
+  const template = /```md\n([\s\S]*?)\n```/.exec(close)?.[1] ?? "";
+  assert.ok(template.split("\n").includes("### Lessons         → each lesson the cycle met (**Lessons for the product**, below): the node that names the shipped file or command it changes, or a declined line: why it stays local; none when none was met"), template);
 });
 
 test("plugin: a reviewer whose call fails, times out or brings no report is retried once, then not run; no round with it is clean, and the end-of-task line and the commit's Review-Rounds name it", () => {
