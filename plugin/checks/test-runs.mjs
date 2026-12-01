@@ -179,7 +179,7 @@ export function landingRecord(cwd, config, worktree) {
   if (!head) return { refused: "HEAD names no commit" };
   // The task in HEAD: its worktree's HEAD, read from this repository's worktree list (no git runs in that folder).
   if (!worktree) return { refused: "the journal names no worktree for the task: `--worktree <path>` names it, before the worktree goes" };
-  const want = realOrSelf(resolve(cwd, worktree));
+  const want = worktreePath(cwd, worktree);
   /** @type {string | null} */
   let taskHead = null;
   const blocks = git(["worktree", "list", "--porcelain", "-z"], { cwd }).split("\0\0");
@@ -229,10 +229,30 @@ export function landingRecord(cwd, config, worktree) {
   return { refused: `${at} holds no green fast or whole run: ${found}${tail}` };
 }
 
+/**
+ * A worktree path as the landing compares it: resolved against `cwd`, then its real path as the file system names it
+ * (`realpathSync.native`: one APFS folder under another case or Unicode form is one path), or the resolved path when
+ * that cannot be read (a worktree that is gone). The journal compares and stores a task's worktree the same way.
+ * @param {string} cwd @param {string} p
+ */
+export const worktreePath = (cwd, p) => realOrSelf(resolve(cwd, p));
+
+/**
+ * The repository's worktrees by real path (worktreePath), the main checkout first.
+ * @param {string} cwd
+ */
+export function worktreePaths(cwd) {
+  return git(["worktree", "list", "--porcelain", "-z"], { cwd })
+    .split("\0\0")
+    .map((block) => block.split("\0").find((f) => f.startsWith("worktree "))?.slice(9))
+    .filter((p) => p !== undefined)
+    .map((p) => realOrSelf(p));
+}
+
 /** @param {string} p */
 function realOrSelf(p) {
   try {
-    return realpathSync(p);
+    return realpathSync.native(p);
   } catch {
     return p;
   }

@@ -14,7 +14,7 @@ import { READ_LIMIT, readRegular, readTail, writeState } from "../core/files.mjs
 import { gitMaybe, repoPath, stateRoot } from "../core/git.mjs";
 import { UNSHOWN } from "../core/i18n.mjs";
 import { readStart, startPath, treeFile } from "../metrics/leftovers.mjs";
-import { landingRecord } from "../checks/test-runs.mjs";
+import { landingRecord, worktreePath, worktreePaths } from "../checks/test-runs.mjs";
 
 /** The steps of a task, in order; the percent counts them, never time. */
 export const STEPS = /** @type {const} */ (["planned", "brief", "author", "review", "landing", "landed"]);
@@ -63,6 +63,7 @@ export function eventProblem(e) {
     if (!id(e.id)) return "a task id is letters, digits, dot, dash and underscore, at most 80";
     if (e.node !== undefined && !id(e.node)) return "the node is a node id";
     if (e.worktree !== undefined && !text(e.worktree)) return `the worktree is a path of at most ${TEXT_MAX} characters`;
+    if (e.replaces !== undefined && (e.worktree === undefined || !text(e.replaces))) return "a replaced worktree is a path, beside the new one";
     if (e.step !== undefined && !STEPS.includes(e.step)) return `the step is one of ${STEPS.join(", ")}`;
     if (e.round !== undefined && !(Number.isInteger(e.round) && e.round >= 0 && e.round <= ROUND_MAX)) return `the round is a number from 0 to ${ROUND_MAX}`;
     return null;
@@ -114,7 +115,10 @@ export function readJournal(top, path) {
         state.tasks[e.id] = { node: null, worktree: null, step: "planned", round: 0, at: e.at };
       }
       const t = state.tasks[e.id];
-      for (const k of /** @type {const} */ (["node", "worktree", "step", "round"])) if (e[k] !== undefined) /** @type {any} */ (t)[k] = e[k];
+      for (const k of /** @type {const} */ (["node", "step", "round"])) if (e[k] !== undefined) /** @type {any} */ (t)[k] = e[k];
+      // A task's worktree is named once: a later name counts only from an event that names the one it replaces, as
+      // writeEvent writes it for a name that can never land; a line that does not is not folded into the worktree.
+      if (e.worktree !== undefined && (t.worktree === null || e.replaces === t.worktree)) t.worktree = e.worktree;
       t.at = e.at;
     } else if (e.ev === "wait") state.waits = e.text;
     else if (e.ev === "close") state.closed = e.at;
@@ -137,9 +141,11 @@ export function journalAt({ cwd, config, env = process.env }) {
  * Writes one event to the journal of the work tree at `cwd`. `start` needs no open cycle and a start record of this
  * cycle (noted at the current HEAD, newer than the one the last journal began from), and replaces the journal; every
  * other event needs an open cycle, `wait` a started one, and is appended. An event that is not one, a journal that cannot be read, or a line
- * that would take the journal past JOURNAL_LIMIT writes nothing; nor does a task's `landed` step while HEAD does not hold
- * the task's worktree HEAD or its tree no green test run from before the move (landingRecord); `landing` says a record
- * not looked for, or a whole run made after the move.
+ * that would take the journal past JOURNAL_LIMIT writes nothing; nor does a task event naming a worktree other than the
+ * one the task was journaled with (by real path: a task's worktree is named once, unless that one can never land: no
+ * worktree of this repository, the main checkout, this work tree) or one another task names, nor a task's `landed` step while no
+ * worktree was journaled before it, HEAD does not hold that worktree's HEAD, or its tree holds no green test run from
+ * before the move (landingRecord); `landing` says a record not looked for, or a whole run made after the move.
  * @param {{ cwd: string, config: any, event: Record<string, unknown>, env?: NodeJS.ProcessEnv, now?: Date }} opts
  * @returns {{ path: string, state: JournalState, landing?: { unchecked?: string, late?: string } }}
  */
@@ -165,11 +171,35 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
   }
   const problem = eventProblem(e);
   if (problem) throw new RangeError(problem);
+  // A task's worktree is named once, stored by its real path: another one is refused at any step, so no event can swap
+  // in a worktree whose HEAD main already holds (detached, another branch, an earlier task's) before the landing below.
+  // A first name that can never land (no worktree of this repository, the main checkout, this work tree) may be
+  // replaced, and no task takes a worktree another task of the journal names.
+  const named = e.ev === "task" ? (state?.tasks[e.id]?.worktree ?? null) : null;
+  const landed = e.ev === "task" && e.step === "landed";
+  if (e.ev === "task" && e.worktree !== undefined) {
+    const said = landed ? `task ${e.id} is not landed` : `task ${e.id} keeps its worktree`;
+    if (named === null && landed) throw new RangeError(`${said}: the journal names no worktree for the task before its landing: \`ennyn journal task ${e.id} --worktree <path>\` names it when the worktree is made`);
+    const real = worktreePath(top, e.worktree);
+    if (named !== null && worktreePath(top, named) === real) delete e.worktree;
+    else {
+      if (named !== null) {
+        const [main, ...linked] = worktreePaths(top);
+        const was = worktreePath(top, named);
+        const live = linked.includes(was) && was !== worktreePath(top, ".");
+        if (landed || live) throw new RangeError(`${said}: the journal names ${named} as its worktree, and ${e.worktree} is another; a task's worktree is named once, and its landing is checked on that one${live ? "" : `; ${named} is ${was === main ? "the main checkout" : was === worktreePath(top, ".") ? "this work tree" : "no worktree of this repository"}, so \`ennyn journal task ${e.id} --worktree <path>\` replaces it, in an event of its own`}`);
+        e.replaces = named;
+      }
+      const other = state ? state.order.find((t) => t !== e.id && state.tasks[t].worktree !== null && worktreePath(top, /** @type {string} */ (state.tasks[t].worktree)) === real) : undefined;
+      if (other !== undefined) throw new RangeError(`${said}: ${e.worktree} is the worktree of task ${other} in this journal; each task names its own`);
+      e.worktree = real;
+    }
+  }
   // A task lands once main holds it and its tree has a green run recorded before the move (checks/test-runs.mjs landingRecord).
   /** @type {{ unchecked?: string, late?: string } | undefined} */
   let landing;
-  if (e.ev === "task" && e.step === "landed") {
-    const res = landingRecord(top, config, e.worktree ?? state?.tasks[e.id]?.worktree ?? null);
+  if (landed) {
+    const res = landingRecord(top, config, named);
     if ("refused" in res) throw new RangeError(`task ${e.id} is not landed: ${res.refused}`);
     landing = "unchecked" in res ? { unchecked: res.unchecked } : res.late ? { late: res.late } : undefined;
   }

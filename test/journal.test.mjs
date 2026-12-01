@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig } from "../plugin/core/config.mjs";
 import { git } from "../plugin/core/git.mjs";
@@ -558,7 +558,8 @@ test("journal: a task lands only once HEAD holds its worktree and its tree a gre
   // A journal with no worktree for the task, or one that is gone, cannot tie the landing to it.
   assert.equal(cli(early.dir, "journal", "task", "T2").status, 0);
   refused(cli(early.dir, "journal", "task", "T2", "--step", "landed"), /the journal names no worktree for the task/);
-  refused(cli(early.dir, "journal", "task", "T1", "--step", "landed", "--worktree", `${early.dir}-gone`), /-gone is no worktree of this repository/);
+  assert.equal(cli(early.dir, "journal", "task", "T2", "--worktree", `${early.dir}-gone`).status, 0);
+  refused(cli(early.dir, "journal", "task", "T2", "--step", "landed"), /-gone is no worktree of this repository/);
 
   // A branch whose reflog says nothing of the move: no run can be shown to come before it.
   const blind = landing();
@@ -585,7 +586,8 @@ test("journal: a task lands only once HEAD holds its worktree and its tree a gre
   self.work("green-13");
   assert.equal(self.run(self.wt, "fast").status, 0);
   self.move();
-  refused(cli(self.dir, "journal", "task", "T1", "--step", "landed", "--worktree", "."), /\. is the main checkout, not the task's worktree/);
+  assert.equal(cli(self.dir, "journal", "task", "T2", "--worktree", ".").status, 0);
+  refused(cli(self.dir, "journal", "task", "T2", "--step", "landed"), /en-journal-\w+ is the main checkout, not the task's worktree/);
   assert.equal(self.land().status, 0);
   // So does a linked worktree the cycle runs in, named as the task's: its HEAD is HEAD there, a green whole run on it.
   const linked = `${self.dir}-cycle`;
@@ -593,9 +595,12 @@ test("journal: a task lands only once HEAD holds its worktree and its tree a gre
   assert.equal(cli(linked, "leftovers", "--start").status, 0);
   assert.equal(cli(linked, "journal", "start", "--cycle", "6", "--tasks", "T1").status, 0);
   assert.equal(cli(linked, "test", "whole").status, 0);
-  refused(cli(linked, "journal", "task", "T1", "--step", "landed", "--worktree", "."), /\. is the work tree the landing is written in, not the task's worktree/);
-  refused(cli(linked, "journal", "task", "T1", "--step", "landed", "--worktree", linked), /-cycle is the work tree the landing is written in/);
-  assert.equal(cli(linked, "journal", "task", "T1", "--step", "landed", "--worktree", self.wt).status, 0);
+  assert.equal(cli(linked, "journal", "task", "T1", "--worktree", ".").status, 0);
+  refused(cli(linked, "journal", "task", "T1", "--step", "landed"), /-cycle is the work tree the landing is written in, not the task's worktree/);
+  // A name that can never land is replaced in an event of its own, never on the landed event.
+  refused(cli(linked, "journal", "task", "T1", "--step", "landed", "--worktree", self.wt), /-cycle is this work tree, so `ennyn journal task T1 --worktree <path>` replaces it, in an event of its own/);
+  assert.equal(cli(linked, "journal", "task", "T1", "--worktree", self.wt).status, 0);
+  assert.equal(cli(linked, "journal", "task", "T1", "--step", "landed").status, 0);
 
   // A record that cannot be read is refused, never read as none.
   const broken = landing();
@@ -625,4 +630,88 @@ test("journal: a task lands only once HEAD holds its worktree and its tree a gre
   const said = cli(bare, "journal", "task", "T1", "--step", "landed");
   assert.equal(said.status, 0, said.stderr);
   assert.match(said.stdout, /The landing's test record was not checked: commands\.fastTest and commands\.wholeTest name no command\./);
+});
+
+test("journal: a task's worktree is named once, and its landing is checked on that one", LIMIT, () => {
+  // Node landing-worktree-must-be-journaled: a `--worktree` on the landed event replaced the journaled one unchecked,
+  // so any worktree at HEAD (detached, another branch, an earlier task's) passed the task-in-HEAD check (cycle 70 review).
+  const dir = project({ commands: { wholeTest: "node -e 0" } });
+  assert.equal(cli(dir, "leftovers", "--start").status, 0);
+  assert.equal(cli(dir, "journal", "start", "--cycle", "7", "--tasks", "T1,T2").status, 0);
+  const add = (/** @type {string} */ name, /** @type {string[]} */ how) => (git(["worktree", "add", "-q", ...how, `${dir}-${name}`], { cwd: dir }), `${dir}-${name}`);
+  const commit = (/** @type {string} */ wt) => (writeFileSync(join(wt, basename(wt)), "x\n"), git(["add", basename(wt)], { cwd: wt }), git([...ID, "commit", "-q", "-m", "feat: x"], { cwd: wt }));
+  const task = add("task", ["-b", "task"]);
+  commit(task);
+  assert.equal(cli(dir, "journal", "task", "T1", "--worktree", task, "--step", "landing").status, 0);
+  // An earlier task's worktree, landed: main holds its HEAD, and main's tree a green whole run.
+  const earlier = add("earlier", ["-b", "earlier"]);
+  commit(earlier);
+  assert.equal(cli(dir, "journal", "task", "T2", "--worktree", earlier).status, 0);
+  git(["merge", "-q", "--ff-only", "earlier"], { cwd: dir });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  assert.equal(cli(dir, "journal", "task", "T2", "--step", "landed").status, 0);
+  const detached = add("detached", ["--detach"]);
+  const other = add("other", ["-b", "other"]);
+  const journal = () => readFileSync(journalOf(dir), "utf8");
+  const task_ = (/** @type {string[]} */ ...args) => cli(dir, "journal", "task", ...args);
+  const refused = (/** @type {string[]} */ args, /** @type {RegExp} */ found) => {
+    const before = journal();
+    const r = task_(...args);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, found);
+    assert.equal(journal(), before, "a refused event writes nothing");
+  };
+  const worktreeOf = (/** @type {string} */ id) => status(dir).tasks.find((/** @type {any} */ x) => x.id === id).worktree;
+  const another = (/** @type {string} */ wt) => new RegExp(`task T1 is not landed: the journal names \\S+-task as its worktree, and \\S+${wt.slice(dir.length)} is another; a task's worktree is named once, and its landing is checked on that one; nothing`);
+  // Each worktree at HEAD, named on the landed event: the task is not in main, and the landing is refused.
+  for (const wt of [detached, other, earlier]) refused(["T1", "--step", "landed", "--worktree", wt], another(wt));
+  // Named on an earlier event first, the replacement itself is refused: the landing still checks the task's.
+  refused(["T1", "--worktree", detached], /task T1 keeps its worktree: the journal names \S+-task as its worktree, and \S+-detached is another/);
+  refused(["T1", "--step", "landed"], /the task's worktree HEAD [0-9a-f]{10} is not in HEAD [0-9a-f]{10}/);
+  // A task with no worktree journaled: one named on the landed event is not taken.
+  refused(["T3", "--step", "landed", "--worktree", detached], /task T3 is not landed: the journal names no worktree for the task before its landing: `ennyn journal task T3 --worktree <path>`/);
+  // A first name that is another task's worktree (a typo T1 for T2) is refused, landed or not, by real path.
+  refused(["T4", "--worktree", join(earlier, "..", basename(earlier))], /task T4 keeps its worktree: \S+-earlier is the worktree of task T2 in this journal; each task names its own/);
+  // A first name that can never land (no worktree of this repository) is replaced in an event of its own, and said so.
+  assert.equal(task_("T5", "--worktree", `${dir}-typo`).status, 0);
+  refused(["T5", "--step", "landed", "--worktree", detached], /-typo is no worktree of this repository, so `ennyn journal task T5 --worktree <path>` replaces it, in an event of its own/);
+  assert.equal(task_("T5", "--worktree", detached).status, 0);
+  assert.equal(worktreeOf("T5"), detached);
+  // Between two live worktrees the change stays refused, without that remedy.
+  refused(["T5", "--worktree", other], /task T5 keeps its worktree: the journal names \S+-detached as its worktree, and \S+-other is another; a task's worktree is named once, and its landing is checked on that one; nothing/);
+  // The worktree is stored by its real path: a link named first and retargeted later moves nothing.
+  const own = add("own", ["-b", "own"]);
+  symlinkSync(own, `${dir}-mine`);
+  assert.equal(task_("T6", "--worktree", `${dir}-mine`).status, 0);
+  rmSync(`${dir}-mine`);
+  symlinkSync(other, `${dir}-mine`);
+  assert.equal(worktreeOf("T6"), own);
+  // A line appended by hand that names another worktree is not folded into the task's worktree.
+  appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id: "T6", worktree: other })}\n`);
+  assert.equal(worktreeOf("T6"), own);
+  // A replaced worktree stands only beside a new one, as a path: any other such line is no event, counted.
+  for (const odd of [{ replaces: own }, { worktree: other, replaces: 5 }]) appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id: "T6", ...odd })}\n`);
+  assert.equal(status(dir).bad, 2);
+  // One folder under another case or Unicode form is one worktree where the file system folds them (macOS APFS),
+  // and another path where it does not (Linux): the spelling is accepted exactly when it reaches the same folder.
+  const named = add("Ça", ["-b", "fold"]);
+  assert.equal(task_("T7", "--worktree", named).status, 0);
+  for (const spelling of [named.replace(/-Ça$/, "-ça"), named.normalize("NFD")]) {
+    const same = existsSync(spelling) && realpathSync.native(spelling) === realpathSync.native(named);
+    assert.equal(task_("T7", "--worktree", spelling).status, same ? 0 : 1, spelling);
+  }
+  assert.equal(worktreeOf("T7"), named);
+  // The same worktree under other spellings (a link, a climb, relative to the top) is the same one, by real path.
+  symlinkSync(task, `${dir}-link`);
+  for (const spelling of [`${dir}-link`, join(task, "..", basename(task)), join("..", basename(task))]) assert.equal(cli(dir, "journal", "task", "T1", "--worktree", spelling).status, 0, spelling);
+  // A relative path is read from the top, as the landing reads it, wherever the command runs.
+  mkdirSync(join(dir, "sub"));
+  const below = cli(join(dir, "sub"), "journal", "task", "T1", "--worktree", join("..", basename(task)));
+  assert.equal(below.status, 0, below.stderr);
+  git([...ID, "rebase", "-q", "main"], { cwd: task });
+  git(["merge", "-q", "--ff-only", "task"], { cwd: dir });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  const landed = cli(dir, "journal", "task", "T1", "--step", "landed", "--worktree", `${dir}-link`);
+  assert.equal(landed.status, 0, landed.stderr);
+  assert.equal(worktreeOf("T1"), task, "the first name is kept");
 });
