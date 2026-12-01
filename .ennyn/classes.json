@@ -173,7 +173,8 @@
         "new: oracle verdict produced by the harness, not the program under test",
         "new: narrowed run recorded as whole",
         "new: a skip of a repeated action read as the action",
-        "new: check left out without a line"
+        "new: check left out without a line",
+        "new: future timestamp holds a liveness probe open"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, failed reads held, the same mistake in logic recurs and writes are not covered. Named in cycle 4."
     },
@@ -325,7 +326,8 @@
         "new: harness limit unknown to the test",
         "new: a failure report sized by its corpus stalls the runner",
         "new: cycle printer walks every simple path",
-        "new: silent cut of a proposal list"
+        "new: silent cut of a proposal list",
+        "new: super-linear scan over untrusted input"
       ],
       "judged": "Reconstruction of cycle 16, not the research: the notes give no verdict and record no gate. These tests hold the surfaces they name, and the class came back on others in cycles 9, 10, 12 and 14. Named in cycle 7."
     },
@@ -762,7 +764,8 @@
         "new: state dropped at a reset",
         "new: stream failure skips the said path",
         "new: failed append left half written",
-        "new: write ahead of the check that refuses it"
+        "new: write ahead of the check that refuses it",
+        "new: agent-written data kept where a removal deletes it unlisted"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. The gate landed this cycle and has shown nothing yet.",
       "nodes": [
@@ -837,7 +840,9 @@
         "new: assumed event count splits a run",
         "new: temporary name unique per process id only",
         "new: copy drops what the ancestor walk needs",
-        "new: shared object store read as another repository"
+        "new: shared object store read as another repository",
+        "new: shared folder read as one agent liveness",
+        "new: timeout exit reads as success"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate.",
       "gates": [
@@ -916,7 +921,8 @@
         "new: empty variable read as a set value",
         "new: printed node assumed a tree",
         "new: cyclic node breaks json output",
-        "new: repository at the run's cwd cannot be named"
+        "new: repository at the run's cwd cannot be named",
+        "new: wall clock step moves a deadline"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate."
     },
@@ -1180,7 +1186,8 @@
         "new: probe text carries a home path or project name into a corpus",
         "new: home path in checked-in record",
         "new: private text in tracked files",
-        "new: made-up fixture in a refused shape"
+        "new: made-up fixture in a refused shape",
+        "new: private source text invited into a tracked file"
       ],
       "judged": "Named in cycle 23 by the orchestrator, from the rows that named it."
     },
@@ -1209,7 +1216,8 @@
         "new: helper program found through an unfiltered PATH runs repository code",
         "new: data file read as configuration runs a command",
         "new: a check runs a program the judged repository names",
-        "new: hook runs configured external verifier"
+        "new: hook runs configured external verifier",
+        "new: write follows a link another account planted in a shared folder"
       ],
       "judged": "Named in cycle 24 by the orchestrator, from one security review row (a tr found through the hook's PATH); hook-node-in-repo is the same shape for node."
     },

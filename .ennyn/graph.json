@@ -2166,20 +2166,6 @@
     },
     {
       "status": "planned",
-      "needs": [],
-      "id": "one-decision-one-site",
-      "value": "high",
-      "cost": "S",
-      "cluster": "gates",
-      "since": 14,
-      "mechanization": true,
-      "sourceClass": "one question answered in several places drifts apart, and a fix reaches only one of them",
-      "title": "A gate for one decision answered in several places: the impact table's S1 row is answered by a command that lists every function and literal answering the same question as the changed one (same regex or string literals, same called predicates, near-duplicate bodies across modules), and a test fails when a change edits one of a known group of sibling sites and not the others, or adds a new near-duplicate of a decision with no entry in a sibling list; then delete the prose that asks reviewers to look for siblings Narrowed 2026-11-11 (decisions.md in the keep folder): keep only the command that answers the S1 row, every function and literal in the repository that answers the same question as the changed one (same string literals or regex sources, same called predicate); the near-duplicate-body heuristic and the sibling-group test are dropped, because review.cochange already holds the groups that change together and a heuristic reader is the design that fell in cycles 18, 19 and 31; then delete the prose that asks reviewers to look for siblings. Measured in cycle 32 before any edit (the stop condition held): over five named sibling pairs the strict reading found 1 and 1 in part, the lenient one 4 of 6 at up to 66 hits a run, and no too-common cutoff separates the literals to keep (budget 7 files, foreign 3) from the ones to drop (hex 7-8, ETIMEDOUT 3). Moved to 0.2: it needs a design that is not a literal or regex count; the proposed one-decision-one-site-corpus folds in here",
-      "source": "cycle 2026-10-28 (14) convergence: the class recurred in all four tasks, ~10 times, all caught by reviewers: two joiners and three anchor sites in the YAML reader (one got the fix), the judge sharing the rules it measures, a recorder missing its sibling's trace check, the hooks finding the project apart from the CLI, a link filter and the loader disagreeing, the metrics-log predicate not shared by audit and doctor, a paid-run block on one of two paths, hook text left saying the old thing; cycle 2026-10-31 (15): again in all four tasks: the fix label's twins in init and doctor, recentCommits beside readLog, the machine-path advice in five message keys, doctor's reading of the record and of the PATH filter beside the block's; cycle 2026-11-19 (47), rows c47-t1-sec-r1-01 and c47-t1-code-r1-05: a prose site in skills/ answered the question the changed code answers",
-      "gate": "user"
-    },
-    {
-      "status": "planned",
       "needs": [
         "findings-ledger"
       ],
@@ -6543,7 +6529,7 @@
       "cost": "S",
       "cluster": "distribution",
       "gate": "beside",
-      "title": "The npm package and release audit: low findings and lean items left. (a) the release job checks the tag's name against the version and its commit against main, not that the tag is annotated and signed by an allowed signer (c52-t4-author-r0-04): the job runs git tag -v (or reads the tag object's type and signature) against the allowed signers. (b) package.json files lists schema, a folder that never existed: drop it, and the engines test refuses a files entry that names nothing. (c) whether the repository requires SHA-pinned actions is a setting of the owner's, outside any file: the user is asked; a session never sets it",
+      "title": "The npm package and release audit: low findings and lean items left. (a) the release job checks the tag's name against the version and its commit against main, not that the tag is annotated and signed by an allowed signer (c52-t4-author-r0-04): the job runs git tag -v (or reads the tag object's type and signature) against the allowed signers. (b) package.json files lists schema, a folder that never existed: drop it, and the engines test refuses a files entry that names nothing. (c) whether the repository requires SHA-pinned actions is a setting of the owner's, outside any file: the user is asked; a session never sets it Cycle 68 audit: (b) no longer holds (package.json files is plugin, scripts, with no schema); (a) and (c) still hold.",
       "source": "cycle 2026-11-23 (52) legacy audit of the npm package and release workflow, and the author's proposed nodes package-files-schema and actions-sha-pinning-setting"
     },
     {
@@ -7621,28 +7607,6 @@
       "since": 66
     },
     {
-      "id": "agent-silence-deadline",
-      "value": "high",
-      "cost": "S",
-      "cluster": "cycle",
-      "status": "planned",
-      "needs": [],
-      "since": 67,
-      "source": "the user, 2026-11-30: a request",
-      "title": "An orchestrator never waits on a background agent with no deadline. Another project's run lost about 24 hours of an autonomous multi-cycle run: an author agent stopped before its report, no completion notice came, and the orchestrator's only wake was a hand-written shell watcher whose sole exit was the success file (a zsh bare glob that errors on no match, a relative find -newermt date macOS find does not take), so it never woke. task-brief.md's Lost or waiting row says what to do with a lost agent, but nothing says how one is noticed. Say in the cycle skill (task-brief.md, beside Lost or waiting): every wait on an agent or job has (a) a deadline from the brief's expected length, (b) a liveness probe independent of the success artifact (the newest mtime under its worktree, lab and rows; the agent's state in ListAgents; a job's process), (c) a fallback wake that does not depend on the agent (a background check with its own end, never a loop with only a success exit); silence past the deadline makes the agent lost under that row. Measure first: how this project's cycles 60-67 noticed agents, and whether ennyn status or journal can print each task's last file change (a cheap probe the closing and the orchestrator read). It lands in what Ennyn ships, not only in this project's orchestrator: the cycle skill every project's orchestrator reads, and a portable watcher in the CLI (e.g. ennyn watch <silentMin> <maxMin> <dir>...: newest mtime under the dirs, its own end, exit codes for silent and max) that the skill names for every agent wait; the orchestrator's private silence watcher (a node script outside the repository) is the measured prototype. Tested on macOS and Linux (no bare globs, no -newermt)."
-    },
-    {
-      "id": "lesson-reaches-product",
-      "value": "high",
-      "cost": "S",
-      "cluster": "cycle",
-      "status": "planned",
-      "needs": [],
-      "since": 67,
-      "source": "the user, 2026-11-30: a request",
-      "title": "Every lesson reaches what Ennyn ships, not only this project's orchestrator. Lessons arrive as incidents in this project's cycles, peer sessions' reports on projects that use Ennyn, user corrections and outside reviews; today many end in the orchestrator's private notes or hand tools and never in the plugin, the CLI or the skill text another project's orchestrator reads. Add to the closing (closing-cases or handover.md): each lesson the cycle met is weighed once for the product, and either gets a graph node naming the shipped file or command it changes, or a declined line saying why it is local to this project. Measure first: walk cycles 55-67's handoffs and keep notes for lessons that stayed private, and count how many touch shipped behaviour."
-    },
-    {
       "id": "deps-said-design-decision-lows",
       "value": "low",
       "cost": "S",
@@ -7699,6 +7663,129 @@
       "needs": [],
       "since": 67,
       "gate": "beside"
+    },
+    {
+      "id": "agent-silence-deadline-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (68) agent-silence-deadline, review",
+      "title": "agent-silence-deadline low findings left (cycle 68): c68-t1-sec-r1-02, a modification time in the future holds the silent end off for the whole watch and the line prints a negative age (seen in cycle 68: a reviewer lab's far-future fixture kept the orchestrator's own watch over the cycle folders from ever saying silent); c68-t1-code-r1-06, the deadline is read on the wall clock, so a backward clock step lengthens the wait by the step (a monotonic clock for maxMin)",
+      "status": "planned",
+      "needs": [],
+      "since": 68,
+      "gate": "beside"
+    },
+    {
+      "id": "lessons-design-decision",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (68) lesson-reaches-product, review",
+      "title": "Design decision for lessons.md (report-formats.md is at the fix-loop brake, cycle 68): one rule for where a lesson lives and who weighs it, instead of patches. Open cases: c68-t2-code-r1-03, the project's own lesson file is not among the sources weighed; c68-t2-code-r1-04, a lesson's declined line and the user-decided Verdicts decline share a word; c68-t2-code-r2-01, linked worktrees share one lessons.md, so one worktree's closing weighs another open cycle's lines; c68-t2-code-r2-02, the ### Lessons template names only lessons the cycle met, not carried-over lines; c68-t2-sec-r2-01, uninstall-hook removes the state dir with unweighed lessons.md and does not list it. Likely shape to measure: a journal lesson event per worktree that status and the closing list",
+      "status": "planned",
+      "needs": [],
+      "since": 68
+    },
+    {
+      "id": "siblings-design-decision",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (68) one-decision-one-site, review",
+      "title": "Design decision for ennyn siblings' site reader (plugin/impact/siblings.mjs is at the fix-loop brake, cycle 68): decide what a site is and what bounds a run, instead of patches. Open cases: c68-t3-code-r1-04, generator, private (#) and object-key methods are not sites and merge into the site around them; c68-t3-code-r2-01, a declaration word ends a const value early (a dynamic import( in the value, a property named export); c68-t3-sec-r2-01, ranking compares every site with every query feature, so one huge queried function (60k distinct literals beside 60k sites) took 119.9 s. Options to weigh: a real parser's site model versus the token reader with a feature cap",
+      "status": "planned",
+      "needs": [],
+      "since": 68
+    },
+    {
+      "id": "security-audit-68-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (68) security audit 68",
+      "title": "Security audit of cycle 68: low findings left. c68-t4-audit-r0-03, readKeptRun's copy ceiling counts bytes only, so any number of empty files is copied (20,000 in 8.2 s); c68-t4-audit-r0-04, the lock folder's log, ticket and holder temporary file are written through a link planted at their name when ENNYN_LOCK_DIR is a folder another account can write (refuse a link, or require the folder be the user's with no group or other write)",
+      "status": "planned",
+      "needs": [],
+      "since": 68,
+      "gate": "beside"
+    },
+    {
+      "id": "windows-bare-name-lookup",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (68) security audit 68, c68-t4-audit-r0-02",
+      "title": "On native Windows, plugin/core/git.mjs starts git and taskkill by bare name, and libuv 1.51.0 looks in the working folder before PATH (unless NoDefaultCurrentDirectoryInExePath is set): a git.exe at a cloned work tree's top runs as the user at the next hook or CLI call. Start them by an absolute path resolved without the working folder, or set the variable in the process; measure on Windows first (read from libuv's source in cycle 68, not run)",
+      "status": "planned",
+      "needs": [],
+      "since": 68
+    },
+    {
+      "id": "landing-needs-green-record",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (68) lesson-reaches-product, lesson walk",
+      "title": "A landing moves main only once ennyn test fast has recorded green on the landing tree: a main moved before that record, or on a wrapper's exit status instead of the recorded verdict, is refused or said (a landing check, or journal task --step landed reading the record). Seen in cycles 62 (twice) and 66",
+      "status": "planned",
+      "needs": [],
+      "since": 68
+    },
+    {
+      "id": "peer-sessions-before-heavy-job",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (68) lesson-reaches-product, lesson walk",
+      "title": "Before a heavy job, a commit or a push, the orchestrator checks for other live sessions on the same clone or machine, since the lock queue sees only lock users (a peer's whole run broke under another session's tests in cycle 61): the skill names the host's agent listing, and ennyn lock could say which other sessions hold the clone",
+      "status": "planned",
+      "needs": [],
+      "since": 68
+    },
+    {
+      "id": "next-cycle-after-whole",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (68) lesson, cycle 67 closing",
+      "title": "The closing's whole suite runs before the next cycle's authors start: authors started while it ran in cycle 67 loaded the machine and one timing cell (guards' control run of verdicts' ci cell, 181 s against 24 s alone) failed, so the push lost its green record. Say the order in SKILL.md's closing step 7 or the run-of-cycles text",
+      "status": "planned",
+      "needs": [],
+      "since": 68
+    },
+    {
+      "id": "status-task-last-change",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (68) agent-silence-deadline, author",
+      "title": "ennyn status prints each task's newest change under its journal worktree, a cheap liveness probe the orchestrator and the closing can read beside ennyn watch",
+      "status": "planned",
+      "needs": [],
+      "since": 68
+    },
+    {
+      "id": "config-testre-top-level-test",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (68) one-decision-one-site, author",
+      "title": "This repository's config sets no metrics.testRe, and the default misses the top-level test/ folder, so impact S1 and ennyn siblings read test helpers as code; init-scan already proposes the pattern",
+      "status": "planned",
+      "needs": [],
+      "since": 68
+    },
+    {
+      "id": "watch-windows-run",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (68) agent-silence-deadline, author",
+      "title": "Run test/watch.test.mjs on Windows or WSL: the walk is fs-only, the tests use chmod",
+      "status": "planned",
+      "needs": [],
+      "since": 68
     }
   ],
   "done": [
@@ -9173,6 +9260,27 @@
       "status": "done",
       "finished": "2026-12-01",
       "cluster": "security"
+    },
+    {
+      "id": "agent-silence-deadline",
+      "title": "Closed in cycle 68 (e8930ba): task-brief.md **Every wait ends**: each background wait on an agent or job has a deadline (the brief's length), a liveness probe on the agent's own worktree and lab (never the shared rows folder) and a wake of its own, ennyn watch <silent> <deadline> <dir>... (plugin/plan/watch.mjs: newest change by lstat, .git and node_modules skipped, 12 levels; exit 3 silent, 4 at the deadline, 1 a named folder it cannot list, 2 usage incl. silent above deadline); exit 3 before the deadline reads the host once (no work: Lost or waiting now; else a watch on the remaining minutes, silent cut to them); exit 4 is Lost unless running with changes, then one last watch of the silent minutes alone; a terminal runner keeps Its turn's transcript rule.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "cycle"
+    },
+    {
+      "id": "lesson-reaches-product",
+      "title": "Closed in cycle 68 (33d2452): report-formats.md **Lessons for the product**: a lesson (incident, slip, correction of the user's, a peer session's report, an outside review) goes at once as one generic line to lessons.md in the untracked state dir (no other project's name or paths, no person, no memory note's text; the user's correction by its date); closing step 1 weighs every line held, an earlier cycle's too: a node naming the shipped file or command, or a declined line under ### Lessons; a lesson met after step 1 waits for the next closing. Walk of cycles 55-67: 25 lessons, 7 stayed private, 4 of them about shipped behaviour.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "cycle"
+    },
+    {
+      "id": "one-decision-one-site",
+      "title": "Closed in cycle 68 (5c62009): ennyn siblings --symbol <name> --file <path> [--line n] | --literal <text> [--all] (plugin/impact/siblings.mjs) answers the impact table's S1 row by what a site decides: functions, methods and top-level constants ranked by the rarity-weighted share of a changed one's string literals, regex sources and parts, calls and property reads (JavaScript and TypeScript, return types and type parameters read past); one pass per file over matched brackets (plugin/core/js-tokens.mjs, shared with the kill-signal reader), links not followed, files over 2 MB and node_modules skipped and counted. Measured on the groupLives, oneLineOf and ADDRESS pairs: each named sibling in the first 20 lines. data-reviewer.md's Siblings step names the command for JS/TS and keeps the hand search for other languages.",
+      "status": "done",
+      "finished": "2026-12-01",
+      "cluster": "gates"
     }
   ],
   "declined": [
