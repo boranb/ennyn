@@ -14,8 +14,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { devNull, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -28,6 +28,7 @@ import { RECORD, RELATIONS, cellProblems, compare, moves, readRecord, unmeasured
 import * as cc from "./reference/claude-code.mjs";
 import * as precompact from "./reference/precompact.mjs";
 import * as pretooluse from "./reference/pretooluse.mjs";
+import * as secretTranscript from "./reference/secret-transcript.mjs";
 import * as md from "./reference/markdown.mjs";
 import * as ay from "./reference/actions-yaml.mjs";
 import { MIN_RULE, ruleKey, ruleLines } from "../plugin/setup/budget.mjs";
@@ -236,6 +237,82 @@ test("reference: the PreToolUse record holds what the push hook stands on", () =
   // The hook refuses those.
   is("the-hook-refuses-a-compound-the-rule-cannot-read", stopped);
   is("the-hook-refuses-what-the-rule-cannot-read", stopped);
+});
+
+test("reference: the secret-transcript record holds what the masking hooks would stand on", () => {
+  const { claudeCode, cells } = secretTranscript.readRecord();
+  assert.match(claudeCode, /^\d+\.\d+\.\d+$/);
+  assert.deepEqual(Object.keys(cells), Object.keys(secretTranscript.CELLS));
+  /** @param {string} id @param {object} want */
+  const is = (id, want) => assert.deepEqual(Object.fromEntries(Object.keys(want).map((k) => [k, cells[id][k]])), want, id);
+  const value = { value: true, mask: false };
+  const masked = { value: false, mask: true };
+  for (const id of Object.keys(cells)) assert.equal(cells[id].ended, "ended", id);
+  // The controls: with no hook answer the value is everywhere.
+  for (const id of ["bash-unchanged", "read-unchanged", "grep-unchanged", "mcp-unchanged"]) is(id, { hookRuns: 1, toolError: false, model: value, toolResult: value, transcript: value, stream: value });
+  // The tool's own tool_response with only its text changed is taken on every tool, and what the model reads, the
+  // transcript (its tool_result and its toolUseResult) and the stream all hold the mask and never the value.
+  for (const id of ["bash-tool-response", "read-tool-response", "grep-tool-response", "mcp-tool-response"]) is(id, { hookRuns: 1, model: masked, toolResult: masked, toolUseResult: masked, transcript: masked, stream: masked });
+  // Plain text is dropped on the built-in tools, the original goes on to the model and the transcript, and only the
+  // hook's own stdout line in the transcript holds the mask; an MCP tool takes it.
+  for (const id of ["bash-plain-text", "read-plain-text", "grep-plain-text"]) is(id, { hookRuns: 1, model: value, toolResult: value, stream: value, transcript: { value: true, mask: true }, hookStdoutKept: true });
+  is("mcp-plain-text", { hookRuns: 1, model: masked, toolResult: masked, transcript: masked, stream: masked });
+  // A large output is on disk before the hook runs: the session's tool-results file keeps the value the hook masked.
+  is("bash-large-output-unchanged", { keptFiles: value });
+  is("bash-large-output-tool-response", { model: masked, toolResult: masked, transcript: masked, keptFiles: value });
+  assert.ok(cells["bash-large-output-tool-response"].responseShape.includes("persistedOutputPath"));
+  // Grep is a tool only when the launch names it; with none it reaches no hook.
+  is("grep-without-an-opt-in", { hookRuns: 0, model: { value: false, mask: false } });
+  assert.match(cells["grep-without-an-opt-in"].toolError, /No such tool available: Grep/);
+  // A blocked prompt never reaches the model and is not in prompt history, but the transcript keeps it; a passed
+  // prompt is in both. Print mode writes no history at all.
+  for (const id of ["prompt-print-blocked-by-json", "prompt-print-blocked-by-exit-2"]) is(id, { hookRuns: 1, reached: false, transcriptLines: ["queue-operation:enqueue", "system:informational"], history: "no file" });
+  is("prompt-print-passed", { hookRuns: 1, reached: true, history: "no file" });
+  for (const id of ["prompt-interactive-blocked-by-json", "prompt-interactive-blocked-by-exit-2"]) is(id, { hookRuns: 1, reached: false, transcriptLines: ["system:informational"], history: false, historyLines: ["/exit"] });
+  is("prompt-interactive-passed", { hookRuns: 1, reached: true, history: true, historyLines: ["the prompt", "/exit"] });
+});
+
+test("reference control: the secret-transcript recorder stopped by a signal leaves no process and no cell folder", async () => {
+  const top = realpathSync(mkdtempSync(join(existsSync("/tmp") ? "/tmp" : tmpdir(), "en-ref-sig-")));
+  try {
+    const cells = join(top, "cells");
+    mkdirSync(cells);
+    // A claude that says it started, with its pid, and waits, deaf to the hangup its terminal's end sends: the
+    // interactive cell's driver waits for its input box, and script(1) runs it in a session of its own.
+    const fake = join(top, "claude");
+    writeFileSync(fake, `#!/bin/sh\necho $$ > '${join(top, "started")}'\ntrap '' HUP\nexec sleep 300\n`, { mode: 0o755 });
+    const runner = join(top, "run.mjs");
+    const recorder = fileURLToPath(new URL("./reference/secret-transcript.mjs", import.meta.url));
+    writeFileSync(runner, `import { CELLS, reading } from ${JSON.stringify(recorder)};\nawait reading(CELLS["prompt-interactive-passed"], ${JSON.stringify(fake)});\n`);
+    /** The processes whose command names this test's folder, as [pid, pgid]. */
+    const mine = () =>
+      spawnSync("ps", ["-A", "-o", "pid=,pgid=,command="], { encoding: "utf8" })
+        .stdout.split("\n")
+        .filter((l) => l.includes(top) && !l.includes("run.mjs"))
+        .map((l) => l.trim().split(/\s+/).slice(0, 2).map(Number));
+    for (const signal of /** @type {NodeJS.Signals[]} */ (["SIGTERM", "SIGINT", "SIGHUP"])) {
+      rmSync(join(top, "started"), { force: true });
+      const child = spawn(process.execPath, [runner], { env: { ...process.env, TMPDIR: cells }, stdio: "ignore" });
+      const ended = new Promise((resolve) => child.on("exit", (code, sig) => resolve({ code, sig })));
+      for (let i = 0; i < 150 && !existsSync(join(top, "started")); i++) await new Promise((r) => setTimeout(r, 100));
+      assert.ok(existsSync(join(top, "started")), `${signal}: the fake claude never started`);
+      const groups = new Set(mine().map(([, g]) => g));
+      assert.ok(groups.size > 0, `${signal}: the driver's shell is not seen`);
+      const claude = Number(readFileSync(join(top, "started"), "utf8"));
+      child.kill(signal);
+      assert.deepEqual(await ended, { code: 128 + { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 }[signal], sig: null }, signal);
+      await new Promise((r) => setTimeout(r, 500));
+      const left = spawnSync("ps", ["-A", "-o", "pid=,pgid="], { encoding: "utf8" }).stdout.split("\n").map((l) => l.trim().split(/\s+/).map(Number)).filter(([p, g]) => p && (groups.has(g) || p === claude));
+      for (const [p] of left)
+        try {
+          process.kill(p, "SIGKILL");
+        } catch {}
+      assert.deepEqual(left, [], `${signal}: processes left`);
+      assert.deepEqual(readdirSync(cells), [], `${signal}: a cell folder left`);
+    }
+  } finally {
+    rmSync(top, { recursive: true, force: true });
+  }
 });
 
 test("reference: the gap the compaction hook waits for is the earliest idle compaction in the record", () => {
