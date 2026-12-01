@@ -13,9 +13,9 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { present, readRegular } from "../core/files.mjs";
+import { present, readIfThere, readRegular } from "../core/files.mjs";
 import { isAbsolute, join, posix, relative } from "node:path";
 import { git, gitMaybe, gitRun } from "../core/git.mjs";
 import { matchAny } from "../core/glob.mjs";
@@ -48,6 +48,8 @@ const TEST_FILE_RE = /\.(?:test|spec)\.[^/]+$|^(?:test|tests|__tests__|spec)\/(?
 const MOCK_CALL_RE = /\b(?:(?:vi|jest)\.(?:mock|doMock|unstable_mockModule)|mock\.module|mock)\s*\(\s*(["'`])([^"'`\n]+)\1/g;
 const FAKE_RE = /\b(?:vi|jest)\.(?:mock|doMock|fn|spyOn|stubGlobal)\s*\(|\bmock\.(?:fn|method|module|getter|setter)\s*\(|\bmock\s*\(|\bstub\s*\(|\bsinon\./;
 const CODE_EXT_RE = /\.(?:[mc]?[jt]sx?)$/;
+/** The file list S3 and S5 read, as a person would run it. */
+const LIST_COMMAND = "git ls-files --cached --others --exclude-standard";
 
 /**
  * @param {string} p
@@ -84,6 +86,42 @@ const base = (p) => p.slice(p.lastIndexOf("/") + 1);
 
 /** @param {string} p */
 const dirOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+
+/**
+ * A project file's text, null when nothing is there. Read as readIfThere reads: a device, a pipe or a directory
+ * behind the path (a commit may hold a link to /dev/zero) and a file past its limit throw, naming the path, and the
+ * row that reads it is unmeasured.
+ * @param {string} cwd @param {string} p
+ * @returns {string | null}
+ */
+function textOf(cwd, p) {
+  try {
+    return readIfThere(join(cwd, p));
+  } catch (err) {
+    // Said by the repository's name for it: the absolute path, twice in Node's message, would fill the line.
+    throw new Error(`${p} could not be read: ${/** @type {NodeJS.ErrnoException} */ (err).code ?? errorLine(err)}`);
+  }
+}
+
+/** What an empty name matches: nothing. */
+const NOTHING = /(?!)/;
+
+/** @param {string} s */
+const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Whether a file name holds `stem` as a part of it: no letter or digit right before it, no small letter or digit
+ * right after (parse-rows.json and parseRows.json hold parse; ratio.json does not hold io).
+ * @param {string} stem
+ */
+const stemPart = (stem) => (stem ? new RegExp(`(?<![A-Za-z0-9])${literal(stem)}(?![a-z0-9])`) : NOTHING);
+
+/**
+ * Whether a text names the file `name` whole: no name character or `.` or `-` right before it, none right after,
+ * nor a `.` that goes on (old-data.json, data.json5 and data.json.bak do not name data.json).
+ * @param {string} name
+ */
+const wholeName = (name) => (name ? new RegExp(`(?<![\\w.-])${literal(name)}(?![\\w-]|\\.\\w)`) : NOTHING);
 
 /** @param {unknown} err */
 function errorLine(err) {
@@ -203,6 +241,10 @@ class Context {
     this._repo = undefined;
     /** @type {string[] | null | undefined} */
     this._tracked = undefined;
+    /** @type {Set<string>} the files the index holds, read with _tracked */
+    this._cached = new Set();
+    /** @type {Set<string>} files refs() found only through --untracked */
+    this.untrackedRefs = new Set();
     /** @type {string} */
     this.trackedError = "";
     /** @type {Map<string, number[]> | null | undefined} */
@@ -229,11 +271,18 @@ class Context {
     return this._repo.ok ? null : this._repo.error;
   }
 
-  /** @returns {string[] | null} null when git cannot list the files (trackedError says why) */
+  /**
+   * The files git lists: tracked, and untracked but not ignored (a test written before its first commit is one), each
+   * once (an unmerged path is listed once per stage). An untracked repository inside the work tree is listed by git as
+   * its folder, `dir/`: no file, left out. null when git cannot list them (trackedError says why).
+   * @returns {string[] | null}
+   */
   tracked() {
     if (this._tracked === undefined) {
       try {
-        this._tracked = git(["-c", "core.quotePath=false", "ls-files", "-z"], { cwd: this.cwd }).split("\0").filter(Boolean);
+        const list = (/** @type {string[]} */ ...args) => git(["-c", "core.quotePath=false", "ls-files", "-z", ...args], { cwd: this.cwd }).split("\0").filter(Boolean);
+        this._cached = new Set(list("--cached"));
+        this._tracked = [...this._cached, ...list("--others", "--exclude-standard").filter((p) => !p.endsWith("/") && !this._cached.has(p))];
       } catch (err) {
         this.trackedError = errorLine(err) || "git ls-files failed";
         this._tracked = null;
@@ -243,7 +292,35 @@ class Context {
   }
 
   /**
-   * Non-test files referencing the symbol as a whole word, with line numbers; null when git grep failed
+   * Whether an untracked file is a copy of a tracked one: its path ends with a whole tracked path and its text is that
+   * file's (a lab or backup copy of the tree, `lab/base/src/a.js` beside `src/a.js`). A new file that only shares a
+   * tracked file's name (`src/routes/index.js` beside a root `index.js`) differs in text and is no copy; a file
+   * either side that cannot be read is no copy either, so it stays named. Reads the list tracked() made.
+   * @param {string} file
+   */
+  copyOfTracked(file) {
+    /** @param {string} p */
+    const text = (p) => {
+      try {
+        return readIfThere(join(this.cwd, p));
+      } catch {
+        return null;
+      }
+    };
+    let own;
+    for (let i = file.indexOf("/"); i !== -1; i = file.indexOf("/", i + 1)) {
+      const tracked = file.slice(i + 1);
+      if (!this._cached.has(tracked)) continue;
+      own ??= text(file);
+      if (own === null) return false;
+      if (text(tracked) === own) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Non-test files referencing the symbol as a whole word, with line numbers, untracked ones that are not ignored
+   * too (a reader written before its first commit is one); null when git grep failed
    * (refsError says why). No match is git grep's exit 1 with nothing on stderr; a file it could not read
    * (exit 1, or 0 when another file matched) or any other failure is not "no references".
    * @returns {Map<string, number[]> | null}
@@ -251,7 +328,9 @@ class Context {
   refs() {
     if (this._refs === undefined) {
       // --no-color: color.ui or color.grep = always would wrap every path and number in escape codes.
-      // A sparse checkout leaves files out of the work tree: those are read from the index.
+      // A sparse checkout leaves files out of the work tree: those are read from the index. Untracked files come from
+      // a second run with --untracked, which walks the work tree past the index: it drops a tracked file under an
+      // ignore rule and reads on when the index is broken, so it only adds files the first run did not list.
       let sparse;
       try {
         sparse = gitMaybe(["config", "--type=bool", "--get", "core.sparseCheckout"], { cwd: this.cwd, absent: [1] }) === "true";
@@ -260,15 +339,19 @@ class Context {
         this._refs = null;
         return null;
       }
-      const runs = [[], ...(sparse ? [["--cached"]] : [])].map((extra) => gitRun(["grep", "--no-color", ...extra, "-n", "-w", "-F", "-I", "--null", "-e", /** @type {string} */ (this.symbol)], { cwd: this.cwd, walk: true }));
+      const runs = [[], ["--untracked"], ...(sparse ? [["--cached"]] : [])].map((extra) => gitRun(["grep", "--no-color", ...extra, "-n", "-w", "-F", "-I", "--null", "-e", /** @type {string} */ (this.symbol)], { cwd: this.cwd, walk: true }));
       const bad = runs.find((r) => r.error || (r.status !== 0 && r.status !== 1) || r.stderr.trim());
       if (bad) {
         this.refsError = (bad.error?.message ?? bad.stderr).trim().split("\n")[0].slice(0, 200) || (bad.signal ? `git grep was killed (${bad.signal})` : `git grep exited ${bad.status}`);
         this._refs = null;
         return null;
       }
-      const cachedOnly = (runs[1]?.stdout ?? "").split("\n").filter((l) => l.includes("\0") && !present(join(this.cwd, l.slice(0, l.indexOf("\0")))));
-      const out = [runs[0].stdout, ...cachedOnly].join("\n");
+      const fileOf = (/** @type {string} */ l) => l.slice(0, l.indexOf("\0"));
+      const listed = new Set(runs[0].stdout.split("\n").filter((l) => l.includes("\0")).map(fileOf));
+      const untracked = runs[1].stdout.split("\n").filter((l) => l.includes("\0") && !listed.has(fileOf(l)));
+      const cachedOnly = (runs[2]?.stdout ?? "").split("\n").filter((l) => l.includes("\0") && !present(join(this.cwd, fileOf(l))));
+      this.untrackedRefs = new Set(untracked.map(fileOf));
+      const out = [runs[0].stdout, ...untracked, ...cachedOnly].join("\n");
       /** @type {Map<string, number[]>} */
       const refs = new Map();
       for (const line of out.split("\n")) {
@@ -287,8 +370,8 @@ class Context {
     return this._refs;
   }
 
-  grepCommand() {
-    return `git grep -n -w -F -e ${this.symbol}`;
+  grepCommands() {
+    return [`git grep -n -w -F -e ${this.symbol}`, `git grep --untracked -n -w -F -e ${this.symbol}`];
   }
 }
 
@@ -321,18 +404,31 @@ function rowS1(c) {
   } else if (c.repoError()) {
     parts.push({ label: refLabel, text: t("impact.reason.gitFailed", { error: String(c.repoError()) }, lang), measured: false });
   } else if (!c.refs()) {
-    commands.push(c.grepCommand());
+    commands.push(...c.grepCommands());
     parts.push({ label: refLabel, text: t("impact.reason.gitFailed", { error: c.refsError }, lang), measured: false });
   } else {
-    commands.push(c.grepCommand());
+    commands.push(...c.grepCommands());
     // "Who else": the input files themselves are not readers of their own symbol.
-    const refs = new Map([.../** @type {Map<string, number[]>} */ (c.refs())].filter(([file]) => !c.files.includes(file)));
+    // Files git does not track yet stand on a line of their own: they never push a tracked reader past the cap.
+    const all = [.../** @type {Map<string, number[]>} */ (c.refs())].filter(([file]) => !c.files.includes(file));
+    const refs = new Map(all.filter(([file]) => !c.untrackedRefs.has(file)));
+    const fresh = all.filter(([file]) => c.untrackedRefs.has(file));
+    /** @param {Map<string, number[]>} m */
+    const listOf = (m) => capList([...m].map(([file, lines]) => `${file}:${lines.join(",")}`), lang, "; ");
     const n = [...refs.values()].reduce((s, l) => s + l.length, 0);
     if (n === 0) parts.push({ label: refLabel, text: t("impact.s1.noRefs", {}, lang), measured: true });
-    else {
-      const list = [...refs].map(([file, lines]) => `${file}:${lines.join(",")}`);
-      const head = t("impact.s1.refs", { n, files: refs.size }, lang);
-      parts.push({ label: refLabel, text: `${head}: ${capList(list, lang, "; ")}`, measured: true });
+    else parts.push({ label: refLabel, text: `${t("impact.s1.refs", { n, files: refs.size }, lang)}: ${listOf(refs)}`, measured: true });
+    if (fresh.length) {
+      const freshLabel = t("impact.part.untracked", {}, lang);
+      if (!c.tracked()) parts.push({ label: freshLabel, text: t("impact.reason.gitFailed", { error: c.trackedError }, lang), measured: false });
+      else {
+        // A copy of the tree (a lab, a backup) reads the symbol as the original does: counted, not listed.
+        const own = new Map(fresh.filter(([file]) => !c.copyOfTracked(file)));
+        const copies = fresh.length - own.size;
+        const m = [...own.values()].reduce((s, l) => s + l.length, 0);
+        const said = [...(own.size ? [`${t("impact.s1.untrackedRefs", { n: m, files: own.size }, lang)}: ${listOf(own)}`] : []), ...(copies ? [t("impact.s1.copies", { n: copies }, lang)] : [])];
+        parts.push({ label: freshLabel, text: said.join("; "), measured: true });
+      }
     }
   }
 
@@ -383,6 +479,16 @@ function rowS1(c) {
         }
       }
     }
+    // A shallow clone's history stops at its boundary: what it holds is said, as part of a history, never as all of it.
+    let shallow = false;
+    if (!failed) {
+      commands.push("git rev-parse --is-shallow-repository");
+      try {
+        shallow = git(["rev-parse", "--is-shallow-repository"], { cwd: c.cwd }).trim() === "true";
+      } catch (err) {
+        failed = errorLine(err);
+      }
+    }
     if (failed) parts.push({ label: coLabel, text: t("impact.reason.gitFailed", { error: failed }, lang), measured: false });
     else {
       const top = [...shared]
@@ -390,11 +496,8 @@ function rowS1(c) {
         .filter((x) => x.n >= COCHANGE_MIN)
         .sort((x, y) => y.n - x.n || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0))
         .slice(0, 5);
-      parts.push({
-        label: coLabel,
-        text: top.length ? top.map((x) => t("impact.s1.coChange", { file: x.name, n: x.n }, lang)).join(", ") : t("impact.s1.noCoChange", { min: COCHANGE_MIN }, lang),
-        measured: true,
-      });
+      const text = top.length ? top.map((x) => t("impact.s1.coChange", { file: x.name, n: x.n }, lang)).join(", ") : t("impact.s1.noCoChange", { min: COCHANGE_MIN }, lang);
+      parts.push({ label: coLabel, text: shallow ? t("impact.s1.shallow", { text }, lang) : text, measured: !shallow });
     }
   }
 
@@ -408,12 +511,13 @@ function rowS2(c) {
   if (!c.symbol) return { id: "S2", question, answer: t("impact.unmeasured", { reason: t("impact.reason.noSymbol", {}, lang) }, lang), commands: [] };
   const repoErr = c.repoError() ?? (c.refs() ? null : c.refsError);
   if (repoErr) return { id: "S2", question, answer: t("impact.unmeasured", { reason: t("impact.reason.gitFailed", { error: repoErr }, lang) }, lang), commands: [] };
-  const referencing = [.../** @type {Map<string, number[]>} */ (c.refs()).keys()].filter((f) => !c.files.includes(f));
+  // Tracked files only: an untracked copy of the tree would read as another entry point.
+  const referencing = [.../** @type {Map<string, number[]>} */ (c.refs()).keys()].filter((f) => !c.files.includes(f) && !c.untrackedRefs.has(f));
   const entries = referencing.filter((f) => ENTRY_POINT_RE.test(f));
   const answer = entries.length
     ? `${t("impact.s2.entries", { symbol: c.symbol }, lang)} ${capList(entries, lang)}`
     : t("impact.s2.none", { n: referencing.length }, lang);
-  return { id: "S2", question, answer, commands: [c.grepCommand()] };
+  return { id: "S2", question, answer, commands: c.grepCommands() };
 }
 
 /** @param {Context} c @returns {ImpactRow} */
@@ -438,33 +542,35 @@ function rowS3(c) {
       // a neighbour's test would make an untested file look covered.
       if (!adjacent || !/\.(?:test|spec)\./.test(base(p))) return false;
       if (base(p).startsWith(stem + ".")) return true;
-      const abs = join(c.cwd, p);
-      return present(abs) && specifiers(SPECIFIER_RE, readFileSync(abs, "utf8")).some((sp) => specifierRefersTo(sp, p, file));
+      const src = textOf(c.cwd, p);
+      return src !== null && specifiers(SPECIFIER_RE, src).some((sp) => specifierRefersTo(sp, p, file));
     });
     // A test elsewhere (a top-level test/ directory) counts when an import statement names the file by a
     // relative path; an alias ("@/x") there may be another package's own file.
     for (const p of tracked) {
       if (near.includes(p) || c.files.includes(p) || !TEST_FILE_RE.test(p) || !CODE_EXT_RE.test(p)) continue;
-      const abs = join(c.cwd, p);
-      if (present(abs) && specifiers(STATEMENT_RE, readFileSync(abs, "utf8")).some((sp) => sp.startsWith(".") && specifierRefersTo(sp, p, file))) near.push(p);
+      const src = textOf(c.cwd, p);
+      if (src !== null && specifiers(STATEMENT_RE, src).some((sp) => sp.startsWith(".") && specifierRefersTo(sp, p, file))) near.push(p);
     }
     // Fixtures and corpora near the file count when named after it or cited by one of its tests;
     // a shared __fixtures__/ directory holds other modules' recordings too.
-    const cited = near.map((p) => (present(join(c.cwd, p)) ? readFileSync(join(c.cwd, p), "utf8") : ""));
+    const cited = near.map((p) => textOf(c.cwd, p) ?? "");
+    const ofStem = stemPart(stem);
     for (const p of tracked) {
       if (c.files.includes(p) || (dir && !p.startsWith(dir + "/"))) continue;
       const rest = dir ? p.slice(dir.length + 1) : p;
       const fixture = /(?:^|\/)__fixtures__\//.test(rest) && (!rest.includes("/") || /^__fixtures__\//.test(rest));
       const corpus = /corpus|derlem/i.test(rest);
       if (!fixture && !corpus) continue;
-      if (base(p).includes(stem) || rest.includes(`${stem}/`) || cited.some((src) => src.includes(base(p)))) near.push(p);
+      const named = wholeName(base(p));
+      if (ofStem.test(base(p)) || rest.split("/").slice(0, -1).includes(stem) || cited.some((src) => src.includes(base(p)) && named.test(src))) near.push(p);
     }
     // Tests named after the file first.
     near.sort((x, y) => Number(!base(x).startsWith(stem)) - Number(!base(y).startsWith(stem)) || (x < y ? -1 : x > y ? 1 : 0));
     for (const p of near) found.add(p);
   }
   const answer = found.size ? `${t("impact.s3.found", {}, lang)} ${capList([...found], lang)}` : t("impact.s3.buildCorpus", {}, lang);
-  return { id: "S3", question, answer, commands: ["git ls-files"] };
+  return { id: "S3", question, answer, commands: [LIST_COMMAND] };
 }
 
 /**
@@ -549,9 +655,8 @@ function rowS4(c) {
   else {
     commands.push(`grep -nE '\\bcatch\\b|return (\\[\\]|null|0)' ${c.files.join(" ")}`);
     const lines = c.files.map((file) => {
-      const abs = join(c.cwd, file);
-      if (!present(abs)) return t("impact.s4.fileMissing", { file }, lang);
-      const src = readFileSync(abs, "utf8");
+      const src = textOf(c.cwd, file);
+      if (src === null) return t("impact.s4.fileMissing", { file }, lang);
       const catches = src.match(CATCH_RE)?.length ?? 0;
       const returns = src.match(FALLBACK_RETURN_RE)?.length ?? 0;
       return t("impact.s4.fallbacks", { file, catches, returns }, lang);
@@ -603,26 +708,25 @@ function rowS5(c) {
 
   const tracked = /** @type {string[]} */ (c.tracked());
   const tests = tracked.filter((p) => matchAny(p, config.impact.fakeGlobs) && !c.files.includes(p));
-  const fixtures = tracked.filter((p) => matchAny(p, config.impact.fixtureGlobs));
+  const fixtures = tracked.filter((p) => matchAny(p, config.impact.fixtureGlobs)).map((fx) => ({ fx, named: wholeName(base(fx)) }));
   const lines = [];
   const unsourced = [];
   let fakeTests = 0;
   for (const test of tests) {
-    const abs = join(c.cwd, test);
-    if (!present(abs)) continue;
-    const src = readFileSync(abs, "utf8");
+    const src = textOf(c.cwd, test);
+    if (src === null) continue;
     const mocks = specifiers(MOCK_CALL_RE, src).some((s) => c.files.some((f) => specifierRefersTo(s, test, f)));
     const imports = specifiers(SPECIFIER_RE, src).some((s) => c.files.some((f) => specifierRefersTo(s, test, f)));
     if (!mocks && !imports) continue;
     const fakes = mocks || FAKE_RE.test(src);
-    const cited = fixtures.filter((fx) => src.includes(base(fx)));
+    const cited = fixtures.filter(({ fx, named }) => src.includes(base(fx)) && named.test(src)).map(({ fx }) => fx);
     const kind = mocks ? "impact.s5.mocks" : fakes ? "impact.s5.importsWithFakes" : "impact.s5.imports";
     const source = cited.length ? t("impact.s5.fixture", { list: capList(cited, lang) }, lang) : t("impact.s5.noFixture", {}, lang);
     lines.push(`${t(kind, { test }, lang)} — ${source}`);
     if (fakes) fakeTests += 1;
     if (fakes && !cited.length) unsourced.push(test);
   }
-  const commands = [`git ls-files`, `grep -lE 'mock\\(|import|require' ${config.impact.fakeGlobs.join(" ")}`];
+  const commands = [LIST_COMMAND, `grep -lE 'mock\\(|import|require' ${config.impact.fakeGlobs.join(" ")}`];
   if (!lines.length) return { id: "S5", question, answer: t("impact.s5.none", {}, lang), commands };
   const tail = unsourced.length
     ? t("impact.s5.unsourced", { list: capList(unsourced, lang) }, lang)

@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, mkdirSync, chmodSync, realpathSync, appendFileSync, symlinkSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, chmodSync, realpathSync, appendFileSync, symlinkSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { loadConfig } from "../plugin/core/config.mjs";
 import { git } from "../plugin/core/git.mjs";
 import { buildImpactTable, formatImpactTable, specifierRefersTo } from "../plugin/impact/table.mjs";
@@ -366,7 +368,7 @@ test("impact audit: a test file that is there but cannot be read leaves its rows
   try {
     const rows = buildImpactTable({ cwd: dir, config, symbol: "parseRow", files: ["src/lib/engine/parse.js"] }).rows;
     const s5 = rows.find((r) => r.id === "S5");
-    assert.match(String(s5?.answer), /^unmeasured: .*EACCES.*rows\.test\.js/);
+    assert.match(String(s5?.answer), /^unmeasured: src\/routes\/rows\.test\.js could not be read: EACCES$/);
     assert.doesNotMatch(String(s5?.answer), /no test/i);
     assert.deepEqual(rows.map((r) => r.id), ["S1", "S2", "S3", "S4", "S5"]);
     // git grep cannot read it either: S1 says so too. S4 reads only the input file, and stands.
@@ -375,4 +377,140 @@ test("impact audit: a test file that is there but cannot be read leaves its rows
   } finally {
     chmodSync(test, 0o644);
   }
+});
+
+test("impact audit: files git does not track yet but does not ignore count as readers and tests on a line of their own, copies of the tree and ignored ones do not", () => {
+  const dir = fixtureRepo();
+  const c = cfg();
+  const table = () => buildImpactTable({ cwd: dir, config: c, symbol: "parseRow", files: ["src/lib/engine/parse.js"] }).rows.map((r) => r.answer);
+  const before = table();
+  assert.match(before[0], /^references: 7 references in 4 files/);
+  // A reader and a test written before their first commit, and the same in an ignored folder.
+  writeFileSync(join(dir, ".gitignore"), "scratch/\n");
+  // A tracked file under an ignore rule stays a reader: the walk --untracked makes skips it.
+  mkdirSync(join(dir, "src", "kept", "scratch"), { recursive: true });
+  writeFileSync(join(dir, "src", "kept", "scratch", "pinned.js"), "export const k = parseRow;\n");
+  git(["add", "-f", "src/kept/scratch/pinned.js"], { cwd: dir });
+  mkdirSync(join(dir, "src", "jobs", "scratch"));
+  for (const at of ["src/jobs", "src/jobs/scratch"]) {
+    writeFileSync(join(dir, at, "weekly.js"), 'import { parseRow } from "../lib/engine/parse.js";\nparseRow("[]");\n');
+  }
+  mkdirSync(join(dir, "src", "lib", "engine", "scratch"));
+  for (const at of ["src/lib/fresh.test.js", "src/lib/engine/scratch/fresh.test.js"]) {
+    writeFileSync(join(dir, at), 'import { vi } from "vitest";\nimport { parseRow } from "./engine/parse.js";\nvi.fn(parseRow);\n');
+  }
+  // A lab copy of the tree, untracked: it reads the symbol as the original does, and its route is no entry point.
+  mkdirSync(join(dir, "lab", "base", "src", "routes"), { recursive: true });
+  writeFileSync(join(dir, "lab", "base", "src", "routes", "rows.js"), readFileSync(join(dir, "src", "routes", "rows.js")));
+  // A new file whose path ends with a tracked one but whose text differs (a new package beside the tree) is no copy:
+  // it is named.
+  mkdirSync(join(dir, "web", "src", "routes"), { recursive: true });
+  writeFileSync(join(dir, "web", "src", "routes", "rows.js"), 'import { parseRow } from "../../../src/lib/engine/parse.js";\nexport const put = (l) => parseRow(l);\n');
+  const after = table();
+  assert.match(after[0], /^references: 8 references in 5 files [^\n]*src\/kept\/scratch\/pinned\.js:1;[^\n]*\nuntracked: 4 references in 2 files git does not track yet: [^\n]*src\/jobs\/weekly\.js:1,2[^\n]*web\/src\/routes\/rows\.js:1,2[^\n]*; 1 untracked copies of tracked files left out\ntwins: /);
+  assert.doesNotMatch(after[0], /jobs\/scratch|lab\//);
+  assert.match(after[1], /: src\/jobs\/nightly\.js, src\/routes\/rows\.js$/);
+  assert.equal(after[1].includes("lab/"), false);
+  assert.doesNotMatch(before[2], /fresh/);
+  assert.match(after[2], /src\/lib\/fresh\.test\.js/);
+  assert.match(after[4], /^src\/lib\/fresh\.test\.js imports the module and builds fakes — no recorded fixture$/m);
+  for (const row of after) assert.doesNotMatch(row, /(?:jobs|engine)\/scratch/);
+  assert.deepEqual(buildImpactTable({ cwd: dir, config: c, symbol: "parseRow", files: ["src/lib/engine/parse.js"] }).rows[0].commands.slice(0, 2), ["git grep -n -w -F -e parseRow", "git grep --untracked -n -w -F -e parseRow"]);
+});
+
+test("impact audit: a tracked link to a pipe is never opened: S3 and S5 are unmeasured and name it", async () => {
+  const dir = fixtureRepo();
+  const pipe = join(mkdtempSync(join(tmpdir(), "pl-pipe-")), "fifo");
+  execFileSync("mkfifo", [pipe]);
+  symlinkSync(pipe, join(dir, "src", "lib", "engine", "loop.test.js"));
+  git(["add", "-A"], { cwd: dir });
+  // A writer for every open, so a read that opens the pipe gets one line and ends instead of waiting for ever; with
+  // no reader the writer waits in its open until it is stopped.
+  const writer = spawn(process.execPath, ["-e", 'const fs = require("node:fs"); for (;;) fs.writeFileSync(process.env.FIFO, "x");'], { env: { ...process.env, FIFO: pipe }, stdio: "ignore" });
+  const ended = new Promise((done) => writer.once("exit", done));
+  try {
+    const rows = buildImpactTable({ cwd: dir, config: cfg(), symbol: "parseRow", files: ["src/lib/engine/parse.js"] }).rows;
+    for (const i of [2, 4]) assert.match(rows[i].answer, /^unmeasured: src\/lib\/engine\/loop\.test\.js could not be read: ENOTREG$/, rows[i].id);
+    assert.match(rows[3].answer, /src\/lib\/engine\/parse\.js: 2 catch/);
+  } finally {
+    writer.kill("SIGKILL");
+    await ended;
+  }
+});
+
+test("impact audit: a shallow clone's co-change is unmeasured, with what the clone holds", () => {
+  const dir = fixtureRepo();
+  const c = cfg();
+  const s1 = (/** @type {string} */ cwd) => buildImpactTable({ cwd, config: c, symbol: "parseRow", files: ["src/lib/engine/parse.js"] }).rows[0];
+  assert.match(s1(dir).answer, /\nco-change: src\/ui\/view\.js \(3 commits\)$/);
+  const shallow = join(mkdtempSync(join(tmpdir(), "pl-shallow-")), "c");
+  git(["clone", "-q", "--depth", "1", pathToFileURL(dir).href, shallow], { cwd: dir });
+  const row = s1(shallow);
+  assert.match(row.answer, /\nco-change: unmeasured: this clone is shallow, .*; in what it holds: no file changed together with the input files in at least 3 commits$/);
+  assert.ok(row.commands.includes("git rev-parse --is-shallow-repository"));
+});
+
+test("impact audit: a corpus or fixture counts for a file only when its name holds the file's name whole", () => {
+  const dir = fixtureRepo();
+  commit(
+    dir,
+    {
+      "src/net/io.js": "export const io = 1;\n",
+      "src/net/__fixtures__/ratio.json": "{}\n",
+      "src/net/__fixtures__/ratio/cases.json": "{}\n",
+      "src/net/portfolio-corpus.txt": "x\n",
+      "src/net/ions-corpus.txt": "x\n",
+      "src/net/__fixtures__/data.json": "{}\n",
+      "src/net/send.js": "export const send = 1;\n",
+      "src/net/send.test.js": 'import { vi } from "vitest";\nimport { send } from "./send.js";\nimport cases from "./__fixtures__/old-data.json";\nimport kept from "./__fixtures__/data.json.bak";\nvi.fn(send);\n',
+    },
+    "feat: net",
+  );
+  const rows = (/** @type {string} */ file) => buildImpactTable({ cwd: dir, config: cfg(), files: [file] }).rows.map((r) => r.answer);
+  assert.match(rows("src/net/io.js")[2], /^no test or corpus of the input files/);
+  assert.match(rows("src/net/send.js")[2], /\(next to them, or importing them\): src\/net\/send\.test\.js$/);
+  assert.match(rows("src/net/send.js")[4], /^src\/net\/send\.test\.js imports the module and builds fakes — no recorded fixture\nfakes without a recorded source: src\/net\/send\.test\.js$/);
+  // Named whole, both count.
+  commit(dir, { "src/net/io-cases-corpus.txt": "x\n", "src/net/__fixtures__/io/x.json": "{}\n", "src/net/send.test.js": 'import { vi } from "vitest";\nimport { send } from "./send.js";\nimport cases from "./__fixtures__/data.json";\nvi.fn(send);\n' }, "test: net");
+  assert.match(rows("src/net/io.js")[2], /: src\/net\/io-cases-corpus\.txt, src\/net\/__fixtures__\/io\/x\.json$/);
+  assert.match(rows("src/net/send.js")[2], /: src\/net\/send\.test\.js, src\/net\/__fixtures__\/data\.json$/);
+  assert.match(rows("src/net/send.js")[4], /— recorded fixture: src\/net\/__fixtures__\/data\.json\nevery fake cites a recorded fixture$/);
+});
+
+test("impact audit: a test in a merge conflict is one test, not one per stage", () => {
+  const dir = fixtureRepo();
+  const sum = 'import { vi } from "vitest";\nimport { sum } from "./sum.js";\nvi.fn(sum);\n';
+  commit(dir, { "src/lib/plain/sum.js": "export const sum = (a, b) => a + b;\n", "src/lib/plain/sum.test.js": sum }, "feat: sum");
+  git(["checkout", "-q", "-b", "side"], { cwd: dir });
+  commit(dir, { "src/lib/plain/sum.test.js": sum + "// side\n" }, "test: side");
+  git(["checkout", "-q", "main"], { cwd: dir });
+  commit(dir, { "src/lib/plain/sum.test.js": sum + "// main\n" }, "test: main");
+  const merge = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "side"], { cwd: dir, encoding: "utf8" });
+  assert.equal(merge.status, 1, merge.stderr);
+  assert.equal(git(["ls-files", "--", "src/lib/plain/sum.test.js"], { cwd: dir }).trim().split("\n").length, 3, "git lists the path once per stage");
+  const s5 = buildImpactTable({ cwd: dir, config: cfg(), files: ["src/lib/plain/sum.js"] }).rows[4].answer;
+  assert.equal(s5, "src/lib/plain/sum.test.js imports the module and builds fakes — no recorded fixture\nfakes without a recorded source: src/lib/plain/sum.test.js");
+});
+
+test("impact audit: an untracked repository inside the tree is no file: it is cited by no test and read as none", () => {
+  const dir = fixtureRepo();
+  // Under the fixtures beside the input file, and one whose folder name looks like a test.
+  // One more named after the input file's stem: as its folder it would be listed as that file's corpus.
+  for (const at of ["src/lib/engine/__fixtures__/repo", "src/lib/engine/x.test.repo", "src/lib/engine/__fixtures__/parse"]) {
+    mkdirSync(join(dir, at), { recursive: true });
+    git(["init", "-q"], { cwd: join(dir, at) });
+    writeFileSync(join(dir, at, "a"), "a\n");
+  }
+  assert.ok(git(["ls-files", "--others", "--exclude-standard"], { cwd: dir }).split("\n").includes("src/lib/engine/__fixtures__/repo/"), "git lists it as its folder");
+  const rows = buildImpactTable({ cwd: dir, config: cfg(), files: ["src/lib/engine/parse.js"] }).rows.map((r) => r.answer);
+  assert.match(rows[2], /: src\/lib\/engine\/parse\.test\.js, src\/lib\/engine\/__fixtures__\/rows\.jsonl$/);
+  assert.match(rows[4], /^src\/routes\/rows\.test\.js mocks the module — no recorded fixture$/m);
+  assert.match(rows[4], /^fakes without a recorded source: src\/routes\/rows\.test\.js$/m);
+  for (const row of rows) assert.doesNotMatch(row, /repo|unmeasured: src/);
+});
+
+test("impact audit: an input file whose stem is empty claims no corpus or fixture", () => {
+  const dir = fixtureRepo();
+  commit(dir, { "src/lib/engine/.js": "export {};\n", "src/lib/engine/__fixtures__/_x.json": "{}\n" }, "feat: dot file");
+  assert.match(buildImpactTable({ cwd: dir, config: cfg(), files: ["src/lib/engine/.js"] }).rows[2].answer, /^no test or corpus of the input files/);
 });
