@@ -3,7 +3,8 @@
  * Claude Code PreToolUse hook (matcher `Bash|Monitor|PowerShell`, beside the push and kill hooks): refuses an `rm -r`
  * or `-f` whose path the command does not spell out (a variable whose value is not the command's own or that starts
  * the path, a command substitution, a glob, a tilde prefix only the shell settles, paths from a pipe) and a `find`
- * that deletes under a starting point built at run time, in every permission mode, naming the reason and, when the
+ * that deletes under a starting point built at run time, a relative path after a `cd` to a folder a variable settles,
+ * and a shell fed text the command does not spell out, in every permission mode, naming the reason and, when the
  * same command set the variable to a literal, the path to write instead. ../rm-targets.mjs is the reader and has the
  * shape and the limits.
  *
@@ -78,7 +79,7 @@ async function main() {
   // Cut: what the refusal names may be long. t escapes what a line cannot hold.
   const reason = await (async () => {
     const path = r.path ? await text("rmTargets.path", { path: r.path.slice(0, 200) }) : "";
-    return text(`rmTargets.${r.why}`, { word: (r.word ?? "").slice(0, 120), path, command: r.part.slice(0, 200) });
+    return text(`rmTargets.${r.why}`, { word: (r.word ?? "").slice(0, 120), path, command: r.part.slice(0, 200), beside: (r.beside ?? "").slice(0, 120) });
   })().catch(() => PLAIN_REFUSAL);
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } }));
 }

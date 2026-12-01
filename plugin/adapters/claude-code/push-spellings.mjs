@@ -165,13 +165,23 @@ const VALUE = /^[#!]?[\w@*]*:?[-=+?]?/;
  *   quote or escape touched it; `built`: an expansion or a spread made it; `args`: the expansion is of positional
  *   parameters; `exps`: the source of each `$` expansion in it, an inner one first (kill-targets.mjs reads `$!` and
  *   `$name` there); `raw`: the word as the source spells it, quotes and backslashes in (kill-targets.mjs reads a Windows path there)
- * @typedef {{ words: Word[], fed: boolean, push: boolean, at: number, plain: boolean, paren?: boolean }} Cmd `fed`: a pipe, a
+ * @typedef {{ id: number, last: number }} Block a subshell, substitution, brace group or branch: `id` given in the order
+ *   blocks open, `last` the highest id inside it once it closes, so a block holds another when the other's id falls in
+ *   its `id`…`last`
+ * @typedef {{ body?: string, quoted?: boolean, word?: Word }} Doc what a redirection of standard input gives a command: a
+ *   here-document's `body` (`quoted`: its delimiter was), a here-string's `word`, or neither (a file, a descriptor)
+ * @typedef {{ words: Word[], fed: boolean, push: boolean, at: number, plain: boolean, paren?: boolean, docs?: Doc[], from?: Cmd, block?: Block, joined?: string, apart?: boolean }} Cmd `fed`: a pipe, a
  *   redirection or a function's arguments give it text from elsewhere; `push`: a push word stands in its words, substitutions
  *   included; `at`: where it starts in the source; `plain`: it is a plain push outside any block; `paren`: its words end at
- *   a `(` (kill-targets.mjs reads it)
- * @typedef {{ cmds: Cmd[], pushes: number, aliases: Set<string>, aliased: boolean, redirs?: Array<{ op: string, word: Word, cmd: Cmd }> }} Seen
+ *   a `(` (kill-targets.mjs reads it); `docs`: its redirections of standard input, in order; `from`: the command whose
+ *   output a pipe gives it, when that is a simple command; `block`: the innermost subshell, substitution, brace group or
+ *   branch (`then`, `else`, `do`, …) that holds it, id 0 at the top;
+ *   `joined`: the operator before it (`&&`, `||`, `|`); `apart`: it
+ *   writes to a pipe or runs in the background, in a subshell of its own (rm-targets.mjs reads these)
+ * @typedef {{ cmds: Cmd[], pushes: number, aliases: Set<string>, aliased: boolean, redirs?: Array<{ op: string, word: Word, cmd: Cmd }>, blocks?: number }} Seen
  *   what a pass found: `pushes`: how many texts hold a push word; `aliased`: the text may define a shell alias; `redirs`:
- *   each redirection, a here-document's apart, with its command, one with no words too (kill-targets.mjs reads them)
+ *   each redirection, a here-document's apart, with its command, one with no words too (kill-targets.mjs reads them);
+ *   `blocks`: the ids given so far, shared with a backtick's own pass
  */
 
 /** @param {string} text */
@@ -199,12 +209,23 @@ export const pushAliases = (env) => new Set(Object.keys(env).filter((name) => /^
 /**
  * The simple commands of a text, those of its substitutions among them, in one forward pass, so a quote in a
  * here-document is never read as the shell's. Whatever does not close leaves i past the text's end.
- * @param {string} src @param {Seen} seen
+ * @param {string} src @param {Seen} seen @param {Block} [base] the block the text stands in (a backtick's)
  * @returns {boolean} whether something did not close
  */
-function parse(src, seen) {
+function parse(src, seen, base) {
   let i = 0;
   let blocks = 0;
+  /** The open blocks, outermost first; each closed one learns the last id given inside it. */
+  /** @type {Block[]} */
+  const path = base ? [base] : [];
+  const open = () => {
+    const id = (seen.blocks = (seen.blocks ?? -1) + 1);
+    path.push({ id, last: Infinity });
+  };
+  const shut = () => {
+    const b = /** @type {Block} */ (path.pop());
+    b.last = seen.blocks ?? b.id;
+  };
   /** The first unescaped `c` from `from`, or the text's end or past it. @param {string} c @param {number} from */
   const until = (c, from) => {
     let j = from;
@@ -222,7 +243,7 @@ function parse(src, seen) {
       i += 2;
     } else if (c === "`") {
       const end = until("`", i + 1);
-      const broken = parse(src.slice(i + 1, end).replace(/\\([`\\$])/g, "$1"), seen);
+      const broken = parse(src.slice(i + 1, end).replace(/\\([`\\$])/g, "$1"), seen, path[path.length - 1]);
       word.text += GAP;
       word.built = true;
       i = (broken ? src.length : end) + 1;
@@ -255,8 +276,8 @@ function parse(src, seen) {
     } else return false;
     return true;
   };
-  /** @param {{ cmd: Cmd, delim: string, strip: boolean, quoted: boolean }} doc */
-  const hereDoc = ({ cmd, delim, strip, quoted }) => {
+  /** @param {{ cmd: Cmd, delim: string, strip: boolean, quoted: boolean, entry: Doc }} doc */
+  const hereDoc = ({ cmd, delim, strip, quoted, entry }) => {
     let body = "";
     let closed = false;
     while (i < src.length && !closed) {
@@ -267,15 +288,18 @@ function parse(src, seen) {
       if (!closed) body += `${line}\n`;
     }
     cmd.fed = true;
+    entry.body = body;
     if (holdsPush(body)) seen.pushes++;
     // A substitution in an unquoted body runs, and is not followed: like text that does not close, it is judged by the word.
     if (!closed || (!quoted && (holdsPush(ranIn(body, /(^|[^\\])(\\\\)*\$\(/, ")")) || holdsPush(ranIn(body, /(^|[^\\])(\\\\)*`/, "`"))))) i = src.length + 1;
   };
   /**
-   * @param {string | null} close @param {{ cmd: Cmd, delim: string, strip: boolean, quoted: boolean }[]} [docs] a subshell's run
+   * @param {string | null} close @param {{ cmd: Cmd, delim: string, strip: boolean, quoted: boolean, entry: Doc }[]} [docs] a subshell's run
    * on past it @param {boolean} [fed]
    */
   const list = (close, docs = [], fed = false) => {
+    open();
+    const depth = path.length;
     /** @type {Cmd} */
     let cmd = { words: [], fed, push: false, at: -1, plain: false };
     let mark = seen.pushes;
@@ -287,8 +311,13 @@ function parse(src, seen) {
       if (word && (word.text || !word.literal)) {
         word.raw = src.slice(wordAt, i);
         if (after && after !== "<<" && after !== "<<-") seen.redirs?.push({ op: after, word, cmd });
-        if (after === "<<" || after === "<<-") docs.push({ cmd, delim: word.text, strip: after === "<<-", quoted: !word.literal });
-        else if (after[0] === "<") {
+        if (after === "<<" || after === "<<-") {
+          /** @type {Doc} */
+          const entry = { quoted: !word.literal };
+          (cmd.docs ??= []).push(entry);
+          docs.push({ cmd, delim: word.text, strip: after === "<<-", quoted: !word.literal, entry });
+        } else if (after[0] === "<") {
+          (cmd.docs ??= []).push(after === "<<<" ? { word } : {});
           cmd.fed = true;
           if (holdsPush(word.text)) seen.pushes++;
         } else if (!after) cmd.words.push(word);
@@ -305,6 +334,19 @@ function parse(src, seen) {
         cmd.fed ||= cmd.words.some((w) => w.args);
         for (const name of aliasNames(cmd.words.filter((w, k) => SETS_ALIAS.test(w.text) || cmd.words[k - 1]?.text === "-c").map((w) => w.text).join(" "))) seen.aliases.add(name);
         cmd.plain = !blocks && PLAIN.test(src.slice(cmd.at, i));
+        // The blocks: a keyword at the head starts a branch (`then`, `else`, `do`) or a brace group, a block's opening
+        // word opens one after it, its closing word closes it; never past the list's own.
+        let k = 0;
+        let opens = false;
+        for (; k < cmd.words.length && cmd.words[k].literal && KEYWORD.test(cmd.words[k].text); k++) {
+          const t = cmd.words[k].text;
+          if (/^(then|else|elif|do)$/.test(t) && path.length > depth) shut();
+          if (t === "{" || /^(then|else|elif|do)$/.test(t)) open();
+          else if (/^(if|while|until)$/.test(t)) opens = true;
+        }
+        cmd.block = path[path.length - 1];
+        if (opens || (cmd.words[k]?.literal && OPENS.test(cmd.words[k].text))) open();
+        if (cmd.words[0].literal && /^(fi|done|esac|\})$/.test(cmd.words[0].text) && path.length > depth) shut();
         blocks += OPENS.test(cmd.words[0].text) ? 1 : CLOSES.test(cmd.words[0].text) ? -1 : 0;
         seen.cmds.push(cmd);
       }
@@ -337,7 +379,13 @@ function parse(src, seen) {
         i++;
         if (c === "(") list(")", docs, feeds);
       } else if (c === "|" || (c === "&" && d !== ">")) {
-        endCmd(c === "|" && d !== "|");
+        const pipe = c === "|" && d !== "|";
+        const writer = cmd;
+        // A pipe's writer and a background command run in a subshell of their own.
+        if (pipe || (c === "&" && d !== "&")) cmd.apart = true;
+        endCmd(pipe);
+        if (pipe || d === c) cmd.joined = pipe ? "|" : c + d;
+        if (pipe && writer.words.length) cmd.from = writer;
         i += d === c || (c === "|" && d === "&") ? 2 : 1;
       } else if (c === "<" || c === ">" || c === "&") {
         const op = REDIRECT.exec(src.slice(i, i + 3))?.[0] ?? c;
@@ -356,6 +404,7 @@ function parse(src, seen) {
     }
     endCmd();
     i += docs.length && close === null ? 2 : 1;
+    while (path.length >= depth) shut();
   };
   list(null);
   return i > src.length + 1;
@@ -381,7 +430,7 @@ const readWhole = (text, seen) => {
  */
 export function commandsOf(text) {
   /** @type {Required<Seen>} */
-  const seen = { cmds: [], pushes: 0, aliases: new Set(), aliased: false, redirs: [] };
+  const seen = { cmds: [], pushes: 0, aliases: new Set(), aliased: false, redirs: [], blocks: -1 };
   return readWhole(text, seen) ? { cmds: seen.cmds, redirs: seen.redirs } : null;
 }
 

@@ -771,6 +771,10 @@ test("push reader: on hostile text just under the ceiling its time grows with th
     "ssh commands read there": (n) => fill("ssh -P 1 h 'a;git' x;", n),
     "one ssh command read there": (n) => `ssh h ${fill("'a;git' \"$(x)\" ", n)}`,
     "an ssh in ssh's command": (n) => `${fill("ssh h ", n)}x`,
+    // Each command's block is an id and the last id inside it, never the whole path: nested groups stay linear.
+    "nested brace groups": (n) => `${fill("{ :;", n)}git -C . push`,
+    "nested branches": (n) => `${fill("if :; then ", n)}git -C . push`,
+    "brace groups in a backtick": (n) => `${fill("{ :;", n / 2)}echo \`${fill("{ :;", n / 2)}\`; git -C . push`,
   };
   const spent = (/** @type {string} */ text) => {
     const start = process.cpuUsage();
@@ -785,6 +789,8 @@ test("push reader: on hostile text just under the ceiling its time grows with th
     // Linear is four; a square would be sixteen. The floor keeps a run of a few milliseconds from deciding.
     assert.ok(large < Math.max(small * 9, 400), `${id}: 15 KiB ${small} ms, 60 KiB ${large} ms`);
   }
+  // And it still decides there: 2,000 brace groups before and inside a backtick, then a push.
+  assert.notEqual(pushSpelling(`${"{ :;".repeat(2000)}echo \`${"{ :;".repeat(2000)}\`; git -C . push origin main`), null);
 });
 
 test("push reader: after a wrapper any word stands where a program's name stands, and only there does a name decide", () => {
