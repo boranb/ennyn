@@ -22,6 +22,10 @@ The plan lists at most four graph nodes (a split's step counts as one) and names
 
 `**Task N stopped:** [remaining failure, or what could not run] | Failed: [count] · agents: [N] | Escalated: [as above] | Root cause: [likely] | Changed: [files] | Kept: [branch, brief] | Next: [safest step]`
 
+`**Task N refuted:** [the stop condition: the measurement and its result] | Refutes: [what of the brief] | Changed: [files, or none] | Kept: [branch, brief] | Next: [a new brief on the measured fact, or the node rewritten or closed]`
+
+**A refuted stop condition** sends the task back to the orchestrator and leaves the failure count where it was: no verification failed, the brief did. The orchestrator first runs the measurement again. Held on its rerun, the agent goes on, with the rerun's result in a message. Refuted, the node is rewritten on the measured fact (its ask narrowed, its design changed, or closed with the measurement as its reason), and the task either gets a new brief, with a stop condition of its own, for a fresh agent in this cycle, or ends with the line above. The old brief is never sent back to be carried on.
+
 ## End of cycle
 
 ```md
@@ -32,7 +36,7 @@ The plan lists at most four graph nodes (a split's step counts as one) and names
 ### Documents       → documents updated
 ### Audit           → feature or security audit / why chosen / result / lean items / next candidate
 ### Convergence     → format below
-### Stopped         → none, or each stopped task's line
+### Stopped         → none, or each stopped or refuted task's line
 ### Briefs          → each rule the cycle's hand-written briefs gave that did work, read against the skill's text: the file that holds it, the node that brings it in, or the project's own (its paths, its machine, its own ceilings); none when no brief was written
 ### Lessons         → each lesson the cycle met (**Lessons for the product**, below): the node that names the shipped file or command it changes, or a declined line: why it stays local; none when none was met
 ### Verdicts        → each proposed node of the batch: go, clarify with its question for the user, or decline with its one reason; nodes declined this cycle: N, from doctor's declined count at the start and now; none when no batch was read; open nodes at the start and now
