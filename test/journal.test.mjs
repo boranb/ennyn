@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig } from "../plugin/core/config.mjs";
 import { git } from "../plugin/core/git.mjs";
 import { t } from "../plugin/core/i18n.mjs";
-import { CYCLE_LINE_MAX, STEPS, journalFile, wordsFit } from "../plugin/plan/cycle-journal.mjs";
+import { CYCLE_LINE_MAX, STEPS, journalFile, wordsFit, writeEvent } from "../plugin/plan/cycle-journal.mjs";
 
 const CLI = fileURLToPath(new URL("../plugin/scripts/ennyn.mjs", import.meta.url));
 const HOOK = fileURLToPath(new URL("../plugin/adapters/claude-code/hooks/conversation-style.mjs", import.meta.url));
@@ -59,9 +59,11 @@ test("journal: real CLI calls write it, status --json reads it back, a compacted
   assert.equal(bytes(journalOf(dir)), null);
   assert.equal(cli(dir, "leftovers", "--start").status, 0);
   const head = git(["rev-parse", "HEAD"], { cwd: dir });
+  const wt = `${dir}-t1`;
+  git(["worktree", "add", "-q", "-b", "t1", wt], { cwd: dir });
   for (const args of [
     ["start", "--cycle", "25", "--tasks", "T1,T2", "--findings", "rows/t1.jsonl"],
-    ["task", "T1", "--node", "cycle-journal", "--worktree", "/w/t1", "--step", "review", "--round", "1"],
+    ["task", "T1", "--node", "cycle-journal", "--worktree", wt, "--step", "review", "--round", "1"],
     ["task", "T2", "--step", "landed"],
     ["task", "T3", "--step", "author"],
     ["wait", "push approval"],
@@ -75,11 +77,11 @@ test("journal: real CLI calls write it, status --json reads it back, a compacted
   assert.equal(s.head, head);
   assert.deepEqual([s.planned, s.landed], [3, 1]);
   assert.deepEqual(
-    s.tasks.map((/** @type {any} */ x) => [x.id, x.node, x.worktree, x.step, x.round]),
+    s.tasks.map((/** @type {any} */ x) => [x.id, x.node, x.worktree, x.branch, x.base, x.step, x.round]),
     [
-      ["T1", "cycle-journal", "/w/t1", "review", 1],
-      ["T2", null, null, "landed", 0],
-      ["T3", null, null, "author", 0],
+      ["T1", "cycle-journal", realpathSync.native(wt), "refs/heads/t1", head, "review", 1],
+      ["T2", null, null, null, null, "landed", 0],
+      ["T3", null, null, null, null, "author", 0],
     ],
   );
   // Steps, never time: review 3, landed 5, author 2 of 5 each.
@@ -414,7 +416,7 @@ test("status: a start record that cannot be read leaves the journal shown, HEAD 
   assert.match(start.stderr, /cycle-start\.json is no start record: not a start record of this version[^\n]*leftovers --start/);
 });
 
-test("journal: a task lands only once HEAD holds its worktree and its tree a green run recorded before the move", LIMIT, () => {
+test("journal: a task lands only once HEAD holds its branch's work and its tree a green run recorded before the move", LIMIT, () => {
   // Node landing-needs-green-record: in cycles 62 (twice) and 66 main moved with no record on its tree, or on a
   // wrapper's exit status while the record said red. The runs here are the CLI's own (`ennyn test fast|whole`); the
   // order of run and move is read from the branch's reflog, whose time a move made with GIT_COMMITTER_DATE sets.
@@ -554,12 +556,13 @@ test("journal: a task lands only once HEAD holds its worktree and its tree a gre
   const early = landing();
   early.work("green-9");
   assert.equal(early.run(early.wt, "fast").status, 0);
-  refused(early.land(), /the task's worktree HEAD [0-9a-f]{10} is not in HEAD [0-9a-f]{10}: the main branch has not moved to the task/);
-  // A journal with no worktree for the task, or one that is gone, cannot tie the landing to it.
+  refused(early.land(), /the task's branch task at [0-9a-f]{10} is not in HEAD [0-9a-f]{10}: the main branch has not moved to the task/);
+  // A journal with no worktree for the task cannot tie the landing to it; a name that is no worktree is not taken.
   assert.equal(cli(early.dir, "journal", "task", "T2").status, 0);
   refused(cli(early.dir, "journal", "task", "T2", "--step", "landed"), /the journal names no worktree for the task/);
-  assert.equal(cli(early.dir, "journal", "task", "T2", "--worktree", `${early.dir}-gone`).status, 0);
-  refused(cli(early.dir, "journal", "task", "T2", "--step", "landed"), /-gone is no worktree of this repository/);
+  const gone = cli(early.dir, "journal", "task", "T2", "--worktree", `${early.dir}-gone`);
+  assert.equal(gone.status, 1);
+  assert.match(gone.stderr, /task T2 is given no worktree: \S+-gone is no worktree of this repository; a task's worktree is a linked one on a branch of its own/);
 
   // A branch whose reflog says nothing of the move: no run can be shown to come before it.
   const blind = landing();
@@ -581,26 +584,27 @@ test("journal: a task lands only once HEAD holds its worktree and its tree a gre
   assert.equal(chained.run(chained.dir, "fast").status, 0);
   refused(chained.land(), /its green fast runs started after the branch moved to HEAD \(.*\), or in its second/);
 
-  // The main checkout named as the task's worktree holds every task (its HEAD is HEAD): refused.
+  // The main checkout named as the task's worktree holds every task (its HEAD is HEAD): not taken, by any spelling.
   const self = landing();
   self.work("green-13");
   assert.equal(self.run(self.wt, "fast").status, 0);
   self.move();
-  assert.equal(cli(self.dir, "journal", "task", "T2", "--worktree", ".").status, 0);
-  refused(cli(self.dir, "journal", "task", "T2", "--step", "landed"), /en-journal-\w+ is the main checkout, not the task's worktree/);
+  for (const spelling of [".", self.dir]) {
+    const r = cli(self.dir, "journal", "task", "T2", "--worktree", spelling);
+    assert.equal(r.status, 1, spelling);
+    assert.match(r.stderr, /task T2 is given no worktree: \S+ is the main checkout; /);
+  }
   assert.equal(self.land().status, 0);
-  // So does a linked worktree the cycle runs in, named as the task's: its HEAD is HEAD there, a green whole run on it.
+  // Nor is the linked worktree the cycle runs in (its HEAD is HEAD there), nor the main checkout from it.
   const linked = `${self.dir}-cycle`;
   git(["worktree", "add", "-q", "-b", "cycle", linked], { cwd: self.dir });
   assert.equal(cli(linked, "leftovers", "--start").status, 0);
   assert.equal(cli(linked, "journal", "start", "--cycle", "6", "--tasks", "T1").status, 0);
-  assert.equal(cli(linked, "test", "whole").status, 0);
-  assert.equal(cli(linked, "journal", "task", "T1", "--worktree", ".").status, 0);
-  refused(cli(linked, "journal", "task", "T1", "--step", "landed"), /-cycle is the work tree the landing is written in, not the task's worktree/);
-  // A name that can never land is replaced in an event of its own, never on the landed event.
-  refused(cli(linked, "journal", "task", "T1", "--step", "landed", "--worktree", self.wt), /-cycle is this work tree, so `ennyn journal task T1 --worktree <path>` replaces it, in an event of its own/);
-  assert.equal(cli(linked, "journal", "task", "T1", "--worktree", self.wt).status, 0);
-  assert.equal(cli(linked, "journal", "task", "T1", "--step", "landed").status, 0);
+  for (const [spelling, found] of [[".", /\. is the work tree the journal is in; /], [self.dir, /en-journal-\w+ is the main checkout; /]]) {
+    const r = cli(linked, "journal", "task", "T1", "--worktree", /** @type {string} */ (spelling));
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /** @type {RegExp} */ (found));
+  }
 
   // A record that cannot be read is refused, never read as none.
   const broken = landing();
@@ -616,8 +620,12 @@ test("journal: a task lands only once HEAD holds its worktree and its tree a gre
   const whole = project({ commands: { wholeTest: "node -e 0" } });
   cli(whole, "leftovers", "--start");
   assert.equal(cli(whole, "journal", "start", "--cycle", "5", "--tasks", "T1").status, 0);
-  git(["worktree", "add", "-q", "--detach", `${whole}-wt`], { cwd: whole });
+  git(["worktree", "add", "-q", "-b", "w", `${whole}-wt`], { cwd: whole });
   assert.equal(cli(whole, "journal", "task", "T1", "--worktree", `${whole}-wt`).status, 0);
+  writeFileSync(join(`${whole}-wt`, "w"), "w\n");
+  git(["add", "w"], { cwd: `${whole}-wt` });
+  git([...ID, "commit", "-q", "-m", "feat: w"], { cwd: `${whole}-wt` });
+  git(["merge", "-q", "--ff-only", "w"], { cwd: whole });
   refused(cli(whole, "journal", "task", "T1", "--step", "landed"), /the record holds no run\./);
   assert.equal(cli(whole, "test", "whole").status, 0);
   assert.equal(cli(whole, "journal", "task", "T1", "--step", "landed").status, 0);
@@ -632,26 +640,16 @@ test("journal: a task lands only once HEAD holds its worktree and its tree a gre
   assert.match(said.stdout, /The landing's test record was not checked: commands\.fastTest and commands\.wholeTest name no command\./);
 });
 
-test("journal: a task's worktree is named once, and its landing is checked on that one", LIMIT, () => {
-  // Node landing-worktree-must-be-journaled: a `--worktree` on the landed event replaced the journaled one unchecked,
-  // so any worktree at HEAD (detached, another branch, an earlier task's) passed the task-in-HEAD check (cycle 70 review).
+test("journal: a task's branch is recorded when its worktree is named, and its landing reads that branch", LIMIT, () => {
+  // Node landing-worktree-design-decision: cycles 69 to 71 patched which worktree a landing reads, and each patch left
+  // a worktree at HEAD (detached, re-added, reset, another task's) that passed. The journal now records the worktree's
+  // branch and the merge base of its tip and HEAD at the naming, and the landing reads the branch.
   const dir = project({ commands: { wholeTest: "node -e 0" } });
   assert.equal(cli(dir, "leftovers", "--start").status, 0);
   assert.equal(cli(dir, "journal", "start", "--cycle", "7", "--tasks", "T1,T2").status, 0);
+  const base = git(["rev-parse", "HEAD"], { cwd: dir });
   const add = (/** @type {string} */ name, /** @type {string[]} */ how) => (git(["worktree", "add", "-q", ...how, `${dir}-${name}`], { cwd: dir }), `${dir}-${name}`);
   const commit = (/** @type {string} */ wt) => (writeFileSync(join(wt, basename(wt)), "x\n"), git(["add", basename(wt)], { cwd: wt }), git([...ID, "commit", "-q", "-m", "feat: x"], { cwd: wt }));
-  const task = add("task", ["-b", "task"]);
-  commit(task);
-  assert.equal(cli(dir, "journal", "task", "T1", "--worktree", task, "--step", "landing").status, 0);
-  // An earlier task's worktree, landed: main holds its HEAD, and main's tree a green whole run.
-  const earlier = add("earlier", ["-b", "earlier"]);
-  commit(earlier);
-  assert.equal(cli(dir, "journal", "task", "T2", "--worktree", earlier).status, 0);
-  git(["merge", "-q", "--ff-only", "earlier"], { cwd: dir });
-  assert.equal(cli(dir, "test", "whole").status, 0);
-  assert.equal(cli(dir, "journal", "task", "T2", "--step", "landed").status, 0);
-  const detached = add("detached", ["--detach"]);
-  const other = add("other", ["-b", "other"]);
   const journal = () => readFileSync(journalOf(dir), "utf8");
   const task_ = (/** @type {string[]} */ ...args) => cli(dir, "journal", "task", ...args);
   const refused = (/** @type {string[]} */ args, /** @type {RegExp} */ found) => {
@@ -661,57 +659,161 @@ test("journal: a task's worktree is named once, and its landing is checked on th
     assert.match(r.stderr, found);
     assert.equal(journal(), before, "a refused event writes nothing");
   };
-  const worktreeOf = (/** @type {string} */ id) => status(dir).tasks.find((/** @type {any} */ x) => x.id === id).worktree;
-  const another = (/** @type {string} */ wt) => new RegExp(`task T1 is not landed: the journal names \\S+-task as its worktree, and \\S+${wt.slice(dir.length)} is another; a task's worktree is named once, and its landing is checked on that one; nothing`);
-  // Each worktree at HEAD, named on the landed event: the task is not in main, and the landing is refused.
-  for (const wt of [detached, other, earlier]) refused(["T1", "--step", "landed", "--worktree", wt], another(wt));
-  // Named on an earlier event first, the replacement itself is refused: the landing still checks the task's.
-  refused(["T1", "--worktree", detached], /task T1 keeps its worktree: the journal names \S+-task as its worktree, and \S+-detached is another/);
-  refused(["T1", "--step", "landed"], /the task's worktree HEAD [0-9a-f]{10} is not in HEAD [0-9a-f]{10}/);
-  // A task with no worktree journaled: one named on the landed event is not taken.
-  refused(["T3", "--step", "landed", "--worktree", detached], /task T3 is not landed: the journal names no worktree for the task before its landing: `ennyn journal task T3 --worktree <path>`/);
-  // A first name that is another task's worktree (a typo T1 for T2) is refused, landed or not, by real path.
-  refused(["T4", "--worktree", join(earlier, "..", basename(earlier))], /task T4 keeps its worktree: \S+-earlier is the worktree of task T2 in this journal; each task names its own/);
-  // A first name that can never land (no worktree of this repository) is replaced in an event of its own, and said so.
-  assert.equal(task_("T5", "--worktree", `${dir}-typo`).status, 0);
-  refused(["T5", "--step", "landed", "--worktree", detached], /-typo is no worktree of this repository, so `ennyn journal task T5 --worktree <path>` replaces it, in an event of its own/);
-  assert.equal(task_("T5", "--worktree", detached).status, 0);
-  assert.equal(worktreeOf("T5"), detached);
-  // Between two live worktrees the change stays refused, without that remedy.
-  refused(["T5", "--worktree", other], /task T5 keeps its worktree: the journal names \S+-detached as its worktree, and \S+-other is another; a task's worktree is named once, and its landing is checked on that one; nothing/);
+  const taskOf = (/** @type {string} */ id) => status(dir).tasks.find((/** @type {any} */ x) => x.id === id);
+  const line = (/** @type {Record<string, unknown>} */ o) => appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", ...o })}\n`);
+
+  // Only a linked worktree on a branch of its own is named: not a detached one, nor one on this work tree's branch.
+  refused(["T1", "--worktree", add("detached", ["--detach"])], /task T1 is given no worktree: \S+-detached is a detached worktree, on no branch; a task's worktree is a linked one on a branch of its own, named when it is made/);
+  git(["worktree", "add", "-q", "-f", `${dir}-forced`, "main"], { cwd: dir });
+  refused(["T1", "--worktree", `${dir}-forced`], /task T1 is given no worktree: \S+-forced is on main, the branch this work tree is on, which every landing moves/);
+
+  // The flow: each task named on a fresh branch when its worktree is made, its branch and base recorded.
+  const task = add("task", ["-b", "task"]);
+  const earlier = add("earlier", ["-b", "earlier"]);
+  const late = add("late", ["-b", "late"]);
+  const held = add("held", ["-b", "held"]);
+  const re = add("re", ["-b", "re"]);
+  for (const [id, wt] of [["T1", task], ["T2", earlier], ["T5", late], ["T6", held], ["T7", re]]) assert.equal(task_(id, "--worktree", wt, "--step", "author").status, 0, id);
+  assert.deepEqual([taskOf("T1").worktree, taskOf("T1").branch, taskOf("T1").base], [task, "refs/heads/task", base]);
+  // Another task's worktree (by real path) or its branch (a worktree forced onto it) is not taken.
+  refused(["T3", "--worktree", join(earlier, "..", basename(earlier))], /task T3 is given no worktree: \S+ is the worktree, or earlier the branch, of task T2 in this journal; each task names its own, and a name given to the wrong task is mended first: `ennyn journal task T2 --worktree <its own path>`/);
+  git(["worktree", "add", "-q", "-f", `${dir}-twin`, "earlier"], { cwd: dir });
+  refused(["T3", "--worktree", `${dir}-twin`], /\S+-twin is the worktree, or earlier the branch, of task T2/);
+  for (const wt of [task, earlier, late, held, re]) commit(wt);
+  // Not in HEAD yet: refused.
+  refused(["T1", "--step", "landed"], /task T1 is not landed: the task's branch task at [0-9a-f]{10} is not in HEAD [0-9a-f]{10}: the main branch has not moved to the task/);
+  // An earlier task lands; its landing records HEAD.
+  git(["merge", "-q", "--ff-only", "earlier"], { cwd: dir });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  assert.equal(task_("T2", "--step", "landed").status, 0);
+  const second = git(["rev-parse", "HEAD"], { cwd: dir });
+  assert.equal(taskOf("T2").head, second);
+
+  // Another worktree is never named on the landed event: the landing reads the branch named before it.
+  const other = add("other", ["-b", "other"]);
+  refused(["T1", "--step", "landed", "--worktree", other], /task T1 is not landed: the journal names \S+-task as its worktree, on the branch task, and the landed event names no other: `ennyn journal task T1 --worktree <path>` names it, in an event of its own/);
+  // Before its landing a task's name is replaced in an event of its own, which says which it replaces (a name given
+  // to the wrong task is mended so): the landing's checks hold whatever branch is named.
+  const wrong = add("wrong", ["-b", "wrong"]);
+  assert.equal(task_("T4", "--worktree", wrong).status, 0);
+  assert.equal(task_("T4", "--worktree", other).status, 0);
+  assert.equal(JSON.parse(journal().trim().split("\n").at(-1) ?? "").replaces, wrong);
+  assert.deepEqual([taskOf("T4").worktree, taskOf("T4").branch], [other, "refs/heads/other"]);
+  // A task named only now, on a fresh branch at HEAD: it holds no commit of its own, and its landing is refused, with
+  // what closes such a task.
+  refused(["T4", "--step", "landed"], /task T4 is not landed: the task's branch other at [0-9a-f]{10} holds no commit since its worktree was named \(on [0-9a-f]{10}\): HEAD holds none of the task's work; a task with no commit of its own is not written landed: it stays at its step, and the cycle's report names it as closed with no commit/);
+  // A branch reset onto main after another task landed: its tip is in the HEAD that landing recorded.
+  git(["reset", "-q", "--hard", "main"], { cwd: late });
+  refused(["T5", "--step", "landed"], new RegExp(`task T5 is not landed: the task's branch late at [0-9a-f]{10} is in ${second.slice(0, 10)}, which task T2 landed: HEAD holds none of this task's work since; one task lands per move of the main branch; a task with no commit of its own is not written landed`));
+  // A branch reset onto the commit it was named on: no commit since.
+  git(["reset", "-q", "--hard", base], { cwd: held });
+  refused(["T6", "--step", "landed"], /task T6 is not landed: the task's branch held at [0-9a-f]{10} holds no commit since its worktree was named/);
+  // A worktree removed and re-added at the same path, detached at HEAD: the branch is read, and it is not in HEAD.
+  git(["worktree", "remove", "--force", re], { cwd: dir });
+  git(["worktree", "add", "-q", "--detach", re], { cwd: dir });
+  refused(["T7", "--step", "landed"], /task T7 is not landed: the task's branch re at [0-9a-f]{10} is not in HEAD/);
+  // Its branch deleted: gone.
+  git(["branch", "-q", "-D", "re"], { cwd: dir });
+  refused(["T7", "--step", "landed"], /task T7 is not landed: the task's branch re is gone/);
+  // The task's own worktree gone before the landing, its branch rebased and in main: it lands, nothing named again.
+  git([...ID, "rebase", "-q", "main"], { cwd: task });
+  git(["merge", "-q", "--ff-only", "task"], { cwd: dir });
+  git(["worktree", "remove", "--force", task], { cwd: dir });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  const landed = task_("T1", "--step", "landed");
+  assert.equal(landed.status, 0, landed.stderr);
+  assert.equal(taskOf("T1").worktree, task);
+  // Written landed again, the task's own landing does not hold it back; a landed task's name is not replaced.
+  assert.equal(task_("T1", "--step", "landed").status, 0);
+  refused(["T1", "--worktree", wrong], /task T1 keeps its worktree: the task is landed on \S+-task; a landed task's worktree is not replaced/);
+
+  // A journal written before branches were recorded, its worktree spelled relative to the top: no branch, and after the
+  // main branch moved to the task its landing says what to run; following it lands the task (the base is read against
+  // the main branch before that move, from its reflog).
+  const old = add("old", ["-b", "old"]);
+  commit(old);
+  const spelled = join("..", basename(old));
+  line({ id: "T8", worktree: spelled });
+  git([...ID, "rebase", "-q", "main"], { cwd: old });
+  git(["merge", "-q", "--ff-only", "old"], { cwd: dir });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  refused(["T8", "--step", "landed"], new RegExp(`task T8 is not landed: the journal names \\.\\./\\S+-old with no branch \\(a journal written before branches were recorded\\): \`ennyn journal task T8 --worktree \\.\\./\\S+-old\` names it again, which records its branch \\(also after the main branch moved\\), and then \`ennyn journal task T8 --step landed\``));
+  refused(["T8", "--step", "landed", "--worktree", old], /task T8 is not landed: the journal names \.\.\/\S+-old as its worktree with no branch \(written before branches were recorded\), and the landed event names no other/);
+  assert.equal(task_("T8", "--worktree", spelled).status, 0);
+  assert.equal(JSON.parse(journal().trim().split("\n").at(-1) ?? "").replaces, spelled, "the stored spelling is what is replaced");
+  assert.deepEqual([taskOf("T8").worktree, taskOf("T8").branch], [old, "refs/heads/old"]);
+  const t8 = task_("T8", "--step", "landed");
+  assert.equal(t8.status, 0, t8.stderr);
+  // There a name that was no worktree is named again with another, and the event says which it replaces.
+  const nine = add("nine", ["-b", "nine"]);
+  line({ id: "T9", worktree: `${dir}-typo` });
+  assert.equal(task_("T9", "--worktree", nine).status, 0);
+  assert.equal(JSON.parse(journal().trim().split("\n").at(-1) ?? "").replaces, `${dir}-typo`);
+  assert.deepEqual([taskOf("T9").worktree, taskOf("T9").branch], [nine, "refs/heads/nine"]);
+  // A line that does not name the name it replaces is not folded, and once a task is landed no line is.
+  line({ id: "T9", worktree: other, branch: "refs/heads/other", base });
+  assert.deepEqual([taskOf("T9").worktree, taskOf("T9").branch], [nine, "refs/heads/nine"]);
+  line({ id: "T8", worktree: other, branch: "refs/heads/other", base, replaces: old });
+  assert.deepEqual([taskOf("T8").worktree, taskOf("T8").branch], [old, "refs/heads/old"]);
+  // A line that replaces a name carries its own branch, or none: a name with none is named again before it lands.
+  line({ id: "T9", worktree: other, replaces: nine });
+  assert.deepEqual([taskOf("T9").worktree, taskOf("T9").branch, taskOf("T9").base], [other, null, null]);
+  // An older journal's name stored as the real path is named again by that same path, with no `replaces`.
+  const same = add("same", ["-b", "same"]);
+  line({ id: "T15", worktree: same });
+  assert.equal(task_("T15", "--worktree", same).status, 0);
+  assert.equal(JSON.parse(journal().trim().split("\n").at(-1) ?? "").replaces, undefined);
+  assert.deepEqual([taskOf("T15").worktree, taskOf("T15").branch], [same, "refs/heads/same"]);
+  // A task an older journal wrote landed (no HEAD recorded) takes no later name either.
+  line({ id: "T16", worktree: same, step: "landed" });
+  line({ id: "T16", worktree: other, replaces: same });
+  assert.equal(taskOf("T16").worktree, same);
+  // A branch beside no base, a base beside no branch, a landing HEAD on another step, a replaced worktree with no new
+  // one or not a path: no event, counted.
+  for (const odd of [{ worktree: other, branch: "refs/heads/other" }, { worktree: other, base }, { worktree: other, branch: "other", base }, { step: "review", head: base }, { replaces: other }, { worktree: other, replaces: 5 }]) line({ id: "T9", ...odd });
+  assert.equal(status(dir).bad, 6);
+
   // The worktree is stored by its real path: a link named first and retargeted later moves nothing.
   const own = add("own", ["-b", "own"]);
   symlinkSync(own, `${dir}-mine`);
-  assert.equal(task_("T6", "--worktree", `${dir}-mine`).status, 0);
+  assert.equal(task_("T10", "--worktree", `${dir}-mine`).status, 0);
   rmSync(`${dir}-mine`);
   symlinkSync(other, `${dir}-mine`);
-  assert.equal(worktreeOf("T6"), own);
-  // A line appended by hand that names another worktree is not folded into the task's worktree.
-  appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id: "T6", worktree: other })}\n`);
-  assert.equal(worktreeOf("T6"), own);
-  // A replaced worktree stands only beside a new one, as a path: any other such line is no event, counted.
-  for (const odd of [{ replaces: own }, { worktree: other, replaces: 5 }]) appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id: "T6", ...odd })}\n`);
-  assert.equal(status(dir).bad, 2);
+  assert.deepEqual([taskOf("T10").worktree, taskOf("T10").branch], [own, "refs/heads/own"]);
   // One folder under another case or Unicode form is one worktree where the file system folds them (macOS APFS),
   // and another path where it does not (Linux): the spelling is accepted exactly when it reaches the same folder.
   const named = add("Ça", ["-b", "fold"]);
-  assert.equal(task_("T7", "--worktree", named).status, 0);
+  assert.equal(task_("T11", "--worktree", named).status, 0);
   for (const spelling of [named.replace(/-Ça$/, "-ça"), named.normalize("NFD")]) {
     const same = existsSync(spelling) && realpathSync.native(spelling) === realpathSync.native(named);
-    assert.equal(task_("T7", "--worktree", spelling).status, same ? 0 : 1, spelling);
+    assert.equal(task_("T11", "--worktree", spelling).status, same ? 0 : 1, spelling);
   }
-  assert.equal(worktreeOf("T7"), named);
-  // The same worktree under other spellings (a link, a climb, relative to the top) is the same one, by real path.
-  symlinkSync(task, `${dir}-link`);
-  for (const spelling of [`${dir}-link`, join(task, "..", basename(task)), join("..", basename(task))]) assert.equal(cli(dir, "journal", "task", "T1", "--worktree", spelling).status, 0, spelling);
-  // A relative path is read from the top, as the landing reads it, wherever the command runs.
+  assert.equal(taskOf("T11").worktree, named);
+  // The same worktree under other spellings (a link, a climb, relative to the top, from a folder below) is the same one.
+  symlinkSync(own, `${dir}-link`);
+  for (const spelling of [`${dir}-link`, join(own, "..", basename(own)), join("..", basename(own))]) assert.equal(task_("T10", "--worktree", spelling).status, 0, spelling);
   mkdirSync(join(dir, "sub"));
-  const below = cli(join(dir, "sub"), "journal", "task", "T1", "--worktree", join("..", basename(task)));
+  const below = cli(join(dir, "sub"), "journal", "task", "T10", "--worktree", join("..", basename(own)));
   assert.equal(below.status, 0, below.stderr);
-  git([...ID, "rebase", "-q", "main"], { cwd: task });
-  git(["merge", "-q", "--ff-only", "task"], { cwd: dir });
+  assert.equal(taskOf("T10").worktree, own, "the first name is kept");
+
+  // A branch with no commit in common with HEAD is not named: no merge base to record.
+  const lone = git([...ID, "commit-tree", git(["rev-parse", "HEAD^{tree}"], { cwd: dir }), "-m", "chore: lone"], { cwd: dir });
+  git(["branch", "lone", lone], { cwd: dir });
+  git(["worktree", "add", "-q", `${dir}-unrelated`, "lone"], { cwd: dir });
+  refused(["T12", "--worktree", `${dir}-unrelated`], /task T12 is given no worktree: the branch lone of \S+-unrelated has no commit in common with HEAD/);
+  // A recorded base git cannot read refuses, never reads as a commit the tip is past.
+  const lost = add("lost", ["-b", "lost"]);
+  commit(lost);
+  line({ id: "T13", worktree: lost, branch: "refs/heads/lost", base: "0".repeat(40) });
+  git([...ID, "rebase", "-q", "main"], { cwd: lost });
+  git(["merge", "-q", "--ff-only", "lost"], { cwd: dir });
   assert.equal(cli(dir, "test", "whole").status, 0);
-  const landed = cli(dir, "journal", "task", "T1", "--step", "landed", "--worktree", `${dir}-link`);
-  assert.equal(landed.status, 0, landed.stderr);
-  assert.equal(worktreeOf("T1"), task, "the first name is kept");
+  refused(["T13", "--step", "landed"], /task T13 is not landed: the task's branch lost at [0-9a-f]{10} cannot be read against the commit it was named on, 0000000000/);
+  // The branch and base are the writer's: a caller's, beside the task's own worktree, are dropped, never written.
+  const bad = status(dir).bad;
+  const wrote = writeEvent({ cwd: dir, config: loadConfig({ cwd: dir }), event: { ev: "task", id: "T10", step: "review", worktree: own, branch: "refs/heads/lost", base } });
+  assert.equal(wrote.state.tasks.T10.branch, "refs/heads/own");
+  assert.doesNotMatch(journal().trim().split("\n").at(-1) ?? "", /"(branch|base)"/);
+  assert.equal(status(dir).bad, bad);
 });

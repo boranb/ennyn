@@ -14,7 +14,7 @@ import { READ_LIMIT, readRegular, readTail, writeState } from "../core/files.mjs
 import { gitMaybe, repoPath, stateRoot } from "../core/git.mjs";
 import { UNSHOWN } from "../core/i18n.mjs";
 import { readStart, startPath, treeFile } from "../metrics/leftovers.mjs";
-import { landingRecord, worktreePath, worktreePaths } from "../checks/test-runs.mjs";
+import { landingRecord, worktreeEntries, worktreePath } from "../checks/test-runs.mjs";
 
 /** The steps of a task, in order; the percent counts them, never time. */
 export const STEPS = /** @type {const} */ (["planned", "brief", "author", "review", "landing", "landed"]);
@@ -29,9 +29,14 @@ export const CYCLE_LINE_MAX = 512;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const TEXT_MAX = 300;
 const ROUND_MAX = 9;
+const COMMIT = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
+const BRANCH = /^refs\/heads\/\S+$/;
 
 /**
- * @typedef {{ node: string | null, worktree: string | null, step: typeof STEPS[number], round: number, at: string }} Task
+ * @typedef {{ node: string | null, worktree: string | null, branch: string | null, base: string | null, head: string | null,
+ *   step: typeof STEPS[number], round: number, at: string }} Task
+ *   `branch` and `base`: the worktree's branch and the merge base of its tip and HEAD when the worktree was named (null
+ *   in a journal written before they were recorded); `head`: HEAD when the task was written landed
  * @typedef {{ cycle: number, at: string, startAt: string, release: string | null, findings: string | null,
  *   order: string[], tasks: Record<string, Task>, waits: string | null, closed: string | null }} JournalState
  */
@@ -64,6 +69,8 @@ export function eventProblem(e) {
     if (e.node !== undefined && !id(e.node)) return "the node is a node id";
     if (e.worktree !== undefined && !text(e.worktree)) return `the worktree is a path of at most ${TEXT_MAX} characters`;
     if (e.replaces !== undefined && (e.worktree === undefined || !text(e.replaces))) return "a replaced worktree is a path, beside the new one";
+    if ((e.branch === undefined) !== (e.base === undefined) || (e.branch !== undefined && (e.worktree === undefined || !text(e.branch) || !BRANCH.test(e.branch) || typeof e.base !== "string" || !COMMIT.test(e.base)))) return "a branch is refs/heads/<name>, beside its worktree and the commit it was named on";
+    if (e.head !== undefined && (e.step !== "landed" || typeof e.head !== "string" || !COMMIT.test(e.head))) return "a landing's HEAD is a commit, on the landed step";
     if (e.step !== undefined && !STEPS.includes(e.step)) return `the step is one of ${STEPS.join(", ")}`;
     if (e.round !== undefined && !(Number.isInteger(e.round) && e.round >= 0 && e.round <= ROUND_MAX)) return `the round is a number from 0 to ${ROUND_MAX}`;
     return null;
@@ -106,19 +113,26 @@ export function readJournal(top, path) {
       continue;
     }
     if (e.ev === "start") {
-      const tasks = Object.fromEntries(e.tasks.map((/** @type {string} */ t) => [t, { node: null, worktree: null, step: "planned", round: 0, at: e.at }]));
+      const tasks = Object.fromEntries(e.tasks.map((/** @type {string} */ t) => [t, { node: null, worktree: null, branch: null, base: null, head: null, step: "planned", round: 0, at: e.at }]));
       state = { cycle: e.cycle, at: e.at, startAt: e.startAt, release: e.release, findings: e.findings, order: [...e.tasks], tasks, waits: null, closed: null };
     } else if (!state) continue;
     else if (e.ev === "task") {
       if (!Object.hasOwn(state.tasks, e.id)) {
         state.order.push(e.id);
-        state.tasks[e.id] = { node: null, worktree: null, step: "planned", round: 0, at: e.at };
+        state.tasks[e.id] = { node: null, worktree: null, branch: null, base: null, head: null, step: "planned", round: 0, at: e.at };
       }
       const t = state.tasks[e.id];
+      // Read before this line's step: a line that names a worktree and the landing at once is still taken.
+      const open = t.head === null && t.step !== "landed";
       for (const k of /** @type {const} */ (["node", "step", "round"])) if (e[k] !== undefined) /** @type {any} */ (t)[k] = e[k];
-      // A task's worktree is named once: a later name counts only from an event that names the one it replaces, as
-      // writeEvent writes it for a name that can never land; a line that does not is not folded into the worktree.
-      if (e.worktree !== undefined && (t.worktree === null || e.replaces === t.worktree)) t.worktree = e.worktree;
+      // A task's worktree and branch change only before it lands, and only from an event that names the one it
+      // replaces as stored (writeEvent writes it so), or, for a name with no branch (a journal written before branches
+      // were recorded), the same name again; a line that does neither is not folded.
+      if (e.worktree !== undefined && open && (t.worktree === null || e.replaces === t.worktree || (t.branch === null && e.worktree === t.worktree))) {
+        t.worktree = e.worktree;
+        [t.branch, t.base] = [e.branch ?? null, e.base ?? null];
+      }
+      if (e.head !== undefined) t.head = e.head;
       t.at = e.at;
     } else if (e.ev === "wait") state.waits = e.text;
     else if (e.ev === "close") state.closed = e.at;
@@ -141,11 +155,12 @@ export function journalAt({ cwd, config, env = process.env }) {
  * Writes one event to the journal of the work tree at `cwd`. `start` needs no open cycle and a start record of this
  * cycle (noted at the current HEAD, newer than the one the last journal began from), and replaces the journal; every
  * other event needs an open cycle, `wait` a started one, and is appended. An event that is not one, a journal that cannot be read, or a line
- * that would take the journal past JOURNAL_LIMIT writes nothing; nor does a task event naming a worktree other than the
- * one the task was journaled with (by real path: a task's worktree is named once, unless that one can never land: no
- * worktree of this repository, the main checkout, this work tree) or one another task names, nor a task's `landed` step while no
- * worktree was journaled before it, HEAD does not hold that worktree's HEAD, or its tree holds no green test run from
- * before the move (landingRecord); `landing` says a record not looked for, or a whole run made after the move.
+ * that would take the journal past JOURNAL_LIMIT writes nothing; nor does a task event naming a worktree that is no
+ * linked worktree of this repository on a branch of its own, one another task names (by real path or branch), or one
+ * other than the task's once its branch is recorded (a task's worktree is named once; a name a journal written before
+ * branches were recorded holds is named again, which records them); nor a task's `landed` step while no worktree was
+ * journaled before it, HEAD does not hold the work of the branch recorded with it, or its tree holds no green test run
+ * from before the move (landingRecord); `landing` says a record not looked for, or a whole run made after the move.
  * @param {{ cwd: string, config: any, event: Record<string, unknown>, env?: NodeJS.ProcessEnv, now?: Date }} opts
  * @returns {{ path: string, state: JournalState, landing?: { unchecked?: string, late?: string } }}
  */
@@ -171,37 +186,65 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
   }
   const problem = eventProblem(e);
   if (problem) throw new RangeError(problem);
-  // A task's worktree is named once, stored by its real path: another one is refused at any step, so no event can swap
-  // in a worktree whose HEAD main already holds (detached, another branch, an earlier task's) before the landing below.
-  // A first name that can never land (no worktree of this repository, the main checkout, this work tree) may be
-  // replaced, and no task takes a worktree another task of the journal names.
-  const named = e.ev === "task" ? (state?.tasks[e.id]?.worktree ?? null) : null;
+  // A task's worktree is named when it is made, and the journal records its branch and the merge base of the branch's
+  // tip and HEAD then: the landing reads that branch, never the worktree, so a worktree removed, re-added detached or
+  // reset tells it nothing (landingRecord). Only a linked worktree on a branch of its own is named: not the main
+  // checkout, this work tree, a detached one, one on this work tree's branch, nor another task's worktree or branch.
+  // A name is replaced only before the task lands, in an event of its own that says which it `replaces` (a name given
+  // to the wrong task is mended so); the landing's checks hold whatever branch is named. The same worktree a journal
+  // written before branches were recorded names is named again to record its branch, also after the move: its base
+  // is then read against the main branch as it was before the move that brought the tip (its reflog).
+  const t = e.ev === "task" ? state?.tasks[e.id] : undefined;
+  const named = t?.worktree ?? null;
   const landed = e.ev === "task" && e.step === "landed";
+  if (e.ev === "task") for (const k of ["branch", "base", "head", "replaces"]) delete e[k];
   if (e.ev === "task" && e.worktree !== undefined) {
-    const said = landed ? `task ${e.id} is not landed` : `task ${e.id} keeps its worktree`;
+    const said = landed ? `task ${e.id} is not landed` : named === null ? `task ${e.id} is given no worktree` : `task ${e.id} keeps its worktree`;
+    const was = named === null ? null : worktreePath(top, named);
     if (named === null && landed) throw new RangeError(`${said}: the journal names no worktree for the task before its landing: \`ennyn journal task ${e.id} --worktree <path>\` names it when the worktree is made`);
     const real = worktreePath(top, e.worktree);
-    if (named !== null && worktreePath(top, named) === real) delete e.worktree;
+    if (named !== null && t?.branch && was === real) delete e.worktree;
     else {
-      if (named !== null) {
-        const [main, ...linked] = worktreePaths(top);
-        const was = worktreePath(top, named);
-        const live = linked.includes(was) && was !== worktreePath(top, ".");
-        if (landed || live) throw new RangeError(`${said}: the journal names ${named} as its worktree, and ${e.worktree} is another; a task's worktree is named once, and its landing is checked on that one${live ? "" : `; ${named} is ${was === main ? "the main checkout" : was === worktreePath(top, ".") ? "this work tree" : "no worktree of this repository"}, so \`ennyn journal task ${e.id} --worktree <path>\` replaces it, in an event of its own`}`);
-        e.replaces = named;
+      if (landed) throw new RangeError(`${said}: the journal names ${named} as its worktree${t?.branch ? `, on the branch ${t.branch.slice(11)}` : " with no branch (written before branches were recorded)"}, and the landed event names no other: \`ennyn journal task ${e.id} --worktree <path>\` names it, in an event of its own`);
+      if (t?.head || t?.step === "landed") throw new RangeError(`${said}: the task is landed on ${named}; a landed task's worktree is not replaced`);
+      const [main, ...linked] = worktreeEntries(top);
+      const here = worktreePath(top, ".");
+      const own = linked.find((w) => w.path === real);
+      const why = real === main?.path ? "the main checkout" : real === here ? "the work tree the journal is in" : !own ? "no worktree of this repository" : !own.branch ? "a detached worktree, on no branch" : null;
+      if (why) throw new RangeError(`${said}: ${e.worktree} is ${why}; a task's worktree is a linked one on a branch of its own, named when it is made`);
+      const branch = /** @type {string} */ (own?.branch);
+      const mine = [main, ...linked].find((w) => w.path === here)?.branch ?? null;
+      if (branch === mine) throw new RangeError(`${said}: ${e.worktree} is on ${branch.slice(11)}, the branch this work tree is on, which every landing moves`);
+      const other = state ? state.order.find((o) => o !== e.id && (state.tasks[o].branch === branch || (state.tasks[o].worktree !== null && worktreePath(top, /** @type {string} */ (state.tasks[o].worktree)) === real))) : undefined;
+      if (other !== undefined) throw new RangeError(`${said}: ${e.worktree} is the worktree, or ${branch.slice(11)} the branch, of task ${other} in this journal; each task names its own${state?.tasks[other].head || state?.tasks[other].step === "landed" ? "" : `, and a name given to the wrong task is mended first: \`ennyn journal task ${other} --worktree <its own path>\``}`);
+      // The same worktree an older journal named, once main holds its tip: the merge base with the main branch as it
+      // was before the move that brought the tip, read from that branch's reflog (newest first).
+      let against = "HEAD";
+      if (was === real && !t?.branch) {
+        const tip = gitMaybe(["rev-parse", "--verify", "-q", `${branch}^{commit}`], { cwd: top, env, absent: [1] });
+        const ref = gitMaybe(["symbolic-ref", "-q", "HEAD"], { cwd: top, env, absent: [1] }) ?? "HEAD";
+        const log = gitMaybe(["reflog", "show", "--format=%H", ref, "--"], { cwd: top, env, absent: [128] }) ?? "";
+        const before = tip ? log.split("\n").slice(0, 200).find((c) => /^[0-9a-f]{40,64}$/.test(c) && gitMaybe(["merge-base", "--is-ancestor", tip, c], { cwd: top, env, absent: [1] }) === null) : undefined;
+        if (before) against = before;
       }
-      const other = state ? state.order.find((t) => t !== e.id && state.tasks[t].worktree !== null && worktreePath(top, /** @type {string} */ (state.tasks[t].worktree)) === real) : undefined;
-      if (other !== undefined) throw new RangeError(`${said}: ${e.worktree} is the worktree of task ${other} in this journal; each task names its own`);
-      e.worktree = real;
+      const base = gitMaybe(["merge-base", branch, against], { cwd: top, env, absent: [1] });
+      if (!base) throw new RangeError(`${said}: the branch ${branch.slice(11)} of ${e.worktree} has no commit in common with HEAD`);
+      // The stored spelling is what the fold compares, so an older journal's spelled path is named as replaced too.
+      if (named !== null && named !== real) e.replaces = named;
+      Object.assign(e, { worktree: real, branch, base });
     }
   }
-  // A task lands once main holds it and its tree has a green run recorded before the move (checks/test-runs.mjs landingRecord).
+  // A task lands once HEAD holds its branch's work and HEAD's tree a green run recorded before the move
+  // (checks/test-runs.mjs landingRecord); the landing records HEAD, so no later task lands on it again.
   /** @type {{ unchecked?: string, late?: string } | undefined} */
   let landing;
   if (landed) {
-    const res = landingRecord(top, config, named);
+    const earlier = state ? state.order.flatMap((o) => (o !== e.id && state.tasks[o].head ? [{ id: o, head: /** @type {string} */ (state.tasks[o].head) }] : [])) : [];
+    const res = landingRecord(top, config, { id: e.id, worktree: named, branch: t?.branch ?? null, base: t?.base ?? null, landed: earlier });
     if ("refused" in res) throw new RangeError(`task ${e.id} is not landed: ${res.refused}`);
     landing = "unchecked" in res ? { unchecked: res.unchecked } : res.late ? { late: res.late } : undefined;
+    const head = gitMaybe(["rev-parse", "--verify", "-q", "HEAD^{commit}"], { cwd: top, env, absent: [1] });
+    if (head) e.head = head;
   }
   const line = JSON.stringify(e) + "\n";
   const root = stateRoot(top, path);

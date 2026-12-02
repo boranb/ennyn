@@ -159,7 +159,11 @@ export function movedAt(cwd, head) {
 
 /**
  * Whether a landing may be written as done (`ennyn journal task <id> --step landed`, after the main branch moved): the
- * task's worktree HEAD is in HEAD, and HEAD's tree holds a green run recorded before the branch moved there. Read newest
+ * task's branch, as the journal recorded it when its worktree was named, has its tip in HEAD, and that tip holds work
+ * of the task: it is in neither the merge base recorded at the naming (a branch reset onto main, or one made at HEAD,
+ * holds no commit since) nor the HEAD an earlier landing of another task recorded (a branch reset onto main after
+ * that landing). The branch is read, never the worktree: one removed, re-added detached or reset changes nothing the
+ * branch does not show. Then HEAD's tree must hold a green run recorded before the branch moved there. Read newest
  * first over the runs on that tree: a red run decides; a green whole run answers, also one made after the move (it
  * tests the whole tree, whatever the branch held: `late` says so, as it says a reflog that cannot date the move); a
  * green fast run answers only when it started (a skip line: the run it rests on, by its end) in a second before the
@@ -167,34 +171,40 @@ export function movedAt(cwd, head) {
  * red: a narrower green does not answer for a wider red. A fast run after the move chose its tests against the landed
  * commit, whatever base it wrote. The reflog counts whole seconds, so a run started in the move's own second counts as
  * after it: a quick run chained right after the move is refused, and so is a run that started and ended within the
- * second before a move chained to it. The task's worktree is a linked one, never the main checkout nor the work tree
- * the landing is written in, whose HEAD is HEAD itself. With no test command set nothing can be recorded: unchecked,
- * and nothing else is read.
- * @param {string} cwd the repository's top @param {any} config @param {string | null} worktree the task's, as the journal holds it
+ * second before a move chained to it. With no test command set nothing can be recorded: unchecked, and nothing else
+ * is read.
+ * @param {string} cwd the repository's top @param {any} config
+ * @param {{ id: string, worktree: string | null, branch: string | null, base: string | null, landed: { id: string, head: string }[] }} task
+ *   as the journal holds it; `landed`: the HEAD each earlier landing of another task recorded
  * @returns {{ ok: true, late?: string } | { unchecked: string } | { refused: string }}
  */
-export function landingRecord(cwd, config, worktree) {
+export function landingRecord(cwd, config, task) {
   if (typeof config.commands.fastTest !== "string" && typeof config.commands.wholeTest !== "string") return { unchecked: "commands.fastTest and commands.wholeTest name no command" };
   const head = gitMaybe(["rev-parse", "--verify", "-q", "HEAD^{commit}"], { cwd, absent: [1] });
   if (!head) return { refused: "HEAD names no commit" };
-  // The task in HEAD: its worktree's HEAD, read from this repository's worktree list (no git runs in that folder).
-  if (!worktree) return { refused: "the journal names no worktree for the task: `--worktree <path>` names it, before the worktree goes" };
-  const want = worktreePath(cwd, worktree);
-  /** @type {string | null} */
-  let taskHead = null;
-  const blocks = git(["worktree", "list", "--porcelain", "-z"], { cwd }).split("\0\0");
-  for (const [i, block] of blocks.entries()) {
-    const fields = block.split("\0");
-    const path = fields.find((f) => f.startsWith("worktree "))?.slice(9);
-    if (path === undefined || realOrSelf(path) !== want) continue;
-    // The first entry is the main checkout: its HEAD is HEAD, so it would hold any task.
-    if (i === 0) return { refused: `${worktree} is the main checkout, not the task's worktree: the landing is written before the task's worktree goes` };
-    // So is the linked worktree the landing is written in.
-    if (want === realOrSelf(cwd)) return { refused: `${worktree} is the work tree the landing is written in, not the task's worktree: the landing is written before the task's worktree goes` };
-    taskHead = fields.find((f) => f.startsWith("HEAD "))?.slice(5) ?? null;
+  if (!task.worktree) return { refused: "the journal names no worktree for the task: `--worktree <path>` names it when the worktree is made" };
+  if (!task.branch || !task.base) return { refused: `the journal names ${task.worktree} with no branch (a journal written before branches were recorded): \`ennyn journal task ${task.id} --worktree ${task.worktree}\` names it again, which records its branch (also after the main branch moved), and then \`ennyn journal task ${task.id} --step landed\`` };
+  const name = task.branch.replace(/^refs\/heads\//, "");
+  const tip = gitMaybe(["rev-parse", "--verify", "-q", `${task.branch}^{commit}`], { cwd, absent: [1] });
+  if (!tip) return { refused: `the task's branch ${name} is gone: the landing reads the branch, written before it is deleted` };
+  const own = `the task's branch ${name} at ${tip.slice(0, 10)}`;
+  /** Whether `a` is in `b`'s history; a commit git cannot read refuses, never reads as no. @param {string} a @param {string} b */
+  const holds = (a, b) => {
+    const s = gitRun(["merge-base", "--is-ancestor", a, b], { cwd }).status;
+    return s === 0 || s === 1 ? s === 0 : null;
+  };
+  const inHead = holds(tip, head);
+  if (inHead === null) return { refused: `${own} cannot be read against HEAD ${head.slice(0, 10)}` };
+  if (!inHead) return { refused: `${own} is not in HEAD ${head.slice(0, 10)}: the main branch has not moved to the task` };
+  const since = holds(tip, task.base);
+  // A task whose branch holds no commit of its own (an audit, a measurement, a branch reset onto main) is never
+  // written landed, whatever moved main last: nothing of it is in main to land.
+  const none = `; a task with no commit of its own is not written landed: it stays at its step, and the cycle's report names it as closed with no commit`;
+  if (since !== false) return { refused: since === null ? `${own} cannot be read against the commit it was named on, ${task.base.slice(0, 10)}` : `${own} holds no commit since its worktree was named (on ${task.base.slice(0, 10)}): HEAD holds none of the task's work${none}` };
+  for (const o of task.landed) {
+    const earlier = holds(tip, o.head);
+    if (earlier !== false) return { refused: earlier === null ? `${own} cannot be read against task ${o.id}'s landing, ${o.head.slice(0, 10)}` : `${own} is in ${o.head.slice(0, 10)}, which task ${o.id} landed: HEAD holds none of this task's work since; one task lands per move of the main branch${none}` };
   }
-  if (!taskHead) return { refused: `${worktree} is no worktree of this repository: the landing is written before the task's worktree goes` };
-  if (!within(cwd, taskHead, head)) return { refused: `the task's worktree HEAD ${taskHead.slice(0, 10)} is not in HEAD ${head.slice(0, 10)}: the main branch has not moved to the task` };
   const tree = git(["rev-parse", `${head}^{tree}`], { cwd });
   const at = `the tree ${tree.slice(0, 12)} (HEAD ${head.slice(0, 10)})`;
   const movedSecond = movedAt(cwd, head);
@@ -238,15 +248,21 @@ export function landingRecord(cwd, config, worktree) {
 export const worktreePath = (cwd, p) => realOrSelf(resolve(cwd, p));
 
 /**
- * The repository's worktrees by real path (worktreePath), the main checkout first.
+ * The repository's worktrees, the main checkout first: each one's real path (worktreePath), its HEAD and its branch
+ * (`refs/heads/<name>`; null when detached), read from `git worktree list` at `cwd`, no git run in those folders.
  * @param {string} cwd
+ * @returns {{ path: string, head: string | null, branch: string | null }[]}
  */
-export function worktreePaths(cwd) {
+export function worktreeEntries(cwd) {
   return git(["worktree", "list", "--porcelain", "-z"], { cwd })
     .split("\0\0")
-    .map((block) => block.split("\0").find((f) => f.startsWith("worktree "))?.slice(9))
-    .filter((p) => p !== undefined)
-    .map((p) => realOrSelf(p));
+    .map((block) => block.split("\0"))
+    .flatMap((fields) => {
+      const path = fields.find((f) => f.startsWith("worktree "))?.slice(9);
+      if (path === undefined) return [];
+      const field = (/** @type {string} */ k) => fields.find((f) => f.startsWith(k))?.slice(k.length) ?? null;
+      return [{ path: realOrSelf(path), head: field("HEAD "), branch: field("branch ") }];
+    });
 }
 
 /** @param {string} p */
