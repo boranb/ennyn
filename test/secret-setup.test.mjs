@@ -244,6 +244,23 @@ test("secret setup: transcripts git tracks or would add under the config folder 
   assert.equal(setupOf(q).configFolder.top, null);
 });
 
+test("secret setup: a git that cannot list the config folder, and a user's settings file over 2 MB, are unmeasured and said so, never none", () => {
+  // The folder lies in a work tree whose index git cannot read: rev-parse finds the top, ls-files exits 128.
+  const p = place();
+  git(["init", "-q"], { cwd: p.home });
+  put(p.home, { ".claude/projects/x/s.jsonl": "{}\n", ".git/index": "not an index" });
+  const c = setupOf(p).configFolder;
+  assert.deepEqual([c.top, c.tracked, c.untracked], [p.home, 0, 0]);
+  assert.match(String(c.error), /index/);
+  assert.ok(lines(p).some((l) => l.key === "doctor.agentConfigUnmeasured" && l.vars.error === c.error));
+  // Claude Code skips a settings file over 2 MB: the user's is named with its size, and the mode is not claimed.
+  const big = place();
+  const user = join(big.home, ".claude", "settings.json");
+  writeFileSync(user, `{}${" ".repeat(2 * 1024 * 1024 - 1)}`);
+  const s = setupOf(big);
+  assert.deepEqual([s.mode, s.unmeasured], ["unmeasured", [`${user} could not be read: over 2 MB`]]);
+});
+
 test("secret setup: a literal token in .mcp.json is named by its line and kind, never by its value", () => {
   const p = place();
   const token = `ghp_${"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"}`;
