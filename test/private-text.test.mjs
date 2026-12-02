@@ -9,7 +9,7 @@ import { git } from "../plugin/core/git.mjs";
 import { loadConfig } from "../plugin/core/config.mjs";
 import { LOOSENING_LINE, gateKeyKind, loosenedKeys } from "../plugin/checks/loosening.mjs";
 import { installHook } from "../plugin/setup/hook.mjs";
-import { addressHits, closedSource, conversationHits, digest, foldCase, homeHits, lineHits, literalEntry, literalHits, newLines, parseLiterals, privateErrors, sourceHits, textRules } from "../plugin/checks/private-text.mjs";
+import { addressHits, closedSource, conversationHits, digest, foldCase, homeHits, lineHits, literalEntry, literalHits, newLines, parseLiterals, privateErrors, privateShown, sourceHits, textRules } from "../plugin/checks/private-text.mjs";
 
 // Every fixture that a rule refuses is built from parts at run time, as test/hygiene.test.mjs builds its own: this
 // file holds no word, path, address or shape the gate refuses, so a commit that changes it passes the gate.
@@ -70,9 +70,60 @@ test("private text: the list's file reads only whole entries; a word to add is o
   assert.equal(literalEntry("ABC", true), `folded 3 ${digest("abc")}`);
 });
 
+test("private text: a listed word after a string's escape or joined into an identifier is found; a longer word is still not", () => {
+  // Audit 73: `"a\nName"` in a JSON or JS string, and `nameServer`, `myNamePath`, `NAMEConfig`, `name2` in code.
+  const low = NAME.toLowerCase();
+  for (const s of [`"a\\n${NAME}"`, `"\\t${low} x"`, `x\\r\\n${NAME}`, `const ${low}Server = 1`, `my${NAME}Path`, `${NAME.toUpperCase()}Config`, `${low}2`, `v2${low}`, `"\\n${low}Server"`, `x_my${NAME}`]) {
+    assert.equal(literalHits(s, list).length, 1, s);
+  }
+  // At the place of the word: the escape is not in the span, nor the identifier's other piece.
+  for (const w of [NAME, low]) {
+    const at = literalHits(`"a\\n${w}"`, list)[0];
+    assert.deepEqual([at.at, at.end], [4, 4 + NAME.length], w);
+  }
+  const twice = literalHits(`x \\n${low}_v2${low}`, list).map((h) => [h.at, h.end]);
+  assert.deepEqual(twice, [[4, 4 + NAME.length], [16, 16 + NAME.length]], "each place the word stands, once");
+  const piece = literalHits(`my${NAME}Path`, list)[0];
+  assert.deepEqual([piece.at, piece.end], [2, 2 + NAME.length]);
+  for (const s of [`${NAME}es`, `un${low}`, `\\q${low}`, `${low}s2`, "moorle"]) assert.deepEqual(literalHits(s, list), [], s);
+  const exact = parseLiterals(literalEntry(NAME, false) ?? "");
+  assert.equal(literalHits(`my${NAME}Path`, exact).length, 1);
+  assert.deepEqual(literalHits(`${low}Server`, exact), [], "an exact word in another case stays apart in an identifier too");
+});
+
+test("private text: a name shown in a refusal keeps no place of a listed word, written twice in one word too", () => {
+  // Audit 73: one hit a candidate cut the first of `name-name` and showed the second.
+  const rules = { ...ALL, addresses: null };
+  // Review round 1: the same text where no hit stands (`<word>s`, `<word>board`) is cut too, in any case.
+  const low = NAME.toLowerCase();
+  for (const p of [`docs/${NAME}-${low}.md`, `${NAME}.${NAME}/x.md`, `a/${NAME}_notes_${NAME}.md`, `a/${NAME}/${NAME}.md`, `src/my${NAME}Path${NAME}.js`, `src/${NAME}s/${NAME}.md`, `docs/${low}board-${NAME}.md`, `a/${NAME}x/${NAME}2.md`, `a/${NAME}/un${low}`]) {
+    const shownName = privateShown(p, rules);
+    assert.ok(!foldCase(shownName).includes(foldCase(NAME)), `${p}: ${shownName}`);
+    assert.ok(shownName.includes("…"), p);
+  }
+  // Only the hit's text is cut, overlapping spans as one: the rest of the name stays readable.
+  assert.equal(privateShown(`src/${NAME}s/${low}.md`, rules), "src/…s/….md");
+  assert.equal(privateShown(`docs/plain/notes.md`, rules), "docs/plain/notes.md");
+  assert.equal(privateShown(`${"/" + "Users/"}${NAME}/a.md`, rules), "…/a.md", "a home path and the word in it, one cut");
+});
+
+test("private text: a listed word with a join of its own is found inside an identifier; its pieces alone are not it", () => {
+  // Review round 1: runs of adjacent pieces, for a listed word holding a digit or an inner capital.
+  const digit = "zor" + "kel42";
+  const capital = "Quan" + "Tiller";
+  const both = parseLiterals([literalEntry(digit, true), literalEntry(capital, false)].join("\n"));
+  for (const s of [`const ${digit}Config = 1`, `get${"Z" + digit.slice(1)}Path`, `use${capital}Hook`, `x_my${capital}2`, `${digit}_path`, `${capital}`]) assert.equal(literalHits(s, both).length, 1, s);
+  for (const s of [`zor${"kel4"}Config`, `use${"Quan"}Hook${"Tiller"}`, `use${capital.toLowerCase()}Hook`, `${digit}3Config`, "quanTill" + "erX"]) assert.deepEqual(literalHits(s, both), [], s);
+  const at = literalHits(`get${"Z" + digit.slice(1)}Path`, both)[0];
+  assert.deepEqual([at.at, at.end], [3, 3 + digit.length]);
+});
+
 test("private text: a home path in its usual forms; other absolute paths and a tilde are not one", () => {
   for (const s of [HOME, `file://${HOME}/x`, `cd /` + `home/dev/app`, HOME_WIN, "C:" + "\\\\" + "Users" + "\\\\" + "dev"]) assert.equal(homeHits(s).length, 1, s);
   assert.deepEqual(homeHits("tmpdir() and /opt/tool and ~/notes and /usr/local and /Users alone"), []);
+  // After a string's escape, as the address rule reads one (audit 73); a word or a mark before it is still no start.
+  for (const s of [`"a\\n${HOME}/x"`, `"\\t${HOME}"`, `x\\r\\n${HOME_WIN}`]) assert.equal(homeHits(s).length, 1, s);
+  for (const s of [`a${HOME}`, `x\\q${HOME}`, `.${HOME}`, `in${HOME}`]) assert.deepEqual(homeHits(s), [], s);
 });
 
 test("private text: an address outside the list is refused; reserved names, the list, a URL's user and scp's form are not", () => {

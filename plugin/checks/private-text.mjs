@@ -13,7 +13,8 @@
  * fresh machine gets its own list, by hand. With `listExpected` on, such a clone is said on every commit and by doctor
  * (listMissing), never refused.
  * Words are matched as test/hygiene.test.mjs matches them (it imports literalHits): each word whole, in its parts
- * (`name.md`, `name-server`, `NAME_HOME`) and in its ASCII runs, exactly or in lower case.
+ * (`name.md`, `name-server`, `NAME_HOME`), in an identifier's pieces (`nameServer`, `name2`), in its ASCII runs and
+ * after a string's escape (`"a\nname"`), exactly or in lower case.
  *
  * The conversation shapes and the address exemptions are measured: the history kept from before the rewrite, every
  * added line, file name and message of its 348 commits, against the full read's findings and the rewrite's tables
@@ -40,8 +41,11 @@ import { masked } from "./secrets.mjs";
  */
 const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*/gu;
 
-/** A home directory: /Users/<name> or /home/<name>, C:\Users\ with any number of backslashes (prose, a JS string, JSON in a string). */
-export const HOME_PATH = /(?<![\w.-])(\/(?:Users|home)\/[^\s/\\"'`<>]+|[A-Za-z]:\\+Users\\+[^\s\\"']+)/gu;
+/**
+ * A home directory: /Users/<name> or /home/<name>, C:\Users\ with any number of backslashes (prose, a JS string, JSON in
+ * a string); at a word's start, or after a string's escape written as two characters (`"a\n/Users/<name>"`), as ADDRESS.
+ */
+export const HOME_PATH = /(?:(?<=\\[nrt])|(?<![\w.-]))(\/(?:Users|home)\/[^\s/\\"'`<>]+|[A-Za-z]:\\+Users\\+[^\s\\"']+)/gu;
 
 /** @param {string} s */
 export const digest = (s) => createHash("sha256").update(s).digest("hex");
@@ -56,9 +60,21 @@ export const digest = (s) => createHash("sha256").update(s).digest("hex");
 export const foldCase = (s) => s.normalize("NFC").replace(/[Iıİ]/g, "i").toLowerCase().replace(/i\u0307/g, "i");
 
 /**
- * The listed words a text holds: each word whole, in its parts and in its ASCII runs (a Turkish suffix written
- * without its apostrophe), composed (NFC), compared as written with `exact` and folded (foldCase) with `folded`. One
- * hit a candidate.
+ * Where an identifier joins two words: a lower-case letter then a capital (`nameServer`), a run of capitals then a
+ * capitalised word (`NAMEConfig`), a letter beside a digit (`name2`, `v2name`). Each side one character, so a long run
+ * of combining marks costs no rescan; a mark counts as the letter it sits on.
+ */
+const JOINS = /(?<=[\p{Ll}\p{M}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=[\p{L}\p{M}])(?=\p{N})|(?<=\p{N})(?=\p{L})/gu;
+const JOINABLE = /\p{N}|.\p{Lu}/su;
+/** The most pieces, and characters, a run of an identifier's pieces is read as one word in. */
+const RUN_PIECES = 6;
+const RUN_CHARS = 64;
+
+/**
+ * The listed words a text holds: each word whole, in its parts, in an identifier's pieces (JOINS) and in its ASCII
+ * runs (a Turkish suffix written without its apostrophe), composed (NFC), compared as written with `exact` and folded
+ * (foldCase) with `folded`. A word after a string's escape written as two characters (`"a\nName"`) is read without the
+ * escape's letter too, as ADDRESS reads one. One hit for each place a candidate stands.
  * @param {string} text @param {Literals} list
  * @returns {Hit[]}
  */
@@ -66,18 +82,39 @@ export function literalHits(text, list) {
   /** @type {Hit[]} */
   const out = [];
   for (const m of text.matchAll(WORD)) {
-    const word = m[0].replace(/[._-]+$/, "");
-    /** Each candidate once, where it first stands in the word. @type {Map<string, number>} */
-    const at = new Map([[word, 0]]);
-    for (const p of word.matchAll(/[^._-]+/g)) {
-      if (!at.has(p[0])) at.set(p[0], p.index);
-      for (const r of p[0].matchAll(/[A-Za-z0-9]+/g)) if (!at.has(r[0])) at.set(r[0], p.index + r.index);
+    const whole = m[0].replace(/[._-]+$/, "");
+    /**
+     * Each candidate hashed once, with every place it stands in the word: a word written twice in one (`name-name`)
+     * is two hits, so a name shown with its hits cut keeps neither. @type {Map<string, Set<number>>}
+     */
+    const at = new Map();
+    const add = (/** @type {string} */ w, /** @type {number} */ i) => at.set(w, (at.get(w) ?? new Set()).add(i));
+    // The word as written, and after an escape's letter (`\n`, `\r`, `\t`), the word without it.
+    const escaped = m.index > 0 && text[m.index - 1] === "\\" && /^[nrt]./su.test(whole);
+    for (const from of escaped ? [0, 1] : [0]) {
+      const word = whole.slice(from);
+      add(word, from);
+      for (const p of word.matchAll(/[^._-]+/g)) {
+        const base = from + p.index;
+        add(p[0], base);
+        // A join needs a digit, or a capital past the first letter: most parts hold neither, and skip the search.
+        const cuts = [0, ...(JOINABLE.test(p[0]) ? [...p[0].matchAll(JOINS)].map((j) => /** @type {number} */ (j.index)) : []), p[0].length];
+        // Each run of adjacent pieces, a listed word with a join of its own too (`name42` in `name42Config`), up to
+        // RUN_PIECES pieces and RUN_CHARS characters from each start: linear in the part.
+        for (let a = 0; cuts.length > 2 && a < cuts.length - 1; a++) {
+          for (let b = a + 1; b < cuts.length && b - a <= RUN_PIECES && cuts[b] - cuts[a] <= RUN_CHARS; b++) {
+            if (a > 0 || b < cuts.length - 1) add(p[0].slice(cuts[a], cuts[b]), base + cuts[a]);
+          }
+        }
+        for (const r of p[0].matchAll(/[A-Za-z0-9]+/g)) add(r[0], base + r.index);
+      }
     }
-    for (const [w, i] of at) {
+    for (const [w, places] of at) {
       const nfc = w.normalize("NFC");
       const low = foldCase(w);
       if (list.lengths && !list.lengths.has(nfc.length) && !list.lengths.has(low.length)) continue;
-      if (list.exact.has(digest(nfc)) || list.folded.has(digest(low))) out.push({ rule: "literal", at: m.index + i, end: m.index + i + w.length, length: w.length });
+      if (!list.exact.has(digest(nfc)) && !list.folded.has(digest(low))) continue;
+      for (const i of [...places].sort((a, b) => a - b)) out.push({ rule: "literal", at: m.index + i, end: m.index + i + w.length, length: w.length });
     }
   }
   return out;
@@ -450,10 +487,29 @@ export function newLines(added, heads) {
 /** A name as the gate's lines show it: every span a rule matches cut. @param {string} path @param {TextRules} rules */
 export const privateShown = (path, rules) => cutShown(path, lineHits(path, rules));
 
-/** A text with every span cut, shown as a name: what a hit matched is never printed. @param {string} text @param {Hit[]} hits */
+/**
+ * A text with every span cut, shown as a name: what a hit matched is never printed, neither where it hit nor at any
+ * other place the same text stands, compared folded (foldCase): `<word>s/<word>.md` hits only the second, and the
+ * first is cut too. Overlapping spans are cut as one.
+ * @param {string} text @param {Hit[]} hits
+ */
 const cutShown = (text, hits) => {
+  /** @type {[number, number][]} */
+  const spans = hits.map((h) => [h.at, h.end]);
+  for (const h of hits) {
+    const n = h.end - h.at;
+    const matched = foldCase(text.slice(h.at, h.end));
+    for (let i = 0; n > 0 && i + n <= text.length; i++) if (i !== h.at && foldCase(text.slice(i, i + n)) === matched) spans.push([i, i + n]);
+  }
+  /** @type {[number, number][]} */
+  const merged = [];
+  for (const [a, b] of spans.sort((x, y) => x[0] - y[0])) {
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
   let out = text;
-  for (const h of [...hits].sort((a, b) => b.at - a.at)) out = `${out.slice(0, h.at)}…${out.slice(h.end)}`;
+  for (const [a, b] of merged.reverse()) out = `${out.slice(0, a)}…${out.slice(b)}`;
   return shown(masked(out), { name: true }).text;
 };
 

@@ -47,8 +47,9 @@ export function namesOf(root) {
 
 /**
  * Denied names and home paths in a text, as the commit-msg hook's private-text gate reads them (checks/private-text.mjs):
- * each word whole, in its parts (name.md, name-server, NAME_HOME) and its ASCII runs (a Turkish suffix written without
- * the apostrophe), as written for an exact entry and in lower case for a folded one; a home directory, /Users/<name> or
+ * each word whole, in its parts (name.md, name-server, NAME_HOME), an identifier's pieces (nameServer, name2), after a
+ * string's escape, and its ASCII runs (a Turkish suffix written without the apostrophe), as written for an exact entry
+ * and in lower case for a folded one; a home directory, /Users/<name> or
  * /home/<name>, C:\Users\ with any number of backslashes (prose, a JS string, JSON in a string).
  * @param {string} text @param {import("../plugin/checks/private-text.mjs").Literals} [list] the names, the controls by default
  */
