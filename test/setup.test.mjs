@@ -3445,8 +3445,7 @@ test("push.mode after-closing: doctor says when the sandbox is on and the push g
   const sandboxSsh = ["warn", "doctor.pushModeSandboxSsh", { remote: ["origin"] }];
   // init's block in the team's file, an ssh:// URL and scp's form: said.
   for (const url of ["ssh://git@h.test/o/r.git", "git@h.test:o/r.git"]) assert.deepEqual(await sandboxPush(url, { ".claude/settings.json": block }).said(), [after, sandboxSsh], url);
-  // The same over HTTPS, or the sandbox off: nothing.
-  assert.deepEqual(await sandboxPush("https://h.test/o/r.git", { ".claude/settings.json": block }).said(), [after]);
+  // The sandbox off: nothing.
   assert.deepEqual(await sandboxPush("git@h.test:o/r.git", { ".claude/settings.json": JSON.stringify({ sandbox: { enabled: false } }) }).said(), [after]);
   assert.deepEqual(await sandboxPush("git@h.test:o/r.git").said(), [after]);
   // Turned on in this person's file, or in the user's own: said, as the agent mode line reads the sandbox.
@@ -3484,11 +3483,107 @@ test("push.mode after-closing: a push URL git does not give, or a sandbox readin
   items.length = 0;
   sandboxPushReport(r.dir, {}, "main", add, { setup: () => { throw new Error("settings gone"); } });
   assert.deepEqual(items, [["unmeasured", "doctor.pushModeSandboxUnread", { error: "settings gone" }]]);
-  // Not over SSH: the sandbox is not read at all.
+  // Over HTTPS the sandbox is read too.
   const https = sandboxPush("https://h.test/o/r.git").r;
   items.length = 0;
   sandboxPushReport(https.dir, {}, "main", add, { setup: () => { throw new Error("read"); } });
-  assert.deepEqual(items, []);
+  assert.deepEqual(items, [["unmeasured", "doctor.pushModeSandboxUnread", { error: "read" }]]);
+  // A URL that does not parse: unmeasured, before the settings.
+  const bad = sandboxPush("https://h.test:99999/o/r.git").r;
+  items.length = 0;
+  sandboxPushReport(bad.dir, {}, "main", add, { setup: () => { throw new Error("not reached"); } });
+  assert.deepEqual(items.map(([level, key]) => [level, key]), [["unmeasured", "doctor.pushModeSandboxUnread"]]);
+  assert.doesNotMatch(String(/** @type {any} */ (items[0][2]).error), /not reached/);
+  // Neither SSH nor HTTP(S) (git://, a local path, a remote helper): the sandbox is not read at all.
+  for (const url of ["git://h.test/o/r", "/abs/path", "foo::bar"]) {
+    const other = sandboxPush(url).r;
+    items.length = 0;
+    sandboxPushReport(other.dir, {}, "main", add, { setup: () => { throw new Error("read"); } });
+    assert.deepEqual(items, [], url);
+  }
+});
+
+/**
+ * Sandbox network entries and host:port pairs, with whether Claude Code 2.1.332 lets the host through without asking,
+ * read in its binary (m_e, hVe and the proxy's filter) (not by a test: no record).
+ */
+const HOSTS = {
+  covered: [
+    [["h.test"], "h.test", 443], [["H.Test"], "h.test", 443], [["h.test:443"], "h.test", 443], [["*.h.test"], "a.h.test", 443],
+    [["*.h.test"], "a.b.h.test", 80], [["*.h.test:8443"], "a.h.test", 8443], [["[::1]"], "[::1]", 443], [["[::1]:443"], "[::1]", 443],
+    [["x.test", "h.test"], "h.test", 443],
+  ],
+  asked: [
+    [[], "h.test", 443], [["x.test"], "h.test", 443], [["h.test:80"], "h.test", 443], [["*.h.test"], "h.test", 443], [["*"], "h.test", 443],
+    [["*:443"], "h.test", 443], [["*.0.1"], "10.0.0.1", 443], [["*.1]"], "[::1]", 443], [["h.tes"], "h.test", 443], [["xh.test"], "h.test", 443],
+    [["*.xh.test"], "h.test", 443], [["[::1]:80"], "[::1]", 443], [["h.test:99999"], "h.test", 99999], [["h.test:99999"], "h.test", 443], [["h.test:0"], "h.test", 0],
+  ],
+};
+
+test("push.mode after-closing: hostCovered matches a sandbox network entry as Claude Code does", async () => {
+  const { hostCovered } = await import("../plugin/setup/doctor.mjs");
+  for (const [allowed, host, port] of HOSTS.covered) assert.equal(hostCovered({ allowed: /** @type {string[]} */ (allowed), denied: [] }, /** @type {string} */ (host), /** @type {number} */ (port)), true, JSON.stringify([allowed, host, port]));
+  for (const [allowed, host, port] of HOSTS.asked) assert.equal(hostCovered({ allowed: /** @type {string[]} */ (allowed), denied: [] }, /** @type {string} */ (host), /** @type {number} */ (port)), false, JSON.stringify([allowed, host, port]));
+  // A deny entry wins over an allow entry, `*` included; one that does not match leaves the host allowed.
+  for (const denied of [["h.test"], ["*"], ["*:443"], ["*.test"], ["H.TEST:443"]]) assert.equal(hostCovered({ allowed: ["h.test"], denied }, "h.test", 443), false, denied[0]);
+  for (const denied of [["x.test"], ["h.test:22"], ["*:22"], ["*.h.test"]]) assert.equal(hostCovered({ allowed: ["h.test"], denied }, "h.test", 443), true, denied[0]);
+});
+
+test("push.mode after-closing: doctor says when the sandbox is on and the push goes over HTTP(S) to a host its lists do not let through", async () => {
+  const { noBypassBlock } = await import("../plugin/setup/secret-setup.mjs");
+  const blockFor = (/** @type {string[]} */ hosts) => JSON.stringify(noBypassBlock({ worktrees: null, hosts, vars: [] }));
+  const after = ["ok", "doctor.pushModeAfter", {}];
+  const host = (/** @type {string} */ h) => ["warn", "doctor.pushModeSandboxHost", { remote: ["origin"], host: [h] }];
+  // init's block without the host: said, for https, http and a scheme in capitals, the host as URL gives it (no user, no token, no port).
+  for (const url of ["https://h.test/o/r.git", "http://h.test/o/r", "HTTPS://H.Test/o/r", "https://u:secret@h.test:8443/o/r"]) {
+    const said = await sandboxPush(url, { ".claude/settings.json": blockFor(["registry.npmjs.org"]) }).said();
+    assert.deepEqual(said, [after, host("h.test")], url);
+    assert.doesNotMatch(JSON.stringify(said), /secret|u:|8443/);
+  }
+  // With the host in the block, by name, by wildcard or with the right port: nothing.
+  for (const [url, hosts] of [["https://h.test/o/r.git", ["h.test"]], ["https://a.h.test/o/r", ["*.h.test"]], ["https://h.test:8443/o/r", ["h.test:8443"]], ["http://h.test/o/r", ["h.test:80"]]]) {
+    assert.deepEqual(await sandboxPush(/** @type {string} */ (url), { ".claude/settings.json": blockFor(/** @type {string[]} */ (hosts)) }).said(), [after], String(url));
+  }
+  // The wrong port: said.
+  assert.deepEqual(await sandboxPush("https://h.test/o/r", { ".claude/settings.json": blockFor(["h.test:80"]) }).said(), [after, host("h.test")]);
+  // The sandbox off, or no settings: nothing.
+  assert.deepEqual(await sandboxPush("https://h.test/o/r", { ".claude/settings.json": JSON.stringify({ sandbox: { enabled: false } }) }).said(), [after]);
+  assert.deepEqual(await sandboxPush("https://h.test/o/r").said(), [after]);
+  // Lists merge across the files: the host in this person's file, or the user's, with the sandbox on in the team's.
+  const local = sandboxPush("https://h.test/o/r", { ".claude/settings.json": blockFor([]) });
+  put(local.r.dir, { ".claude/settings.local.json": JSON.stringify({ sandbox: { network: { allowedDomains: ["h.test"] } } }) });
+  assert.deepEqual(await local.said(), [after]);
+  const user = sandboxPush("https://h.test/o/r", { ".claude/settings.json": blockFor([]) });
+  writeFileSync(join(user.home, ".claude", "settings.json"), JSON.stringify({ sandbox: { network: { allowedDomains: ["h.test"] } } }));
+  assert.deepEqual(await user.said(), [after]);
+  // A WebFetch(domain:…) allow rule lets the host through as an entry does; a deny entry or WebFetch deny rule in any file refuses it.
+  assert.deepEqual(await sandboxPush("https://h.test/o/r", { ".claude/settings.json": JSON.stringify({ sandbox: { enabled: true }, permissions: { allow: ["WebFetch(domain:h.test)"] } }) }).said(), [after]);
+  assert.deepEqual(await sandboxPush("https://h.test/o/r", { ".claude/settings.json": JSON.stringify({ sandbox: { enabled: true }, permissions: { allow: ["WebFetch(h.test)", "Bash(domain:h.test)", 5] } }) }).said(), [after, host("h.test")]);
+  const denied = sandboxPush("https://h.test/o/r", { ".claude/settings.json": blockFor(["h.test"]) });
+  put(denied.r.dir, { ".claude/settings.local.json": JSON.stringify({ sandbox: { network: { deniedDomains: ["h.test"] } } }) });
+  assert.deepEqual(await denied.said(), [after, host("h.test")]);
+  // An entry that is no string is left out (deniedDomains is a key the file check does not read).
+  put(denied.r.dir, { ".claude/settings.local.json": JSON.stringify({ sandbox: { network: { deniedDomains: [5, null, "x.test"] } } }) });
+  assert.deepEqual(await denied.said(), [after]);
+  const deniedRule = sandboxPush("https://h.test/o/r", { ".claude/settings.json": blockFor(["h.test"]) });
+  writeFileSync(join(deniedRule.home, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["WebFetch(domain:h.test)"] } }));
+  assert.deepEqual(await deniedRule.said(), [after, host("h.test")]);
+  // strictAllowlist in the user's file leaves the project files' entries and rules out; in a project file it is ignored.
+  const strict = sandboxPush("https://h.test/o/r", { ".claude/settings.json": JSON.stringify({ sandbox: { enabled: true, network: { allowedDomains: ["h.test"] } }, permissions: { allow: ["WebFetch(domain:h.test)"] } }) });
+  writeFileSync(join(strict.home, ".claude", "settings.json"), JSON.stringify({ sandbox: { network: { strictAllowlist: false } } }));
+  assert.deepEqual(await strict.said(), [after]);
+  writeFileSync(join(strict.home, ".claude", "settings.json"), JSON.stringify({ sandbox: { network: { strictAllowlist: true } } }));
+  assert.deepEqual(await strict.said(), [after, host("h.test")]);
+  writeFileSync(join(strict.home, ".claude", "settings.json"), JSON.stringify({ sandbox: { network: { strictAllowlist: true, allowedDomains: ["h.test"] } } }));
+  assert.deepEqual(await strict.said(), [after]);
+  const strictHere = sandboxPush("https://h.test/o/r", { ".claude/settings.json": JSON.stringify({ sandbox: { enabled: true, network: { allowedDomains: ["h.test"], strictAllowlist: true } } }) });
+  assert.deepEqual(await strictHere.said(), [after]);
+  // A settings file not read whole, none read turning the sandbox on: unmeasured, as over SSH.
+  const unread = sandboxPush("https://h.test/o/r");
+  put(unread.r.dir, { ".claude/settings.local.json": "{ not json" });
+  assert.deepEqual(await unread.said(), [after, ["unmeasured", "doctor.pushModeSandboxUnread", { error: ".claude/settings.local.json" }]]);
+  // The line says why the closing asks, and what to change.
+  assert.match(tShown("doctor.pushModeSandboxHost", { remote: ["origin"], host: ["h.test"] }, "en"), /^push\.mode is after-closing, the settings turn the sandbox on and origin pushes over HTTP\(S\) to h\.test, .* Claude Code asks before a sandboxed command reaches such a host .*: the closing's own push waits for a person or fails, so the closing asks, as in ask\. Add h\.test to sandbox\.network\.allowedDomains, or set push\.mode back to ask$/);
 });
 
 test("push.mode after-closing: a settings file outside the project that cannot be read, or gives no rule, is unmeasured, never read as none", async () => {

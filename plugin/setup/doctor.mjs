@@ -305,14 +305,19 @@ function pushRuleScopes(pf, add, { env = process.env, managed = managedDir() }) 
 
 /**
  * Under after-closing, with the closing's push otherwise its own (closingPush ok): whether that bare push meets the
- * sandbox over SSH. A sandboxed push over SSH fails (init's block denies ~/.ssh to sandboxed commands), and Claude
+ * sandbox. A sandboxed push over SSH fails (init's block denies ~/.ssh to sandboxed commands), and Claude
  * Code 2.1.332 has the model retry it outside the sandbox through the permission gate, which asks unless a rule allows
  * it, read in its binary (not by a test: no record): the closing's push waits for a person, so the closing asks.
+ * A push over HTTP(S) goes through the sandbox's proxy, and Claude Code 2.1.332, read in its binary (not by a test: no
+ * record), lets a host through without asking only when an allowedDomains entry or a WebFetch(domain:…) allow rule
+ * covers it and no deny entry does (hostCovered); any other host it asks about, in every mode but bypassPermissions
+ * (allowed), auto (a classifier decides) and dontAsk (refused), or refuses under strictAllowlist: warned for too.
  * The sandbox is read as the agent mode line reads it (secretSetup: the project's two files and the user's); a URL
- * git does not give, or a settings file not read whole where none read turns the sandbox on, is unmeasured.
+ * git does not give or that does not parse, or a settings file not read whole where none read turns the sandbox on,
+ * is unmeasured.
  * @param {string} cwd @param {NodeJS.ProcessEnv} env @param {string} branch the branch closingPush read
  * @param {(level: DoctorItem["level"], key: string, vars?: DoctorItem["vars"]) => void} add
- * @param {{ setup?: () => { mode: string, sandbox: { enabled: boolean }, drops: string[], unread: string[], unmeasured: string[] } }} [readers] tests
+ * @param {{ setup?: () => { mode: string, sandbox: { enabled: boolean, network: { allowed: string[], denied: string[] } }, drops: string[], unread: string[], unmeasured: string[] } }} [readers] tests
  */
 export function sandboxPushReport(cwd, env, branch, add, readers = {}) {
   /** @type {string} */
@@ -325,7 +330,21 @@ export function sandboxPushReport(cwd, env, branch, add, readers = {}) {
   } catch (e) {
     return add("unmeasured", "doctor.pushModeSandboxUnread", { error: oneLine(e) });
   }
-  if (!sshUrl(url)) return;
+  const ssh = sshUrl(url);
+  // git takes the scheme in any case here (git-remote-https found on a case-insensitive disk, git 2.56.0 on macOS)
+  // (not by a test: no record).
+  const http = !ssh && /^https?:\/\//i.test(url);
+  if (!ssh && !http) return;
+  /** @type {{ host: string, port: number } | undefined} */
+  let target;
+  if (http) {
+    try {
+      const u = new URL(url);
+      target = { host: u.hostname, port: Number(u.port || (u.protocol === "https:" ? 443 : 80)) };
+    } catch (e) {
+      return add("unmeasured", "doctor.pushModeSandboxUnread", { error: oneLine(e) });
+    }
+  }
   /** @type {ReturnType<NonNullable<typeof readers.setup>>} */
   let s;
   try {
@@ -333,8 +352,33 @@ export function sandboxPushReport(cwd, env, branch, add, readers = {}) {
   } catch (e) {
     return add("unmeasured", "doctor.pushModeSandboxUnread", { error: oneLine(e) });
   }
-  if (s.sandbox.enabled) add("warn", "doctor.pushModeSandboxSsh", { remote: [remote] });
-  else if (s.mode === "unmeasured") add("unmeasured", "doctor.pushModeSandboxUnread", { error: [...s.drops, ...s.unread, ...s.unmeasured].join("; ") });
+  if (s.sandbox.enabled) {
+    if (!target) add("warn", "doctor.pushModeSandboxSsh", { remote: [remote] });
+    else if (!hostCovered(s.sandbox.network, target.host, target.port)) add("warn", "doctor.pushModeSandboxHost", { remote: [remote], host: [target.host] });
+  } else if (s.mode === "unmeasured") add("unmeasured", "doctor.pushModeSandboxUnread", { error: [...s.drops, ...s.unread, ...s.unmeasured].join("; ") });
+}
+
+/**
+ * Whether the sandbox lets a sandboxed command reach host:port without asking, as Claude Code 2.1.332 matches its
+ * lists, read in its binary (not by a test: no record): a deny entry that matches refuses it; else an allow entry
+ * that matches lets it through. An entry's last `:<1-65535>` is a port the connection must use (Claude Code reads
+ * none after a name with a colon and no brackets; no host URL gives holds one, so the two readings agree);
+ * `*.example.com` matches any name under example.com but not example.com itself, nor an IPv4 address (a bracketed IPv6
+ * one never ends in a dotted name); `*` matches every host (in the deny list only: Claude Code's validation refuses it as
+ * an allow entry); any other entry the whole name, in any case.
+ * @param {{ allowed: string[], denied: string[] }} lists @param {string} host lowercased, as URL gives it @param {number} port
+ */
+export function hostCovered({ allowed, denied }, host, port) {
+  const matches = (/** @type {string} */ entry) => {
+    const m = /^(.*):([1-9][0-9]{0,4})$/.exec(entry);
+    const withPort = m !== null && Number(m[2]) <= 65535;
+    if (withPort && Number(m[2]) !== port) return false;
+    const pattern = (withPort ? m[1] : entry).toLowerCase();
+    if (pattern === "*") return true;
+    if (pattern.startsWith("*.")) return host.endsWith(pattern.slice(1)) && !/^[0-9.]+$/.test(host);
+    return host === pattern;
+  };
+  return !denied.some(matches) && allowed.some((e) => !/^\*(:|$)/.test(e) && matches(e));
 }
 
 /**

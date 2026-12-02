@@ -140,6 +140,19 @@ export function secretSetup({ env = process.env, pf }) {
   const enabled = first(["sandbox", "enabled"]) === true;
   const failIfUnavailable = first(["sandbox", "failIfUnavailable"]) === true;
   const bypassOff = first(["permissions", "disableBypassPermissionsMode"]) === "disable";
+  // The sandbox's network lists as Claude Code 2.1.332 builds them, read in its binary (not by a test: no record):
+  // allowedDomains merged across the files with each WebFetch(domain:…) allow rule; with strictAllowlist true in the
+  // user's file (a project file's is ignored), the project files' entries are left out; deniedDomains and each
+  // WebFetch(domain:…) deny rule from every file.
+  const strict = read.some((f) => f.user && f.json.sandbox?.network?.strictAllowlist === true);
+  const domains = (/** @type {Record<string, any>} */ json, /** @type {"allowedDomains" | "deniedDomains"} */ key, /** @type {"allow" | "deny"} */ rules) => [
+    ...list(json.sandbox?.network?.[key]).filter((d) => typeof d === "string"),
+    ...list(json.permissions?.[rules]).flatMap((r) => /^WebFetch\(domain:(.+)\)$/s.exec(typeof r === "string" ? r : "")?.[1] ?? []),
+  ];
+  const network = {
+    allowed: read.filter((f) => f.user || !strict).flatMap((f) => domains(f.json, "allowedDomains", "allow")),
+    denied: read.flatMap((f) => domains(f.json, "deniedDomains", "deny")),
+  };
   const defaultMode = first(["permissions", "defaultMode"]);
 
   const deny = read.flatMap((f) => list(f.json.permissions?.deny));
@@ -162,7 +175,7 @@ export function secretSetup({ env = process.env, pf }) {
   return {
     // Not claimed when a settings file was not read whole: what it holds may decide the mode.
     mode: settingsUnread ? "unmeasured" : enabled && failIfUnavailable && bypassOff ? "noBypass" : "asIs",
-    sandbox: { enabled, failIfUnavailable },
+    sandbox: { enabled, failIfUnavailable, network },
     bypassOff,
     defaultMode: typeof defaultMode === "string" ? defaultMode : null,
     readDeny,
