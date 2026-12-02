@@ -7925,28 +7925,6 @@
       "since": 70
     },
     {
-      "id": "landing-worktree-design-decision",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (71) landing-worktree-must-be-journaled, review round 2",
-      "title": "plugin/plan/cycle-journal.mjs is at the fix-loop brake (stand-in-for-the-fact in cycles 69-71): decide once how the journal ties a task to its own worktree, instead of more patches. Open shapes: (1) c71-t1-code-r2-01, the remedy for a wrong first name lets any worktree replace a dead one, so a task whose worktree went before landing (or first named as the main checkout) lands on a worktree main already holds; (2) c71-t1-author-r0-02, a task with no worktree journaled can have another worktree at HEAD named just before landing; (3) review shapes F and H, a worktree removed and re-added at the same path detached at HEAD, or reset onto main, still lands. Candidate: record the task branch (or worktree HEAD) at naming and compare at landing.",
-      "status": "planned",
-      "needs": [],
-      "since": 71
-    },
-    {
-      "id": "rm-reader-unexported-names",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (71) rm-reader-shell-stdin, review round 2",
-      "title": "The rm reader lets an outer setting own a name the inner shell expands though the outer shell never exported it (D=lab; bash <<'EOF' rm -rf \"/tmp/$D\" EOF runs rm -rf /tmp/; also bash -c '…$D…'), and resolves a mark against the level just above, not the one that set it (measured cycle 71, review round 2): an unmarked inner name is owned only by the inner text or an exported outer setting",
-      "status": "planned",
-      "needs": [],
-      "since": 71
-    },
-    {
       "id": "rm-reader-ssh-stdin",
       "value": "low",
       "cost": "S",
@@ -8025,15 +8003,82 @@
       "since": 71
     },
     {
-      "id": "findings-close-private-text",
+      "id": "landing-tip-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (72) landing-worktree-design-decision, review rounds 1-2",
+      "title": "plugin/plan/cycle-journal.mjs and the landing check stay at the fix-loop brake: decide how a task with no commit of its own is closed (a journal step of its own, e.g. --step closed-no-commit, that the cycle report reads) and how the landing tells a tip made on main by hand from the task's work (main's reflog message: commit vs a move). Open shapes: c72-t1-code-r1-03 and r2-02, a no-commit branch rebased onto a hand-made chore commit on main lands; c72-t1-author-r0-03, a commit made on main and the task branch reset onto it lands; c72-t1-code-r2-01, an older journal's no-commit task named again after the move takes its base from main's reflog and lands on another task's work.",
+      "status": "planned",
+      "needs": [],
+      "since": 72
+    },
+    {
+      "id": "findings-close-private-text-lows",
       "value": "low",
       "cost": "S",
       "cluster": "evidence",
-      "source": "cycle 2026-12-02 (71) lesson, cycle 70 closing",
-      "title": "findings close appends rows without the private-text check the commit hook runs on staged text: in cycle 70 a review row held a word of the clone's private list and only the short suite's hygiene test caught it after the append. Run the check on the rows before writing",
+      "source": "cycle 2026-12-02 (72) findings-close-private-text, review",
+      "title": "findings-close-private-text low findings left (cycle 72): c72-t3-code-r1-01, number fields are not read (a digits-only list word in a row's line or cycle passes the close and the hook refuses it after); r1-02, line-start conversation shapes (a speaker label, a list marker before a retold act) are refused in a field though the hook passes them on the ledger line; r1-03, the refusal line puts the rule words in config.language (Turkish) inside an English sentence",
       "status": "planned",
       "needs": [],
-      "since": 71
+      "since": 72,
+      "gate": "beside"
+    },
+    {
+      "id": "rule-covers-normalise",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (72) permissions-audit-72, c72-t4-audit-r0-01",
+      "title": "ruleCovers (ask-rule proposal and askRules placement) reads a rule's text without the trim, space-run and PowerShell case folding contentMatches applies, so doctor says askMissing for a rule Claude Code applies and init proposes a duplicate (134 of 29,399 contents; never the other way): one reader of a rule's content for both",
+      "status": "planned",
+      "needs": [],
+      "since": 72
+    },
+    {
+      "id": "push-rule-tool-wide-sandbox-off",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (72) permissions-audit-72, c72-t4-audit-r0-02",
+      "title": "Under after-closing, pushRulesIn drops a tool-wide shell rule (Bash, Bash(*)) in every sandbox state; with the sandbox off such a rule stops the closing's push and doctor says nothing",
+      "status": "planned",
+      "needs": [],
+      "since": 72
+    },
+    {
+      "id": "managed-wsl-inherit",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (72) permissions-audit-72, c72-t4-audit-r0-03",
+      "title": "On WSL, Claude Code also reads the Windows managed settings folder when a Windows policy sets wslInherits; doctor's managedDir/scopeFiles do not, and the comment says WSL reads Linux's",
+      "status": "planned",
+      "needs": [],
+      "since": 72
+    },
+    {
+      "id": "user-settings-cowork-name",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (72) permissions-audit-72, c72-t4-audit-r0-04",
+      "title": "In cowork plugins mode Claude Code reads cowork_settings.json as the user's settings; doctor's scopeFiles always reads settings.json",
+      "status": "planned",
+      "needs": [],
+      "since": 72
+    },
+    {
+      "id": "destructive-probe-sandbox",
+      "value": "high",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (72) lesson, cycle 72 incident",
+      "title": "A lab that runs destructive probe texts (rm, find -delete) in a real shell on the host is no sandbox: in cycle 72 a reviewer's harness with a stand-in rm first on PATH ran env -i probes, bash fell back to its default PATH, and the real /bin/rm -rf /tmp/ deleted every user-owned entry under /private/tmp. Put the rule in the shipped skill (task-brief.md and the reviewer text: such probes run only in a container or a throwaway user) and make test/rm-targets.test.mjs's real-bash helper refuse a text that clears the environment or names an absolute program path",
+      "status": "planned",
+      "needs": [],
+      "since": 72
     }
   ],
   "done": [
@@ -9599,6 +9644,27 @@
       "status": "done",
       "finished": "2026-12-02",
       "cluster": "method"
+    },
+    {
+      "id": "landing-worktree-design-decision",
+      "title": "Closed in cycle 72 (58b8fbf), decision: the journal ties a task to its branch, not its worktree. Naming accepts only a linked worktree on a branch of its own and records branch and base (merge base with HEAD; for an older journal named again after the move, with main before the move by its reflog); a name is replaced only before landing. --step landed reads the branch tip: in HEAD, past its base, outside an earlier landing's recorded head; one task per main move; a task with no commit is not written landed. Closes the detached, re-added, reset and cycle-71 two-step shapes. Its own landing followed the old-journal remedy.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "method"
+    },
+    {
+      "id": "rm-reader-unexported-names",
+      "title": "Closed in cycle 72 (2488e77): in a new process an inner name is owned only by a prefix setting or an exported setting (export, declare -x, export X later; export -n / declare +x take back; env -i, sudo, doas, ssh clear); eval, source and trap see every setting; a mark carries the depth of the level that wrote it (ENNYN_OUTER<d>_X); a text spelling the mark prefix beside rm -r/-f is unread. Replay of 48,357 commands unchanged (459).",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "method"
+    },
+    {
+      "id": "findings-close-private-text",
+      "title": "Closed in cycle 72 (7f897f9): findings close and --dry-run run the commit hook's private-text rules over every string and field name of the rows they would append, refuse the whole close on a hit, and name file, line, id and field (with rule and length), never the text; an unreadable list refuses the close.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "evidence"
     }
   ],
   "declined": [

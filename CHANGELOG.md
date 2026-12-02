@@ -40,6 +40,9 @@
 - `ennyn journal task` names a task's worktree once, by its real path: another worktree, or one another task names, is refused at any step, a first name that can never land is replaced in an event of its own, and `--step landed` checks the worktree journaled before it.
 - doctor: under push.mode after-closing, a git push ask or deny rule in the user's own Claude Code settings or in managed settings is now named with its file, matched as Claude Code matches it; the closing's push step asks when doctor names one or cannot read such a file.
 - rm hook: reads the text a shell is fed (here-document, here-string, a pipe from echo, printf or cat), refuses a shell fed text the command does not spell out beside an rm -r/-f, refuses a relative path after a cd to a folder a variable settles, and counts a variable as set only where the shell sets it. The command reader the push, kill and rm hooks share stays linear on deeply nested text.
+- `ennyn journal task` records a task's branch when its worktree is named (only a linked worktree on a branch of its own; a name can be replaced only before the task lands), and `--step landed` reads that branch: its tip must be in HEAD, past the commit it was named on, and outside an earlier task's landing. A task with no commit of its own is not written landed, and a journal from an earlier version names its worktrees again, also after the main branch moved.
+- The rm hook no longer lets a variable set but not exported in the command own a name a new shell expands (`D=lab; bash -c 'rm -rf "/tmp/$D"'` runs `rm -rf /tmp/`); export, `declare -x` and `D=… bash` still pass.
+- findings close (and --dry-run) refuses a row whose text the commit hook's private-text check would refuse, naming its id and field, never the text.
 
 ## 0.1.2 (2026-11-28)
 

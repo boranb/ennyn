@@ -478,7 +478,8 @@
         "new: check reads one settings scope of several",
         "new: hand tokenizer misreads a slash context",
         "new: call options the kill signal reader cannot read",
-        "new: one spelling of a field read where the consumer honours another"
+        "new: one spelling of a field read where the consumer honours another",
+        "new: writer and fold compare paths differently"
       ]
     },
     {
@@ -538,7 +539,8 @@
         "new: general rule left beside its exception",
         "new: method text contradicts the rule it sits beside",
         "new: rule handed on in part",
-        "new: two rules for one event disagree"
+        "new: two rules for one event disagree",
+        "new: localized words in an untranslated line"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: no gate, it recurred in all four tasks of cycle 15. Named in cycle 14, first seen in cycle 8. Counting cycle 12's two readers of one decision here is this reconstruction's merge."
     },
@@ -850,7 +852,9 @@
         "new: shared folder read as one agent liveness",
         "new: timeout exit reads as success",
         "new: rule classes by its example, not by who set the input",
-        "new: narrower green run overrides wider red"
+        "new: narrower green run overrides wider red",
+        "new: first-come naming takes another task branch",
+        "new: verdict depends on what last moved main"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate.",
       "gates": [

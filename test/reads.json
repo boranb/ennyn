@@ -1,6 +1,6 @@
 {
  "version": 1,
- "code": "3e91c4f819cc23f60835582d3b8981e4fe8646a52d16134f75b73d0ca21525eb",
+ "code": "105cd1ef9dada4a103f3ada947c23c6ab9ad4e58cb994b87f445cf2c25421d6b",
  "tests": {
   "test/agents.test.mjs": {
    "reads": [
@@ -981,6 +981,7 @@
     "plugin/checks/commit-identity.mjs",
     "plugin/checks/commit-shape.mjs",
     "plugin/checks/loosening.mjs",
+    "plugin/checks/private-text.mjs",
     "plugin/checks/secrets.mjs",
     "plugin/core/config.mjs",
     "plugin/core/encoding.mjs",
