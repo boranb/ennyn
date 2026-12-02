@@ -342,6 +342,7 @@ function copy(tests) {
   const dir = repo({ "test/hermetic.mjs": "globalThis.HERMETIC = true;\n", [HOOK]: file("the slow file ran"), ...tests });
   cpSync(join(ROOT, "plugin", "core"), join(dir, "plugin", "core"), { recursive: true });
   cpSync(join(ROOT, "plugin", "checks", "test-runs.mjs"), join(dir, "plugin", "checks", "test-runs.mjs"));
+  cpSync(join(ROOT, "plugin", "checks", "commit-replay.mjs"), join(dir, "plugin", "checks", "commit-replay.mjs"));
   copyFileSync(join(ROOT, "test", "short.mjs"), join(dir, "test", "short.mjs"));
   copyFileSync(join(ROOT, "test", "guards.mjs"), join(dir, "test", "guards.mjs"));
   copyFileSync(join(ROOT, "test", "run.mjs"), join(dir, "test", "run.mjs"));

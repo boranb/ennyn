@@ -55,6 +55,7 @@ export const READERS = [
   { module: "plugin/checks/deps.mjs", program: "npm", harness: "test/reference.test.mjs", test: "reference: every npm cell compares as recorded", kind: "record" },
   { module: "plugin/checks/push-mode.mjs", program: "git", harness: "test/cli.test.mjs", test: "cli: push-check reads git config as git push does", kind: "live" },
   { module: "plugin/checks/test-runs.mjs", program: "git", harness: "test/cli.test.mjs", test: "cli: test records a run by HEAD's tree on a clean work tree", kind: "live" },
+  { module: "plugin/checks/commit-replay.mjs", program: "git", harness: "test/journal.test.mjs", test: "journal: a landing runs commit-check again on each commit the task brought, whatever skipped the hook", kind: "live" },
   { module: "plugin/checks/loosening.mjs", program: "git", harness: "test/loosening.test.mjs", test: "loosening hook: git commit -a and git commit <path> are read as what they will commit", kind: "runs" },
   { module: "plugin/core/git.mjs", program: "git", harness: "test/git-oracle.test.mjs", test: LOG_READERS, kind: "live" },
   { module: "plugin/core/git.mjs", program: "git", harness: "test/input-shapes.test.mjs", test: "input shapes: every staged content and name shape is refused, landed, or said to be unchecked", kind: "live" },

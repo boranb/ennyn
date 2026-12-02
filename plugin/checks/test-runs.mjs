@@ -21,6 +21,7 @@ import { join, resolve } from "node:path";
 import { appendBounded, readRegular } from "../core/files.mjs";
 import { commonDir, git, gitMaybe, gitRun, resolveStateDir, stateRoot } from "../core/git.mjs";
 import { matchAny } from "../core/glob.mjs";
+import { REPLAY_MAX, replayCommits } from "./commit-replay.mjs";
 
 const RUNS_FILE = "test-runs.jsonl";
 /** The log is cut to its newer half past this many bytes; a line is about 200. */
@@ -226,6 +227,8 @@ const MOVE = /^(?:merge |pull[ :]|rebase[ :]|fetch[ :]|reset: moving to |branch:
 const MERGED = /^commit \(merge\): /;
 /** The most reflog entries read for a landing; a cycle moves the main branch a few dozen times. */
 const LOG_MAX = 2000;
+/** The most commits taskWork lists for a landing: one past the replay's ceiling, so a longer branch shows by its count. */
+const COMMITS_READ = REPLAY_MAX + 1;
 
 /**
  * HEAD's branch's reflog, newest first: each value, the second it was written (git's committer time) and its subject.
@@ -259,13 +262,23 @@ function branchLog(cwd) {
  * cannot say (HEAD on no branch, a reflog that does not end at HEAD, whose every entry holds the tip, or with no entry
  * from an older landing's time) is left to the commit graph and said in `unread`, as a move the reflog cannot date is.
  * The branch is read, never the worktree: one removed, re-added detached or reset changes nothing the branch does not
- * show.
+ * show. Asked for the landed step, `commits` are what the moves brought, oldest first: those in HEAD (a merge commit
+ * the landing made included) and in none of the recorded base, the earlier landings' HEADs, and the main branch's
+ * value just before the oldest entry that holds a value of the task branch's own reflog (walking main's reflog back
+ * while no entry is in those bounds, so two moves to the task before the landing are both read, and another branch
+ * moved into main before them is not the task's). A commit main held before that move is
+ * never the task's; one made on main by hand, or another branch's move, between two moves of task work or after the
+ * last reads as the task's; a commit a rebase of the branch rewrote
+ * is read as it now stands in HEAD. Where the reflog cannot say the move, the base and the landings alone bound them,
+ * and a commit made on main by hand since the base reads as the task's. At most COMMITS_READ are listed, so a caller
+ * tells a branch past its ceiling by the count.
  * @param {string} cwd the repository's top
  * @param {{ id: string, worktree: string | null, branch: string | null, base: string | null, landed: { id: string, head: string | null, at: string }[] }} task
  *   as the journal holds it; `landed`: each earlier landing of another task, the HEAD it recorded (null in a line an
  *   older journal wrote) and its line's time
  * @param {"landed" | "closed"} step the step asked, which a refusal names as the next command
- * @returns {{ work: string, head: string, unread?: string } | { none: string } | { refused: string }}
+ * @returns {{ work: string, head: string, commits: string[], unread?: string } | { none: string } | { refused: string }}
+ *   `commits` empty for the closed step, which reads only whether there is work
  */
 export function taskWork(cwd, task, step) {
   const head = gitMaybe(["rev-parse", "--verify", "-q", "HEAD^{commit}"], { cwd, absent: [1] });
@@ -293,6 +306,8 @@ export function taskWork(cwd, task, step) {
   // What the main branch's reflog could not say: the landing goes on the commit graph alone there, and says so.
   /** @type {string | undefined} */
   let unread;
+  /** What bounds the task's commits from below: the base, each earlier landing's HEAD, main before the move. */
+  const below = [task.base];
   for (const o of task.landed) {
     let at = o.head;
     if (at === null) {
@@ -306,6 +321,7 @@ export function taskWork(cwd, task, step) {
     const earlier = holds(tip, at);
     if (earlier === null) return { refused: `${own} cannot be read against task ${o.id}'s landing, ${at.slice(0, 10)}` };
     if (earlier) return { none: `${own} is in ${at.slice(0, 10)}, which task ${o.id} landed: HEAD holds none of this task's work since; one task lands per move of the main branch` };
+    below.push(at);
   }
   const read = readLog();
   const how = `how ${own} came into HEAD ${head.slice(0, 10)} cannot be read from the main branch's reflog`;
@@ -324,7 +340,49 @@ export function taskWork(cwd, task, step) {
     arrival = e;
   }
   if (!why && (!arrival || arrival === entries.at(-1))) why = "every entry read holds the tip, so none shows the move that brought it";
-  if (why || !arrival) return { work: own, head, unread: unread ?? `${how}: ${why}, so a commit made on it by hand is not told from the task's` };
+  /** The task's commits, oldest first, for the landed step (above). @returns {{ commits: string[] } | { refused: string }} */
+  const listed = () => {
+    if (step !== "landed") return { commits: [] };
+    // Main's value before the oldest entry that holds task work. Task work is what the task's branch itself pointed
+    // at: each value of its own reflog that is in HEAD and in none of the bounds below (every move of the branch into
+    // main is to such a value). Main's reflog is read newest first until a value in one of the bounds; the oldest
+    // entry holding one of those values is the first move of the task's work, and the entry just older than it, taken
+    // only when it is in HEAD, bounds the range. A hand commit or another branch's move older than that is not the
+    // task's; one between two moves of the task's work is read as the task's. With the branch's reflog empty or
+    // unread, and where main's reflog cannot say the move, base and landings bound alone.
+    /** @type {string | undefined} */
+    let before;
+    if (!why) {
+      const values = (gitMaybe(["reflog", "show", "--format=%H", String(task.branch), "--"], { cwd, absent: [128] }) ?? "").split("\n").filter((c) => /^[0-9a-f]{40,64}$/.test(c)).slice(0, LOG_MAX);
+      /** @type {string[]} */
+      const work = [];
+      for (const v of new Set(values)) {
+        if (holds(v, head) !== true) continue;
+        if (below.some((c) => holds(v, c) !== false)) continue;
+        work.push(v);
+      }
+      let first = -1;
+      walk: for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        for (const c of below) {
+          const has = holds(e.hash, c);
+          if (has === null) return { refused: `the commits ${own} brought cannot be listed: main's reflog entry ${e.hash.slice(0, 10)} cannot be read` };
+          if (has) break walk;
+        }
+        if (work.some((v) => holds(v, e.hash) === true)) first = i;
+      }
+      const older = first === -1 ? undefined : entries[first + 1]?.hash;
+      if (older && holds(older, head)) before = older;
+    }
+    const args = ["rev-list", `--max-count=${COMMITS_READ}`, head, ...[...below, ...(before ? [before] : [])].map((c) => `^${c}`), "--"];
+    const r = gitRun(args, { cwd, walk: true });
+    if (r.error || r.status !== 0) return { refused: `the commits ${own} brought cannot be listed: ${(r.error?.message ?? r.stderr).trim().split("\n")[0] || `git exit ${r.status}`}` };
+    return { commits: r.stdout.split("\n").filter(Boolean).reverse() };
+  };
+  if (why || !arrival) {
+    const l = listed();
+    return "refused" in l ? l : { work: own, head, commits: l.commits, unread: unread ?? `${how}: ${why}, so a commit made on it by hand is not told from the task's` };
+  }
   // Only the reflog's verb is said, never the commit subject after it.
   const verb = arrival.subject.split(":")[0].slice(0, 40) || "no subject";
   // A merge made by a commit brought the tip when the tip is in one of its later parents and not in its first, which
@@ -338,12 +396,35 @@ export function taskWork(cwd, task, step) {
     merged = !first && later.includes(true);
   }
   if (!merged && !MOVE.test(arrival.subject)) return { none: `${own} came into ${read?.name} by a commit made on it (${verb}, its reflog): HEAD holds none of the task's work` };
-  return unread ? { work: own, head, unread } : { work: own, head };
+  const l = listed();
+  if ("refused" in l) return l;
+  return unread ? { work: own, head, commits: l.commits, unread } : { work: own, head, commits: l.commits };
+}
+
+/**
+ * Why the task's commits refuse a landing, or null when commit-check passes each (replayCommits): past REPLAY_MAX, a
+ * replay that cannot run, or a commit refused or not checked, the first few named with their lines.
+ * @param {string} cwd @param {string[]} commits oldest first
+ * @returns {string | null}
+ */
+function replayRefusal(cwd, commits) {
+  if (commits.length > REPLAY_MAX) return `the moves to the task brought more than ${REPLAY_MAX} commits, past what a landing reads again with commit-check: move the main branch back, squash them on the task's branch (\`git reset --soft <base> && git commit\`, through the hook) and land again`;
+  let res;
+  try {
+    res = replayCommits(cwd, commits);
+  } catch (e) {
+    return `its commits could not be checked again with commit-check: ${/** @type {Error} */ (e).message.split("\n")[0]}`;
+  }
+  if (!res.refused.length) return null;
+  const named = res.refused.slice(0, 3).map((r) => `${r.commit.slice(0, 10)}: ${r.lines.join(" | ")}`).join("; ");
+  const more = res.refused.length > 3 ? `; and ${res.refused.length - 3} more` : "";
+  return `${res.refused.length} of the ${res.checked} commits the moves to the task brought fail commit-check as the commit-msg hook runs it (a commit made with --no-verify, -n, core.hooksPath, or by a cherry-pick, rebase, am or revert, which run no hook): ${named}${more}. The main branch holds them now: move it back to where it stood before the move, mend them on the task's branch through the hook, and land again`;
 }
 
 /**
  * Whether a landing may be written as done (`ennyn journal task <id> --step landed`, after the main branch moved): the
- * task's branch brought its work to HEAD (taskWork). Then HEAD's tree must hold a green run recorded before the branch
+ * task's branch brought its work to HEAD (taskWork), and commit-check, run again on each of its commits as the
+ * commit-msg hook runs it, passes every one (replayRefusal), with a test command set or not. Then HEAD's tree must hold a green run recorded before the branch
  * moved there. Read newest first over the runs on that tree: a red run decides; a green whole run answers, also one
  * made after the move (it tests the whole tree, whatever the branch held: `late` says so, as it says a reflog that
  * cannot date the move); a green fast run answers only when it started (a skip line: the run it rests on, by its end)
@@ -364,6 +445,10 @@ export function landingRecord(cwd, config, task) {
   // written landed, whatever moved main last: nothing of it is in main to land.
   if ("none" in work) return { refused: `${work.none}; a task with no commit of its own is not written landed: \`ennyn journal task ${task.id} --step closed --reason "<why>"\` closes it` };
   if ("refused" in work) return work;
+  // Each commit the task brought, as the commit-msg hook would have read it: one made with no hook run (--no-verify, a
+  // cherry-pick, the landing's own rebase) is read here, as it stands in HEAD (checks/commit-replay.mjs).
+  const replayed = replayRefusal(cwd, work.commits);
+  if (replayed) return { refused: replayed };
   // With no test command only the record goes unread: the branch's work is read above, as the closed step reads it.
   if (typeof config.commands.fastTest !== "string" && typeof config.commands.wholeTest !== "string") return { unchecked: "commands.fastTest and commands.wholeTest name no command", ...(work.unread ? { unread: work.unread } : {}) };
   const head = work.head;

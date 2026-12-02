@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, loadConfig } from "../plugin/core/config.mjs";
 import { git } from "../plugin/core/git.mjs";
 import { t } from "../plugin/core/i18n.mjs";
+import { REPLAY_MAX, replayCommits } from "../plugin/checks/commit-replay.mjs";
 import { CYCLE_LINE_MAX, STEPS, journalFile, wordsFit, writeEvent } from "../plugin/plan/cycle-journal.mjs";
 
 const CLI = fileURLToPath(new URL("../plugin/scripts/ennyn.mjs", import.meta.url));
@@ -1118,4 +1119,257 @@ test("journal: a merge commit that resolved a conflict, and a reset of the main 
   assert.equal(cli(dir, "test", "whole").status, 0);
   const fetched = cli(dir, "journal", "task", "T3", "--step", "landed");
   assert.equal(fetched.status, 0, fetched.stderr);
+});
+
+// Node no-verify-gap: --no-verify, -n, core.hooksPath, cherry-pick, rebase, am and revert run no commit-msg hook, the
+// reflog says `commit:` for the first three as for a hooked one, and push-check reads no message (lab, cycle 77).
+/** A cycle on a repository whose commit-msg hook runs commit-check, and what its landing tests take. */
+function replayCycle() {
+  const config = { commitMsg: { types: ["feat", "chore", "fix"] }, review: { forbidden: [{ text: "NOPE-LITERAL", paths: ["**"] }] } };
+  /** A cycle open on a repository whose commit-msg hook runs commit-check; `n` tasks, each named with its worktree. */
+  const cycle = (/** @type {number} */ n) => {
+    const dir = project(config);
+    assert.equal(cli(dir, "install-hook").status, 0);
+    assert.equal(cli(dir, "leftovers", "--start").status, 0);
+    const ids = Array.from({ length: n }, (_, i) => `T${i + 1}`);
+    assert.equal(cli(dir, "journal", "start", "--cycle", "9", "--tasks", ids.join(",")).status, 0);
+    const wts = ids.map((id) => {
+      const wt = `${dir}-${id}`;
+      git(["worktree", "add", "-q", "-b", id.toLowerCase(), wt], { cwd: dir });
+      assert.equal(cli(dir, "journal", "task", id, "--worktree", wt).status, 0);
+      return wt;
+    });
+    return { dir, wts };
+  };
+  /** A commit of `file` holding `text` in `cwd`, through git's own command (the hook runs unless `flags` skip it). */
+  const commit = (/** @type {string} */ cwd, /** @type {string} */ file, /** @type {string} */ text, /** @type {string} */ msg, /** @type {string[]} */ flags = [], /** @type {string[]} */ pre = []) => {
+    writeFileSync(join(cwd, file), `${text}\n`);
+    git(["add", file], { cwd });
+    return spawnSync("git", [...pre, ...ID, "commit", "-q", ...flags, "-m", msg], { cwd, encoding: "utf8" });
+  };
+  const land = (/** @type {string} */ dir, /** @type {string} */ id) => cli(dir, "journal", "task", id, "--step", "landed");
+  const step = (/** @type {string} */ dir, /** @type {string} */ id) => status(dir).tasks.find((/** @type {any} */ x) => x.id === id).step;
+  const refused = (/** @type {ReturnType<typeof cli>} */ r, /** @type {string} */ id, /** @type {string} */ hash, /** @type {RegExp} */ why) => {
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, new RegExp(`task ${id} is not landed: 1 of the \\d+ commits the moves to the task brought fail commit-check as the commit-msg hook runs it .*${hash.slice(0, 10)}: (?!not checked)`));
+    assert.match(r.stderr, why);
+    assert.doesNotMatch(r.stderr, /in the work tree is not what this commit holds/, "the commit's own config is in the replay's work tree");
+  };
+  const SHAPE = /Subject must start with a type from commitMsg\.types/;
+  return { cycle, commit, land, step, refused, SHAPE, config };
+}
+
+test("journal: a landing runs commit-check again on each commit the task brought, whatever skipped the hook", LIMIT, () => {
+  const { cycle, commit, land, step, refused, SHAPE } = replayCycle();
+  // The hook refuses the subject; each way past it lands the commit on the branch, and the landing refuses it.
+  const { dir, wts } = cycle(4);
+  const hooked = commit(wts[0], "a", "a", "bad subject");
+  assert.equal(hooked.status, 1, "the hook runs on a plain commit");
+  assert.match(hooked.stderr, SHAPE);
+  for (const [i, flags, pre] of /** @type {[number, string[], string[]][]} */ ([[0, ["--no-verify"], []], [1, ["-n"], []], [2, [], ["-c", "core.hooksPath=/dev/null"]]])) {
+    const id = `T${i + 1}`;
+    const skipped = commit(wts[i], `a${i}`, "a", "bad subject", flags, pre);
+    assert.equal(skipped.status, 0, skipped.stderr);
+    git([...ID, "rebase", "-q", "main"], { cwd: wts[i] });
+    const tip = git(["rev-parse", id.toLowerCase()], { cwd: dir });
+    git(["merge", "-q", "--ff-only", id.toLowerCase()], { cwd: dir });
+    refused(land(dir, id), id, tip, SHAPE);
+    assert.equal(step(dir, id), "planned", "nothing written");
+    // Main moves back, the commit is mended through the hook, and the task lands.
+    git(["reset", "-q", "--hard", "HEAD~1"], { cwd: dir });
+    assert.equal(spawnSync("git", [...ID, "commit", "-q", "--amend", "-m", `feat: ${id}`], { cwd: wts[i], encoding: "utf8" }).status, 0);
+    git([...ID, "rebase", "-q", "main"], { cwd: wts[i] });
+    git(["merge", "-q", "--ff-only", id.toLowerCase()], { cwd: dir });
+    const ok = land(dir, id);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(step(dir, id), "landed");
+  }
+
+  // A cherry-pick runs no hook: a forbidden text picked from another branch is read in the landing.
+  git(["switch", "-q", "-c", "side", "main"], { cwd: wts[3] });
+  assert.equal(commit(wts[3], "f", "NOPE-LITERAL", "feat: side", ["--no-verify"]).status, 0);
+  git(["switch", "-q", "t4"], { cwd: wts[3] });
+  git([...ID, "rebase", "-q", "main"], { cwd: wts[3] });
+  git([...ID, "cherry-pick", "side"], { cwd: wts[3] });
+  git(["merge", "-q", "--ff-only", "t4"], { cwd: dir });
+  refused(land(dir, "T4"), "T4", git(["rev-parse", "t4"], { cwd: dir }), /f:1 adds "NOPE-LITERAL", which review\.forbidden rule 1 keeps out/);
+
+  // The stored message is read as -m text, as git stored it: a first line git kept verbatim is the subject.
+  const verbatim = cycle(1);
+  assert.equal(commit(verbatim.wts[0], "v", "v", "# no type\nfeat: below it", ["--no-verify", "--cleanup=verbatim"]).status, 0);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: verbatim.dir });
+  refused(land(verbatim.dir, "T1"), "T1", git(["rev-parse", "t1"], { cwd: verbatim.dir }), SHAPE);
+});
+
+test("journal: a landing reads the task's commits as they stand in HEAD, bounded by main before the move and earlier landings", LIMIT, () => {
+  const { cycle, commit, land, refused, SHAPE, config } = replayCycle();
+  // The landing's own rebase rewrites the commit: it is read as it stands in HEAD, and main's commits before the move
+  // are not the task's, a bad one made there by hand included.
+  const two = cycle(1);
+  const wt = two.wts[0];
+  assert.equal(commit(wt, "b", "b", "feat: fine", ["--no-verify"]).status, 0);
+  const before = git(["rev-parse", "t1"], { cwd: two.dir });
+  assert.equal(commit(two.dir, "m", "NOPE-LITERAL", "not a type", ["--no-verify"]).status, 0);
+  git([...ID, "rebase", "-q", "main"], { cwd: wt });
+  const rebased = git(["rev-parse", "t1"], { cwd: two.dir });
+  assert.notEqual(rebased, before);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: two.dir });
+  const fine = land(two.dir, "T1");
+  assert.equal(fine.status, 0, fine.stderr);
+  // A merge the landing itself makes on main is what the move brought: replayed, a conflict resolved by a commit too.
+  const merging = cycle(1);
+  assert.equal(commit(merging.wts[0], "q", "q", "feat: fine").status, 0);
+  assert.equal(commit(merging.dir, "q2", "q2", "chore: main meanwhile").status, 0);
+  git([...ID, "merge", "-q", "--no-ff", "--no-verify", "-m", "no type merge", "t1"], { cwd: merging.dir });
+  refused(land(merging.dir, "T1"), "T1", git(["rev-parse", "HEAD"], { cwd: merging.dir }), SHAPE);
+  const conflict = cycle(1);
+  assert.equal(commit(conflict.wts[0], "k", "one", "feat: branch side").status, 0);
+  assert.equal(commit(conflict.dir, "k", "two", "chore: main side").status, 0);
+  assert.notEqual(spawnSync("git", [...ID, "merge", "--no-ff", "t1"], { cwd: conflict.dir }).status, 0);
+  assert.equal(commit(conflict.dir, "k", "NOPE-LITERAL", "feat: resolved", ["--no-verify"]).status, 0);
+  refused(land(conflict.dir, "T1"), "T1", git(["rev-parse", "HEAD"], { cwd: conflict.dir }), /k:1 adds "NOPE-LITERAL"/);
+
+  // After another task's landing, a commit made on main by hand before this task's move is not this task's.
+  const after = cycle(2);
+  assert.equal(commit(after.wts[0], "l", "l", "feat: first task").status, 0);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: after.dir });
+  const firstLanded = land(after.dir, "T1");
+  assert.equal(firstLanded.status, 0, firstLanded.stderr);
+  assert.equal(commit(after.dir, "h", "NOPE-LITERAL", "by hand without a type", ["--no-verify"]).status, 0);
+  assert.equal(commit(after.wts[1], "s", "s", "feat: second task").status, 0);
+  git([...ID, "rebase", "-q", "main"], { cwd: after.wts[1] });
+  git(["merge", "-q", "--ff-only", "t2"], { cwd: after.dir });
+  const secondLanded = land(after.dir, "T2");
+  assert.equal(secondLanded.status, 0, secondLanded.stderr);
+
+  // Another branch moved into main after the base, before the task's move, is not the task's: neither past the
+  // ceiling by its count, nor refused for a commit it holds that skipped the hook.
+  for (const [n, flags, msg] of /** @type {[number, string[], string][]} */ ([[REPLAY_MAX + 1, [], "feat: side"], [1, ["--no-verify"], "side without a type"]])) {
+    const side = cycle(1);
+    git(["switch", "-q", "-c", "side"], { cwd: side.dir });
+    for (let i = 0; i < n; i++) assert.equal(commit(side.dir, "o", String(i), `${msg} ${i}`, flags).status, 0);
+    git(["switch", "-q", "main"], { cwd: side.dir });
+    git(["merge", "-q", "--ff-only", "side"], { cwd: side.dir });
+    assert.equal(commit(side.wts[0], "t", "t", "feat: task").status, 0);
+    git([...ID, "rebase", "-q", "main"], { cwd: side.wts[0] });
+    git(["merge", "-q", "--ff-only", "t1"], { cwd: side.dir });
+    const sideLanded = land(side.dir, "T1");
+    assert.equal(sideLanded.status, 0, sideLanded.stderr);
+  }
+
+  // Two moves to the task before the landing is written: the first one's commits are read too.
+  const twice = cycle(1);
+  assert.equal(commit(twice.wts[0], "w", "NOPE-LITERAL", "feat: first move", ["--no-verify"]).status, 0);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: twice.dir });
+  assert.equal(commit(twice.wts[0], "w2", "w2", "feat: second move").status, 0);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: twice.dir });
+  refused(land(twice.dir, "T1"), "T1", git(["rev-parse", "t1~1"], { cwd: twice.dir }), /w:1 adds "NOPE-LITERAL"/);
+
+  // The branch merges main in through the hook after main took an approved loosening: the merge's later parent is in
+  // the replay's MERGE_HEAD, so the approval it brought counts, as it did in the hook.
+  const mergeIn = cycle(1);
+  assert.equal(commit(mergeIn.wts[0], "i", "i", "feat: i").status, 0);
+  writeFileSync(join(mergeIn.dir, ".ennyn", "config.json"), JSON.stringify({ commitMsg: { types: ["feat", "chore", "fix", "docs"] } }));
+  git(["add", ".ennyn/config.json"], { cwd: mergeIn.dir });
+  const approved = spawnSync("git", [...ID, "commit", "-q", "-m", "chore: drop the forbidden rule\n\nUser-Approved-Loosening: review.forbidden, commitMsg.types"], { cwd: mergeIn.dir, encoding: "utf8" });
+  assert.equal(approved.status, 0, approved.stderr);
+  const merged = spawnSync("git", [...ID, "merge", "--no-ff", "-m", "chore: merge main into t1", "main"], { cwd: mergeIn.wts[0], encoding: "utf8" });
+  assert.equal(merged.status, 0, merged.stderr);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: mergeIn.dir });
+  const inLanded = land(mergeIn.dir, "T1");
+  assert.equal(inLanded.status, 0, inLanded.stderr);
+
+  // Two commits refused: both named, the older first.
+  const pair = cycle(1);
+  assert.equal(commit(pair.wts[0], "p", "1", "first without a type", ["--no-verify"]).status, 0);
+  assert.equal(commit(pair.wts[0], "p", "2", "second without a type", ["--no-verify"]).status, 0);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: pair.dir });
+  const both = land(pair.dir, "T1");
+  assert.equal(both.status, 1, both.stdout);
+  const [older, newer] = [git(["rev-parse", "t1~1"], { cwd: pair.dir }), git(["rev-parse", "t1"], { cwd: pair.dir })].map((h) => h.slice(0, 10));
+  assert.match(both.stderr, new RegExp(`2 of the 2 commits the moves to the task brought fail commit-check .*${older}: .*; ${newer}: `));
+  // A loosening the rebased commit holds is read from the commit's own config, against its new parent's.
+  const three = cycle(1);
+  writeFileSync(join(three.wts[0], ".ennyn", "config.json"), JSON.stringify({ ...config, commitMsg: { types: [] } }));
+  git(["add", ".ennyn/config.json"], { cwd: three.wts[0] });
+  assert.equal(spawnSync("git", [...ID, "commit", "-q", "--no-verify", "-m", "chore: free subjects"], { cwd: three.wts[0] }).status, 0);
+  assert.equal(commit(three.dir, "m", "m", "chore: on main").status, 0);
+  git([...ID, "rebase", "-q", "main"], { cwd: three.wts[0] });
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: three.dir });
+  refused(land(three.dir, "T1"), "T1", git(["rev-parse", "t1"], { cwd: three.dir }), /This commit loosens commitMsg\.types/);
+
+  // With main's reflog gone the move cannot be read: the task's commits are still read, and an earlier landing's HEAD
+  // still bounds them (its own bad commit is not this task's).
+  const four = cycle(2);
+  assert.equal(commit(four.wts[0], "c", "NOPE-LITERAL", "no type", ["--no-verify"]).status, 0);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: four.dir });
+  appendFileSync(journalOf(four.dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id: "T1", step: "landed", head: git(["rev-parse", "HEAD"], { cwd: four.dir }) })}\n`);
+  assert.equal(commit(four.wts[1], "d", "d", "d without a type", ["--no-verify"]).status, 0);
+  git([...ID, "rebase", "-q", "main"], { cwd: four.wts[1] });
+  git(["merge", "-q", "--ff-only", "t2"], { cwd: four.dir });
+  rmSync(join(four.dir, ".git", "logs", "refs", "heads", "main"));
+  refused(land(four.dir, "T2"), "T2", git(["rev-parse", "t2"], { cwd: four.dir }), SHAPE);
+});
+
+test("journal: a landing past the replay ceiling reads none of the commits and says so", LIMIT, () => {
+  const { cycle, commit, land } = replayCycle();
+  // Past the ceiling the landing reads none of them and says so; at it, they are read and the task lands.
+  const five = cycle(1);
+  for (let i = 0; i <= REPLAY_MAX; i++) assert.equal(commit(five.wts[0], "e", String(i), `feat: e${i}`, ["--no-verify"]).status, 0);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: five.dir });
+  const many = land(five.dir, "T1");
+  assert.equal(many.status, 1, many.stdout);
+  assert.match(many.stderr, new RegExp(`task T1 is not landed: the moves to the task brought more than ${REPLAY_MAX} commits, past what a landing reads again with commit-check: move the main branch back, squash them on the task.s branch`));
+  git(["reset", "-q", "--hard", "HEAD~1"], { cwd: five.dir });
+  git(["reset", "-q", "--hard", "main"], { cwd: five.wts[0] });
+  const full = land(five.dir, "T1");
+  assert.equal(full.status, 0, full.stderr);
+});
+
+test("journal: a commit replay that cannot run refuses, never passes, and leaves no worktree behind", LIMIT, () => {
+  const dir = project({ commitMsg: { types: ["feat", "chore", "fix"] } });
+  const good = git(["rev-parse", "HEAD"], { cwd: dir });
+  const worktrees = () => git(["worktree", "list", "--porcelain"], { cwd: dir }).split("\n").filter((l) => l.startsWith("worktree ")).length;
+  assert.deepEqual(replayCommits(dir, []), { checked: 0, refused: [] });
+  // A commit that names nothing the repository holds: not checked, refused, the good one still passed.
+  const missing = "0123456789abcdef0123456789abcdef01234567";
+  const res = replayCommits(dir, [good, missing]);
+  assert.equal(res.checked, 2);
+  assert.deepEqual(res.refused.map((r) => r.commit), [missing]);
+  assert.match(res.refused[0].lines[0], /^not checked: git rev-list --parents: /);
+  // No worktree can be made on it: thrown, for the landing to refuse.
+  assert.throws(() => replayCommits(dir, [missing]), /^Error: git worktree add: /);
+  // A git variable of the caller's that would point the hook at another place is not handed on.
+  assert.deepEqual(replayCommits(dir, [good], { env: { ...process.env, GIT_DIR: join(dir, ".git") } }).refused, []);
+  // A root commit is read as a first commit: everything it holds is new, a forbidden text too.
+  writeFileSync(join(dir, ".ennyn", "config.json"), JSON.stringify({ commitMsg: { types: ["feat", "chore", "fix"] }, review: { forbidden: [{ text: "NOPE-LITERAL", paths: ["**"] }] } }));
+  writeFileSync(join(dir, "f"), "NOPE-LITERAL\n");
+  git(["add", "-A"], { cwd: dir });
+  const root = git([...ID, "commit-tree", git(["write-tree"], { cwd: dir }), "-m", "feat: root"], { cwd: dir });
+  assert.match(replayCommits(dir, [root]).refused[0]?.lines.join("\n") ?? "", /f:1 adds "NOPE-LITERAL"/);
+  // A commit with no config after one that has it is read under the defaults, never the config the one before left.
+  rmSync(join(dir, ".ennyn"), { recursive: true });
+  git(["add", "-A"], { cwd: dir });
+  const bare = git([...ID, "commit-tree", git(["write-tree"], { cwd: dir }), "-m", "free subject"], { cwd: dir });
+  assert.deepEqual(replayCommits(dir, [root, bare]).refused.map((r) => r.commit), [root]);
+  // Objects are read as they are: a replace ref does not lay a clean commit over the one replayed.
+  const bad = git([...ID, "commit-tree", git(["write-tree"], { cwd: dir }), "-p", good, "-m", "no type"], { cwd: dir });
+  git(["replace", bad, good], { cwd: dir });
+  assert.deepEqual(replayCommits(dir, [bad]).refused.map((r) => r.commit), [bad]);
+  assert.equal(worktrees(), 1, "the replay's worktree is gone");
+  // A replay killed before its cleanup left its worktree locked with its process id: the next replay removes it once
+  // that process is gone, and leaves a live one's and any other worktree alone.
+  const stale = (/** @type {string} */ name, /** @type {string} */ reason) => {
+    const at = join(mkdtempSync(join(tmpdir(), name)), "wt");
+    git(["worktree", "add", "-q", "--detach", "--no-checkout", "--lock", "--reason", reason, at, good], { cwd: dir });
+    return at;
+  };
+  const deadPid = spawnSync(process.execPath, ["-e", "0"]).pid;
+  const dead = stale("ennyn-replay-", `ennyn-replay ${deadPid}`);
+  const live = stale("ennyn-replay-", `ennyn-replay ${process.pid}`);
+  const other = stale("other-", `ennyn-replay ${deadPid}`);
+  replayCommits(dir, [good]);
+  const left = git(["worktree", "list", "--porcelain"], { cwd: dir });
+  assert.ok(!left.includes(dead) && !existsSync(dead), "the dead replay's worktree and folder are gone");
+  assert.ok(left.includes(live) && left.includes(other), "a live replay's and another worktree stay");
 });
