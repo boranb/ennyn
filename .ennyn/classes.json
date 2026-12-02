@@ -1176,7 +1176,8 @@
         "new: a new value kind meets an older branch for its kind",
         "new: process end race read as running",
         "new: one odd batch answer voids every entry",
-        "new: absent answer reaches a writer that cannot hold it"
+        "new: absent answer reaches a writer that cannot hold it",
+        "new: refusal exit read as a verdict by the caller"
       ],
       "judged": "the orchestrator of cycle 20, reading the rows"
     },
@@ -1404,7 +1405,8 @@
       "gates": [],
       "nodes": [],
       "linked": [
-        "new: loosening asked where nothing loosens"
+        "new: loosening asked where nothing loosens",
+        "new: precondition added ahead of a path that did not need it"
       ],
       "judged": "Named in cycle 49 by the orchestrator, from a round-one security row (graph keys judged by the loosening check with the rule that reads them off)."
     },

@@ -1461,7 +1461,7 @@
       "status": "planned",
       "needs": [],
       "id": "no-verify-gap",
-      "title": "Commits that skip the commit-msg hook (--no-verify, -c core.hooksPath, cherry-pick, rebase, am; DESIGN.md lists them) reach a push unchecked: push-check runs commit-check on every unpushed commit, and /ennyn:init proposes ask rules for git commit --no-verify and -n",
+      "title": "Commits that skip the commit-msg hook (--no-verify, -c core.hooksPath, cherry-pick, rebase, am; DESIGN.md lists them) reach a push unchecked: push-check runs commit-check on every unpushed commit, and /ennyn:init proposes ask rules for git commit --no-verify and -n (seen again in cycle 76: an author made a local WIP commit with --no-verify and undid it; a task branch commit no hook pass recorded should show at landing, not rest on the author's report)",
       "value": "high",
       "cost": "M",
       "cluster": "gates",
@@ -8148,17 +8148,6 @@
       "since": 74
     },
     {
-      "id": "sandbox-network-kept-kinds",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-02 (74) after-closing-sandbox-https-push, author",
-      "title": "secretSetup's KEPT and parseSettings do not check the value kinds of the keys the secret setup reads since cycle 74: permissions.allow (WebFetch rules), sandbox.network.deniedDomains and strictAllowlist. With permissions.allow: 5 beside the no-bypass block doctor says agentModeNoBypass ok, while Claude Code 2.1.310 skips that file whole (recorded cell settings-allow-number); a string deniedDomains reads as empty (c75-t4-audit-r0-01)",
-      "status": "planned",
-      "needs": [],
-      "since": 74
-    },
-    {
       "id": "after-closing-sandbox-https-push-lows",
       "value": "low",
       "cost": "S",
@@ -8216,26 +8205,126 @@
       "since": 75
     },
     {
-      "id": "rm-reader-program-position-design-decision",
-      "value": "medium",
+      "id": "test-unsettled-submodule",
+      "value": "low",
       "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-02 (75) rm-reader-export-env-clearers, author and review round 2",
-      "title": "plugin/adapters/claude-code/rm-targets.mjs is at the fix-loop brake (cycle 75, round 2): decide in one place which words of a command are programs, not by patches. Left open: after parallel, watch, flock or script, the rm reader still matches the runner's own text and ::: arguments against the program lists, so parallel 'rm -rf \"/tmp/$D/{}\"' ::: docker is refused after an export (safe side, c75-t3-code-r2-01); an option value spelled like a shell (timeout -s sh, xargs -I sh) stops the walk early, a stated limit; env -u NAME and docker run -e NAME clear or keep every name instead of that name (over-refusals env -u OTHER, docker run -e D, sudo -E)",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (76) test-fast-refuses-mid-rebase, review",
+      "title": "ennyn test does not refuse an operation in progress inside a submodule (a submodule mid-rebase with a conflict reads settled from the outer repository; only the ' M sm' status leaves it unrecorded) (c76-t1-code-r1-03)",
       "status": "planned",
       "needs": [],
-      "since": 75
+      "since": 76
     },
     {
-      "id": "test-fast-refuses-mid-rebase",
+      "id": "push-check-unsettled-tree",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (76) test-fast-refuses-mid-rebase, author",
+      "title": "push-check and the after-closing push on a branch with a merge in progress (MERGE_HEAD, HEAD still on the branch): not measured whether either refuses",
+      "status": "planned",
+      "needs": [],
+      "since": 76
+    },
+    {
+      "id": "test-short-unsettled-note",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (76) test-fast-refuses-mid-rebase, author",
+      "title": "plain npm run test:short and npm test run on an unsettled tree without saying so; say the state as ennyn test does",
+      "status": "planned",
+      "needs": [],
+      "since": 76
+    },
+    {
+      "id": "push-host-dropped-file-advice",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (76) sandbox-network-kept-kinds, review",
+      "title": "doctor's pushModeSandboxHost tells to add the host to sandbox.network.allowedDomains when the host is already there in a settings file Claude Code skips (a wrong kind beside it); point the line at the dropped file (c76-t2-code-r1-01)",
+      "status": "planned",
+      "needs": [],
+      "since": 76,
+      "gate": "beside"
+    },
+    {
+      "id": "reference-rerecord-current",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-02 (76) sandbox-network-kept-kinds, author",
+      "title": "test/reference/claude-code.json is recorded on Claude Code 2.1.310 while sessions run 2.1.332: re-record the cells on the current version and say where readings differ",
+      "status": "planned",
+      "needs": [],
+      "since": 76
+    },
+    {
+      "id": "journal-stopped-task",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (76) journal-audit-76, audit",
+      "title": "a cycle task stopped after its author committed has no ending step: closed is refused (branch not in HEAD), so it stays open in status, the line and the percent until the cycle closes; give it a stopped step with a reason (c76-t4-audit-r0-03)",
+      "status": "planned",
+      "needs": [],
+      "since": 76
+    },
+    {
+      "id": "journal-audit-76-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (76) journal-audit-76, audit and review",
+      "title": "journal-audit-76 low findings left (cycle 76): r0-04, reusing a stopped task's worktree path or branch is refused with advice to rename the stopped task, which does not apply; c76-t4-code-r1-01, the writer's recheck refusal names the rule, not the resolved branch or real path that broke it",
+      "status": "planned",
+      "needs": [],
+      "since": 76
+    },
+    {
+      "id": "reflog-readers-one",
+      "value": "low",
+      "cost": "S",
+      "cluster": "lean",
+      "source": "cycle 2026-12-02 (76) journal-audit-76, audit",
+      "title": "three readers of main's reflog with their own formats and patterns (movedAt, branchLog in test-runs.mjs, the before lookup in cycle-journal.mjs writeEvent) must change together; read them from one",
+      "status": "planned",
+      "needs": [],
+      "since": 76
+    },
+    {
+      "id": "rm-reader-per-name-runners-measure",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (76) rm-reader-program-position-design-decision, author",
+      "title": "measure before deciding: docker run -e NAME/--env-file and sudo -E/--preserve-env=list pass named variables per program, and the KEEPERS option rows (parallel, watch, flock, script, timeout, xargs) against each tool's --help in a node:22 container, so an unlisted option is found by machine; rm-targets.mjs stays a one-decision file, no patches",
+      "status": "planned",
+      "needs": [],
+      "since": 76
+    },
+    {
+      "id": "agent-host-fault-resume",
       "value": "medium",
       "cost": "S",
       "cluster": "method",
-      "source": "cycle 2026-12-02 (75) lesson: the orchestrator chained a rebase and the fast gate",
-      "title": "ennyn test fast (and whole) should refuse a tree with a rebase or merge in progress or unmerged paths: in cycle 75 a landing started the fast gate in the same step as a rebase that conflicted, so the gate ran on a conflicted tree until stopped",
+      "source": "cycle 2026-12-02 (76) lesson: the user, 2026-12-02: a request",
+      "title": "an agent ended by a model API connection error (UNABLE_TO_VERIFY_LEAF_SIGNATURE, Unable to connect) is a host fault, not a failed task: the cycle skill resumes the same agent by message with a bounded retry and back-off, keeps one wake source due within about 30 minutes while any agent runs (so an orchestrator turn lost to the same error costs minutes), and ennyn watch/status names a failed agent as failed, not silent. Seen in the origin project: an author and the orchestrator's own turn died on one error and the cycle sat idle until a person typed",
       "status": "planned",
       "needs": [],
-      "since": 75
+      "since": 76
+    },
+    {
+      "id": "lab-script-deletion-rule",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (76) lesson: cycle 76 author",
+      "title": "an author's own lab script removed a lab folder with rm -r -f on a variable path, which the brief forbids; the hook sees only the agent's commands, not a script it writes and runs. Make the brief's probe rule checkable: a lab script's deletion lines read by the rm reader before it runs, or lab cleanup through one helper",
+      "status": "planned",
+      "needs": [],
+      "since": 76
     }
   ],
   "done": [
@@ -9875,6 +9964,27 @@
     {
       "id": "rm-reader-export-env-clearers",
       "title": "Closed in cycle 75 (5092434): the rm reader credits an exported outer name to an inner shell only through heads known to keep the environment; any program word in program position (the head, after a wrapper, after find's -exec) that drops it by option (env -i/-u, exec -c, su -/-l, runuser -l) or runs elsewhere (sudo, ssh, docker, wsl, systemd-run, an unknown head) clears it; a shell's own arguments and find's tests are no program.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "security"
+    },
+    {
+      "id": "test-fast-refuses-mid-rebase",
+      "title": "Closed in cycle 76 (23bc13e): ennyn test fast|whole runs nothing (exit 75) on a tree with an unmerged path or a rebase, am, merge, cherry-pick or revert stopped with a tracked change; a clean-tree state (bisect, a rebase stopped at edit or exec, a sequencer alone, an am on HEAD's tree) runs unrecorded with the test's own exit, so git bisect run and rebase -x keep working; unsettled(cwd) reads git's state files through rev-parse --git-path (a linked worktree's own) and ls-files -u; short.mjs --record refuses every unsettled tree. Measured on git 2.34.1, 2.39.5 and 2.56.0.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "method"
+    },
+    {
+      "id": "sandbox-network-kept-kinds",
+      "title": "Closed in cycle 76 (4529b7f): KEPT checks permissions.allow (a list), sandbox.network.deniedDomains (a list of strings) and strictAllowlist (a boolean); 15 new reference cells on Claude Code 2.1.310 show each wrong kind makes Claude Code skip the file whole, so such a file is now dropped and the agent mode reads unmeasured.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "security"
+    },
+    {
+      "id": "rm-reader-program-position-design-decision",
+      "title": "Closed in cycle 76 (774713e), decision: one table (KEEPERS) per keeping runner lists its options (value, flag, unset, clear, away) and the words before its program, and one walk (clearsAt) reads only program words from it; a runner's own text and ::: arguments are no program, env -u NAME drops that name, env -S and a -u value the shell builds clear every name, a white-space word after an unlisted option clears every name. Corpora 121/121 plus round-3 rows; the 48,357-command replay refuses the same 459.",
       "status": "done",
       "finished": "2026-12-02",
       "cluster": "security"

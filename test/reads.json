@@ -1,6 +1,6 @@
 {
  "version": 1,
- "code": "e2d0046adc390118cec40c6d0ff8436515dd27fe6694c005857d6ab61760a95a",
+ "code": "61c43b43932958af7a89bd33882a9688144d3057e5288ca4e464a7985930f67a",
  "tests": {
   "test/agents.test.mjs": {
    "reads": [
@@ -399,7 +399,9 @@
    "dirs": [
     "plugin/.orphaned_at"
    ],
-   "unseen": []
+   "unseen": [
+    "spawnSync git: git in the repository, git handed a path in the repository"
+   ]
   },
   "test/clone-setup.test.mjs": {
    "reads": [
@@ -3697,6 +3699,7 @@
     "test/worktrees.test.mjs"
    ],
    "dirs": [
+    "plugin/checks/test-runs.mjs",
     "plugin/core",
     "test"
    ],
