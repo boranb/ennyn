@@ -49,7 +49,7 @@ Ask it as its own question, before the ask rules are proposed: "At the end of a 
 - `ask`, a bare "ok" or no answer: write no key. Propose the `git push` rules with the rest.
 - A plain `after-closing`: write `"push": { "mode": "after-closing" }`, leave both `git push` rules out of what you propose, and carry `User-Approved-Loosening: push.mode` in the commit that writes the config (the hook refuses it without). Say what it means: the closing pushes with a bare `git push` of the current branch to its upstream, only when `ennyn push-check --tested` allows it ([../cycle/push.md](../cycle/push.md)), and names it in the report; no ask rule stands for `git push`, so a bare `git push` also runs unasked at any other time that check holds; the push hook still asks about every other push (a force, a refspec, `--delete`, `--mirror`) and refuses an odd spelling.
 
-`ennyn doctor` names the mode, and warns when a `git push` rule would stop the closing's push.
+`ennyn doctor` names the mode, and warns when a `git push` rule would stop the closing's push, or when the sandbox is on and the push goes over SSH (the push fails in the sandbox and its retry outside it asks).
 
 ## Ask rules to offer
 

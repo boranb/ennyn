@@ -11,7 +11,7 @@
 import { loadConfig, ConfigError } from "../core/config.mjs";
 import { loadGraph, readyNodes, readyMechanization, graphProblems, heldNodes, GraphError } from "../plan/mechanization.mjs";
 import { MAYBE_TEST_COMMAND, MIN_HISTORY, TEST_COMMAND, indexMatches, recentCommits, productionSubjects, projectCommands, projectFiles, remotesByHost } from "./scan.mjs";
-import { askRules, capped, ghApplies, managedDir, outwardCommands, pushRulesIn, readScope, readSettings, scopeFiles, GH_COMMANDS, SETTINGS, SETTINGS_LIMIT } from "./permissions.mjs";
+import { askRules, capped, ghApplies, managedDir, outwardCommands, pushRulesIn, readScope, readSettings, scopeFiles, sshUrl, GH_COMMANDS, SETTINGS, SETTINGS_LIMIT } from "./permissions.mjs";
 import { configDir, secretSetup } from "./secret-setup.mjs";
 import { ORPHANED, PLUGIN_RECORD, hookStatus, idleReason, npxHook, replacedRoot, sessionOf, versionNote } from "./hook.mjs";
 import { instructionBudget, readBudgets } from "./budget.mjs";
@@ -301,6 +301,40 @@ function pushRuleScopes(pf, add, { env = process.env, managed = managedDir() }) 
     const rules = pushRulesIn(read.json);
     if (rules.length) add("warn", file.scope === "user" ? "doctor.pushModeRuleUser" : "doctor.pushModeRuleManaged", { path: [file.path], rules: capped(rules) });
   }
+}
+
+/**
+ * Under after-closing, with the closing's push otherwise its own (closingPush ok): whether that bare push meets the
+ * sandbox over SSH. A sandboxed push over SSH fails (init's block denies ~/.ssh to sandboxed commands), and Claude
+ * Code 2.1.332 has the model retry it outside the sandbox through the permission gate, which asks unless a rule allows
+ * it, read in its binary (not by a test: no record): the closing's push waits for a person, so the closing asks.
+ * The sandbox is read as the agent mode line reads it (secretSetup: the project's two files and the user's); a URL
+ * git does not give, or a settings file not read whole where none read turns the sandbox on, is unmeasured.
+ * @param {string} cwd @param {NodeJS.ProcessEnv} env @param {string} branch the branch closingPush read
+ * @param {(level: DoctorItem["level"], key: string, vars?: DoctorItem["vars"]) => void} add
+ * @param {{ setup?: () => { mode: string, sandbox: { enabled: boolean }, drops: string[], unread: string[], unmeasured: string[] } }} [readers] tests
+ */
+export function sandboxPushReport(cwd, env, branch, add, readers = {}) {
+  /** @type {string} */
+  let remote;
+  /** @type {string} */
+  let url;
+  try {
+    remote = git(["config", "--get", `branch.${branch}.remote`], { cwd }).trim();
+    url = git(["remote", "get-url", "--push", remote], { cwd }).trim();
+  } catch (e) {
+    return add("unmeasured", "doctor.pushModeSandboxUnread", { error: oneLine(e) });
+  }
+  if (!sshUrl(url)) return;
+  /** @type {ReturnType<NonNullable<typeof readers.setup>>} */
+  let s;
+  try {
+    s = (readers.setup ?? (() => secretSetup({ env, pf: projectFiles(cwd) })))();
+  } catch (e) {
+    return add("unmeasured", "doctor.pushModeSandboxUnread", { error: oneLine(e) });
+  }
+  if (s.sandbox.enabled) add("warn", "doctor.pushModeSandboxSsh", { remote: [remote] });
+  else if (s.mode === "unmeasured") add("unmeasured", "doctor.pushModeSandboxUnread", { error: [...s.drops, ...s.unread, ...s.unmeasured].join("; ") });
 }
 
 /**
@@ -693,6 +727,7 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
     else if (push.head !== push.work) add("warn", "doctor.pushModeSplit", { head: push.head, work: push.work });
     add("ok", push.mode === "after-closing" ? "doctor.pushModeAfter" : "doctor.pushModeAsk", {});
     if (push.mode === "after-closing" && !push.ok) add("warn", "doctor.pushModeHeld", { why: { shown: push.said.map((l) => tShown(l.key, l.vars, config.language)).join(" ") } });
+    if (push.mode === "after-closing" && push.ok && push.branch) sandboxPushReport(cwd, env, push.branch, add);
     // commits.*: push-check refuses what this clone's settings would make (checks/commit-identity.mjs); unset, no line.
     const rule = commitRule(config);
     if (rule) {

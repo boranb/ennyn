@@ -331,6 +331,8 @@ const ALLOWED = [
   { file: "plugin/checks/commit-identity.mjs", kind: "word", key: "remote", count: 2, why: "git remote get-url: reads the config" },
   { file: "plugin/checks/commit-identity.mjs", kind: "word", key: "ssh", count: 3, why: "a signature format (gpg.format ssh)" },
   { file: "plugin/setup/scan.mjs", kind: "word", key: "remote", count: 2, why: "git remote -v and get-url: read the config" },
+  { file: "plugin/setup/doctor.mjs", kind: "word", key: "remote", count: 1, why: "git remote get-url --push: reads the config (sandboxPushReport)" },
+  { file: "plugin/setup/permissions.mjs", kind: "word", key: "ssh", count: 1, why: "a URL scheme sshUrl compares, read as text" },
   { file: "plugin/adapters/claude-code/kill-targets.mjs", kind: "word", key: "ssh", count: 2, why: "the kill reader's mode for a command ssh would run, read as text" },
   { file: "plugin/setup/permissions.mjs", kind: "word", key: "git push", count: 2, why: "an ask rule's command, proposed for the settings file and looked up in the settings files" },
   { file: "plugin/setup/uninstall.mjs", kind: "word", key: "git push", count: 1, why: "an ask rule's command init proposes, listed for removal" },

@@ -19,7 +19,7 @@ Say in the report:
 
 - The block does not set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`: set in the environment, it starts Claude Code in the default permission mode whatever the settings say, so it cancels both bypass and `acceptEdits`. Doctor warns when it is set.
 - `credentials` here holds `deny` entries only: Claude Code does not apply `mask` entries from a project file. A token a command must use (a `gh` call, a publish) can be masked in the user's own `~/.claude/settings.json` or a `--settings` file instead; a denied one is unset for sandboxed commands, and a command that needs it fails, then Claude may retry it outside the sandbox, which asks.
-- A host not in `allowedDomains` is asked about; `git push` over SSH reads `~/.ssh`, which the block denies to sandboxed commands, so the push is retried outside the sandbox and asked about, like every push.
+- A host not in `allowedDomains` is asked about; `git push` over SSH reads `~/.ssh`, which the block denies to sandboxed commands, so the push is retried outside the sandbox and asked about, like every push. Under `push.mode` after-closing the closing's own push is asked about too: doctor says so, and the closing asks its question instead of pushing ([../cycle/push.md](../cycle/push.md), step 4).
 - Doctor reads the project's settings files and the user's, not managed settings or the flags a session starts with.
 
 The cycle's plan repeats doctor's mode line (`skills/cycle/report-formats.md`).

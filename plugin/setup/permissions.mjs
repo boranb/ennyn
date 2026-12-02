@@ -244,6 +244,25 @@ export function urlHost(url) {
 }
 
 /**
+ * Whether git reaches a remote URL over SSH, as git 2.56.0 chooses its transport, seen with a GIT_SSH that logs (not by
+ * a test: no record): the schemes `ssh`, `git+ssh` and `ssh+git`, spelled in lower case (`SSH://` is refused
+ * as an unknown transport), or no scheme and a colon with no slash before it (scp's `[user@]host:path`, `[host:22]:path`,
+ * even `ssh:/x`, `:o` and `a_b::x`). Not SSH: any other `name://` (`1git://`, `a_b://`), a remote helper's
+ * `name::address` (letters, digits, `+`, `-`, `.`, or none), a path with a slash before its first colon, and on
+ * Windows a drive letter (`C:/x`; not measured there).
+ * @param {string} url @param {NodeJS.Platform} [platform]
+ */
+export function sshUrl(url, platform = process.platform) {
+  const scheme = /^([^:/]*):\/\//.exec(url);
+  if (scheme) return ["ssh", "git+ssh", "ssh+git"].includes(scheme[1]);
+  if (/^[A-Za-z0-9+.-]*::/.test(url)) return false;
+  if (platform === "win32" && /^[A-Za-z]:/.test(url)) return false;
+  const colon = url.indexOf(":");
+  const slash = url.indexOf("/");
+  return colon >= 0 && (slash < 0 || slash > colon);
+}
+
+/**
  * Whether a host serves GitHub: github.com, ssh.github.com (SSH over 443), GitHub Enterprise Cloud with data
  * residency on a subdomain of ghe.com (docs.github.com), or GitHub Enterprise Server on a host named github.<domain>.
  * @param {unknown} host

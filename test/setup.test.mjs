@@ -3400,6 +3400,97 @@ test("push.mode after-closing: doctor reads a git push rule in the managed setti
   ]);
 });
 
+/**
+ * Remote URLs and whether git 2.56.0 reaches each over SSH, measured with a GIT_SSH that logs (not by a test: no
+ * record): the closing's push meets the sandbox only over SSH.
+ */
+const SSH_URLS = {
+  ssh: ["ssh://git@h.test/o/r.git", "git+ssh://h.test/o/r", "ssh+git://h.test/o/r", "ssh://[::1]/r", "git@h.test:o/r.git", "h.test:o/r", "[h.test:22]:o/r", "git@[h.test]:o/r", "h:o", "ssh:/x", ":o", "x:/y/z", "foo:bar::baz", "a_b::x", "git+ssh:x", "c:foo"],
+  other: ["SSH://git@h.test/o/r.git", "Git+SSH://h.test/o/r", "https://h.test/o/r", "git://h.test/o/r", "file:///x", "1git://h/x", "a_b://h/x", "foo::bar", "a-b::c", "1git::x", "::x", "ext::ssh h.test x", "a/b:c", "./x:y", "/abs/path", "rel"],
+};
+
+test("push.mode after-closing: sshUrl reads a remote URL's transport as git does", async () => {
+  const { sshUrl } = await import("../plugin/setup/permissions.mjs");
+  for (const url of SSH_URLS.ssh) assert.equal(sshUrl(url, "darwin"), true, url);
+  for (const url of SSH_URLS.other) assert.equal(sshUrl(url, "darwin"), false, url);
+  // On Windows a drive letter is a local path (git's has_dos_drive_prefix; not measured there).
+  assert.deepEqual([sshUrl("C:/x", "win32"), sshUrl("C:/x", "linux"), sshUrl("git@h.test:o/r", "win32")], [false, true, true]);
+});
+
+/**
+ * A repository whose closing may push by itself (push.mode after-closing, approved, a bare push of main to `url`), a
+ * home and a managed folder of its own, and the push.mode lines doctor says for it but the rule lines.
+ * @param {string} url @param {Record<string, string>} [files] committed with the setting
+ */
+function sandboxPush(url, files = {}) {
+  const r = repo();
+  r.commit("chore: push by itself\n\nUser-Approved-Loosening: push.mode", { ".ennyn/config.json": JSON.stringify({ push: { mode: "after-closing" } }), ".ennyn/graph.json": JSON.stringify({ nodes: [{ id: "a" }] }), ...files });
+  git(["remote", "add", "origin", url], { cwd: r.dir });
+  git(["config", "branch.main.remote", "origin"], { cwd: r.dir });
+  git(["config", "branch.main.merge", "refs/heads/main"], { cwd: r.dir });
+  const root = mkdtempSync(join(tmpdir(), "en-sandbox-push-"));
+  const home = join(root, "home");
+  const managed = join(root, "managed");
+  mkdirSync(join(home, ".claude"), { recursive: true });
+  mkdirSync(managed);
+  const said = async (env = { HOME: home }) =>
+    (await checkSetup({ cwd: r.dir, env, managed })).items.filter((i) => /^doctor\.pushMode(After|Ask|Held|Sandbox)/.test(i.key)).map((i) => [i.level, i.key, i.vars]);
+  return { r, home, said };
+}
+
+test("push.mode after-closing: doctor says when the sandbox is on and the push goes over SSH, where the closing's push waits on a prompt", async () => {
+  const { noBypassBlock } = await import("../plugin/setup/secret-setup.mjs");
+  const block = JSON.stringify(noBypassBlock({ worktrees: null, hosts: [], vars: [] }));
+  const after = ["ok", "doctor.pushModeAfter", {}];
+  const sandboxSsh = ["warn", "doctor.pushModeSandboxSsh", { remote: ["origin"] }];
+  // init's block in the team's file, an ssh:// URL and scp's form: said.
+  for (const url of ["ssh://git@h.test/o/r.git", "git@h.test:o/r.git"]) assert.deepEqual(await sandboxPush(url, { ".claude/settings.json": block }).said(), [after, sandboxSsh], url);
+  // The same over HTTPS, or the sandbox off: nothing.
+  assert.deepEqual(await sandboxPush("https://h.test/o/r.git", { ".claude/settings.json": block }).said(), [after]);
+  assert.deepEqual(await sandboxPush("git@h.test:o/r.git", { ".claude/settings.json": JSON.stringify({ sandbox: { enabled: false } }) }).said(), [after]);
+  assert.deepEqual(await sandboxPush("git@h.test:o/r.git").said(), [after]);
+  // Turned on in this person's file, or in the user's own: said, as the agent mode line reads the sandbox.
+  const local = sandboxPush("git@h.test:o/r.git");
+  put(local.r.dir, { ".claude/settings.local.json": JSON.stringify({ sandbox: { enabled: true } }) });
+  assert.deepEqual(await local.said(), [after, sandboxSsh]);
+  const user = sandboxPush("git@h.test:o/r.git");
+  writeFileSync(join(user.home, ".claude", "settings.json"), JSON.stringify({ sandbox: { enabled: true } }));
+  assert.deepEqual(await user.said(), [after, sandboxSsh]);
+  // The local file set the sandbox off over the team's on: Claude Code takes the local value, and so does doctor.
+  put(local.r.dir, { ".claude/settings.json": block, ".claude/settings.local.json": JSON.stringify({ sandbox: { enabled: false } }) });
+  assert.deepEqual(await local.said(), [after]);
+  // A settings file not read whole, none read turning the sandbox on: unmeasured, never read as off.
+  const unread = sandboxPush("git@h.test:o/r.git");
+  put(unread.r.dir, { ".claude/settings.local.json": "{ not json" });
+  assert.deepEqual(await unread.said(), [after, ["unmeasured", "doctor.pushModeSandboxUnread", { error: ".claude/settings.local.json" }]]);
+  // Under ask, or with the push held for another reason, the closing asks already: no line.
+  const asks = sandboxPush("git@h.test:o/r.git", { ".claude/settings.json": block, ".ennyn/config.json": "{}" });
+  assert.deepEqual(await asks.said(), [["ok", "doctor.pushModeAsk", {}]]);
+  const held = sandboxPush("git@h.test:o/r.git", { ".claude/settings.json": block });
+  git(["remote", "set-url", "--add", "--push", "origin", "git@h.test:o/s.git"], { cwd: held.r.dir });
+  assert.deepEqual((await held.said()).map(([level, key]) => [level, key]), [["ok", "doctor.pushModeAfter"], ["warn", "doctor.pushModeHeld"]]);
+  // The line says why the closing asks.
+  assert.match(tShown("doctor.pushModeSandboxSsh", { remote: ["origin"] }, "en"), /^push\.mode is after-closing, the settings turn the sandbox on and origin pushes over SSH: the closing's bare push fails in the sandbox .* retries it outside the sandbox, which asks unless a rule allows it: the closing's own push waits for a person, so the closing asks, as in ask/);
+});
+
+test("push.mode after-closing: a push URL git does not give, or a sandbox reading that fails, is unmeasured", async () => {
+  const { sandboxPushReport } = await import("../plugin/setup/doctor.mjs");
+  /** @type {[string, string, unknown][]} */
+  const items = [];
+  const add = (/** @type {string} */ level, /** @type {string} */ key, /** @type {unknown} */ vars) => items.push([level, key, vars]);
+  sandboxPushReport(mkdtempSync(join(tmpdir(), "en-sandbox-norepo-")), {}, "main", add);
+  assert.deepEqual(items.map(([level, key]) => [level, key]), [["unmeasured", "doctor.pushModeSandboxUnread"]]);
+  const r = sandboxPush("git@h.test:o/r.git").r;
+  items.length = 0;
+  sandboxPushReport(r.dir, {}, "main", add, { setup: () => { throw new Error("settings gone"); } });
+  assert.deepEqual(items, [["unmeasured", "doctor.pushModeSandboxUnread", { error: "settings gone" }]]);
+  // Not over SSH: the sandbox is not read at all.
+  const https = sandboxPush("https://h.test/o/r.git").r;
+  items.length = 0;
+  sandboxPushReport(https.dir, {}, "main", add, { setup: () => { throw new Error("read"); } });
+  assert.deepEqual(items, []);
+});
+
 test("push.mode after-closing: a settings file outside the project that cannot be read, or gives no rule, is unmeasured, never read as none", async () => {
   const { home, managed, root, said } = afterClosing();
   const user = join(home, ".claude", "settings.json");
