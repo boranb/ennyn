@@ -11,13 +11,13 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { rmTarget } from "../plugin/adapters/claude-code/rm-targets.mjs";
-import { PROFILE, fenceName, fencedArgv } from "./shell-box.mjs";
+import { FIRST_PID_NS, PROFILE, fenceName, fencedArgv } from "./shell-box.mjs";
 
 /** Removals whose every path the text spells out or owns, and texts that only name rm. */
 const PASS = [
@@ -525,39 +525,80 @@ const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 const RM_PROFILE = `${PROFILE}(deny file-write*)(allow file-write* (subpath (param "BOX")) (literal "/dev/null") (subpath "/dev/fd"))`;
 /** The marker the starter of a container that is thrown away after the run sets (test/linux-run.mjs). */
 const THROWAWAY = "ENNYN_THROWAWAY_CONTAINER";
-/** The kernel's file systems a container mounts for itself under /proc, /sys and /dev. */
-const KERNEL_FS = new Set(["proc", "sysfs", "tmpfs", "devpts", "mqueue", "cgroup", "cgroup2", "devtmpfs", "securityfs", "debugfs", "tracefs", "bpf", "nsfs", "pstore", "configfs", "fusectl", "hugetlbfs", "binfmt_misc", "autofs"]);
+/** @typedef {{ dev: string, root: string, point: string, rw: boolean, type: string }} Mount a line of mountinfo: its device, the folder of its file system it shows, where, whether writable, its type */
 /** The files a container engine binds into each container from its own folder for that container. */
 const ENGINE_FILES = ["/etc/hosts", "/etc/hostname", "/etc/resolv.conf"];
+/**
+ * The file systems a container engine mounts fresh for every container, each an instance of its own (made per mount or
+ * per namespace): its point, the types it mounts there, and the kind of namespace whose contents the mount shows, if
+ * any (docker's default layout; measured in node:22 under docker in colima, cycle 77 T3 lab). Not the cgroup file
+ * system: the kernel holds one hierarchy, which a container's namespace only cuts a view of, and the engine mounts it
+ * read-only.
+ * @type {Map<string, { types: string[], ns?: "pid" | "ipc" }>}
+ */
+const ENGINE_MOUNTS = new Map([
+  ["/proc", { types: ["proc"], ns: "pid" }],
+  ["/dev", { types: ["tmpfs"] }],
+  ["/dev/pts", { types: ["devpts"] }],
+  ["/dev/shm", { types: ["tmpfs"], ns: "ipc" }],
+  ["/dev/mqueue", { types: ["mqueue"], ns: "ipc" }],
+]);
+/** The machine's first namespace of each kind (PROC_*_INIT_INO, include/linux/proc_ns.h), as /proc/self/ns links read. */
+const FIRST_NS = { pid: FIRST_PID_NS, ipc: "ipc:[4026531839]" };
 
 /**
- * Whether a mount is the container's own, by where it stands and what of its file system it shows, never by the
- * type alone (a bind mount shows the type it comes from: a host's tmpfs or overlay folder too): the root at `/`
- * showing its whole file system; a kernel file system under /proc, /sys or /dev showing its whole one, or the
- * engine's mask of a /proc file (`/null` of the container's /dev); the engine's own files. A host's tmpfs bound whole
- * at such a point (`/dev/shm` with `--ipc=host`) reads as the container's own: a limit.
- * @param {string} point @param {string} root @param {string} type
+ * The rm box's one rule for a container (node rm-box-fence-design-decision): a mount is the container's own only when
+ * what it shows was made for this container and goes with it. Own instances: the root at `/` showing its whole file
+ * system, and a file system the engine mounts fresh for every container (ENGINE_MOUNTS), whole, at its point and of
+ * its type, and, where its contents follow a namespace, only while this process's namespace of that kind is read and
+ * is not the machine's first one (not `--ipc=host`'s /dev/shm and queues, not `--pid=host`'s /proc). Own mounts: any
+ * mount of an own instance, by its device (the engine's masks of /proc files cut from its /dev), and the engine's own
+ * files (ENGINE_FILES). Every other writable mount is the host's: one at any other point, under /dev or /sys too
+ * (`-v /run:/dev/run`), a part of another instance at an engine point, and a type the engine never mounts writable for
+ * a container, whose instance is the kernel's one (`-v /dev:/dev`'s devtmpfs, a writable sysfs or cgroup with
+ * `--privileged`, debugfs, bpf, efivarfs). Never by the type or the point alone: a bind mount shows the type it comes
+ * from. Limits: the machine's instance of a point's type bound whole at that point (`-v /dev/shm:/dev/shm`,
+ * `-v /dev/mqueue:/dev/mqueue`, `-v /dev/pts:/dev/pts`) reads as own, and so does any mount of it: mountinfo shows it
+ * as it shows a fresh mount, but for its device number and options (measured, cycle 77 T3 lab); a namespace shared
+ * with another container (`--ipc=container:x`) is none of the machine's first, so that container's /dev/shm reads as
+ * own.
+ * @param {Mount[]} mounts every line of mountinfo, read
+ * @param {Record<"pid" | "ipc", string | null>} ns this process's namespace links, null where unread
+ * @returns {(m: Mount) => boolean}
  */
-const ownMount = (point, root, type) =>
-  (point === "/" && root === "/") || ENGINE_FILES.includes(point) || (/^\/(proc|sys|dev)(\/|$)/.test(point) && KERNEL_FS.has(type) && (root === "/" || (type === "tmpfs" && root === "/null")));
+function ownMounts(mounts, ns) {
+  const whole = mounts.filter(({ point, root, type }) => {
+    if (root !== "/") return false;
+    if (point === "/") return true;
+    const at = ENGINE_MOUNTS.get(point);
+    return !!at && at.types.includes(type) && (!at.ns || (!!ns[at.ns] && ns[at.ns] !== FIRST_NS[at.ns]));
+  });
+  const devices = new Set(whole.map((m) => m.dev));
+  return (m) => devices.has(m.dev) || ENGINE_FILES.includes(m.point);
+}
 
 /**
  * The mount points of /proc/self/mountinfo a run could write the host's files through: every read-write mount that is
- * not the container's own (`ownMount`). A line it cannot read, or no line at all, is named as such, so it counts.
- * @param {string} text
+ * not the container's own (`ownMounts`). A line it cannot read, or no line at all, is named as such, so it counts.
+ * @param {string} text @param {Record<"pid" | "ipc", string | null>} ns
  */
-function hostWritable(text) {
+function hostWritable(text, ns) {
   const lines = text.split("\n").filter((l) => l.trim());
   if (!lines.length) return ["unread: no mount"];
-  return lines.flatMap((line) => {
+  const unescape = (/** @type {string} */ p) => p.replace(/\\(\d{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8)));
+  /** @type {string[]} */
+  const unread = [];
+  /** @type {Mount[]} */
+  const mounts = [];
+  for (const line of lines) {
     const [left, right] = line.split(" - ");
     const f = (left ?? "").split(" ");
     const type = (right ?? "").split(" ")[0];
-    if (f.length < 6 || !type) return [`unread: ${line.slice(0, 80)}`];
-    const unescape = (/** @type {string} */ p) => p.replace(/\\(\d{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8)));
-    const point = unescape(f[4]);
-    return f[5].split(",").includes("rw") && !ownMount(point, unescape(f[3]), type) ? [point] : [];
-  });
+    if (f.length < 6 || !type) unread.push(`unread: ${line.slice(0, 80)}`);
+    else mounts.push({ dev: f[2], root: unescape(f[3]), point: unescape(f[4]), rw: f[5].split(",").includes("rw"), type });
+  }
+  const own = ownMounts(mounts, ns);
+  return [...unread, ...mounts.filter((m) => m.rw && !own(m)).map((m) => m.point)];
 }
 
 /**
@@ -582,13 +623,25 @@ function rmFence(m) {
   throw new Error(`no write fence for the rm box on ${m.platform} here (fence ${m.fence ?? "none"}): it runs nothing`);
 }
 
+/** This process's PID and IPC namespace links in `dir` (/proc/self/ns), each null where it cannot be read. @param {string} dir */
+function nsLinks(dir) {
+  const link = (/** @type {string} */ kind) => {
+    try {
+      return readlinkSync(join(dir, kind));
+    } catch {
+      return null;
+    }
+  };
+  return { pid: link("pid"), ipc: link("ipc") };
+}
+
 /** rmFence's readings on this machine; shell-box's fence is read on Linux only (it throws where none holds). */
 function rmFenceHere() {
   const linux = process.platform === "linux";
   let mounts = null;
   if (linux) {
     try {
-      mounts = hostWritable(readFileSync("/proc/self/mountinfo", "utf8"));
+      mounts = hostWritable(readFileSync("/proc/self/mountinfo", "utf8"), nsLinks("/proc/self/ns"));
     } catch {}
   }
   return rmFence({ platform: process.platform, fence: linux ? fenceName() : null, marked: process.env[THROWAWAY] === "1", hostWritable: mounts });
@@ -601,6 +654,11 @@ const fencePrefix = (where, box) => (where === "sandbox" ? [SANDBOX_EXEC, "-D", 
  * The write check a fence is held to, writes only: 0 when, from inside, a write to a file made outside the box is
  * refused and leaves it as it was, and one to a file in the box goes; 3 when the outside write went, 4 when the inside
  * one did not, 5 when the outside file changed though the shell said refused. `prefix`: what runs the check's shell.
+ * The outside file stands beside the box, in the temp folder where a text that climbs out of the box lands first. The
+ * namespace replaces that folder with one of its own, so there the write fails because the file is not seen: the
+ * namespace is a fence by what a run sees, and the check fails (3) if it showed the machine's temp folder. What it
+ * shows of the machine (/usr, /etc, the /bin and /lib folders) is kept by the files' modes, not by this check (node
+ * shell-box-groups-design-decision).
  * @param {string[]} prefix @param {string} box
  */
 function writeFenceExit(prefix, box) {
@@ -865,8 +923,11 @@ test("rm box: the write fence is chosen from what the machine says, and a contai
   }
 });
 
-test("rm box: a container's mounts the host's files could be written through are read from mountinfo by point and root, never by type alone: the engine's own files and the container's own mounts are not", () => {
-  // The shapes of a node:22 container's /proc/self/mountinfo under docker in colima (cycle 75 T1 lab), paths made up.
+test("rm box: a container's mount is its own only when the engine makes it fresh for each container at its point, whole, in a namespace not the machine's first; any mount of such an instance is too; every other writable mount is the host's", () => {
+  // The shapes of a node:22 container's /proc/self/mountinfo and namespace links under docker in colima (cycle 75 T1
+  // and cycle 77 T3 labs: plain, -v /dev:/dev, --ipc=host, --privileged, --pid=host, -v /sys:/sys, -v /run:/dev/run),
+  // paths made up.
+  const plain = { pid: "pid:[4026532380]", ipc: "ipc:[4026532379]" };
   const own = [
     "1093 935 0:68 / / rw,relatime master:396 - overlay overlay rw,lowerdir=/x/l,upperdir=/x/u,workdir=/x/w",
     "1094 1093 0:71 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw",
@@ -885,7 +946,7 @@ test("rm box: a container's mounts the host's files could be written through are
     "1107 1094 0:72 /null /proc/kcore rw,nosuid - tmpfs tmpfs rw,size=65536k,mode=755",
     "1108 1097 0:77 / /sys/firmware ro,relatime - tmpfs tmpfs ro",
   ];
-  assert.deepEqual(hostWritable(own.join("\n")), [], "a container of its own and a read-only copy");
+  assert.deepEqual(hostWritable(own.join("\n"), plain), [], "a container of its own and a read-only copy");
   /** @type {[string, string][]} each mount line of the host's, and the point it names */
   const host = [
     ["1110 1093 0:80 /lab/out /out rw,relatime - virtiofs mount0 rw", "/out"],
@@ -899,10 +960,60 @@ test("rm box: a container's mounts the host's files could be written through are
     ["1118 1093 254:1 /a /w\\040x rw - ext4 /dev/vda1 rw", "/w x"],
     ["1119 935 254:1 /srv/x / rw - ext4 /dev/vda1 rw", "/"],
     ["1120 1095 254:1 / /dev/disk rw - ext4 /dev/vda1 rw", "/dev/disk"],
+    // -v /dev:/dev: the kernel has one devtmpfs, the machine's, whole at the container's /dev, and the engine's masks
+    // of /proc files cut from it.
+    ["1121 1093 0:5 / /dev rw,nosuid,noexec,relatime - devtmpfs devtmpfs rw,size=1462192k,mode=755", "/dev"],
+    ["1122 1094 0:5 /null /proc/interrupts rw,nosuid,noexec,relatime - devtmpfs devtmpfs rw,size=1462192k,mode=755", "/proc/interrupts"],
+    ["1123 1095 0:35 / /dev/hugepages rw,nosuid,nodev,relatime - hugetlbfs hugetlbfs rw,pagesize=2M", "/dev/hugepages"],
+    // -v /run:/dev/run: the machine's tmpfs whole, under /dev at a point the engine does not mount.
+    ["1124 1095 0:28 / /dev/run rw,nosuid,nodev - tmpfs tmpfs rw,size=593892k,mode=755", "/dev/run"],
+    // --mount type=tmpfs,dst=/dev/extra: fresh, but at no point of the engine's: counted, the safe side.
+    ["1125 1095 0:57 / /dev/extra rw,nosuid,nodev,noexec,relatime - tmpfs tmpfs rw", "/dev/extra"],
+    // --privileged and -v /sys:/sys: a writable sysfs, and the kernel-wide file systems under it.
+    ["1126 1093 0:25 / /sys rw,nosuid,nodev,noexec,relatime - sysfs sysfs rw", "/sys"],
+    ["1127 1126 0:6 / /sys/kernel/security rw,nosuid,nodev,noexec,relatime - securityfs securityfs rw", "/sys/kernel/security"],
+    ["1128 1126 0:30 /../.. /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime - cgroup2 cgroup2 rw,nsdelegate", "/sys/fs/cgroup"],
+    ["1129 1126 0:31 / /sys/fs/pstore rw,nosuid,nodev,noexec,relatime - pstore pstore rw", "/sys/fs/pstore"],
+    ["1130 1126 0:32 / /sys/firmware/efi/efivars rw,nosuid,nodev,noexec,relatime - efivarfs efivarfs rw", "/sys/firmware/efi/efivars"],
+    ["1131 1126 0:33 / /sys/fs/bpf rw,nosuid,nodev,noexec,relatime - bpf bpf rw,mode=700", "/sys/fs/bpf"],
+    ["1132 1126 0:7 / /sys/kernel/debug rw,nosuid,nodev,noexec,relatime - debugfs debugfs rw", "/sys/kernel/debug"],
+    ["1133 1126 0:12 / /sys/kernel/tracing rw,nosuid,nodev,noexec,relatime - tracefs tracefs rw", "/sys/kernel/tracing"],
+    ["1134 1126 0:23 / /sys/kernel/config rw,nosuid,nodev,noexec,relatime - configfs configfs rw", "/sys/kernel/config"],
+    ["1135 1126 0:36 / /sys/fs/fuse/connections rw,nosuid,nodev,noexec,relatime - fusectl fusectl rw", "/sys/fs/fuse/connections"],
+    // A type the engine's point never has: proc at /dev/shm, tmpfs at /proc.
+    ["1136 1095 0:82 / /dev/shm rw - proc proc rw", "/dev/shm"],
+    ["1137 1093 0:81 / /proc rw - tmpfs tmpfs rw", "/proc"],
+    // A part of another instance at an engine point: only a whole mount there is the engine's.
+    ["1142 1095 0:40 /x /dev/shm rw - tmpfs tmpfs rw", "/dev/shm"],
   ];
-  for (const [line, point] of host) assert.deepEqual(hostWritable([...own, line].join("\n")), [point], line);
-  assert.match(hostWritable("broken line")[0], /^unread: broken line/, "a line it cannot read counts");
-  assert.deepEqual(hostWritable(""), ["unread: no mount"], "no mount read is no clean reading");
+  assert.deepEqual(hostWritable([...own, "1143 1093 0:72 / /data rw - tmpfs tmpfs rw"].join("\n"), plain), [], "the container's own /dev instance, bound elsewhere");
+  for (const [line, point] of host) assert.deepEqual(hostWritable([...own, line].join("\n"), plain), [point], line);
+  // What follows a namespace is the container's only in a namespace of its own: --ipc=host (the machine's /dev/shm and
+  // queues), --pid=host (the machine's processes' /proc); a link not read counts as the machine's. A writable cgroup
+  // (--privileged) is the kernel's one hierarchy, in a namespace of its own too.
+  const cgroupRw = "1138 1097 0:30 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime - cgroup2 cgroup rw";
+  for (const [ns, lines, points] of /** @type {[Record<"pid" | "ipc", string | null>, string[], string[]][]} */ ([
+    [{ ...plain, ipc: "ipc:[4026531839]" }, own, ["/dev/mqueue", "/dev/shm"]],
+    [{ ...plain, pid: "pid:[4026531836]" }, own, ["/proc"]],
+    [plain, [...own, cgroupRw], ["/sys/fs/cgroup"]],
+    [{ ...plain, ipc: null }, own, ["/dev/mqueue", "/dev/shm"]],
+    [{ pid: null, ipc: null }, own, ["/dev/mqueue", "/dev/shm", "/proc"]],
+  ])) assert.deepEqual(hostWritable(lines.join("\n"), ns).sort(), points, JSON.stringify(ns));
+  // The stated limits, held so a change to them is seen: the machine's instance of an engine point's type bound whole
+  // at that point (-v /dev/shm:/dev/shm, -v /dev/mqueue:/dev/mqueue) reads as the container's own, and so does a part
+  // of it; mountinfo shows such a bind as it shows a fresh mount.
+  const bound = ["1139 1095 0:26 / /dev/shm rw,nosuid,nodev - tmpfs tmpfs rw", "1140 1095 0:22 / /dev/mqueue rw,nosuid,nodev,noexec,relatime - mqueue mqueue rw", "1141 1093 0:26 /x /data rw - tmpfs tmpfs rw"];
+  assert.deepEqual(hostWritable([...own, ...bound].join("\n"), plain), [], "a limit: the machine's instance at the engine's own point");
+  // The links are read from the folder, each kind on its own: one that cannot be read is null, the others kept.
+  const links = realpathSync(mkdtempSync(join(tmpdir(), "en-rm-ns-")));
+  try {
+    symlinkSync("pid:[4026532380]", join(links, "pid"));
+    assert.deepEqual(nsLinks(links), { pid: "pid:[4026532380]", ipc: null });
+  } finally {
+    rmSync(links, { recursive: true, force: true });
+  }
+  assert.match(hostWritable("broken line", plain)[0], /^unread: broken line/, "a line it cannot read counts");
+  assert.deepEqual(hostWritable("", plain), ["unread: no mount"], "no mount read is no clean reading");
 });
 
 test("rm box: where texts run, from inside its fence a write to a file outside the box is refused and leaves it, one inside goes; the check sees a write that goes out; a box whose fence lets one out runs nothing; a here-document and a process substitution run", (t) => {
