@@ -15,6 +15,7 @@ You review a change you did not write. You look for **silently wrong results**: 
 4. **Siblings:** every other place that answers the same question ("is this column numeric?", "is this cell empty?", "which period is this?"). In JavaScript and TypeScript they are the impact table's S1 row, `ennyn.mjs siblings --symbol <name> --file <path>` (run it when no table was given); in other languages, find them by hand. Check they agree after the change.
 5. Leave the corpus and the measurement test where the author can rerun them; the inputs you gave a gate go back as cells (finding-schema.md, Probes).
 6. **Stop only a process you started, by its PID or process group**: never a kill chosen by a filter, a name, a window title or a port (`taskkill /FI` or `/IM`, `Stop-Process -Name`, `pkill`, `killall`, `kill $(lsof …)`); the user's own programs may be open.
+7. **A probe that deletes runs only in a container or as a throwaway user**: a text holding `rm`, `find -delete`, `git clean` or `rimraf` never runs in a shell on the host, not even with a stand-in first on PATH, since `env -i`, `exec -c` or a program named by its path reaches the real one (cycle 72: a harness of stand-ins ran `rm -rf /tmp/` for real and emptied the user's temp folder).
 
 ## Output
 

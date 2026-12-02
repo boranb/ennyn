@@ -372,8 +372,8 @@ test("rm reader: 64 KB of the shapes it reads is read well inside the hook's 10 
 /**
  * A box for the differential run: a temporary folder whose PATH holds only a stand-in rm, which writes the words it
  * was given and removes nothing, a stand-in mktemp that names one fixed path, and wrappers that run the machine's own
- * bash, env, xargs and cat. A text runs as `bash -c <text>` with no startup file. Every text is checked before it
- * runs (`leaves`): no path, no PATH of its own, no builtin turned on, no deletion by find.
+ * bash, env, xargs and cat. A text runs as `bash -c <text>` with no startup file. `run` refuses a text before it runs
+ * when `leaves` gives a reason, and the differential test checks every generated text before any runs.
  */
 function rmBox() {
   const bash = ["/bin/bash", "/usr/bin/bash"].find((p) => existsSync(p));
@@ -400,6 +400,8 @@ function rmBox() {
    * @param {string} text
    */
   const run = (text) => {
+    const why = leaves(text);
+    if (why) throw new Error(`refused before it runs: ${why}: ${text}`);
     const seen = [];
     for (const [x, files, stdin] of /** @type {[string | null, string[], string][]} */ ([["/a/x", ["f1", "f2"], "p1\n"], ["", ["g1"], "p2\n"], [null, [], ""]])) {
       rmSync(work, { recursive: true, force: true });
@@ -421,8 +423,38 @@ function rmBox() {
   return { run, close: () => rmSync(box, { recursive: true, force: true }) };
 }
 
-/** What could reach the real rm or delete by another program: checked over every generated text before any runs. */
-const LEAVES = /\/rm\b|\bcommand\b|PATH|\bhash\b|\benable\b|\bbuiltin\b|\benv\s+-|\bexec\b|-delete|\bsudo\b|\bfind\b|\bunlink\b|\brmdir\b|\bmv\b|BASH_ENV|\bsource\b|(^|\s)\.\s/;
+/**
+ * Why a text could reach the real rm, or delete by another program, or null. The stand-in is first on PATH and only
+ * there: a text that clears or replaces the environment (`env -i`, `env -`, `env -u PATH`, `exec -c`, `PATH=`), runs
+ * `command -p`, names a program by its path or starts a login shell (`bash -lc`: its profile sets PATH) gets past it. In cycle 72 a probe harness like this one ran
+ * `env -i bash -c 'rm -rf /tmp/'` on the host: bash fell back to its default PATH and the real rm emptied the user's temp
+ * folder (measured in node:22: the stand-in saw nothing, `/usr/bin/rm` ran). Quotes and backslashes are dropped for a
+ * second reading (`env "-i"`, `PA''TH=`, `/b''in/rm`). A path at a word's start whose top folder is on this machine is
+ * refused (`/usr/bin/env`, `cd /bin && ./rm`, `cd / && bin/rm`); the generated texts' absolute paths (`/lit`, `/p`, `/d`) name
+ * folders no machine here holds. A word check is no boundary: it keeps this test's own texts from the real programs,
+ * and a probe that deletes runs in a container (task-brief.md, Rules).
+ * @param {string} text
+ */
+function leaves(text) {
+  /** @type {[RegExp, string][]} */
+  const shapes = [
+    [/\benv\s+-/, "env with an option clears or edits the environment"],
+    [/\bexec\b/, "exec, whose -c clears the environment"],
+    [/PATH/, "a PATH of its own"],
+    [/\bcommand\b/, "command, whose -p takes the default PATH"],
+    [/\/rm\b/, "rm named by a path"],
+    [/\bhash\b|\benable\b|\bbuiltin\b|BASH_ENV|\bsource\b|(^|\s)\.\s/, "a change of what a name runs"],
+    [/-delete|\bsudo\b|\bfind\b|\bunlink\b|\brmdir\b|\bmv\b/, "a deletion by another program"],
+    [/\$'/, "ANSI-C quoting, which spells any word"],
+    [/\.\./, "a climb out of its folder"],
+    [/~[\w-]/, "another user's home"],
+    [/\b(?:ba|da|k|z)?sh(?:\s+-\S*)*?\s+(?:-[A-Za-z]*l[A-Za-z]*|--login)(?=\s|$)/, "a login shell, whose profile sets its own PATH"],
+  ];
+  const plain = text.replace(/['"\\]/g, "");
+  for (const [re, why] of shapes) if (re.test(text) || re.test(plain)) return why;
+  for (const m of plain.matchAll(/(?:^|[\s=(){};|&`<>:])\/([^/\s;|&(){}<>`]*)/g)) if (existsSync(`/${m[1]}`)) return `a path on this machine, /${m[1]}`;
+  return null;
+}
 
 const OPERANDS = [
   "/lit/a", "rel/b", "'q r'", "a\\*b", "'*'", "{c,d}", "~/x",
@@ -460,8 +492,8 @@ test("rm reader: a real bash agrees on generated texts: nothing it passes hands 
       texts.push(ctx.replace("{}", cmd));
     }
     const control = ["/bin/rm -rf x", "command rm -rf x", "PATH=/bin rm x", "find . -delete", "exec rm x", ". ./x", "env -i rm x"];
-    assert.deepEqual(control.filter((t) => !LEAVES.test(t)), [], "the safety check misses a text it must refuse");
-    assert.deepEqual(texts.filter((t) => LEAVES.test(t)), [], "a generated text could reach a real deletion");
+    assert.deepEqual(control.filter((t) => !leaves(t)), [], "the safety check misses a text it must refuse");
+    assert.deepEqual(texts.filter((t) => leaves(t)), [], "a generated text could reach a real deletion");
     /** @type {string[]} */
     const looser = [];
     /** @type {Map<string, number>} */
@@ -487,6 +519,28 @@ test("rm reader: a real bash agrees on generated texts: nothing it passes hands 
     const total = [...stricter.values()].reduce((n, k) => n + k, 0);
     t.diagnostic(`${texts.length} texts, ${moves} move, ${total} refused that do not move: ${counted.join("; ")}`);
     assert.ok(total <= texts.length / 4, `${total} of ${texts.length} refused that do not move`);
+  } finally {
+    box.close();
+  }
+});
+
+test("rm reader: the real-bash box refuses, before it runs, a text that clears or replaces the environment, names a program by its path or runs command -p", () => {
+  // Each shape is read, never run: a mutant of the check would hand it to a real bash.
+  const shapes = [
+    "env -i bash -c 'rm -rf x'", "env - bash -c 'rm -rf x'", "env -u PATH rm -rf x", "env --ignore-environment rm -rf x", 'env "-i" rm -rf x', "e'n'v -i rm -rf x", "env \\-i rm -rf x",
+    "exec -c rm -rf x", "bash -c 'exec -c rm -rf x'",
+    "PATH= rm -rf x", "PATH=/lit rm -rf x", "export PATH; rm -rf x", "unset PATH; rm -rf x", "PA''TH=/lit rm -rf x",
+    "/bin/rm -rf x", "/usr/bin/env rm -rf x", "/b''in/rm -rf x", "x=/usr/bin; $x/env rm -rf y", "$(/usr/bin/which rm) -rf x", "`/usr/bin/which rm` -rf x", "${BASH%/*}/rm -rf x",
+    "cd /bin && ./rm -rf x", "cd / && bin/rm -rf x", "cd ../../../../bin && ./r[m] -rf x", "~bin/r[m] -rf x", "$'\\x2fusr\\x2fbin\\x2fenv' -i rm -rf x",
+    "command -p rm -rf x", "bash -c 'command -p rm -rf x'",
+    "bash -l -c 'rm -rf x'", "bash -lc 'rm -rf x'", "bash --login -c 'rm -rf x'", "sh -l -c 'rm -rf x'", "env bash -lc 'rm -rf x'", "echo 'rm -rf x' | bash -l", "bash -l <<'EOF'\nrm -rf x\nEOF", "bash -c -l 'rm -rf x'",
+  ];
+  assert.deepEqual(shapes.filter((s) => !leaves(s)), [], "a shape that reaches the real rm is let through");
+  // The box itself refuses before bash starts: texts of the same shapes that would harm nothing if they ran.
+  const box = rmBox();
+  try {
+    for (const text of ["env -i true", "env -u PATH true", "exec -c true", "PATH=$PATH true", "/usr/bin/true", "command -p true", "bash -lc true"]) assert.throws(() => box.run(text), /^Error: refused before it runs: /, text);
+    assert.deepEqual(box.run("rm -rf /lit/a"), Array(3).fill(JSON.stringify([["-rf", "/lit/a"]])), "a text the check passes runs, and reaches the stand-in");
   } finally {
     box.close();
   }

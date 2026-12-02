@@ -30,6 +30,8 @@ Write each finding as a line that starts with its Title's mark, and its Quote as
 
 ## Probes
 
+A probe text that holds a deletion (`rm`, `find -delete`, `git clean`, `rimraf`) runs only in a container or as a throwaway user, never in a shell on the host behind a stand-in on PATH: `env -i`, `exec -c` or a program named by its path reaches the real one ([task-brief.md](task-brief.md), Rules).
+
 Hand back every input you tried, found or not, as a cell: an id, the input in the gate's own terms, the verdict you expect (`refused`; `said`: let through, saying what it did not check; `pass`), what its reason must hold when the verdict alone would not show the reading (`expectWhy`: the catalog key of a reason, a nested reason's key too, such as `deps.reason.bundled`, never its words), and where it came from:
 
 ```json

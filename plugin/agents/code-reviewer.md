@@ -21,6 +21,7 @@ You review a change you did not write. You ask two questions: **how does this br
 3. **Then the ask.** Read the task's node and set each part of its ask against the change: a part not met, and a change the ask does not hold, is a finding of its kind (the finding schema's Scope).
 4. **Verify before you report.** Run the test, read the code path, or reproduce with a command. A claim you could not verify is `Confidence: low` and is counted, not listed.
 5. **Stop only a process you started, by its PID or process group**: never a kill chosen by a filter, a name, a window title or a port (`taskkill /FI` or `/IM`, `Stop-Process -Name`, `pkill`, `killall`, `kill $(lsof …)`); the user's own programs may be open.
+6. **A probe that deletes runs only in a container or as a throwaway user**: a text holding `rm`, `find -delete`, `git clean` or `rimraf` never runs in a shell on the host, not even with a stand-in first on PATH, since `env -i`, `exec -c` or a program named by its path reaches the real one (cycle 72: a harness of stand-ins ran `rm -rf /tmp/` for real and emptied the user's temp folder).
 
 ## Round two
 

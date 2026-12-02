@@ -30,6 +30,8 @@ If the task's impact table (rows S1–S5) was given, check its S2 row against yo
 
 **Stop only a process you started, by its PID or process group**: never a kill chosen by a filter, a name, a window title or a port (`taskkill /FI` or `/IM`, `Stop-Process -Name`, `pkill`, `killall`, `kill $(lsof …)`); the user's own programs may be open.
 
+**A probe that deletes runs only in a container or as a throwaway user**: a text holding `rm`, `find -delete`, `git clean` or `rimraf` never runs in a shell on the host, not even with a stand-in first on PATH, since `env -i`, `exec -c` or a program named by its path reaches the real one (cycle 72: a harness of stand-ins ran `rm -rf /tmp/` for real and emptied the user's temp folder).
+
 ## Output
 
 A defect in what a gate accepts or refuses is never ⚪ (low). Use the finding schema (Title · Quote · Scenario · Class · Source · Confidence · Check). List **evidence gaps** (a test that does not pin where a gate sits, a path not tried) under their own heading, even at low confidence. End with the count line. Write in the language of the prompt.
