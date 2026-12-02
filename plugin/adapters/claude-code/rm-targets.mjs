@@ -15,8 +15,12 @@
  * backslashes taken as the outer shell takes them), a here-string's word, the output of a pipe's writer whose words
  * spell it (`echo` with no backslash, `printf` of a plain format or of `%s\n`, `cat` of a here-document), and the
  * same output given whole by a run (`bash <(echo …)`, `bash -c "$(cat <<'X' … X)"`). An expansion the outer shell
- * makes in such text (an unquoted here-document, a double-quoted word) is owned only by the outer text's settings, and
- * a program's name it or a run fills in whole there (`bash <<< "$CMD"`, `bash -c "$CMD"`) is text no reader sees.
+ * makes in such text (an unquoted here-document, a double-quoted word) is owned only by the settings of the text that
+ * wrote it, and a program's name it or a run fills in whole there (`bash <<< "$CMD"`, `bash -c "$CMD"`) is text no
+ * reader sees. One the inner shell makes itself is owned by the inner text's settings; by the outer text's only when it
+ * runs the text in its own process (`eval`, `source`, `trap`), else only when it exported the name (`export`,
+ * `declare -x`) or set it before that program (`X=/a bash -c …`), and never past `env -i`, `sudo` or `ssh`:
+ * `D=lab; bash -c 'rm -rf "/tmp/$D"'` runs rm -rf /tmp/.
  *
  * - Refused, `variable`: an operand with a parameter or arithmetic expansion in it, quoted or not (`$X`, `"${X}/b"`,
  *   `$1`, `$$`). Refused, `substitution`: a command or process substitution (`$(pwd)/x`, a backtick). Refused, `glob`:
@@ -29,7 +33,7 @@
  * - Refused, `cd`: an rm's relative operand, or a find's relative or missing starting point, after a `cd` or `pushd`
  *   to a folder a variable the text does not own is or starts (`cd $D && rm -rf build`: unset and unquoted, the shell
  *   goes to the home; test/rm-targets.test.mjs runs it in bash), until a `cd` to a literal absolute path or the home; a shell read again keeps it.
- * - Refused, `unread`: text it cannot read whole (not closed, over the ceiling) that holds `rm` with such a flag;
+ * - Refused, `unread`: text it cannot read whole (not closed, over the ceiling, a name spelled as its own mark) that holds `rm` with such a flag;
  *   refused, `fed`: with such an rm anywhere in the text, a shell fed text the command does not spell out (a file, a
  *   download, another program's output, a variable's value, `echo -e`, a format with `%`, past the depth).
  * - Passes: every operand a literal path, absolute or relative, quoted or not, brace expansion included (`{a,b}`
@@ -40,8 +44,8 @@
  * refusal names the path that value gives (`/tmp/a/b`); otherwise it asks for the literal path the variable holds. A
  * setting counts where the shell makes it in its own process before the rm on the way there: a command of assignments
  * alone, or after `export`, `readonly`, `declare`, `typeset`; in the rm's block or one that holds it; not after `||`,
- * nor a pipe's side or the background. A prefix assignment (`X=/a make`) and an argument (`echo X=/a`) set nothing;
- * `local` and `printf -v` count against the name.
+ * nor a pipe's side or the background. A prefix assignment (`X=/a make`) sets only that program's environment and an
+ * argument (`echo X=/a`) sets nothing; `local` and `printf -v` count against the name.
  *
  * Stated limits, not chased: a script the agent writes and then runs, an interpreter (`python -c`, `node -e`), an
  * alias or a function defined earlier, flags held in a variable (`rm $OPTS x`), a command held in a variable, a path
@@ -136,12 +140,12 @@ const TILDE = /^~[^/\u0001]/;
 
 /**
  * @typedef {import("./push-spellings.mjs").Cmd} Cmd
- * @typedef {{ safe: boolean, fixed: boolean, value: string | null, at: number, sites: Cmd[] | null }} Setting how this
+ * @typedef {{ safe: boolean, fixed: boolean, value: string | null, at: number, sites: Cmd[] | null, exported?: boolean }} Setting how this
  *   text sets a name: `safe`, its value is the text's own, every setting a literal path, one built only on `~`, `$HOME`,
  *   `$PWD` and names set so, a `$(mktemp …)`, or a `for` loop over literal words; `fixed`, so, or a literal with a
  *   space in it (a folder to `cd` to, not an rm operand); `value`, the literal of its one setting; `at`, where
  *   its first setting starts; `sites`, the commands that set it, or null for a setting the text that runs this one made
- *   (made before `at` on every way)
+ *   (made before `at` on every way); `exported`, on such a setting, whether a new process that text starts there gets it
  */
 
 /**
@@ -161,17 +165,23 @@ const holds = (s, cmd, key = "safe") => Boolean(s?.[key] && (s.sites === null ? 
 
 /**
  * The mark an expansion of a text gets in the text a shell it runs is given (`bash -c "rm -rf $D"`, an unquoted
- * here-document, an echo piped to sh): the outer shell expands it, so only the outer text's settings own it, never the
- * inner text's (`bash <<EOF` \n `D=lab; rm -rf "/tmp/$D"` runs rm -rf /tmp/). No inner setting sets a marked name.
+ * here-document, an echo piped to sh): the outer shell expands it, so only that text's settings own it, never the
+ * inner text's (`bash <<EOF` \n `D=lab; rm -rf "/tmp/$D"` runs rm -rf /tmp/), nor those of a level between them
+ * (`bash -c "D=lab; bash -c 'rm -rf /tmp/$D'"`: the outermost shell expands it). The mark holds the depth of the text
+ * that wrote it, and that text's settings resolve it. No inner setting sets a marked name.
  */
-const OUTER = "ENNYN_OUTER_";
-const MARKED = /^ENNYN_OUTER_(\w+)$/;
-/** An expansion of a name marked as the outer text's: `$D` is `$ENNYN_OUTER_D`, `${D:-x}` is `${ENNYN_OUTER_D:-x}`. @param {string} e */
-const marked = (e) => e.replace(/^\$(\{?)(?=[A-Za-z_])/, `$$$1${OUTER}`);
+const OUTER = "ENNYN_OUTER";
+const MARKED = /^ENNYN_OUTER(\d)_(\w+)$/;
+const MARKS = /ENNYN_OUTER\d_/g;
+/**
+ * An expansion of a name marked as the text's at `depth`: `$D` is `$ENNYN_OUTER0_D`, `${D:-x}` is `${ENNYN_OUTER0_D:-x}`.
+ * @param {string} e @param {number} depth
+ */
+const marked = (e, depth) => e.replace(/^\$(\{?)(?=[A-Za-z_])/, `$$$1${OUTER}${depth}_`);
 /** A refusal from a text read again, its words as the outer text wrote them. @param {Refusal} r @returns {Refusal} */
-const unmarked = (r) => ({ ...r, ...(r.word ? { word: r.word.split(OUTER).join("") } : {}), ...(r.beside ? { beside: r.beside.split(OUTER).join("") } : {}) });
+const unmarked = (r) => ({ ...r, ...(r.word ? { word: r.word.replace(MARKS, "") } : {}), ...(r.beside ? { beside: r.beside.replace(MARKS, "") } : {}) });
 /** A name with its marks off, for the names the shell sets itself (HOME, PWD). @param {string} name */
-const unmarkedName = (name) => name.split(OUTER).join("");
+const unmarkedName = (name) => name.replace(MARKS, "");
 
 /** @typedef {(name: string) => Setting | undefined} Names each name's Setting, this text's or the one that runs it */
 
@@ -206,13 +216,26 @@ function expansions(w, ok) {
 }
 
 /**
+ * @typedef {{ lookup: Names, own: (name: string) => Setting | undefined, exported: (name: string, cmd: Cmd) => boolean, prefix: (cmd: Cmd) => Map<string, Setting> | undefined }} Settings
+ *   `lookup`, each name's Setting, this text's or the one that runs it; `own`, this text's alone; `exported`, whether
+ *   an export of it (`export X`, `declare -x X=…`) reaches `cmd` and none takes it back; `prefix`, what the assignments
+ *   before `cmd`'s program set for that program alone (`X=/a bash …`)
+ */
+
+/**
  * How this text sets each name, in its order: every assignment (`X=…`, after `export`, `local` or `readonly` too),
  * loop (`for`, `select`) and read (`read`, `mapfile`, `readarray`, `getopts`, `printf -v`, and `unset`) of it.
- * @param {import("./push-spellings.mjs").Cmd[]} cmds @param {Names} outer @returns {Names}
+ * @param {import("./push-spellings.mjs").Cmd[]} cmds @param {Names} outer @returns {Settings}
  */
 function settings(cmds, outer) {
   /** @type {Map<string, Setting>} */
   const out = new Map();
+  /** @type {Map<string, Cmd[]>} */
+  const exports = new Map();
+  /** @type {Set<string>} */
+  const unexported = new Set();
+  /** @type {Map<Cmd, Map<string, Setting>>} */
+  const prefixes = new Map();
   /** @type {Names} */
   const lookup = (name) => out.get(name) ?? outer(name);
   /** @param {string} name @param {boolean} safe @param {string | null} value @param {Cmd} cmd @param {boolean} [fixed] */
@@ -245,6 +268,17 @@ function settings(cmds, outer) {
     const local = a < ws.length && ws[a].literal && ws[a].text === "local";
     /** Whether the word at i sets the shell's variable. @param {number} i */
     const sets = (i) => (i >= h && i < a && a === ws.length) || (declares && i > a);
+    // `export X`, `declare -x X=…` hand X to every process the shell starts after it; `export -n`, `declare +x` take it back.
+    const options = declares ? ws.slice(a + 1).filter((w) => /^[-+]/.test(w.text)).map((w) => w.text) : [];
+    const exporting = declares && (ws[a].text === "export" ? !options.some((o) => /^-\w*n/.test(o)) : options.some((o) => /^-\w*x/.test(o)));
+    const unexporting = declares && (ws[a].text === "export" ? !exporting : options.some((o) => /^\+\w*x/.test(o)));
+    if (exporting || unexporting)
+      for (const w of ws.slice(a + 1)) {
+        const name = /^([A-Za-z_]\w*)(\+?=|$)/.exec(w.text)?.[1];
+        if (!name) continue;
+        if (unexporting) unexported.add(name);
+        else exports.set(name, [...(exports.get(name) ?? []), cmd]);
+      }
     ws.forEach((w, i) => {
       const t = w.text;
       if (/^(for|select)$/.test(t) && w.literal && NAME.test(ws[i + 1]?.text ?? "")) {
@@ -258,7 +292,8 @@ function settings(cmds, outer) {
       else {
         const m = /^([A-Za-z_]\w*)(\+?)=/.exec(t);
         if (!m) return;
-        if (!sets(i)) {
+        const prefix = i >= h && i < a && a < ws.length && !declares && !local;
+        if (!sets(i) && !prefix) {
           if (local && i > a) set(m[1], false, null, cmd);
           return;
         }
@@ -271,11 +306,21 @@ function settings(cmds, outer) {
         const plain = built !== null && built.ok && value.text !== "" && !/[*?[\]\s]/.test(built.rest) && !open.includes("~");
         const path = !m[2] && plain ? literalPath(value, lookup, cmd) : undefined;
         const fixed = !m[2] && (mktemp || (built !== null && built.ok && value.text !== "" && !/[*?[\]]/.test(built.rest) && !open.includes("~")));
-        set(m[1], !m[2] && (mktemp || plain), path ?? null, cmd, fixed);
+        if (prefix) {
+          const mine = prefixes.get(cmd) ?? new Map();
+          // The last one before the program is the one it gets.
+          mine.set(m[1], { safe: !m[2] && (mktemp || plain), fixed, value: path ?? null, at: -1, sites: null, exported: true });
+          prefixes.set(cmd, mine);
+        } else set(m[1], !m[2] && (mktemp || plain), path ?? null, cmd, fixed);
       }
     });
   }
-  return lookup;
+  return {
+    lookup,
+    own: (name) => out.get(name),
+    exported: (name, cmd) => !unexported.has(name) && (exports.get(name) ?? []).some((x) => x.at < cmd.at && reaches(x, cmd)),
+    prefix: (cmd) => prefixes.get(cmd),
+  };
 }
 
 /**
@@ -382,9 +427,9 @@ const shown = (words) => words.map((w) => w.text.replace(/\u0000+/g, "$…")).jo
  * A word of this text as the shell it runs is given it: each expansion's source where it stands, a name's marked as
  * this text's (OUTER), so that shell's reading sees `$X` where this one expands X; `${E}` for each when the word's
  * expansions cannot be told apart (a backtick, a nested one).
- * @param {Word} w
+ * @param {Word} w @param {number} depth this text's
  */
-function spelled(w) {
+function spelled(w, depth) {
   const fallback = w.text.replace(/\u0000+/g, "${E}");
   const exps = outermost(w);
   let out = "";
@@ -396,7 +441,7 @@ function spelled(w) {
     }
     const e = exps[k++];
     if (e === undefined) return fallback;
-    out += marked(e);
+    out += marked(e, depth);
     if (e.startsWith("${")) {
       if (w.text[i + 1] !== GAP) return fallback;
       i++;
@@ -409,20 +454,20 @@ function spelled(w) {
  * A here-document's or a here-string's text as the shell it feeds reads it: a quoted delimiter's body as written; an
  * unquoted one's with `\$`, `\``, `\\` and a backslash before a line feed taken as this shell takes them, its names'
  * expansions marked as this text's (as `spelled` marks them); a here-string's word spelled; a file's, null.
- * @param {import("./push-spellings.mjs").Doc} doc @returns {string | null}
+ * @param {import("./push-spellings.mjs").Doc} doc @param {number} depth this text's @returns {string | null}
  */
-function docText(doc) {
-  if (doc.body !== undefined) return doc.quoted ? doc.body : doc.body.replace(/\\(\n|[$`\\])|\$(\{?)(?=[A-Za-z_])/g, (_, c, brace) => (c === undefined ? `$${brace}${OUTER}` : c === "\n" ? "" : c));
-  return doc.word ? spelled(doc.word) : null;
+function docText(doc, depth) {
+  if (doc.body !== undefined) return doc.quoted ? doc.body : doc.body.replace(/\\(\n|[$`\\])|\$(\{?)(?=[A-Za-z_])/g, (_, c, brace) => (c === undefined ? `$${brace}${OUTER}${depth}_` : c === "\n" ? "" : c));
+  return doc.word ? spelled(doc.word, depth) : null;
 }
 
 /**
  * What a command writes, when its words spell it out: `echo` with no backslash in its words (zsh's and dash's echo read
  * escapes), `printf` of one format with no `%` or backslash, or of `%s\n` and its words, `cat` of a here-document
  * or a here-string. Null for anything else.
- * @param {import("./push-spellings.mjs").Cmd} cmd
+ * @param {import("./push-spellings.mjs").Cmd} cmd @param {number} depth this text's
  */
-function outputOf(cmd) {
+function outputOf(cmd, depth) {
   const words = unglued(cmd.words);
   const { at } = programs(words);
   if (!at.length) return null;
@@ -430,38 +475,38 @@ function outputOf(cmd) {
   const head = words[at[0]];
   if (is(head, /^echo$/)) {
     const text = args.slice(args.findIndex((w) => !/^-[neE]+$/.test(w.text)) >>> 0);
-    return text.some((w) => w.text.includes("\\")) ? null : text.map(spelled).join(" ");
+    return text.some((w) => w.text.includes("\\")) ? null : text.map((w) => spelled(w, depth)).join(" ");
   }
   if (is(head, /^printf$/)) {
     const format = args[0]?.text;
-    if (args.length === 1 && !/[%\\]/.test(format)) return spelled(args[0]);
-    return format === "%s\\n" ? args.slice(1).map(spelled).join("\n") : null;
+    if (args.length === 1 && !/[%\\]/.test(format)) return spelled(args[0], depth);
+    return format === "%s\\n" ? args.slice(1).map((w) => spelled(w, depth)).join("\n") : null;
   }
-  if (is(head, /^cat$/) && args.every((w) => w.text === "-") && cmd.docs?.length) return docText(cmd.docs[cmd.docs.length - 1]);
+  if (is(head, /^cat$/) && args.every((w) => w.text === "-") && cmd.docs?.length) return docText(cmd.docs[cmd.docs.length - 1], depth);
   return null;
 }
 
 /**
  * The text a word built whole by one run hands a shell (`<(echo …)`, `"$(cat <<'X' … X)"`): what that run's one command
  * writes (outputOf), or null.
- * @param {Word} w
+ * @param {Word} w @param {number} depth this text's
  */
-function runText(w) {
+function runText(w, depth) {
   const exps = outermost(w);
   if (exps.length !== 1 || !/^\u0000+$/.test(w.text) || !/^[$<]\((?!\()[\s\S]*\)$/.test(exps[0])) return null;
   const inner = commandsOf(exps[0].slice(2, -1));
   const top = inner?.cmds.filter((c) => c.block?.id === 0) ?? [];
-  return top.length === 1 ? outputOf(top[0]) : null;
+  return top.length === 1 ? outputOf(top[0], depth) : null;
 }
 
 /**
  * What a shell at words[k] reads as its script from its standard input: `undefined` when it reads a script named in its
  * words or `-c` text (the first word no option takes: the text after `-c` is one) or nothing feeds it, the text when the command spells it out (a here-document, a here-string,
  * a pipe from a command outputOf reads, a process substitution of one), null when it does not.
- * @param {Word[]} words @param {number} k @param {import("./push-spellings.mjs").Cmd} cmd
+ * @param {Word[]} words @param {number} k @param {import("./push-spellings.mjs").Cmd} cmd @param {number} depth this text's
  * @returns {string | null | undefined}
  */
-function fedText(words, k, cmd) {
+function fedText(words, k, cmd, depth) {
   const args = words.slice(k + 1);
   let i = 0;
   if (is(words[k], SH)) {
@@ -485,10 +530,10 @@ function fedText(words, k, cmd) {
     }
   } else if (args[0]?.text === "/dev/stdin") i = args.length;
   const script = args[i];
-  if (script) return /^\u0000+$/.test(script.text) && script.exps[0]?.startsWith("<(") ? runText(script) : undefined;
+  if (script) return /^\u0000+$/.test(script.text) && script.exps[0]?.startsWith("<(") ? runText(script, depth) : undefined;
   const doc = cmd.docs?.[cmd.docs.length - 1];
-  if (doc) return docText(doc);
-  if (cmd.from) return outputOf(cmd.from);
+  if (doc) return docText(doc, depth);
+  if (cmd.from) return outputOf(cmd.from, depth);
   return cmd.fed ? null : undefined;
 }
 
@@ -497,14 +542,16 @@ const relative = (p, names, cmd) => (p.text.startsWith(GAP) ? !(literalPath(p, n
 
 /**
  * @param {string} command @param {number} depth @param {Names} outer the settings of the text that runs this one,
- *   each counted as made before it, under its marked names too @param {string | null} movedIn the target, as written, of a `cd` the
+ *   each counted as made before it: a name this text expands itself, as that text leaves it there (`made`); one that
+ *   text or one around it expanded, under its mark @param {string | null} movedIn the target, as written, of a `cd` the
  *   text that runs this one made to a folder its value does not settle @param {string} whole the text the hook was given
  * @returns {Refusal | null}
  */
 function read(command, depth, outer, movedIn, whole) {
   const parsed = commandsOf(command);
   if (!parsed) return RM_WORD.test(command) ? { why: "unread", part: command.slice(0, 200) } : null;
-  const values = settings(parsed.cmds, outer);
+  const env = settings(parsed.cmds, outer);
+  const values = env.lookup;
   let moved = movedIn;
   for (const cmd of parsed.cmds) {
     const words = unglued(cmd.words);
@@ -513,13 +560,33 @@ function read(command, depth, outer, movedIn, whole) {
     const part = () => shown(cmd.words);
     // In a shell's text read again, a program's name a run or the outer text fills in whole is text no reader here sees
     // (`sh <<< "$(cat list)"`, `bash <<< "$CMD"`, `echo "$CMD" | sh`, `bash <<EOF` with `$(…)` on a line).
-    if (depth > 0 && /^\u0000+$/.test(words[at[0]].text) && /^\$(\((?!\()|\{?ENNYN_OUTER_)/.test(outermost(words[at[0]])[0] ?? "") && RM_WORD.test(whole)) return { why: "fed", part: part(), word: words[at[0]].raw.split(OUTER).join("").slice(0, 40) };
-    // What the settings of this text before the shell runs leave there, under its names and its marked ones: each
-    // counted as made before any command, looked up only when asked.
-    /** @type {Names} */
-    const made = (name) => {
-      const v = values(MARKED.exec(name)?.[1] ?? name);
-      return v && { ...v, at: holds(v, cmd) ? -1 : Infinity, sites: null };
+    if (depth > 0 && /^\u0000+$/.test(words[at[0]].text) && /^\$(\((?!\()|\{?ENNYN_OUTER\d_)/.test(outermost(words[at[0]])[0] ?? "") && RM_WORD.test(whole)) return { why: "fed", part: part(), word: words[at[0]].raw.replace(MARKS, "").slice(0, 40) };
+    // What the settings of this text before the shell runs leave there, each counted as made before any command, looked
+    // up only when asked. A name this text marked (it expands it) is this text's whatever it runs; one another level
+    // marked goes on to that level. A name the inner text expands itself is this text's in a run in this process
+    // (`eval`, `source`, `trap`); a new process gets only what this text exported or set before the program (`X=… bash`),
+    // or what this text got so and did not set; nothing when the environment is cleared (`env -i`, `sudo`, `ssh`).
+    const clears = at.some((k) => is(words[k], /^(sudo|doas|ssh)$/i) || (is(words[k], /^env$/i) && /^(-\w*i\w*|-|--ignore-environment)$/.test(words[k + 1]?.text ?? "")));
+    /** @param {boolean} same the inner text runs in this shell's process @returns {Names} */
+    const made = (same) => (name) => {
+      const m = MARKED.exec(name);
+      if (m) {
+        const v = values(Number(m[1]) === depth ? m[2] : name);
+        return v && { ...v, at: holds(v, cmd) ? -1 : Infinity, sites: null, exported: false };
+      }
+      const mine = env.own(name);
+      if (same) {
+        const v = values(name);
+        return v && { ...v, at: holds(v, cmd) ? -1 : Infinity, sites: null, exported: mine ? env.exported(name, cmd) : Boolean(v.exported) };
+      }
+      // In the new process every name it got is exported again.
+      if (clears) return undefined;
+      const pre = env.prefix(cmd)?.get(name);
+      if (pre) return pre;
+      if (!mine) return outer(name)?.exported ? outer(name) : undefined;
+      // Set here and not exported: the new process gets it only if this text got it exported (unknown here), so its value is none of the text's own.
+      const v = env.exported(name, cmd) ? mine : { ...mine, safe: false, fixed: false, value: null };
+      return { ...v, at: holds(v, cmd) ? -1 : Infinity, sites: null, exported: true };
     };
     // A `cd` to a folder a value outside the text settles (unset and unquoted, the home) moves every relative path after it.
     const cd = at.find((k) => is(words[k], CD));
@@ -548,13 +615,13 @@ function read(command, depth, outer, movedIn, whole) {
     // holds an rm with -r or -f.
     for (const k of at) {
       if (!is(words[k], SH) && !is(words[k], SOURCE)) continue;
-      const text = fedText(words, k, cmd);
+      const text = fedText(words, k, cmd, depth);
       if (text === undefined) continue;
       if (text === null || depth >= DEPTH) {
         if (RM_WORD.test(whole)) return { why: "fed", part: part(), word: words[k].raw.slice(0, 40) };
         continue;
       }
-      const inner = read(text, depth + 1, made, here, whole);
+      const inner = read(text, depth + 1, made(is(words[k], SOURCE)), here, whole);
       if (inner) return { ...unmarked(inner), part: part() };
     }
     for (const k of at) {
@@ -601,6 +668,9 @@ function read(command, depth, outer, movedIn, whole) {
     const runs = words.slice(at[0]).some((x) => is(x, RUNS) || is(x, WRAPS) || is(x, OPENS));
     if (runs && depth < DEPTH) {
       const shell = at.some((k) => is(words[k], SH) || is(words[k], SOURCE) || is(words[k], /^eval$/));
+      // `eval`, `trap` and `source` run the text in this process; any other program in a new one.
+      const runner = at.map((k) => words[k]).find((w) => !is(w, WRAPS));
+      const names = made(Boolean(runner && is(runner, /^(eval|trap|source|\.)$/)));
       for (const x of cmd.words.slice(cmd.words.indexOf(words[at[0]]) + 1)) {
         // A shell's whole text built by a run (`bash -c "$(…)"`, `eval "$(…)"`): what the run writes, when its words say.
         const ran = shell && /^\u0000+$/.test(x.text) && /^\$\((?!\()/.test(outermost(x)[0] ?? "");
@@ -609,12 +679,12 @@ function read(command, depth, outer, movedIn, whole) {
         const prev = cmd.words[cmd.words.indexOf(x) - 1];
         const held = /^\u0000+$/.test(x.text) && (/^-[a-z]*c[a-z]*$/.test(prev?.text ?? "") || is(prev, /^eval$/));
         if (!held && !/[\s$`]/.test(x.text)) continue;
-        const text = ran ? runText(x) : spelled(x);
+        const text = ran ? runText(x, depth) : spelled(x, depth);
         if (text === null) {
           if (RM_WORD.test(whole)) return { why: "fed", part: part(), word: x.raw.slice(0, 40) };
           continue;
         }
-        const inner = read(text, depth + 1, made, here, whole);
+        const inner = read(text, depth + 1, names, here, whole);
         if (inner) return { ...unmarked(inner), part: part() };
       }
     }
@@ -628,5 +698,7 @@ function read(command, depth, outer, movedIn, whole) {
  * @returns {Refusal | null}
  */
 export function rmTarget(command) {
+  // A name spelled as this reader's own mark would be resolved as one.
+  if (command.includes(OUTER) && RM_WORD.test(command)) return { why: "unread", part: command.slice(0, 200) };
   return read(command, 0, () => undefined, null, command);
 }

@@ -89,6 +89,19 @@ const PASS = [
   // A setting the inner shell makes owns what it expands itself (a quoted document, an escaped `$`).
   "bash <<'EOF'\nD=lab\nrm -rf \"/tmp/$D\"\nEOF",
   "bash <<EOF\nD=lab\nrm -rf \"/tmp/\\$D\"\nEOF",
+  // A name the inner shell expands, set by the outer text: exported, before the shell, or run in the same process.
+  "export D=lab; bash -c 'rm -rf \"/tmp/$D\"'",
+  "D=lab; export D; bash <<'EOF'\nrm -rf \"/tmp/$D\"\nEOF",
+  "declare -x D=lab; echo 'rm -rf /tmp/$D' | bash",
+  "D=lab bash -c 'rm -rf \"/tmp/$D\"'",
+  "D=lab; eval 'rm -rf \"/tmp/$D\"'",
+  "D=lab; source /dev/stdin <<'EOF'\nrm -rf \"/tmp/$D\"\nEOF",
+  'bash -c "export D=lab; bash -c \'rm -rf /tmp/\\$D\'"',
+  'bash -c "D=lab; eval \'rm -rf /tmp/\\$D\'"',
+  "export L=/tmp/lab; bash -c 'cd $L && rm -rf build'",
+  "D=$X D=/tmp/lab bash -c 'rm -rf \"/tmp/$D\"'",
+  "D=lab; trap 'rm -rf \"/tmp/$D\"' EXIT",
+  "export D=lab; eval 'bash -c \"rm -rf /tmp/\\$D\"'",
   // A cd to a folder that is never empty, or a cd in a shell run elsewhere.
   "cd \"${TMPDIR:-/tmp}\" && find . -maxdepth 1 -name 't5*' -exec rm -rf {} +",
   "cd $HOME && rm -rf build",
@@ -196,12 +209,32 @@ const REFUSED = [
   ['"X=a"; rm -rf "/tmp/$X"', "variable"],
   // Text the outer shell expands: only the outer text's settings own its expansions.
   ['bash <<EOF\nD=lab\nrm -rf "/tmp/$D"\nEOF', "variable"],
-  ['bash <<EOF\nENNYN_OUTER_D=lab\nrm -rf "/tmp/$D"\nEOF', "variable"],
+  ['bash <<EOF\nENNYN_OUTER_D=lab\nrm -rf "/tmp/$D"\nEOF', "unread"],
+  ["D=lab; bash -c 'rm -rf \"/tmp/$ENNYN_OUTER0_D\"'", "unread"],
   ['bash <<EOF\nfor d in a b; do rm -rf "/tmp/lab/$d"; done\nEOF', "variable"],
   ["bash <<EOF\nD=/tmp/lab\ncd $D\nrm -rf build\nEOF", "cd"],
   ['bash <<< "D=lab; rm -rf /tmp/$D"', "variable"],
   ['echo "D=lab; rm -rf /tmp/$D" | sh', "variable"],
   ['bash -c "D=lab; rm -rf /tmp/$D"', "variable"],
+  // A name the inner shell expands itself, set by the outer text and not exported: empty there.
+  ["D=lab; bash <<'EOF'\nrm -rf \"/tmp/$D\"\nEOF", "variable"],
+  ["D=lab; bash -c 'rm -rf \"/tmp/$D\"'", "variable"],
+  ['D=lab; bash <<EOF\nrm -rf "/tmp/\\$D"\nEOF', "variable"],
+  ["D=lab; echo 'rm -rf /tmp/$D' | bash", "variable"],
+  ["D=$(mktemp -d); bash -c 'rm -rf \"$D\"'", "variable"],
+  ["L=/tmp/lab; bash -c 'cd $L && rm -rf build'", "cd"],
+  ["export D=lab; D=$X; bash -c 'rm -rf \"/tmp/$D\"'", "variable"],
+  ["export D=lab; export -n D; bash -c 'rm -rf \"/tmp/$D\"'", "variable"],
+  ["D=lab env -i bash -c 'rm -rf \"/tmp/$D\"'", "variable"],
+  ["export D=lab; sudo bash -c 'rm -rf \"/tmp/$D\"'", "variable"],
+  ["declare D=lab; bash -c 'rm -rf \"/tmp/$D\"'", "variable"],
+  ["D=lab; bash -c 'rm -rf \"/tmp/$D\"'; export D", "variable"],
+  ["D=/tmp/lab D=$X bash -c 'rm -rf \"/tmp/$D\"'", "variable"],
+  // eval runs its text here, and a shell it starts gets only what this text exported.
+  ["D=lab; eval 'bash -c \"rm -rf /tmp/\\$D\"'", "variable"],
+  // A mark is the level's that wrote it: the outermost shell expands this $D, and never set it.
+  ["bash -c \"D=lab; bash -c 'rm -rf /tmp/$D'\"", "variable"],
+  ["bash -c \"D=lab; bash -c 'rm -rf /tmp/\\$D'\"", "variable"],
   // A shell fed a variable's value beside an rm -r or -f.
   ['bash <<< "$CMD"; rm -rf build', "fed"],
   ['echo "$CMD" | sh; rm -rf build', "fed"],
@@ -409,6 +442,10 @@ const CONTEXTS = [
   "D=$(mktemp -d); {}", "L=/lit/lab; {}", "L=/lit/lab; M=$L/m; {}", "for d in a b; do {}; done", "read e; {}", "echo /p | xargs {}",
   "bash <<'EOF'\n{}\nEOF", "bash <<EOF\n{}\nEOF", "bash <<< '{}'", "echo '{}' | sh", "cat <<'EOF' | bash\n{}\nEOF",
   "cd $X; {}", "X=/lit/x true; {}", "echo X=/lit/x; {}", "(X=/lit/x); {}", "false || X=/lit/x; {}", "if false; then X=/lit/x; fi; {}",
+  // A setting the outer text makes, seen by a new shell only when exported or set before it; by eval always; a name
+  // expanded by the outermost shell, whatever the level between sets.
+  "L=/lit/lab; bash -c '{}'", "export L=/lit/lab; bash -c '{}'", "L=/lit/lab bash -c '{}'", "D=$(mktemp -d); bash <<'EOF'\n{}\nEOF",
+  "L=/lit/lab; eval '{}'", "bash -c \"L=/lit/lab; bash -c '{}'\"", "bash -c \"export L=/lit/lab; bash -c '{}'\"",
 ];
 
 test("rm reader: a real bash agrees on generated texts: nothing it passes hands rm -r or -f a path that moves with what lies outside the text, and what it refuses that does not move is counted", (t) => {
@@ -419,6 +456,7 @@ test("rm reader: a real bash agrees on generated texts: nothing it passes hands 
     for (const ctx of CONTEXTS) for (const flag of ctx === "{}" ? FLAGS : ["-rf"]) for (const op of OPERANDS) {
       const cmd = `rm ${flag} ${op}`;
       if (/'\{\}'|<<EOF/.test(ctx) && /['\\]/.test(cmd)) continue;
+      if (/"[^"]*\{\}/.test(ctx) && /"/.test(cmd)) continue;
       texts.push(ctx.replace("{}", cmd));
     }
     const control = ["/bin/rm -rf x", "command rm -rf x", "PATH=/bin rm x", "find . -delete", "exec rm x", ". ./x", "env -i rm x"];
