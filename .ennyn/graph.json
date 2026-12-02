@@ -8104,34 +8104,12 @@
       "since": 73
     },
     {
-      "id": "rm-box-write-fence",
-      "value": "high",
-      "cost": "M",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (74) rm-box-fence, stop condition",
-      "title": "test/rm-targets.test.mjs runs its rm corpus on the host behind a stand-in and the word check leaves(); test/shell-box.mjs's fence does not refuse deletion (c74-t2-author-r0-01). Decide and measure a write fence for the rm box: on macOS a separate sandbox profile denying file-write* outside the box (measured on the real sandbox, in a container-free probe that deletes nothing real), on Linux a throwaway user or the namespace fence; or run the corpus only in a container",
-      "status": "planned",
-      "needs": [],
-      "since": 74
-    },
-    {
       "id": "rm-box-namespace-measure",
       "value": "low",
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-12-02 (74) rm-box-fence, author",
       "title": "Measure on a Linux host or WSL that shell-box.mjs's namespace fence (own tmpfs /tmp, only the box's folders) keeps a box text that deletes from reaching files outside the box; unmeasured in cycle 74 (unshare not permitted in node:22)",
-      "status": "planned",
-      "needs": [],
-      "since": 74
-    },
-    {
-      "id": "rm-reader-export-env-clearers",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-02 (74) security-audit-74, evidence gap; cells kept with the audit lab",
-      "title": "The rm reader credits an exported outer name to an inner shell through heads that drop the environment (exec -c, env -u D, docker run/exec, wsl, systemd-run, su -, runuser -l): after export D=..., rm -rf \"/tmp/$D\" behind them passes though the inner $D is empty. No habit seen (0 of 140,285 calls); credit an export only through heads known to keep the environment, or add the cells to rm-verdict-corpus",
       "status": "planned",
       "needs": [],
       "since": 74
@@ -8171,11 +8149,11 @@
     },
     {
       "id": "sandbox-network-kept-kinds",
-      "value": "low",
+      "value": "medium",
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-12-02 (74) after-closing-sandbox-https-push, author",
-      "title": "secretSetup's KEPT does not check the value kinds of deniedDomains and strictAllowlist (permissions.mjs at the brake when written)",
+      "title": "secretSetup's KEPT and parseSettings do not check the value kinds of the keys the secret setup reads since cycle 74: permissions.allow (WebFetch rules), sandbox.network.deniedDomains and strictAllowlist. With permissions.allow: 5 beside the no-bypass block doctor says agentModeNoBypass ok, while Claude Code 2.1.310 skips that file whole (recorded cell settings-allow-number); a string deniedDomains reads as empty (c75-t4-audit-r0-01)",
       "status": "planned",
       "needs": [],
       "since": 74
@@ -8193,17 +8171,6 @@
       "gate": "beside"
     },
     {
-      "id": "private-text-reach-design-decision",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-02 (74) private-text-design-decision, author and review",
-      "title": "plugin/checks/private-text.mjs stays at the fix-loop brake after cycle 74's decision: decide its reach in one place, not by patches. Left open: an ASCII word with an ASCII suffix (Namein); Cyrillic or Greek look-alike letters; no test ties the docs' ten places to PLACES; the stacked suffix list refuses ordinary words beside a listed 2-3 letter name (aynası, sunumları); Turkish prose costs x6.9 against the base (linear); a digest with no length is read only in runs of up to six pieces",
-      "status": "planned",
-      "needs": [],
-      "since": 74
-    },
-    {
       "id": "impact-guards-search",
       "value": "low",
       "cost": "S",
@@ -8213,6 +8180,62 @@
       "status": "planned",
       "needs": [],
       "since": 74
+    },
+    {
+      "id": "secret-setup-audit-lows-75",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-02 (75) secret-setup-audit-75, audit",
+      "title": "secret-setup-audit-75 low findings left (cycle 75): r0-02, sandboxPushReport says nothing when one file turns the sandbox on and allows the host while another file was not read; r0-03, a HOME ending in / makes the .ssh and .aws credential deny entries miss (over-warns); r0-04, init's agent-mode.md names only noBypass and asIs, not unmeasured or the drops/unread fields init-scan returns",
+      "status": "planned",
+      "needs": [],
+      "since": 75,
+      "gate": "beside"
+    },
+    {
+      "id": "rm-box-fence-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (75) rm-box-write-fence, review",
+      "title": "test/rm-targets.test.mjs is at the fix-loop brake (cycle 75, round 2): decide in one place which mounts and fences count as the box's own, not by patches. Left open: c75-t1-code-r2-01, a kernel file system bound whole from the host under /dev or /sys (-v /dev:/dev, --ipc=host's /dev/shm) reads as the container's own, so the corpus runs there; c75-t1-code-r1-02 (declined), the namespace write check's outside file sits under the /tmp the namespace always hides",
+      "status": "planned",
+      "needs": [],
+      "since": 75
+    },
+    {
+      "id": "rm-box-namespace-why-refused",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (75) rm-box-write-fence, author",
+      "title": "shell-box.mjs's unshare check fails even in a privileged node:22 container, so the namespace fence cannot be measured in a container; find why (with rm-box-namespace-measure)",
+      "status": "planned",
+      "needs": [],
+      "since": 75
+    },
+    {
+      "id": "rm-reader-program-position-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (75) rm-reader-export-env-clearers, author and review round 2",
+      "title": "plugin/adapters/claude-code/rm-targets.mjs is at the fix-loop brake (cycle 75, round 2): decide in one place which words of a command are programs, not by patches. Left open: after parallel, watch, flock or script, the rm reader still matches the runner's own text and ::: arguments against the program lists, so parallel 'rm -rf \"/tmp/$D/{}\"' ::: docker is refused after an export (safe side, c75-t3-code-r2-01); an option value spelled like a shell (timeout -s sh, xargs -I sh) stops the walk early, a stated limit; env -u NAME and docker run -e NAME clear or keep every name instead of that name (over-refusals env -u OTHER, docker run -e D, sudo -E)",
+      "status": "planned",
+      "needs": [],
+      "since": 75
+    },
+    {
+      "id": "test-fast-refuses-mid-rebase",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (75) lesson: the orchestrator chained a rebase and the fast gate",
+      "title": "ennyn test fast (and whole) should refuse a tree with a rebase or merge in progress or unmerged paths: in cycle 75 a landing started the fast gate in the same step as a rebase that conflicted, so the gate ran on a conflicted tree until stopped",
+      "status": "planned",
+      "needs": [],
+      "since": 75
     }
   ],
   "done": [
@@ -9831,6 +9854,27 @@
     {
       "id": "after-closing-sandbox-https-push",
       "title": "Closed in cycle 74 (3af63d9): secretSetup reads the sandbox network lists (allowedDomains, deniedDomains, WebFetch(domain:) rules, strictAllowlist from trusted files only); under push.mode after-closing doctor warns doctor.pushModeSandboxHost when the sandbox is on and an HTTP(S) push URL's host is not let through (hostCovered: port, *.x, case), naming remote and host, never the URL; an unparsed URL is unmeasured; push.md step 4 asks on it. Matching read from Claude Code 2.1.332's binary.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "security"
+    },
+    {
+      "id": "rm-box-write-fence",
+      "title": "Closed in cycle 75 (5d922b6): the rm box's texts run behind a write fence: on macOS a sandbox-exec profile of its own (shell-box's kill profile plus deny file-write* outside the box, /dev/null and /dev/fd allowed), on a Linux host the namespace, in a container only with ENNYN_THROWAWAY_CONTAINER=1 and no host mount writable (decided by mount point and root, an unreadable or empty mountinfo is writable), else no text runs and the output says so; every box checks a write out and a write in when made. Measured with writes only.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "method"
+    },
+    {
+      "id": "private-text-reach-design-decision",
+      "title": "Closed in cycle 75 (d223cbb), decision: a stem under 4 letters in a word with a non-ASCII letter is read only less one suffix; an ASCII part less an ASCII suffix stack with stems of 5+ letters; look-alike Cyrillic and Greek letters fold to Latin only inside a word that holds a Latin letter (whole-script words stay as written); PLACES tied to the docs by a test; a no-length digest twinned by a sized one counts as sized and doctor counts the rest. 0 lost and 0 added on the stop probe; false refusals on 157 ordinary words 27 to 8; Turkish prose about 4x faster.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "security"
+    },
+    {
+      "id": "rm-reader-export-env-clearers",
+      "title": "Closed in cycle 75 (5092434): the rm reader credits an exported outer name to an inner shell only through heads known to keep the environment; any program word in program position (the head, after a wrapper, after find's -exec) that drops it by option (env -i/-u, exec -c, su -/-l, runuser -l) or runs elsewhere (sudo, ssh, docker, wsl, systemd-run, an unknown head) clears it; a shell's own arguments and find's tests are no program.",
       "status": "done",
       "finished": "2026-12-02",
       "cluster": "security"

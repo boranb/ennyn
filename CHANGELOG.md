@@ -49,6 +49,8 @@
 - The private-text gate finds a listed word after a string escape (\n, \r, \t) or inside a camelCase or digit-joined identifier, and a home path after such an escape; a refusal naming a file cuts every place a listed word stands in it.
 - ennyn doctor, under push.mode after-closing, warns when the sandbox is on and the push goes over HTTP(S) to a host its allowedDomains (or WebFetch(domain:) allow rules) do not let through, where Claude Code asks before the push connects.
 - The private-text gate also reads a text's normal form (string escapes decoded with the escape set secrets uses, NFKC, invisible characters dropped), so a listed word, home path, address or conversation shape written fullwidth, styled, as a ligature, with zero-width characters or with escapes is refused; stacked Turkish suffixes after a word with a non-ASCII letter and long identifier runs at a listed length are read; long runs of spaces or marks no longer cost quadratic time.
+- The rm hook credits an exported variable to an inner shell only through commands known to keep the environment: never past one that drops it, at the head or after a wrapper (exec -c, env -i/-u, a login su or runuser), or one that runs the text elsewhere (sudo, ssh, docker, wsl, systemd-run).
+- Private text: a two- or three-letter listed name no longer refuses ordinary Turkish words around it, Turkish prose is read about four times faster, an ASCII name of five letters or more is found with an ASCII suffix, Cyrillic and Greek look-alike letters inside a Latin word read as Latin (a word wholly in those scripts stays as written), and doctor counts list entries with no length (adding the word again fixes them).
 
 ## 0.1.2 (2026-11-28)
 

@@ -1,6 +1,6 @@
 {
  "version": 1,
- "code": "590adba825bee869743ebd76349b9f758d7af70a95a1803565d8e29f52fec846",
+ "code": "e2d0046adc390118cec40c6d0ff8436515dd27fe6694c005857d6ab61760a95a",
  "tests": {
   "test/agents.test.mjs": {
    "reads": [
@@ -2848,6 +2848,7 @@
   },
   "test/private-text.test.mjs": {
    "reads": [
+    "docs/modules.md",
     "plugin/adapters/claude-code/agent-usage.mjs",
     "plugin/adapters/claude-code/rules-index.mjs",
     "plugin/checks/ci.mjs",
@@ -3220,7 +3221,8 @@
     "plugin/i18n/en.json",
     "test/hermetic.mjs",
     "test/hostile.mjs",
-    "test/rm-targets.test.mjs"
+    "test/rm-targets.test.mjs",
+    "test/shell-box.mjs"
    ],
    "dirs": [
     "plugin/adapters",
