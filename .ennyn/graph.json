@@ -6060,17 +6060,6 @@
       "status": "planned",
       "needs": [],
       "since": 41,
-      "id": "after-closing-sandbox-push-prompt",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "title": "Under push.mode after-closing with init's no-bypass sandbox and an SSH remote, the closing's bare push fails in the sandbox (~/.ssh denied) and is retried outside it, which asks (skills/init/agent-mode.md): the turn waits on that prompt with nobody there. push.md step 4 and doctor say nothing of the pair; measure the retry in Claude Code first, then the closing either names the case or doctor warns on after-closing with the sandbox on (c41-t1-security-r2-01)",
-      "source": "cycle 2026-11-17 (41) review of push-ask-never-holds-turn"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 41,
       "id": "init-push-question-design-decision",
       "value": "low",
       "cost": "S",
@@ -8003,17 +7992,6 @@
       "since": 71
     },
     {
-      "id": "landing-tip-design-decision",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (72) landing-worktree-design-decision, review rounds 1-2",
-      "title": "plugin/plan/cycle-journal.mjs and the landing check stay at the fix-loop brake: decide how a task with no commit of its own is closed (a journal step of its own, e.g. --step closed-no-commit, that the cycle report reads) and how the landing tells a tip made on main by hand from the task's work (main's reflog message: commit vs a move). Open shapes: c72-t1-code-r1-03 and r2-02, a no-commit branch rebased onto a hand-made chore commit on main lands; c72-t1-author-r0-03, a commit made on main and the task branch reset onto it lands; c72-t1-code-r2-01, an older journal's no-commit task named again after the move takes its base from main's reflog and lands on another task's work.",
-      "status": "planned",
-      "needs": [],
-      "since": 72
-    },
-    {
       "id": "findings-close-private-text-lows",
       "value": "low",
       "cost": "S",
@@ -8070,15 +8048,93 @@
       "since": 72
     },
     {
-      "id": "destructive-probe-sandbox",
-      "value": "high",
+      "id": "after-closing-sandbox-https-push",
+      "value": "medium",
       "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (72) lesson, cycle 72 incident",
-      "title": "A lab that runs destructive probe texts (rm, find -delete) in a real shell on the host is no sandbox: in cycle 72 a reviewer's harness with a stand-in rm first on PATH ran env -i probes, bash fell back to its default PATH, and the real /bin/rm -rf /tmp/ deleted every user-owned entry under /private/tmp. Put the rule in the shipped skill (task-brief.md and the reviewer text: such probes run only in a container or a throwaway user) and make test/rm-targets.test.mjs's real-bash helper refuse a text that clears the environment or names an absolute program path",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (73) after-closing-sandbox-push-prompt, review and author",
+      "title": "Under after-closing with the sandbox on, an HTTPS push can also wait on a prompt: to a host outside allowedDomains (init writes GitHub hosts only; agent-mode.md says another host is asked about, c73-t3-code-r1-01), and possibly when the credential helper or keychain is out of the sandbox's reach. Doctor says nothing for HTTPS; make it warn or say unmeasured",
       "status": "planned",
       "needs": [],
-      "since": 72
+      "since": 73
+    },
+    {
+      "id": "after-closing-no-sandbox-default-mode-ask",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (73) after-closing-sandbox-push-prompt, author",
+      "title": "Under after-closing with neither bypass nor a sandbox (defaultMode default or acceptEdits), a bare git push with no allow rule asks, and doctor does not say so",
+      "status": "planned",
+      "needs": [],
+      "since": 73
+    },
+    {
+      "id": "rm-box-fence",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (73) destructive-probe-sandbox, author and review",
+      "title": "test/rm-targets.test.mjs runs its rm corpus in a real bash on the host behind a stand-in, held back only by a word check (leaves); a path built at run time (${BASH%/*}/r[m], globs like /???/r?, brace expansion, a backslash-newline) still reaches the real rm. Run the box inside shell-box.mjs's operating-system fence as the kill and push boxes do",
+      "status": "planned",
+      "needs": [],
+      "since": 73
+    },
+    {
+      "id": "landing-tip-rebased-main",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (73) landing-tip-design-decision, c73-t2-author-r0-02",
+      "title": "A hand commit on main rewritten by a rebase of main (pull --rebase) reads as a move in main's reflog, so a no-commit branch rebased onto it lands",
+      "status": "planned",
+      "needs": [],
+      "since": 73
+    },
+    {
+      "id": "landing-again-after-later-landing",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (73) landing-tip-design-decision, c73-t2-author-r0-03",
+      "title": "A landed task whose step was moved back cannot be written landed again once a later task has landed: its tip is in that later landing's HEAD",
+      "status": "planned",
+      "needs": [],
+      "since": 73
+    },
+    {
+      "id": "landing-tip-design-decision-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-02 (73) landing-tip-design-decision, review",
+      "title": "landing-tip-design-decision low findings left (cycle 73): c73-t2-code-r1-03, the SessionStart cycle line counts and lists landed tasks only, so a closed task is neither done nor open there; untested: the unreadable-merge refusal, the first-parent check and LOG_MAX",
+      "status": "planned",
+      "needs": [],
+      "since": 73,
+      "gate": "beside"
+    },
+    {
+      "id": "journal-unknown-task-message",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (73) lesson: the orchestrator passed a short task name at a landing",
+      "title": "ennyn journal task <id> with an id the cycle does not hold (a short name like t3 instead of the node id) says the journal names no worktree for the task; it should say the cycle has no such task and list the ids it holds",
+      "status": "planned",
+      "needs": [],
+      "since": 73
+    },
+    {
+      "id": "private-text-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (73) private-text-audit-73, audit and review",
+      "title": "plugin/checks/private-text.mjs is at the fix-loop brake (cycle 73, round 2): one decision on what the word matcher normalises and reads, not more patches. Left open: the CLAUSE lookbehind and the trailing [._-]+$ strip are quadratic on long whitespace and mark runs (r0-05, r0-06); secrets, private text and the conversation shapes read different escape sets (r0-08); fullwidth, styled, ligature, zero-width and soft-hyphen spellings pass (r0-07); a listed word with a non-ASCII letter plus a suffix is missed (r0-11); docs/modules.md says five places but PLACES is 10 (r0-12); a word in another Unicode normal form stays uncut in a shown name (c73-t4-code-r2-01); runs of identifier pieces stop at 6",
+      "status": "planned",
+      "needs": [],
+      "since": 73
     }
   ],
   "done": [
@@ -9665,6 +9721,27 @@
       "status": "done",
       "finished": "2026-12-02",
       "cluster": "evidence"
+    },
+    {
+      "id": "destructive-probe-sandbox",
+      "title": "Closed in cycle 73 (4f6cdbe): task-brief.md Rules and reviewer brief, the three reviewer agents and finding-schema Probes say a probe text holding a deletion runs only in a container or as a throwaway user, never in a host shell behind a stand-in (kills too); pinned whole-line with 6 guards. rmBox().run in test/rm-targets.test.mjs refuses before bash starts a text that clears or replaces the environment, names a program by a path on this machine, runs command -p or starts a login shell.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "method"
+    },
+    {
+      "id": "landing-tip-design-decision",
+      "title": "Closed in cycle 73 (5268f86), decision: main's reflog verb is the fact. taskWork lands only a tip brought in by merge, pull, rebase, fetch, reset or branch reset, or a commit (merge) whose later parent holds it; a commit made on main (commit, amend, cherry-pick, update-ref) is refused; an older journal's headless landing is read at its first landed line; an unreadable reflog falls back to the graph and says so. A task with no commit of its own ends with --step closed --reason, accepted only when its branch brought nothing, printed by ennyn status.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "method"
+    },
+    {
+      "id": "after-closing-sandbox-push-prompt",
+      "title": "Closed in cycle 73 (68eb327): under push.mode after-closing, doctor warns (doctor.pushModeSandboxSsh) when the sandbox is on and the upstream push URL goes over SSH (sshUrl follows git 2.56.0's transport choice), and says unmeasured when git or the settings read fails; push.md step 4 asks on either line.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "security"
     }
   ],
   "declined": [

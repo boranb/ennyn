@@ -285,7 +285,10 @@
         "new: output lines the parser does not match dropped from a fact",
         "new: gate test declared in a form the guards reader cannot see",
         "new: near spelling outside the fold",
-        "new: one unreadable file stops the whole report"
+        "new: one unreadable file stops the whole report",
+        "new: escape sequence read as letters of the next word",
+        "new: identifier joins left unsplit by a word matcher",
+        "new: inflected form of a listed word missed"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, reviewers found more shapes after it landed. Named in cycle 7."
     },
@@ -479,7 +482,8 @@
         "new: hand tokenizer misreads a slash context",
         "new: call options the kill signal reader cannot read",
         "new: one spelling of a field read where the consumer honours another",
-        "new: writer and fold compare paths differently"
+        "new: writer and fold compare paths differently",
+        "new: hand-written grammar drifts from the program it mirrors"
       ]
     },
     {
@@ -1141,7 +1145,8 @@
         "new: self-spawning test with no recursion stop",
         "new: time-limited child call with no named kill signal",
         "new: abort that no longer reaches the connection",
-        "new: unbounded call added beside a pinned exemption"
+        "new: unbounded call added beside a pinned exemption",
+        "new: unbounded recursion on parsed input"
       ],
       "judged": "the orchestrator of cycle 18, reading the rows"
     },
@@ -1202,7 +1207,8 @@
         "new: home path in checked-in record",
         "new: private text in tracked files",
         "new: made-up fixture in a refused shape",
-        "new: private source text invited into a tracked file"
+        "new: private source text invited into a tracked file",
+        "new: a refusal names a place whose shown text keeps the hidden text"
       ],
       "judged": "Named in cycle 23 by the orchestrator, from the rows that named it."
     },
@@ -1217,7 +1223,8 @@
         "new: requirement partial",
         "new: dead-lock check gated on queue head",
         "new: oracle corpus cannot hold the known parting it exists for",
-        "new: decision reads against its brief"
+        "new: decision reads against its brief",
+        "new: sibling path to the same state left unsaid"
       ],
       "judged": "Named in cycle 23 by the orchestrator, from the rows that named it."
     },
@@ -1377,7 +1384,8 @@
       "gates": [],
       "nodes": [],
       "linked": [
-        "new: case fold not locale aware"
+        "new: case fold not locale aware",
+        "new: compatibility and invisible characters left unnormalised by a matcher"
       ],
       "judged": "Named in cycle 49 by the orchestrator, from a round-one correctness row (a word list folded with toLowerCase alone)."
     },

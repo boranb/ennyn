@@ -43,6 +43,10 @@
 - `ennyn journal task` records a task's branch when its worktree is named (only a linked worktree on a branch of its own; a name can be replaced only before the task lands), and `--step landed` reads that branch: its tip must be in HEAD, past the commit it was named on, and outside an earlier task's landing. A task with no commit of its own is not written landed, and a journal from an earlier version names its worktrees again, also after the main branch moved.
 - The rm hook no longer lets a variable set but not exported in the command own a name a new shell expands (`D=lab; bash -c 'rm -rf "/tmp/$D"'` runs `rm -rf /tmp/`); export, `declare -x` and `D=… bash` still pass.
 - findings close (and --dry-run) refuses a row whose text the commit hook's private-text check would refuse, naming its id and field, never the text.
+- The cycle's briefs and reviewer agents say a probe that deletes runs only in a container or as a throwaway user; the rm reader's real-bash test box refuses, before it runs, a text that clears the environment, names a program by its path, runs command -p or starts a login shell.
+- `ennyn journal task <id> --step landed` takes only a branch tip the main branch's reflog shows came in by a merge (also one a commit resolved), pull, rebase, fetch or reset, never a commit made on main by hand, and reads an older journal's landing with no HEAD as main at its first landed line's time; a task with no commit of its own ends with `--step closed --reason <why>`, which `ennyn status` prints.
+- ennyn doctor warns under push.mode after-closing when the sandbox is on and the upstream remote pushes over SSH: the closing's push would fail in the sandbox and its retry outside it waits on a prompt, so the closing asks instead (push.md step 4).
+- The private-text gate finds a listed word after a string escape (\n, \r, \t) or inside a camelCase or digit-joined identifier, and a home path after such an escape; a refusal naming a file cuts every place a listed word stands in it.
 
 ## 0.1.2 (2026-11-28)
 
