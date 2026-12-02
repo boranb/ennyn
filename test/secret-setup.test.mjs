@@ -60,13 +60,17 @@ test("secret setup: the no-bypass block is exact, every value one Claude Code ke
 
 test("secret setup: for the keys it reads, only a kind measured kept is read; any other value leaves the file unread", () => {
   // Kept: measured on 2.1.310 (`test/reference/claude-code.json`, settings-no-bypass-*, settings-credentials-mask-project,
-  // settings-bypass-disable-string); the permission modes from the schema of 2.1.310 and 2.1.319 (not by a test: no record).
+  // settings-bypass-disable-string, settings-allow-webfetch, rv-settings-allow-nonstring, settings-denied-domains-list,
+  // settings-strict-allowlist-true and -false; 2.1.332 read the same in a lab, not by a test: no record); the permission modes from the schema of 2.1.310 and 2.1.319 (not by a test: no record).
   const keeps = [
     { permissions: { disableBypassPermissionsMode: "disable", defaultMode: "acceptEdits" } },
     { permissions: { defaultMode: "bypassPermissions" } },
     { sandbox: { enabled: true, enabeld: "x" } },
     { sandbox: { enabled: false, failIfUnavailable: true, autoAllowBashIfSandboxed: false, filesystem: { allowWrite: [] }, network: { allowedDomains: ["a"] } } },
     { sandbox: { credentials: { envVars: [{ name: "X", mode: "deny" }, { name: "Y", mode: "mask" }], files: [{ path: "~/.ssh", mode: "deny" }] } } },
+    { permissions: { allow: ["WebFetch(domain:a.test)", 5] } },
+    { sandbox: { network: { deniedDomains: ["a.test"], strictAllowlist: true } } },
+    { sandbox: { network: { deniedDomains: [], strictAllowlist: false } } },
   ];
   for (const json of keeps) assert.ok("json" in parseSettings(JSON.stringify(json), "f"), JSON.stringify(json));
   // Measured skipped (the settings-bypass-*, settings-sandbox-*, settings-credentials-* and block cells), and kinds not
@@ -91,6 +95,17 @@ test("secret setup: for the keys it reads, only a kind measured kept is read; an
     [{ sandbox: { credentials: { files: [{ path: "~/.ssh", mode: "block" }] } } }, "sandbox"],
     [{ sandbox: { credentials: { files: [{ mode: "deny" }] } } }, "sandbox"],
     [{ sandbox: { credentials: { envVars: [5] } } }, "sandbox"],
+    [{ permissions: { allow: 5 } }, "permissions.allow"],
+    [{ permissions: { allow: "WebFetch(domain:a.test)" } }, "permissions.allow"],
+    [{ permissions: { allow: {} } }, "permissions.allow"],
+    [{ permissions: { allow: null } }, "permissions.allow"],
+    [{ sandbox: { network: { deniedDomains: "a.test" } } }, "sandbox"],
+    [{ sandbox: { network: { deniedDomains: 5 } } }, "sandbox"],
+    [{ sandbox: { network: { deniedDomains: null } } }, "sandbox"],
+    [{ sandbox: { network: { deniedDomains: ["a.test", 5] } } }, "sandbox"],
+    [{ sandbox: { network: { strictAllowlist: "true" } } }, "sandbox"],
+    [{ sandbox: { network: { strictAllowlist: 1 } } }, "sandbox"],
+    [{ sandbox: { network: { strictAllowlist: null } } }, "sandbox"],
   ];
   for (const [json, key] of odd) assert.deepEqual(parseSettings(JSON.stringify(json), "f"), { unread: `f ${key}` }, JSON.stringify(json));
 });
@@ -176,6 +191,21 @@ test("secret setup: a file Claude Code may skip is named, a project's and the us
   const b = place();
   put(b.dir, { ".claude/settings.json": JSON.stringify({ ...noBypassBlock(BLOCK), permissions: { ...noBypassBlock(BLOCK).permissions, defaultMode: "acceptedits" } }) });
   assert.equal(setupOf(b).mode, "unmeasured");
+  // The block beside an allow list that is no list, a deny list of hosts that is one name, or a strictAllowlist that is
+  // no boolean: Claude Code skips the file (settings-allow-number, settings-denied-domains-string,
+  // settings-strict-allowlist-string), so neither the mode nor the network lists are read from it.
+  const block = noBypassBlock(BLOCK);
+  for (const [json, key] of /** @type {const} */ ([
+    [{ ...block, permissions: { ...block.permissions, allow: 5 } }, "permissions.allow"],
+    [{ ...block, sandbox: { ...block.sandbox, network: { ...block.sandbox.network, deniedDomains: "registry.npmjs.org" } } }, "sandbox"],
+    [{ ...block, sandbox: { ...block.sandbox, network: { ...block.sandbox.network, strictAllowlist: "true" } } }, "sandbox"],
+  ])) {
+    const n = place();
+    put(n.dir, { ".claude/settings.json": JSON.stringify(json) });
+    const s = setupOf(n);
+    assert.deepEqual([s.mode, s.drops, s.sandbox.network], ["unmeasured", [`.claude/settings.json ${key}`], { allowed: [], denied: [] }], key);
+    assert.deepEqual(lines(n).slice(0, 2).map((l) => `${l.level} ${l.key}`), ["unmeasured doctor.agentModeUnread", "warn doctor.agentDrops"], key);
+  }
   // Not JSON is unread, not a drop: the ask line names a project's, this line the user's.
   const q = place();
   put(q.dir, { ".claude/settings.json": "{" });

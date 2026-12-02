@@ -74,24 +74,29 @@ const part = (v, inner) => v === undefined || (isObject(v) && inner(v));
 /**
  * The keys the secret setup reads (setup/secret-setup.mjs), each with the kinds of value Claude Code keeps the file
  * with: an absent key, and the kinds measured kept on 2.1.310 (`test/reference/claude-code.json`, the
- * settings-bypass-*, settings-sandbox-*, settings-credentials-* and settings-no-bypass-* cells; the modes from their
- * schema) and on 2.1.319 (not by a test: no record). Any other value of these keys may make Claude Code skip the
- * whole file, its ask rules with it: measured
- * for a boolean, null and another string on the bypass key, a string, a number and null on the sandbox flags, a
- * string for allowWrite, an entry with no mode or a number for one, a mode typed wrong. So the file is not counted.
+ * settings-bypass-*, settings-sandbox-*, settings-credentials-*, settings-no-bypass-*, settings-allow-*,
+ * settings-denied-domains-* and settings-strict-allowlist-* cells; the modes from their schema), on 2.1.319 (not by a
+ * test: no record) and, for allow, deniedDomains and strictAllowlist, on 2.1.332 (the same cells, read in a lab copy)
+ * (not by a test: no record). Any other value of these keys may make Claude Code skip the whole file, its ask rules with it:
+ * measured for a boolean, null and another string on the bypass key, a string, a number and null on the sandbox flags
+ * and strictAllowlist, a string for allowWrite, an entry with no mode or a number for one, a mode typed wrong, an
+ * allow list that is a string, an object, null or a number, and a deniedDomains that is a string, a number, null or a
+ * list holding a number. So the file is not counted.
  * Claude Code skips a file for a wrong value of any of its keys; the other keys are not checked here.
  * @type {readonly { key: string, kept: (json: Record<string, any>) => boolean }[]}
  */
 export const KEPT = [
   { key: "permissions.disableBypassPermissionsMode", kept: (j) => !isObject(j.permissions) || [undefined, "disable"].includes(j.permissions.disableBypassPermissionsMode) },
   { key: "permissions.defaultMode", kept: (j) => !isObject(j.permissions) || j.permissions.defaultMode === undefined || MODES.includes(j.permissions.defaultMode) },
+  // A list, whatever its entries: Claude Code keeps the file with an entry that is no string (rv-settings-allow-nonstring).
+  { key: "permissions.allow", kept: (j) => !isObject(j.permissions) || j.permissions.allow === undefined || Array.isArray(j.permissions.allow) },
   {
     key: "sandbox",
     kept: (j) =>
       part(j.sandbox, (sb) =>
         flag(sb.enabled) && flag(sb.failIfUnavailable) && flag(sb.autoAllowBashIfSandboxed) &&
         part(sb.filesystem, (fs) => names(fs.allowWrite)) &&
-        part(sb.network, (n) => names(n.allowedDomains)) &&
+        part(sb.network, (n) => names(n.allowedDomains) && names(n.deniedDomains) && flag(n.strictAllowlist)) &&
         part(sb.credentials, (c) => credentials(c.files, "path") && credentials(c.envVars, "name"))),
   },
 ];

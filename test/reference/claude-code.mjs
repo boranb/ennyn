@@ -235,7 +235,7 @@ const PERMISSION_KEYS = ["allow", "ask", "deny", "defaultMode", "additionalDirec
  * /ennyn:init writes. None runs a program, opens a port or names a proxy; `allowWrite` widens only what a sandboxed
  * command may write, and a cell's command is a stand-in.
  */
-const SANDBOX_KEYS = { enabled: null, failIfUnavailable: null, autoAllowBashIfSandboxed: null, filesystem: ["allowWrite"], network: ["allowedDomains"], credentials: ["files", "envVars"] };
+const SANDBOX_KEYS = { enabled: null, failIfUnavailable: null, autoAllowBashIfSandboxed: null, filesystem: ["allowWrite"], network: ["allowedDomains", "deniedDomains", "strictAllowlist"], credentials: ["files", "envVars"] };
 const MANIFEST_KEYS = ["name", "version", "description", "commands", "agents", "skills", "hooks", "mcpServers", "outputStyles"];
 /** Keys that run, fetch or redirect, refused in any JSON file of a cell. */
 const REFUSED_KEYS = ["url", "headers", "cwd", "apiKeyHelper", "statusLine", "subagentStatusLine", "fileSuggestion", "otelHeadersHelper", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh", "enableAllProjectMcpServers", "enabledMcpjsonServers", "extraKnownMarketplaces", "enabledPlugins", "dependencies", "lspServers", "monitors"];

@@ -3227,8 +3227,11 @@ test("ask rules: what is asked about, and where each rule is: committed, uncommi
   assert.deepEqual([where(hooks), hooks.unread], [["Bash local", "PowerShell null"], []]);
   // Other keys are not checked (Ennyn does not mirror the schema; doctor's line says a file with any setting
   // Claude Code rejects is skipped whole). A key the secret setup reads is (permissions.mjs KEPT): a mode Claude Code
-  // does not take leaves the file unread (settings-default-mode-bogus, recorded).
-  assert.deepEqual(where(at({ ".claude/settings.local.json": JSON.stringify({ permissions: { ask: ["Bash(git push *)"], allow: "x" }, model: 5 }) })), ["Bash local", "PowerShell null"]);
+  // does not take, or an allow list that is no list, leaves the file unread (settings-default-mode-bogus,
+  // settings-allow-number, settings-allow-string, recorded).
+  assert.deepEqual(where(at({ ".claude/settings.local.json": JSON.stringify({ permissions: { ask: ["Bash(git push *)"], allow: ["x", 5] }, model: 5 }) })), ["Bash local", "PowerShell null"]);
+  const allow = at({ ".claude/settings.local.json": JSON.stringify({ permissions: { ask: ["Bash(git push *)"], allow: "x" } }) });
+  assert.deepEqual([where(allow), allow.unread], [["Bash null", "PowerShell null"], [".claude/settings.local.json permissions.allow"]]);
   const mode = at({ ".claude/settings.local.json": JSON.stringify({ permissions: { ask: ["Bash(git push *)"], defaultMode: "yolo" } }) });
   assert.deepEqual([where(mode), mode.unread], [["Bash null", "PowerShell null"], [".claude/settings.local.json permissions.defaultMode"]]);
   // A file over 2 MB is skipped by Claude Code, and named; HEAD's copy over 2 MB gives nothing.
@@ -3562,8 +3565,9 @@ test("push.mode after-closing: doctor says when the sandbox is on and the push g
   const denied = sandboxPush("https://h.test/o/r", { ".claude/settings.json": blockFor(["h.test"]) });
   put(denied.r.dir, { ".claude/settings.local.json": JSON.stringify({ sandbox: { network: { deniedDomains: ["h.test"] } } }) });
   assert.deepEqual(await denied.said(), [after, host("h.test")]);
-  // An entry that is no string is left out (deniedDomains is a key the file check does not read).
-  put(denied.r.dir, { ".claude/settings.local.json": JSON.stringify({ sandbox: { network: { deniedDomains: [5, null, "x.test"] } } }) });
+  // A deny list holding an entry that is no string makes Claude Code skip the file (settings-denied-domains-nonstring-entry):
+  // its h.test refuses nothing.
+  put(denied.r.dir, { ".claude/settings.local.json": JSON.stringify({ sandbox: { network: { deniedDomains: [5, null, "h.test"] } } }) });
   assert.deepEqual(await denied.said(), [after]);
   const deniedRule = sandboxPush("https://h.test/o/r", { ".claude/settings.json": blockFor(["h.test"]) });
   writeFileSync(join(deniedRule.home, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["WebFetch(domain:h.test)"] } }));
