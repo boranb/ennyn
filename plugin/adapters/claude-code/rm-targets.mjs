@@ -19,7 +19,9 @@
  * wrote it, and a program's name it or a run fills in whole there (`bash <<< "$CMD"`, `bash -c "$CMD"`) is text no
  * reader sees. One the inner shell makes itself is owned by the inner text's settings; by the outer text's only when it
  * runs the text in its own process (`eval`, `source`, `trap`), else only when it exported the name (`export`,
- * `declare -x`) or set it before that program (`X=/a bash -c …`), and never past `env -i`, `sudo` or `ssh`:
+ * `declare -x`) or set it before that program (`X=/a bash -c …`), and only through heads known to keep the
+ * environment (KEEPS), never past one that drops it (`env -i`, `env -u D`, `exec -c`, `su -`, `runuser -l`) or runs the
+ * text elsewhere (`sudo`, `ssh`, `wsl`, `docker run`, `systemd-run`, a program not known):
  * `D=lab; bash -c 'rm -rf "/tmp/$D"'` runs rm -rf /tmp/.
  *
  * - Refused, `variable`: an operand with a parameter or arithmetic expansion in it, quoted or not (`$X`, `"${X}/b"`,
@@ -81,6 +83,72 @@ const SOURCE = /^(source|\.)$/;
 const CD = /^(cd|pushd)$/;
 /** Heads after which an assignment sets the shell's variable; `local` sets one only inside its function. */
 const DECLARES = /^(export|readonly|declare|typeset)$/;
+/**
+ * Heads that hand a program they start this shell's environment: a shell, the wrappers that only change how it runs,
+ * the ones that run their words here (`find`, `xargs`, `parallel`, `watch`, `flock`, `script`, `coproc`) and `su` or
+ * `runuser` with no login (`man su`: the environment is kept but for HOME, SHELL, USER). Any other head (`sudo`,
+ * `doas`, `ssh`, `wsl`, `docker run`, `systemd-run`, a program not known) runs its text with an environment of its own.
+ */
+const KEEPS = /^((ba|z|da|k|mk|c|tc|fi|a|rba)?sh|eval|source|\.|trap|env|command|builtin|exec|nohup|nice|ionice|time|timeout|gtimeout|stdbuf|caffeinate|setsid|busybox|toybox|chroot|noglob|nocorrect|find|xargs|parallel|watch|flock|script|coproc|su|runuser)$/i;
+/** Programs that run their words in a container, a unit or another system: never named among the wrappers. */
+const ELSEWHERE = /^(docker|podman|nerdctl|kubectl|oc|lxc|incus|machinectl|systemd-run|systemd-nspawn|distrobox|toolbox|flatpak-spawn|vagrant)$/i;
+
+/**
+ * Whether the keeping head at `k` drops the environment by its options: `env -i`, `env -`, `env -u NAME`, `--unset`,
+ * `--ignore-environment` (each taken as clearing every name), bash's and zsh's `exec -c`, `su` or `runuser` with `-`,
+ * `-l` or `--login` anywhere (they keep only TERM). In bash 3.2 `exec -c` and `exec -lc` give the program an empty
+ * environment (not by a test: cycle 75).
+ * @param {Word[]} words @param {number} k
+ */
+function drops(words, k) {
+  const login = is(words[k], /^(su|runuser)$/i);
+  const env = is(words[k], /^env$/i);
+  for (let j = k + 1; j < words.length; j++) {
+    const t = words[j].text;
+    if (login) {
+      if (t === "--") break;
+      if (/^(-|-[a-zA-Z]*l[a-zA-Z]*|--l[a-z]*)$/.test(t)) return true;
+      continue;
+    }
+    // Options end at the first other word (GNU env stops there, a setting included).
+    if (!/^-/.test(t) || t === "--") break;
+    if (env && /^(-|-[^-]*[iu].*|--(u|i)[\w-]*(=.*)?)$/s.test(t)) return true;
+    if (is(words[k], /^exec$/i) && /^-[a-z]*c/.test(t)) return true;
+    // An option whose value is the next word: env's `-C`, `-S`, `-P`, exec's `-a`.
+    if (/^-[^-]*[CSPa]$|^--(chdir|split-string)$/.test(t)) j++;
+  }
+  return false;
+}
+
+/**
+ * Heads after which the words are their text and its arguments, no program on the way: a shell, `su`, `runuser`. Not
+ * `.`, which is also find's starting point (`find . -exec env -i sh -c …`).
+ */
+const LAST = /^((ba|z|da|k|mk|c|tc|fi|a|rba)?sh|eval|source|trap|su|runuser)$/i;
+
+/**
+ * Whether a new process the command starts gets none of this text's names: a program on the way to it keeps no
+ * environment (not in KEEPS) or drops it by an option (drops). A program is the head, or a word in the program places
+ * (`at`) that names a runner (KEEPS, RUNS, OPENS, ELSEWHERE), read up to the first shell, `su` or `runuser`, whose
+ * words are its own arguments (`bash -c '…' _ docker`), and past find's words up to its `-exec`, `-execdir`, `-ok` or
+ * `-okdir` (`find . -name docker -exec sh -c …`).
+ * @param {Word[]} words @param {number[]} at
+ */
+function clearsAt(words, at) {
+  let find = false;
+  for (const k of at) {
+    const w = words[k];
+    if (find) {
+      find = !FIND_RUNS.test(w.text);
+      continue;
+    }
+    if (k !== at[0] && !is(w, KEEPS) && !is(w, RUNS) && !is(w, OPENS) && !is(w, ELSEWHERE)) continue;
+    if (!is(w, KEEPS) || drops(words, k)) return true;
+    if (is(w, LAST)) return false;
+    find = is(w, FIND);
+  }
+  return false;
+}
 
 /**
  * @typedef {import("./push-spellings.mjs").Word} Word
@@ -565,8 +633,9 @@ function read(command, depth, outer, movedIn, whole) {
     // up only when asked. A name this text marked (it expands it) is this text's whatever it runs; one another level
     // marked goes on to that level. A name the inner text expands itself is this text's in a run in this process
     // (`eval`, `source`, `trap`); a new process gets only what this text exported or set before the program (`X=… bash`),
-    // or what this text got so and did not set; nothing when the environment is cleared (`env -i`, `sudo`, `ssh`).
-    const clears = at.some((k) => is(words[k], /^(sudo|doas|ssh)$/i) || (is(words[k], /^env$/i) && /^(-\w*i\w*|-|--ignore-environment)$/.test(words[k + 1]?.text ?? "")));
+    // or what this text got so and did not set; nothing unless every head on the way keeps the environment (KEEPS) and
+    // none drops it by an option (`env -i`, `env -u D`, `exec -c`, `su -`).
+    const clears = clearsAt(words, at);
     /** @param {boolean} same the inner text runs in this shell's process @returns {Names} */
     const made = (same) => (name) => {
       const m = MARKED.exec(name);
