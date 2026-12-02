@@ -288,7 +288,9 @@
         "new: one unreadable file stops the whole report",
         "new: escape sequence read as letters of the next word",
         "new: identifier joins left unsplit by a word matcher",
-        "new: inflected form of a listed word missed"
+        "new: inflected form of a listed word missed",
+        "new: a check reads a line break only in one of its readings",
+        "new: a closed suffix list strips one suffix where the language stacks them"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, reviewers found more shapes after it landed. Named in cycle 7."
     },
@@ -699,7 +701,8 @@
         "new: impact table omits a newly accepted input",
         "new: evidence understated",
         "new: measured place set narrower than its consumer",
-        "new: version claim without its measurement marker"
+        "new: version claim without its measurement marker",
+        "new: safety boundary assumed from another hazard"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. The gate landed this cycle and has shown nothing yet.",
       "nodes": [
@@ -1000,7 +1003,8 @@
         "new: fixture state outside the fact the oracle names",
         "new: reference fixture short of the state its cell names",
         "new: test reads a repository file its guard does not allow",
-        "new: fixture address outside the reserved test domain"
+        "new: fixture address outside the reserved test domain",
+        "new: test fixture weaker than the code it pins"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate.",
       "gates": [
@@ -1444,7 +1448,8 @@
       "gates": [],
       "nodes": [],
       "linked": [
-        "new: edit moves a guarded line"
+        "new: edit moves a guarded line",
+        "new: a guard left pointing at code a change moved"
       ],
       "judged": "Named in cycle 54 by the orchestrator, from a round-one author row (an inserted cleanup line split a guarded span)."
     },

@@ -75,3 +75,4 @@
 {"kind":"budget","date":"2026-12-02","commit":"bb9a579fbef830949cacad5f6ab8c148626d41ec","always":3258,"onDemand":0,"repeatedLines":0,"securityAudit":true,"covers":["3852a3ee2cf6b9a1","2dc33aa4f860048f"]}
 {"kind":"budget","date":"2026-12-02","commit":"58b8fbf96b3fed65491c3edab1dcc281d9dcdb40","always":3258,"onDemand":0,"repeatedLines":0}
 {"kind":"budget","date":"2026-12-02","commit":"5268f8600c87564f5fd4a7467d4e95773bb62084","always":3258,"onDemand":0,"repeatedLines":0}
+{"kind":"budget","date":"2026-12-02","commit":"90410fd8c81b9f3485c3bca105ed871fa0ea8fb5","always":3258,"onDemand":0,"repeatedLines":0,"securityAudit":true,"covers":["e499ff8ae87ad764","5d68b13c7b5d41af"]}

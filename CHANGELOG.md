@@ -47,6 +47,8 @@
 - `ennyn journal task <id> --step landed` takes only a branch tip the main branch's reflog shows came in by a merge (also one a commit resolved), pull, rebase, fetch or reset, never a commit made on main by hand, and reads an older journal's landing with no HEAD as main at its first landed line's time; a task with no commit of its own ends with `--step closed --reason <why>`, which `ennyn status` prints.
 - ennyn doctor warns under push.mode after-closing when the sandbox is on and the upstream remote pushes over SSH: the closing's push would fail in the sandbox and its retry outside it waits on a prompt, so the closing asks instead (push.md step 4).
 - The private-text gate finds a listed word after a string escape (\n, \r, \t) or inside a camelCase or digit-joined identifier, and a home path after such an escape; a refusal naming a file cuts every place a listed word stands in it.
+- ennyn doctor, under push.mode after-closing, warns when the sandbox is on and the push goes over HTTP(S) to a host its allowedDomains (or WebFetch(domain:) allow rules) do not let through, where Claude Code asks before the push connects.
+- The private-text gate also reads a text's normal form (string escapes decoded with the escape set secrets uses, NFKC, invisible characters dropped), so a listed word, home path, address or conversation shape written fullwidth, styled, as a ligature, with zero-width characters or with escapes is refused; stacked Turkish suffixes after a word with a non-ASCII letter and long identifier runs at a listed length are read; long runs of spaces or marks no longer cost quadratic time.
 
 ## 0.1.2 (2026-11-28)
 

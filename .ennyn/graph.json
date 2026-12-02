@@ -8048,34 +8048,12 @@
       "since": 72
     },
     {
-      "id": "after-closing-sandbox-https-push",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-02 (73) after-closing-sandbox-push-prompt, review and author",
-      "title": "Under after-closing with the sandbox on, an HTTPS push can also wait on a prompt: to a host outside allowedDomains (init writes GitHub hosts only; agent-mode.md says another host is asked about, c73-t3-code-r1-01), and possibly when the credential helper or keychain is out of the sandbox's reach. Doctor says nothing for HTTPS; make it warn or say unmeasured",
-      "status": "planned",
-      "needs": [],
-      "since": 73
-    },
-    {
       "id": "after-closing-no-sandbox-default-mode-ask",
       "value": "low",
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-12-02 (73) after-closing-sandbox-push-prompt, author",
       "title": "Under after-closing with neither bypass nor a sandbox (defaultMode default or acceptEdits), a bare git push with no allow rule asks, and doctor does not say so",
-      "status": "planned",
-      "needs": [],
-      "since": 73
-    },
-    {
-      "id": "rm-box-fence",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (73) destructive-probe-sandbox, author and review",
-      "title": "test/rm-targets.test.mjs runs its rm corpus in a real bash on the host behind a stand-in, held back only by a word check (leaves); a path built at run time (${BASH%/*}/r[m], globs like /???/r?, brace expansion, a backslash-newline) still reaches the real rm. Run the box inside shell-box.mjs's operating-system fence as the kill and push boxes do",
       "status": "planned",
       "needs": [],
       "since": 73
@@ -8126,15 +8104,115 @@
       "since": 73
     },
     {
-      "id": "private-text-design-decision",
+      "id": "rm-box-write-fence",
+      "value": "high",
+      "cost": "M",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (74) rm-box-fence, stop condition",
+      "title": "test/rm-targets.test.mjs runs its rm corpus on the host behind a stand-in and the word check leaves(); test/shell-box.mjs's fence does not refuse deletion (c74-t2-author-r0-01). Decide and measure a write fence for the rm box: on macOS a separate sandbox profile denying file-write* outside the box (measured on the real sandbox, in a container-free probe that deletes nothing real), on Linux a throwaway user or the namespace fence; or run the corpus only in a container",
+      "status": "planned",
+      "needs": [],
+      "since": 74
+    },
+    {
+      "id": "rm-box-namespace-measure",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (74) rm-box-fence, author",
+      "title": "Measure on a Linux host or WSL that shell-box.mjs's namespace fence (own tmpfs /tmp, only the box's folders) keeps a box text that deletes from reaching files outside the box; unmeasured in cycle 74 (unshare not permitted in node:22)",
+      "status": "planned",
+      "needs": [],
+      "since": 74
+    },
+    {
+      "id": "rm-reader-export-env-clearers",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (74) security-audit-74, evidence gap; cells kept with the audit lab",
+      "title": "The rm reader credits an exported outer name to an inner shell through heads that drop the environment (exec -c, env -u D, docker run/exec, wsl, systemd-run, su -, runuser -l): after export D=..., rm -rf \"/tmp/$D\" behind them passes though the inner $D is empty. No habit seen (0 of 140,285 calls); credit an export only through heads known to keep the environment, or add the cells to rm-verdict-corpus",
+      "status": "planned",
+      "needs": [],
+      "since": 74
+    },
+    {
+      "id": "kill-reader-detached-runners",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (74) security-audit-74, evidence gap",
+      "title": "The kill reader does not read systemd-run --user and tmux new -d as runners of the kill text they carry; evidence gap, no habit measured",
+      "status": "planned",
+      "needs": [],
+      "since": 74
+    },
+    {
+      "id": "after-closing-sandbox-https-credentials",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (74) after-closing-sandbox-https-push, author and review",
+      "title": "Under after-closing with the sandbox on, whether an HTTPS push reaches its credential helper or keychain; doctor says nothing when the host is covered (c74-t3-code-r1-04)",
+      "status": "planned",
+      "needs": [],
+      "since": 74
+    },
+    {
+      "id": "after-closing-sandbox-git-protocol-push",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (74) after-closing-sandbox-https-push, author",
+      "title": "A git:// push under the sandbox (direct TCP, likely fails, the retry outside asks) gets no doctor line",
+      "status": "planned",
+      "needs": [],
+      "since": 74
+    },
+    {
+      "id": "sandbox-network-kept-kinds",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (74) after-closing-sandbox-https-push, author",
+      "title": "secretSetup's KEPT does not check the value kinds of deniedDomains and strictAllowlist (permissions.mjs at the brake when written)",
+      "status": "planned",
+      "needs": [],
+      "since": 74
+    },
+    {
+      "id": "after-closing-sandbox-https-push-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-02 (74) after-closing-sandbox-https-push, review",
+      "title": "after-closing-sandbox-https-push low findings left (cycle 74): c74-t3-code-r1-02, the sandbox network lists are built without managed settings (allowManagedDomainsOnly, managed deniedDomains): doctor says covered while the push fails; c74-t3-code-r1-03, the host warning ignores defaultMode bypassPermissions and sandbox.excludedCommands covering git, so the closing asks where nothing waits",
+      "status": "planned",
+      "needs": [],
+      "since": 74,
+      "gate": "beside"
+    },
+    {
+      "id": "private-text-reach-design-decision",
       "value": "medium",
       "cost": "S",
       "cluster": "security",
-      "source": "cycle 2026-12-02 (73) private-text-audit-73, audit and review",
-      "title": "plugin/checks/private-text.mjs is at the fix-loop brake (cycle 73, round 2): one decision on what the word matcher normalises and reads, not more patches. Left open: the CLAUSE lookbehind and the trailing [._-]+$ strip are quadratic on long whitespace and mark runs (r0-05, r0-06); secrets, private text and the conversation shapes read different escape sets (r0-08); fullwidth, styled, ligature, zero-width and soft-hyphen spellings pass (r0-07); a listed word with a non-ASCII letter plus a suffix is missed (r0-11); docs/modules.md says five places but PLACES is 10 (r0-12); a word in another Unicode normal form stays uncut in a shown name (c73-t4-code-r2-01); runs of identifier pieces stop at 6",
+      "source": "cycle 2026-12-02 (74) private-text-design-decision, author and review",
+      "title": "plugin/checks/private-text.mjs stays at the fix-loop brake after cycle 74's decision: decide its reach in one place, not by patches. Left open: an ASCII word with an ASCII suffix (Namein); Cyrillic or Greek look-alike letters; no test ties the docs' ten places to PLACES; the stacked suffix list refuses ordinary words beside a listed 2-3 letter name (aynası, sunumları); Turkish prose costs x6.9 against the base (linear); a digest with no length is read only in runs of up to six pieces",
       "status": "planned",
       "needs": [],
-      "since": 73
+      "since": 74
+    },
+    {
+      "id": "impact-guards-search",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (74) private-text-design-decision, author",
+      "title": "The impact search should list the guards in test/guards.mjs that mutate text a change moves (cycle 74: a guard still pointed at secrets.mjs's old escape text and failed the first fast run; c74-t1-author-r0-04)",
+      "status": "planned",
+      "needs": [],
+      "since": 74
     }
   ],
   "done": [
@@ -9742,6 +9820,20 @@
       "status": "done",
       "finished": "2026-12-02",
       "cluster": "security"
+    },
+    {
+      "id": "private-text-design-decision",
+      "title": "Closed in cycle 74 (90410fd), decision: every private-text rule reads the text as written and a view of it (string escapes decoded by core/encoding.mjs, the one escape set secrets.mjs shares; NFKC per non-ASCII character; default-ignorables dropped), hits are the union mapped back to written spans, new list entries are hashed in the view form; linear clause and mark walks; stacked Turkish suffixes stripped up to 4 deep after a word with a non-ASCII letter; identifier runs at listed lengths; parsed values split at real line breaks; an address after an escape read whole. Old digests keep matching (0 lost on the stop probe); cost x1.24 on the tracked tree.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "security"
+    },
+    {
+      "id": "after-closing-sandbox-https-push",
+      "title": "Closed in cycle 74 (3af63d9): secretSetup reads the sandbox network lists (allowedDomains, deniedDomains, WebFetch(domain:) rules, strictAllowlist from trusted files only); under push.mode after-closing doctor warns doctor.pushModeSandboxHost when the sandbox is on and an HTTP(S) push URL's host is not let through (hostCovered: port, *.x, case), naming remote and host, never the URL; an unparsed URL is unmeasured; push.md step 4 asks on it. Matching read from Claude Code 2.1.332's binary.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "security"
     }
   ],
   "declined": [
@@ -10298,6 +10390,18 @@
       "since": 66,
       "gate": "beside",
       "reason": "cycle 66: folded into closing-skill-text-design-decision (fix-loop brake on push.md)"
+    },
+    {
+      "id": "rm-box-fence",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (73) destructive-probe-sandbox, author and review",
+      "title": "test/rm-targets.test.mjs runs its rm corpus in a real bash on the host behind a stand-in, held back only by a word check (leaves); a path built at run time (${BASH%/*}/r[m], globs like /???/r?, brace expansion, a backslash-newline) still reaches the real rm. Run the box inside shell-box.mjs's operating-system fence as the kill and push boxes do",
+      "status": "planned",
+      "needs": [],
+      "since": 73,
+      "reason": "cycle 74: refuted at its stop condition: shell-box.mjs fences signals, sockets and named pipes, not deletion (a node:22 box text deleted a folder outside the box; the macOS profile allows writes by default). Replaced by rm-box-write-fence and rm-box-namespace-measure."
     }
   ]
 }
