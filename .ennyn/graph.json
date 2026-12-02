@@ -6060,17 +6060,6 @@
       "status": "planned",
       "needs": [],
       "since": 41,
-      "id": "after-closing-user-ask-rule",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "title": "Under push.mode after-closing a Bash(git push *) ask rule in the user's own settings makes the closing's bare push wait on a prompt with nobody there (the stall push-ask-never-holds-turn closed under ask): doctor reads the project's settings files only for the rule (setup/permissions.mjs), and a project rule only warns; the closing reads every scope Claude Code applies, or push-check refuses exit 0 while any scope holds a git push ask rule (c41-t1-security-r1-02)",
-      "source": "cycle 2026-11-17 (41) review of push-ask-never-holds-turn"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 41,
       "id": "after-closing-sandbox-push-prompt",
       "value": "medium",
       "cost": "S",
@@ -7880,29 +7869,6 @@
       "gate": "beside"
     },
     {
-      "id": "rm-variable-reader-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-01 (70) rm-variable-reader, review",
-      "title": "rm-variable-reader low finding left (cycle 70): c70-t3-code-r1-01, settings() reads any NAME= word as a setting of the shell variable (a prefix assignment, an argument word, a subshell, a branch not taken, a function's local), so a later rm -rf \"/tmp/$X\" passes as the text's own while bash deletes /tmp/ (measured with a stub rm)",
-      "status": "planned",
-      "needs": [],
-      "since": 70,
-      "gate": "beside"
-    },
-    {
-      "id": "rm-reader-shell-stdin",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-01 (70) rm-variable-reader, review evidence gaps",
-      "title": "The rm reader does not read text fed to a shell by a here-document, a here-string or a pipe (sh <<'X' rm -rf \"$D/a\" X; bash <<< …; echo … | sh), which the kill reader refuses as unread; and cd $D && rm -rf build with D unset deletes ~/build. Read both as the kill reader does, or refuse unread",
-      "status": "planned",
-      "needs": [],
-      "since": 70
-    },
-    {
       "id": "rm-reader-subcommand-after-runner",
       "value": "low",
       "cost": "S",
@@ -7920,17 +7886,6 @@
       "cluster": "method",
       "source": "cycle 2026-12-01 (70) rm-variable-reader, author",
       "title": "Remove-Item -Recurse on a variable path in the PowerShell tool is not read by the rm reader",
-      "status": "planned",
-      "needs": [],
-      "since": 70
-    },
-    {
-      "id": "landing-worktree-must-be-journaled",
-      "value": "high",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-01 (70) runs-audit-70, c70-t4-code-r1-01",
-      "title": "journal task <id> --step landed takes a --worktree that replaces the one the task was journaled with, unchecked (cycle-journal.mjs), so another worktree whose HEAD main holds (a detached one or one on another branch at HEAD, an earlier task's) passes the task-in-HEAD check: refuse a landed --worktree that differs from the journaled one, or compare the task's branch (measured cycle 70 review)",
       "status": "planned",
       "needs": [],
       "since": 70
@@ -7968,6 +7923,117 @@
       "status": "planned",
       "needs": [],
       "since": 70
+    },
+    {
+      "id": "landing-worktree-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (71) landing-worktree-must-be-journaled, review round 2",
+      "title": "plugin/plan/cycle-journal.mjs is at the fix-loop brake (stand-in-for-the-fact in cycles 69-71): decide once how the journal ties a task to its own worktree, instead of more patches. Open shapes: (1) c71-t1-code-r2-01, the remedy for a wrong first name lets any worktree replace a dead one, so a task whose worktree went before landing (or first named as the main checkout) lands on a worktree main already holds; (2) c71-t1-author-r0-02, a task with no worktree journaled can have another worktree at HEAD named just before landing; (3) review shapes F and H, a worktree removed and re-added at the same path detached at HEAD, or reset onto main, still lands. Candidate: record the task branch (or worktree HEAD) at naming and compare at landing.",
+      "status": "planned",
+      "needs": [],
+      "since": 71
+    },
+    {
+      "id": "rm-reader-unexported-names",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (71) rm-reader-shell-stdin, review round 2",
+      "title": "The rm reader lets an outer setting own a name the inner shell expands though the outer shell never exported it (D=lab; bash <<'EOF' rm -rf \"/tmp/$D\" EOF runs rm -rf /tmp/; also bash -c '…$D…'), and resolves a mark against the level just above, not the one that set it (measured cycle 71, review round 2): an unmarked inner name is owned only by the inner text or an exported outer setting",
+      "status": "planned",
+      "needs": [],
+      "since": 71
+    },
+    {
+      "id": "rm-reader-ssh-stdin",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (71) rm-reader-shell-stdin, author",
+      "title": "The rm reader does not read text ssh feeds a remote shell (ssh h <<'X' … X, ssh h bash -s <<…)",
+      "status": "planned",
+      "needs": [],
+      "since": 71
+    },
+    {
+      "id": "rm-reader-and-chain-settings",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (71) rm-reader-shell-stdin, author",
+      "title": "A setting after && counts as made even when the command before it fails (cd x && D=/a; rm -rf \"tree/$D\"); a stricter reading refused 67 habitual commands in the replay",
+      "status": "planned",
+      "needs": [],
+      "since": 71
+    },
+    {
+      "id": "rm-reader-brace-group-settings",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-02 (71) rm-reader-shell-stdin, review probe",
+      "title": "A setting inside a top-level { …; } group counts as not made for an rm after it, though the shell makes it (a conservative refusal)",
+      "status": "planned",
+      "needs": [],
+      "since": 71
+    },
+    {
+      "id": "rm-verdict-corpus",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-02 (71) security audit 71, evidence gap",
+      "title": "test/verdicts.mjs has kill and push gates but no rm: add one so rm probes are recorded and replayed like the others",
+      "status": "planned",
+      "needs": [],
+      "since": 71
+    },
+    {
+      "id": "security-audit-71-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (71) security audit 71",
+      "title": "Security audit of cycle 71: low findings left. c71-t4-audit-r0-03, SECURITY.md's Principals table has no row for a pull request's author (whose code test.yml runs) or for the actions the release job runs beside its OIDC token (their guards exist: read-only token, pull_request not pull_request_target, SHA-pinned actions); r0-04, the model row lists the rm hook as a guard but its Not guarded cell names only the push and kill readers' gaps",
+      "status": "planned",
+      "needs": [],
+      "since": 71,
+      "gate": "beside"
+    },
+    {
+      "id": "push-check-reads-push-rules",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (71) after-closing-user-ask-rule, author",
+      "title": "push-check (and the push hook) could give exit 3 rather than 0 while any settings scope holds a git push ask rule under after-closing, so the closing's step does not rest on doctor's text alone",
+      "status": "planned",
+      "needs": [],
+      "since": 71
+    },
+    {
+      "id": "init-scan-push-rule-after-closing",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (71) after-closing-user-ask-rule, author",
+      "title": "init-scan says nothing about a held git push rule under after-closing in any settings scope",
+      "status": "planned",
+      "needs": [],
+      "since": 71
+    },
+    {
+      "id": "findings-close-private-text",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-02 (71) lesson, cycle 70 closing",
+      "title": "findings close appends rows without the private-text check the commit hook runs on staged text: in cycle 70 a review row held a word of the clone's private list and only the short suite's hygiene test caught it after the append. Run the check on the rows before writing",
+      "status": "planned",
+      "needs": [],
+      "since": 71
     }
   ],
   "done": [
@@ -9504,6 +9570,34 @@
       "title": "Closed in cycle 70 (7ae6554): PreToolUse rm reader (plugin/adapters/claude-code/rm-targets.mjs) refuses rm -r/-f whose path a variable starts (naming the literal path when the text set it), a variable whose value is not the text's own (mktemp, literal for-loops, ~/$HOME/$PWD paths and ${X:?} pass), a substitution, an unquoted glob, ~user/~+/~-/~N, rm after xargs/parallel, and find -delete/-exec rm under such a starting point; shell text re-read with the outer settings. Replay of 48,357 recorded commands: 458 refused, 3 for no reason; all 6 of cycle 69's slips refused.",
       "status": "done",
       "finished": "2026-12-01",
+      "cluster": "method"
+    },
+    {
+      "id": "landing-worktree-must-be-journaled",
+      "title": "Closed in cycle 71 (d7618dd): ennyn journal task names a task's worktree once, stored by its real path (realpathSync.native): another worktree, or one another task of the open journal names, is refused at any step; a first name that can never land (no worktree of this repository, the main checkout, the journal's own tree) is replaced in an event of its own; readJournal takes a later worktree only from an event that names what it replaces; --step landed checks the worktree journaled before it.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "method"
+    },
+    {
+      "id": "after-closing-user-ask-rule",
+      "title": "Closed in cycle 71 (19007bf): under push.mode after-closing, doctor reads git push ask or deny rules in the user's settings (CLAUDE_CONFIG_DIR or ~/.claude), the managed settings file and its drop-ins per platform, beside the project's two files, matched as Claude Code 2.1.332 matches them (contentMatches: trim, space runs, * anywhere, trailing ' *', prefix:*; folding both tools, so it may over-say), naming file and rule; push.md step 4 runs doctor and treats a rule line or an unmeasured line as ask.",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "security"
+    },
+    {
+      "id": "rm-reader-shell-stdin",
+      "title": "Closed in cycle 71 (bb9a579): the rm reader reads a shell's fed text (here-document, here-string, a pipe from echo, printf or cat, <(…), -c \"$(cat <<X…)\"), refuses `fed` for text the command does not spell out (a file, a variable's value) beside an rm -r/-f, refuses `cd` for a relative rm or find after a cd/pushd to a folder a variable settles (a non-empty default and $HOME/$PWD pass; carried into shells xargs, find and parallel run), counts a variable set only where the shell sets it, and owns an outer expansion in handed text only by the outer text's settings. The shared parser's blocks are integer intervals (linear; a 16 KB nested text had crashed all three hooks).",
+      "status": "done",
+      "finished": "2026-12-02",
+      "cluster": "method"
+    },
+    {
+      "id": "rm-variable-reader-lows",
+      "title": "Closed in cycle 71 (bb9a579): folded into rm-reader-shell-stdin: a NAME= word counts as a setting only where the shell makes it (not a prefix assignment, an argument word, a subshell, a branch not taken, a function's local).",
+      "status": "done",
+      "finished": "2026-12-02",
       "cluster": "method"
     }
   ],

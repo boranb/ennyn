@@ -619,7 +619,8 @@
         "new: shared predicate's fail-closed branch untested",
         "new: new command outside the failure matrix",
         "new: refusal path untested where another refusal masks it",
-        "new: named list covers a subset of its kind"
+        "new: named list covers a subset of its kind",
+        "new: matcher branch no test reaches"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate."
     },
@@ -691,7 +692,8 @@
         "new: doc states a broader condition than the code checks",
         "new: impact table omits a newly accepted input",
         "new: evidence understated",
-        "new: measured place set narrower than its consumer"
+        "new: measured place set narrower than its consumer",
+        "new: version claim without its measurement marker"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. The gate landed this cycle and has shown nothing yet.",
       "nodes": [

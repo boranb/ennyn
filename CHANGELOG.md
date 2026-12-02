@@ -37,6 +37,9 @@
 - Cycle skill: every task brief names the one measurement its claim rests on (a design the brief states included); the author runs it first and stops when it is refuted, the report opens with its result, and the orchestrator reruns it before rewriting the node or the brief, outside the failure count.
 - The rm hook refuses an `rm -r` or `-f` whose path the command does not spell out (a variable that starts the path or whose value is not the command's own, a substitution, a glob, `~user`, paths from xargs) and a `find` that deletes under such a starting point, naming the literal path to write instead.
 - push-check counts a submodule bump hidden by diff.ignoreSubmodules or .gitmodules ignore = all as a changed path; a landing refuses the linked worktree it is written in as the task's worktree.
+- `ennyn journal task` names a task's worktree once, by its real path: another worktree, or one another task names, is refused at any step, a first name that can never land is replaced in an event of its own, and `--step landed` checks the worktree journaled before it.
+- doctor: under push.mode after-closing, a git push ask or deny rule in the user's own Claude Code settings or in managed settings is now named with its file, matched as Claude Code matches it; the closing's push step asks when doctor names one or cannot read such a file.
+- rm hook: reads the text a shell is fed (here-document, here-string, a pipe from echo, printf or cat), refuses a shell fed text the command does not spell out beside an rm -r/-f, refuses a relative path after a cd to a folder a variable settles, and counts a variable as set only where the shell sets it. The command reader the push, kill and rm hooks share stays linear on deeply nested text.
 
 ## 0.1.2 (2026-11-28)
 
