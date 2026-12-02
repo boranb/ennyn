@@ -164,7 +164,8 @@ export function journalAt({ cwd, config, env = process.env }) {
 /**
  * Writes one event to the journal of the work tree at `cwd`. `start` needs no open cycle and a start record of this
  * cycle (noted at the current HEAD, newer than the one the last journal began from), and replaces the journal; every
- * other event needs an open cycle, `wait` a started one, and is appended. An event that is not one, a journal that cannot be read, or a line
+ * other event needs an open cycle, `wait` a started one, and is appended. An event that is not one (asked again with
+ * the worktree's real path, branch and base in it, as the reader asks), a journal that cannot be read, or a line
  * that would take the journal past JOURNAL_LIMIT writes nothing; nor does a task event naming a worktree that is no
  * linked worktree of this repository on a branch of its own, one another task names (by real path or branch), or one
  * other than the task's once its branch is recorded (a task's worktree is named once; a name a journal written before
@@ -268,10 +269,14 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
   if (landed) {
     const res = landingRecord(top, config, work);
     if ("refused" in res) throw new RangeError(`task ${e.id} is not landed: ${res.refused}`);
-    landing = "unchecked" in res ? { unchecked: res.unchecked } : res.late || res.unread ? { late: res.late, unread: res.unread } : undefined;
+    landing = "unchecked" in res ? { unchecked: res.unchecked, unread: res.unread } : res.late || res.unread ? { late: res.late, unread: res.unread } : undefined;
     const head = gitMaybe(["rev-parse", "--verify", "-q", "HEAD^{commit}"], { cwd: top, env, absent: [1] });
     if (head) e.head = head;
   }
+  // The worktree's real path, its branch and base are added after the first look: the line is asked again as the
+  // reader will ask it, so no line is written that the fold drops (a branch name or real path past what a line holds).
+  const written = eventProblem(e);
+  if (written) throw new RangeError(`${e.ev === "task" ? `task ${e.id}: ` : ""}${written}`);
   const line = JSON.stringify(e) + "\n";
   const root = stateRoot(top, path);
   // A line past the read cap would leave a journal no call can read: refused before it is written. Two writers at

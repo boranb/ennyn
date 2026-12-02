@@ -61,13 +61,23 @@ test("journal: real CLI calls write it, status --json reads it back, a compacted
   const head = git(["rev-parse", "HEAD"], { cwd: dir });
   const wt = `${dir}-t1`;
   git(["worktree", "add", "-q", "-b", "t1", wt], { cwd: dir });
+  // T2 lands as the real flow does: named when its worktree is made, its commit brought to main by a fast-forward.
+  const wt2 = `${dir}-t2`;
+  git(["worktree", "add", "-q", "-b", "t2", wt2], { cwd: dir });
   for (const args of [
     ["start", "--cycle", "25", "--tasks", "T1,T2", "--findings", "rows/t1.jsonl"],
     ["task", "T1", "--node", "cycle-journal", "--worktree", wt, "--step", "review", "--round", "1"],
+    ["task", "T2", "--worktree", wt2],
     ["task", "T2", "--step", "landed"],
     ["task", "T3", "--step", "author"],
     ["wait", "push approval"],
   ]) {
+    if (args[2] === "--step" && args[3] === "landed") {
+      writeFileSync(join(wt2, "t2"), "t2\n");
+      git(["add", "t2"], { cwd: wt2 });
+      git([...ID, "commit", "-q", "-m", "feat: t2"], { cwd: wt2 });
+      git(["merge", "-q", "--ff-only", "t2"], { cwd: dir });
+    }
     const r = cli(dir, "journal", ...args);
     assert.equal(r.status, 0, r.stderr);
   }
@@ -80,7 +90,7 @@ test("journal: real CLI calls write it, status --json reads it back, a compacted
     s.tasks.map((/** @type {any} */ x) => [x.id, x.node, x.worktree, x.branch, x.base, x.step, x.round]),
     [
       ["T1", "cycle-journal", realpathSync.native(wt), "refs/heads/t1", head, "review", 1],
-      ["T2", null, null, null, null, "landed", 0],
+      ["T2", null, realpathSync.native(wt2), "refs/heads/t2", head, "landed", 0],
       ["T3", null, null, null, null, "author", 0],
     ],
   );
@@ -191,6 +201,31 @@ test("journal: an event that is not one writes nothing; a line that is no event 
   assert.equal(status(dir).open, true);
 });
 
+test("journal: a task event is asked again with the worktree's real path and branch, so no line is written the fold drops", LIMIT, () => {
+  // Cycle 76: the writer asked the event before it added the real path, branch and base; a branch with a format
+  // character was written, exit 0, and the fold dropped the line: the task kept no worktree and status counted a bad line.
+  const dir = project();
+  assert.equal(cli(dir, "leftovers", "--start").status, 0);
+  assert.equal(cli(dir, "journal", "start", "--cycle", "8", "--tasks", "T1,T2").status, 0);
+  const before = readFileSync(journalOf(dir), "utf8");
+  const zw = `${dir}-zw`;
+  git(["worktree", "add", "-q", "-b", "zw\u200bb", zw], { cwd: dir });
+  const r = cli(dir, "journal", "task", "T1", "--worktree", zw, "--step", "author");
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /task T1: a branch is refs\/heads\/<name>/);
+  // A real path past what a line holds, named by a short link to it.
+  const deep = join(`${dir}-${"d".repeat(200)}`, "w".repeat(100));
+  mkdirSync(join(deep, ".."), { recursive: true });
+  git(["worktree", "add", "-q", "-b", "deep", deep], { cwd: dir });
+  symlinkSync(deep, `${dir}-short`);
+  const long = cli(dir, "journal", "task", "T2", "--worktree", `${dir}-short`);
+  assert.equal(long.status, 1, long.stdout);
+  assert.match(long.stderr, /task T2: the worktree is a path of at most 300 characters/);
+  assert.equal(readFileSync(journalOf(dir), "utf8"), before, "a refused event writes nothing");
+  const s = status(dir);
+  assert.deepEqual([s.bad, s.tasks.map((/** @type {any} */ x) => [x.step, x.worktree])], [0, [["planned", null], ["planned", null]]]);
+});
+
 test("journal: two writers at once lose no event", LIMIT, async () => {
   const dir = project();
   cli(dir, "leftovers", "--start");
@@ -249,7 +284,8 @@ test("journal: after a closing, a fresh context gets one line under its bound, t
   cli(dir, "leftovers", "--start");
   const ids = Array.from({ length: 40 }, (_, i) => `task-with-a-long-name-${i}`);
   assert.equal(cli(dir, "journal", "start", "--cycle", "9999", "--tasks", ids.join(",")).status, 0);
-  for (const id of ids) assert.equal(cli(dir, "journal", "task", id, "--step", "landed").status, 0);
+  // Landed as the fold reads them: the landing's checks are another test's.
+  appendFileSync(journalOf(dir), ids.map((id) => `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id, step: "landed" })}\n`).join(""));
   // The longest waiting text the journal takes, in letters of two bytes each.
   assert.equal(cli(dir, "journal", "wait", "ğ".repeat(300)).status, 0);
   assert.equal(cli(dir, "journal", "close").status, 0);
@@ -633,14 +669,34 @@ test("journal: a task lands only once HEAD holds its branch's work and its tree 
   assert.equal(cli(whole, "test", "whole").status, 0);
   assert.equal(cli(whole, "journal", "task", "T1", "--step", "landed").status, 0);
 
-  // Only the landed step reads the record; with no test command set it is said unchecked, and the task lands.
+  // Only the landed step reads the record; with no test command set it is said unchecked, and the task lands once its
+  // branch brought its work to HEAD: the branch is read as with a command (cycle 76: a task with no worktree, one whose
+  // commit never reached main, and one with no commit of its own were written landed, exit 0).
   assert.equal(cli(none.dir, "journal", "task", "T1", "--step", "landing").status, 0);
   const bare = project();
   cli(bare, "leftovers", "--start");
-  assert.equal(cli(bare, "journal", "start", "--cycle", "4", "--tasks", "T1").status, 0);
+  assert.equal(cli(bare, "journal", "start", "--cycle", "4", "--tasks", "T1,T2,T3").status, 0);
+  const steps = () => status(bare).tasks.map((/** @type {any} */ x) => x.step);
+  refused(cli(bare, "journal", "task", "T1", "--step", "landed"), /the journal names no worktree for the task/);
+  const bareWt = (/** @type {string} */ name) => (git(["worktree", "add", "-q", "-b", name, `${bare}-${name}`], { cwd: bare }), `${bare}-${name}`);
+  const [w1, w2] = [bareWt("b1"), bareWt("b2")];
+  assert.equal(cli(bare, "journal", "task", "T1", "--worktree", w1).status, 0);
+  assert.equal(cli(bare, "journal", "task", "T2", "--worktree", w2).status, 0);
+  writeFileSync(join(w1, "b1"), "b1\n");
+  git(["add", "b1"], { cwd: w1 });
+  git([...ID, "commit", "-q", "-m", "feat: b1"], { cwd: w1 });
+  refused(cli(bare, "journal", "task", "T1", "--step", "landed"), /the task's branch b1 at [0-9a-f]{10} is not in HEAD [0-9a-f]{10}: the main branch has not moved to the task/);
+  refused(cli(bare, "journal", "task", "T2", "--step", "landed"), /holds no commit since its worktree was named[^\n]*--step closed --reason/);
+  assert.deepEqual(steps(), ["planned", "planned", "planned"]);
+  git(["merge", "-q", "--ff-only", "b1"], { cwd: bare });
+  // On no branch the reflog cannot say how the tip came in: that is said beside the unchecked record.
+  git(["checkout", "-q", "--detach"], { cwd: bare });
   const said = cli(bare, "journal", "task", "T1", "--step", "landed");
   assert.equal(said.status, 0, said.stderr);
   assert.match(said.stdout, /The landing's test record was not checked: commands\.fastTest and commands\.wholeTest name no command\./);
+  assert.match(said.stdout, /The landing was written on the commit graph alone: how the task's branch b1 at [0-9a-f]{10} came into HEAD [0-9a-f]{10} cannot be read from the main branch's reflog: HEAD is on no branch/);
+  assert.equal(cli(bare, "journal", "task", "T2", "--step", "closed", "--reason", "audit").status, 0);
+  assert.deepEqual(steps(), ["landed", "closed", "planned"]);
 });
 
 test("journal: a task's branch is recorded when its worktree is named, and its landing reads that branch", LIMIT, () => {

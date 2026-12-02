@@ -33,7 +33,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { availableParallelism, tmpdir } from "node:os";
 import { delimiter, dirname, join, sep } from "node:path";
@@ -361,17 +361,22 @@ function commitsSet(repo, clone = false) {
 }
 
 /**
- * A start record and the journal events `calls` gives, written by the CLI as the orchestrator writes them; the start
- * record's time and each event's time are set to one value, so every run reads the same.
- * @param {string} repo @param {string[][]} calls
+ * A start record and the journal events `calls` gives, written by the CLI as the orchestrator writes them, or, for a
+ * call that is an event object, as a line the fold reads (a landing needs a worktree, a move and a run, which are
+ * another test's); the start record's time and each event's time are set to one value, so every run reads the same.
+ * @param {string} repo @param {(string[] | Record<string, unknown>)[]} calls
  */
 function journal(repo, calls) {
-  for (const args of [["leftovers", "--start"], ...calls.map((c) => ["journal", ...c])]) {
-    const r = spawnSync(process.execPath, [CLI, ...args], { cwd: repo, encoding: "utf8" });
-    if (r.status !== 0) throw new Error(`${args.join(" ")}: ${r.stderr}`);
+  const dir = join(repo, ".git", "ennyn");
+  for (const c of [["leftovers", "--start"], ...calls.map((c) => (Array.isArray(c) ? ["journal", ...c] : c))]) {
+    if (!Array.isArray(c)) {
+      appendFileSync(join(dir, "cycle-journal.jsonl"), `${JSON.stringify({ v: 1, at: "2026-01-01T00:00:00.000Z", ...c })}\n`);
+      continue;
+    }
+    const r = spawnSync(process.execPath, [CLI, ...c], { cwd: repo, encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`${c.join(" ")}: ${r.stderr}`);
   }
   const at = "2026-01-01T00:00:00.000Z";
-  const dir = join(repo, ".git", "ennyn");
   const record = join(dir, "cycle-start.json");
   writeFileSync(record, JSON.stringify({ ...JSON.parse(readFileSync(record, "utf8")), at }));
   const log = join(dir, "cycle-journal.jsonl");
@@ -506,7 +511,7 @@ const CASES = [
   // cycle's time runs to its close, so it reads the same in every run; --line names no time.
   { args: ["journal", "start", "--cycle", "1", "--tasks", "T1"], writes: true, setup: (repo) => journal(repo, []) },
   { args: ["journal", "task", "T1", "--step", "review"], writes: true, setup: (repo) => journal(repo, [["start", "--cycle", "1", "--tasks", "T1"]]) },
-  { args: ["status"], setup: (repo) => journal(repo, [["start", "--cycle", "1", "--release", "rel", "--tasks", "T1,T2"], ["task", "T1", "--step", "landed"], ["wait", "push"], ["close"]]) },
+  { args: ["status"], setup: (repo) => journal(repo, [["start", "--cycle", "1", "--release", "rel", "--tasks", "T1,T2"], { ev: "task", id: "T1", step: "landed" }, ["wait", "push"], ["close"]]) },
   { args: ["status", "--json"], setup: (repo) => journal(repo, [["start", "--cycle", "1", "--tasks", "T1"], ["close"]]) },
   { args: ["status", "--line"], setup: (repo) => journal(repo, [["start", "--cycle", "1", "--tasks", "T1"], ["task", "T1", "--round", "1"]]) },
   { args: ["status"] },

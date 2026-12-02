@@ -293,19 +293,20 @@ export function taskWork(cwd, task, step) {
  * tests against the landed commit, whatever base it wrote. The reflog counts whole seconds, so a run started in the
  * move's own second counts as after it: a quick run chained right after the move is refused, and so is a run that
  * started and ended within the second before a move chained to it. With no test command set nothing can be recorded:
- * unchecked, and nothing else is read.
+ * once taskWork gives work, unchecked, and the record is not read.
  * @param {string} cwd the repository's top @param {any} config
  * @param {Parameters<typeof taskWork>[1]} task as the journal holds it
- * @returns {{ ok: true, late?: string, unread?: string } | { unchecked: string } | { refused: string }}
+ * @returns {{ ok: true, late?: string, unread?: string } | { unchecked: string, unread?: string } | { refused: string }}
  *   `unread`: what the main branch's reflog could not say of the task's work (taskWork)
  */
 export function landingRecord(cwd, config, task) {
-  if (typeof config.commands.fastTest !== "string" && typeof config.commands.wholeTest !== "string") return { unchecked: "commands.fastTest and commands.wholeTest name no command" };
   const work = taskWork(cwd, task, "landed");
   // A task whose branch holds no commit of its own (an audit, a measurement, a branch reset onto main) is never
   // written landed, whatever moved main last: nothing of it is in main to land.
   if ("none" in work) return { refused: `${work.none}; a task with no commit of its own is not written landed: \`ennyn journal task ${task.id} --step closed --reason "<why>"\` closes it` };
   if ("refused" in work) return work;
+  // With no test command only the record goes unread: the branch's work is read above, as the closed step reads it.
+  if (typeof config.commands.fastTest !== "string" && typeof config.commands.wholeTest !== "string") return { unchecked: "commands.fastTest and commands.wholeTest name no command", ...(work.unread ? { unread: work.unread } : {}) };
   const head = work.head;
   /** @param {{ late?: string }} o */
   const ok = (o) => ({ ok: /** @type {const} */ (true), ...o, ...(work.unread ? { unread: work.unread } : {}) });
