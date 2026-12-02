@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFil
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUILT_IN, READ_LINE_MAX, agentFileFields, context, folderName, modelMatches, namedFolder } from "../plugin/adapters/claude-code/agent-usage.mjs";
+import { BUILT_IN, READ_LINE_MAX, agentEnd, agentFileFields, context, folderName, hostFault, lastTurn, modelMatches, namedFolder } from "../plugin/adapters/claude-code/agent-usage.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
 /** Text a transcript holds that the output must never show. */
@@ -91,8 +91,8 @@ test("agents: asked sonnet and ran opus is a mismatch; nothing asked is default 
   const report = JSON.parse(json.stdout);
   assert.equal(report.session, "s1");
   assert.deepEqual(report.agents, [
-    { id: "a1", type: "general-purpose", asked: "sonnet", from: "call", ran: { "claude-opus-5-5": 2 }, calls: 2, usageMissing: 0, output: 19, cacheWrite: 100, cacheRead: 1500, lastContext: 503, mismatch: true },
-    { id: "a2", type: "general-purpose", asked: "default", from: null, ran: { "claude-opus-5-5": 2 }, calls: 2, usageMissing: 1, output: 1, cacheWrite: 1, cacheRead: 1, lastContext: null, mismatch: null },
+    { id: "a1", type: "general-purpose", asked: "sonnet", from: "call", ran: { "claude-opus-5-5": 2 }, calls: 2, usageMissing: 0, output: 19, cacheWrite: 100, cacheRead: 1500, lastContext: 503, mismatch: true, apiError: null },
+    { id: "a2", type: "general-purpose", asked: "default", from: null, ran: { "claude-opus-5-5": 2 }, calls: 2, usageMissing: 1, output: 1, cacheWrite: 1, cacheRead: 1, lastContext: null, mismatch: null, apiError: null },
   ]);
   assert.equal(report.mismatches, 1);
   assert.equal(report.skipped, 1);
@@ -372,6 +372,117 @@ test("agents: the summary says a mismatch of a full id, of inherit and of an ali
 
 test("agents: web-fetch and teammate are built in (Claude Code 2.1.310) (review round 2)", () => {
   assert.ok(BUILT_IN.includes("web-fetch") && BUILT_IN.includes("teammate"));
+});
+
+/**
+ * The line Claude Code writes as the last of a subagent's record when its API call failed for good, as a stand-in API
+ * drew it from Claude Code 2.1.310 in cycle 77's lab (a dropped connection; an HTTP 500 adds `apiErrorStatus`)
+ * (not by a test: cycle 77). Its text is the error's, shown to nobody here.
+ * @param {number} [status] @param {Record<string, unknown>} [fields] other fields of the line
+ */
+const apiErrorLine = (status, fields = {}) => ({
+  type: "assistant",
+  isSidechain: true,
+  timestamp: "2026-11-04T10:05:00.000Z",
+  message: { id: "e1", model: "<synthetic>", role: "assistant", stop_reason: "stop_sequence", usage: usage(0, 0, 0), content: [{ type: "text", text: SECRET }] },
+  error: "server_error",
+  isApiErrorMessage: true,
+  ...(status === undefined ? {} : { apiErrorStatus: status }),
+  ...fields,
+});
+
+test("agents: an agent whose record ends on an API error is named with its kind and status; a message after it, or a later reply, clears it", () => {
+  // Each record ends as Claude Code 2.1.310 ends one (apiErrorLine): a dropped connection, an HTTP 500, a prompt too
+  // long (400, invalid_request), a 429 it marks not transient (not by a test: cycle 77, author's and reviewer's labs).
+  const f = fixture();
+  const ids = ["t1", "t2", "t3", "t4", "t5", "t6", "t7"];
+  lines(join(f.folder, "s1.jsonl"), [{ type: "user", message: { content: SECRET } }, said("p1", "claude-opus-5-5", usage(1, 1, 1), ids.map((t) => call(t, { subagent_type: "general-purpose" })))]);
+  const sub = join(f.folder, "s1", "subagents");
+  const agent = (/** @type {string} */ id, /** @type {string} */ t, /** @type {unknown[]} */ body) => {
+    put(join(sub, `agent-${id}.meta.json`), JSON.stringify({ agentType: "general-purpose", isBuiltIn: true, toolUseId: t, finished: true }));
+    lines(join(sub, `agent-${id}.jsonl`), [{ type: "user", timestamp: `2026-11-04T10:0${id.slice(1)}:00.000Z`, message: { content: SECRET } }, ...body]);
+  };
+  // Ended on a dropped connection, with bookkeeping after the error line: still ended on it.
+  agent("b1", "t1", [said("m1", "claude-opus-5-5", usage(1, 1, 1)), apiErrorLine(), { type: "attachment" }, { type: "last-prompt" }]);
+  // Ended on an HTTP 500.
+  agent("b2", "t2", [apiErrorLine(500)]);
+  // Resumed by message after the error: at work.
+  agent("b3", "t3", [apiErrorLine(), { type: "user", message: { content: SECRET } }]);
+  // An error Claude Code got past within the turn: a later reply.
+  agent("b4", "t4", [apiErrorLine(529), said("m2", "claude-opus-5-5", usage(1, 1, 1))]);
+  // A prompt too long and a 429 not transient: API errors no resume cures.
+  agent("b5", "t5", [apiErrorLine(400, { error: "invalid_request" })]);
+  agent("b6", "t6", [apiErrorLine(429, { error: "rate_limit", apiErrorIsTransient: false })]);
+  // A kind that is not read: said, and no host fault.
+  agent("b7", "t7", [apiErrorLine(undefined, { error: "Not A Kind" })]);
+  const json = f.run(["--json"]);
+  assert.equal(json.code, 0, json.stderr);
+  assert.ok(!json.stdout.includes(SECRET), "no transcript text");
+  const rows = JSON.parse(json.stdout).agents;
+  assert.ok(rows.every((/** @type {any} */ a) => !("finished" in a)), "no field nothing reads");
+  assert.deepEqual(
+    rows.map((/** @type {any} */ a) => [a.id, a.apiError]),
+    [
+      ["b1", { kind: "server_error", status: null, hostFault: true }],
+      ["b2", { kind: "server_error", status: 500, hostFault: true }],
+      ["b3", null],
+      ["b4", null],
+      ["b5", { kind: "invalid_request", status: 400, hostFault: false }],
+      ["b6", { kind: "rate_limit", status: 429, hostFault: false }],
+      ["b7", { kind: null, status: null, hostFault: false }],
+    ],
+  );
+  const text = f.run([]);
+  assert.equal(text.code, 0, text.stderr);
+  assert.ok(!text.stdout.includes(SECRET), "no transcript text");
+  const out = text.stdout.split("\n");
+  assert.match(out[1], /^b1 · .* · ended on an API error \(server_error\), a host fault$/);
+  assert.match(out[2], /^b2 · .* · ended on an API error \(server_error, HTTP 500\), a host fault$/);
+  assert.ok(!out[3].includes("API error") && !out[4].includes("API error"), out.slice(3, 5).join("\n"));
+  assert.match(out[5], /^b5 · .* · ended on an API error \(invalid_request, HTTP 400\), no host fault$/);
+  assert.match(out[6], /^b6 · .* · ended on an API error \(rate_limit, HTTP 429\), no host fault$/);
+  assert.match(out[7], /^b7 · .* · ended on an API error \(kind unknown\), no host fault$/);
+  // One agent read alone, as watch reads it: the same answer, and an id not there says so.
+  const transcript = join(f.folder, "s1.jsonl");
+  assert.deepEqual(agentEnd({ transcript, id: "b1" }), { there: true, apiError: { kind: "server_error", status: null, hostFault: true } });
+  assert.deepEqual(agentEnd({ transcript, id: "b2" }), { there: true, apiError: { kind: "server_error", status: 500, hostFault: true } });
+  assert.deepEqual(agentEnd({ transcript, id: "b3" }), { there: true, apiError: null });
+  assert.deepEqual(agentEnd({ transcript, id: "b4" }), { there: true, apiError: null });
+  assert.deepEqual(agentEnd({ transcript, id: "b5" }), { there: true, apiError: { kind: "invalid_request", status: 400, hostFault: false } });
+  assert.deepEqual(agentEnd({ transcript, id: "zz" }), { there: false, apiError: null });
+});
+
+test("agents: an API error's kind and status are held to their shape; a line of another kind leaves the state as it was", () => {
+  const was = { kind: "server_error", status: null, hostFault: true };
+  const err = (/** @type {Record<string, unknown>} */ o) => lastTurn({ type: "assistant", isApiErrorMessage: true, ...o }, null);
+  assert.deepEqual(err({ error: "has space", apiErrorStatus: 99 }), { kind: null, status: null, hostFault: false });
+  assert.deepEqual(err({ error: "rate_limit", apiErrorStatus: 600 }), { kind: "rate_limit", status: null, hostFault: false });
+  assert.deepEqual(err({ error: "x", apiErrorStatus: 599 }), { kind: "x", status: 599, hostFault: false });
+  assert.deepEqual(err({ apiErrorStatus: 100 }), { kind: null, status: 100, hostFault: false });
+  assert.deepEqual(err({ apiErrorStatus: 500.5 }), { kind: null, status: null, hostFault: false });
+  assert.deepEqual(lastTurn({ type: "assistant", isApiErrorMessage: "true" }, was), null);
+  assert.equal(lastTurn({ type: "attachment" }, was), was);
+  assert.equal(lastTurn({ type: "user" }, was), null);
+});
+
+test("agents: a host fault is Claude Code's own transient flag when the line holds one, else the kind server_error alone", () => {
+  for (const [line, want] of /** @type {[Record<string, unknown>, boolean][]} */ ([
+    [{ error: "server_error" }, true],
+    [{ error: "server_error", apiErrorIsTransient: false }, false],
+    [{ error: "rate_limit", apiErrorIsTransient: true }, true],
+    [{ error: "rate_limit" }, false],
+    [{ error: "cloud_credential_error", apiErrorIsTransient: true }, true],
+    [{ error: "invalid_request" }, false],
+    [{ error: "authentication_failed" }, false],
+    [{ error: "billing_error" }, false],
+    [{ error: "model_not_found" }, false],
+    [{ error: "max_output_tokens" }, false],
+    [{ error: "unknown" }, false],
+    [{ error: "server_error", apiErrorIsTransient: "yes" }, true],
+    [{}, false],
+  ])) {
+    assert.equal(hostFault(line, typeof line.error === "string" ? line.error : null), want, JSON.stringify(line));
+  }
 });
 
 test("agents: an agent file's front matter gives its name and model", () => {

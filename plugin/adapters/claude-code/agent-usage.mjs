@@ -26,7 +26,9 @@
  * whose tokens are unmeasured. A fork's transcript starts with a copy of the line that spawned it (30 of 30 forks
  * measured): a line whose message id stands in the transcript that made the call is not the agent's. The context at the last call is the last assistant line's input, cache read and cache
  * write, apart from the sums. A line past READ_LINE_MAX or one that does not parse is skipped and counted.
- * Nothing of a transcript's text is returned: ids, agent types and model names, each held to its shape.
+ * An agent whose record ends on an API error is named with the error's kind and status (lastTurn): a host fault the
+ * cycle resumes by message, not a failed task.
+ * Nothing of a transcript's text is returned: ids, agent types, model names and error kinds, each held to its shape.
  */
 
 import { closeSync, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
@@ -56,6 +58,8 @@ export const ALIASES = ["opus", "sonnet", "haiku", "fable"];
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:@/[\]-]{0,127}$/;
 /** An agent type (`general-purpose`, `plugin:name`) or a session id. */
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N}._:@-]{0,127}$/u;
+/** A subagent's id, as its files name it. */
+export const AGENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const AGENT_FILE = /^agent-([A-Za-z0-9_-]{1,128})\.jsonl$/;
 const META_FILE = /^agent-([A-Za-z0-9_-]{1,128})\.meta\.json$/;
 
@@ -338,9 +342,123 @@ export function context(u) {
 }
 
 /**
+ * The link resolution: a link names the transcript it points to, so its session and its subagents folder are that
+ * file's, unless a subagents folder stands beside the link's own name (a session kept with its folder).
+ * @param {string} given a session transcript's path
+ */
+export function sessionTranscript(given) {
+  try {
+    statSync(join(given.slice(0, -".jsonl".length), "subagents"));
+    return given;
+  } catch {
+    try {
+      return realpathSync(given);
+    } catch {
+      // The read that follows says what stands there: nothing, or what could not be read.
+      return given;
+    }
+  }
+}
+
+/**
+ * Each subagent's transcript and record below a session's subagent folder, by agent id; at most SUBAGENT_ENTRIES
+ * entries are walked. An empty map when the folder is not there; throws when one below it cannot be read.
+ * @param {string} transcript the session's transcript, its link already resolved (sessionTranscript)
+ * @returns {Map<string, { jsonl?: string, meta?: string }>}
+ */
+export function subagentFiles(transcript) {
+  /** @type {Map<string, { jsonl?: string, meta?: string }>} */
+  const files = new Map();
+  const stack = [join(transcript.slice(0, -".jsonl".length), "subagents")];
+  let seen = 0;
+  while (stack.length) {
+    const dir = /** @type {string} */ (stack.pop());
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch (e) {
+      if (gone(e)) continue;
+      throw unreadable(e, "a subagent folder");
+    }
+    for (const e of entries) {
+      if (++seen > SUBAGENT_ENTRIES) throw new TranscriptError(`more than ${SUBAGENT_ENTRIES} entries below the session's subagent folder`);
+      const path = join(dir, e.name);
+      if (e.isDirectory()) {
+        stack.push(path);
+        continue;
+      }
+      const j = AGENT_FILE.exec(e.name);
+      const m = META_FILE.exec(e.name);
+      const id = j?.[1] ?? m?.[1];
+      if (!id) continue;
+      const f = files.get(id) ?? {};
+      if (j) f.jsonl = path;
+      else f.meta = path;
+      files.set(id, f);
+    }
+  }
+  return files;
+}
+
+/** @typedef {{ kind: string | null, status: number | null, hostFault: boolean }} ApiErrorEnd `hostFault`: a resume can cure it (hostFault) */
+
+/**
+ * Whether an API error line names a fault of the host that a resume by message can cure: Claude Code's own
+ * `apiErrorIsTransient` when the line holds it, else the kind `server_error` only, which Claude Code 2.1.310 writes
+ * for a dropped connection (no status, no flag) and an HTTP 500 (no flag), while it writes `invalid_request` for a
+ * prompt too long (HTTP 400) and `rate_limit` with `apiErrorIsTransient: false` for a rejected 429 (stand-in API
+ * runs, `test/agents.test.mjs` "agents: an agent whose record ends on an API error is named with its kind and status").
+ * Every other kind the binary writes (`authentication_failed`, `billing_error`, `model_not_found`,
+ * `max_output_tokens`, `unknown`, …) and a kind not read are no host fault: no resume cures them.
+ * @param {any} o an API error line @param {string | null} kind its kind, held to its shape
+ */
+export function hostFault(o, kind) {
+  if (typeof o.apiErrorIsTransient === "boolean") return o.apiErrorIsTransient;
+  return kind === "server_error";
+}
+
+/**
+ * How a subagent's record ends, read line by line: the error its last user or assistant line names when that line
+ * is an API error, else null. Claude Code 2.1.310 ends the record of an agent whose API call failed for good (a
+ * dropped connection, an HTTP 500) with an assistant line whose model is `<synthetic>`, with `isApiErrorMessage:
+ * true`, its kind in `error` (`server_error`) and, for an HTTP answer, `apiErrorStatus`; the agent's
+ * `meta.json` then holds `finished: true` as for a report, and nothing about the error (`test/agents.test.mjs` "agents: an agent whose record ends on an API error is named with its kind and status").
+ * A message that resumes the agent adds a user line after it, so a user line clears it; other lines (attachments,
+ * bookkeeping) leave it as it is. Only the kind, the status and whether a resume cures it (hostFault) are taken,
+ * each held to its shape: no text.
+ * @param {any} o a parsed line @param {ApiErrorEnd | null} was the state before it
+ * @returns {ApiErrorEnd | null}
+ */
+export function lastTurn(o, was) {
+  if (o.type === "user") return null;
+  if (o.type !== "assistant") return was;
+  if (o.isApiErrorMessage !== true) return null;
+  const kind = typeof o.error === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(o.error) ? o.error : null;
+  const status = Number.isInteger(o.apiErrorStatus) && o.apiErrorStatus >= 100 && o.apiErrorStatus <= 599 ? o.apiErrorStatus : null;
+  return { kind, status, hostFault: hostFault(o, kind) };
+}
+
+/**
+ * Whether one subagent's record ends on an API error, read from its own transcript and record only: the session's
+ * transcript and the other agents' are not read (`ennyn watch --agent`, which asks every few minutes).
+ * `there`: a transcript or a record of that id stands below the session's subagent folder.
+ * @param {{ transcript: string, id: string }} o
+ * @returns {{ there: boolean, apiError: ApiErrorEnd | null }}
+ */
+export function agentEnd({ transcript, id }) {
+  const f = subagentFiles(sessionTranscript(transcript)).get(id);
+  if (!f) return { there: false, apiError: null };
+  /** @type {ApiErrorEnd | null} */
+  let end = null;
+  if (f.jsonl) eachLine(f.jsonl, "a subagent transcript", (o) => (end = lastTurn(o, end)));
+  return { there: true, apiError: end };
+}
+
+/**
  * @typedef {{ id: string, type: string | null, asked: string, from: "call" | "record" | "file" | null,
  *   ran: Record<string, number>, calls: number, usageMissing: number, output: number, cacheWrite: number,
- *   cacheRead: number, lastContext: number | null, mismatch: boolean | null, first: string }} AgentRow
+ *   cacheRead: number, lastContext: number | null, mismatch: boolean | null, apiError: ApiErrorEnd | null,
+ *   first: string }} AgentRow `apiError`: the agent's record ends on an API error (lastTurn)
  */
 
 /**
@@ -351,18 +469,7 @@ export function context(u) {
  * @returns {{ session: string, there: boolean, agents: AgentRow[], skipped: number, unreadMeta: number }}
  */
 export function agentUsage({ transcript: given, tops, configDir, read }) {
-  // A link names the transcript it points to: its session and its subagents folder are that file's, unless a
-  // subagents folder stands beside the link's own name (a session kept with its folder).
-  let transcript = given;
-  try {
-    statSync(join(given.slice(0, -".jsonl".length), "subagents"));
-  } catch {
-    try {
-      transcript = realpathSync(given);
-    } catch {
-      // The read below says what stands there: nothing, or what could not be read.
-    }
-  }
+  const transcript = sessionTranscript(given);
   const session = basename(transcript, ".jsonl");
   /** @type {Map<string, { model: string | null, given: boolean, type: string | null, parent: string | null, where: string[] }>} */
   const calls = new Map();
@@ -396,50 +503,26 @@ export function agentUsage({ transcript: given, tops, configDir, read }) {
   if (main === null) return { session, there: false, agents: [], skipped: 0, unreadMeta: 0 };
   skipped += main.skipped;
 
-  /** @type {Map<string, { jsonl?: string, meta?: string }>} */
-  const files = new Map();
-  const stack = [join(transcript.slice(0, -".jsonl".length), "subagents")];
-  let seen = 0;
-  while (stack.length) {
-    const dir = /** @type {string} */ (stack.pop());
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch (e) {
-      if (gone(e)) continue;
-      throw unreadable(e, "a subagent folder");
-    }
-    for (const e of entries) {
-      if (++seen > SUBAGENT_ENTRIES) throw new TranscriptError(`more than ${SUBAGENT_ENTRIES} entries below the session's subagent folder`);
-      const path = join(dir, e.name);
-      if (e.isDirectory()) {
-        stack.push(path);
-        continue;
-      }
-      const j = AGENT_FILE.exec(e.name);
-      const m = META_FILE.exec(e.name);
-      const id = j?.[1] ?? m?.[1];
-      if (!id) continue;
-      const f = files.get(id) ?? {};
-      if (j) f.jsonl = path;
-      else f.meta = path;
-      files.set(id, f);
-    }
-  }
+  const files = subagentFiles(transcript);
 
   /** Each agent's assistant lines, synthetic ones aside, in order. @type {Map<string, { key: string, id: string | null, model: string, u: any }[]>} */
   const linesOf = new Map();
   /** @type {Map<string, string>} */
   const firstOf = new Map();
+  /** @type {Map<string, ApiErrorEnd | null>} */
+  const endOf = new Map();
   for (const [id, f] of files) {
     /** @type {{ key: string, id: string | null, model: string, u: any }[]} */
     const own = [];
     let first = "";
     let line = 0;
+    /** @type {ApiErrorEnd | null} */
+    let end = null;
     idsOf.set(id, new Set());
     if (f.jsonl) {
       const r = eachLine(f.jsonl, "a subagent transcript", (o) => {
         line++;
+        end = lastTurn(o, end);
         if (!first && typeof o.timestamp === "string") first = o.timestamp;
         takeCalls(o, id);
         if (o.type !== "assistant" || !o.message || typeof o.message !== "object") return;
@@ -452,6 +535,7 @@ export function agentUsage({ transcript: given, tops, configDir, read }) {
     }
     linesOf.set(id, own);
     firstOf.set(id, first);
+    endOf.set(id, end);
   }
 
   const here = cwd !== null && tops.some((t) => same(t, /** @type {string} */ (cwd)));
@@ -537,7 +621,7 @@ export function agentUsage({ transcript: given, tops, configDir, read }) {
     const ranBy = Object.fromEntries([...ran].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)));
     const verdicts = Object.keys(ranBy).map((r) => (r === "unknown" ? null : modelMatches(ask.asked, r, call?.parent ?? null)));
     const mismatch = verdicts.includes(false) ? true : !verdicts.length || verdicts.includes(null) ? null : false;
-    agents.push({ id, type, asked: ask.asked, from: ask.from, ran: ranBy, calls: usage.size, usageMissing, output, cacheWrite, cacheRead, lastContext, mismatch, first: /** @type {string} */ (firstOf.get(id)) });
+    agents.push({ id, type, asked: ask.asked, from: ask.from, ran: ranBy, calls: usage.size, usageMissing, output, cacheWrite, cacheRead, lastContext, mismatch, apiError: endOf.get(id) ?? null, first: /** @type {string} */ (firstOf.get(id)) });
   }
   agents.sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : a.id < b.id ? -1 : 1));
   return { session, there: true, agents, skipped, unreadMeta };

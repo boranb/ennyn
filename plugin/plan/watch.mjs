@@ -11,6 +11,9 @@
  * An entry gone between the listing and its stat is skipped: its folder's time shows the delete. Any other read
  * that fails is counted and named in the result, never read as no change: a change there was not seen, so the
  * silence the walk reports may be earlier than the truth, which wakes the waiter sooner, never later.
+ *
+ * A third end, `failed`, is the caller's: a `stop` check run at each check, before the other two, whose answer other
+ * than null ends the wait at once (the CLI's: the watched agent's record ends on an API error).
  */
 
 import { lstatSync, readdirSync, statSync } from "node:fs";
@@ -106,22 +109,25 @@ export function badFolder(dirs) {
 }
 
 /**
- * Checks the folders until one end holds: `silent` when the later of the newest time read and the start is `silentMs`
+ * Checks the folders until one end holds: `failed` when `stop` answers other than null, else `silent` when the later of the newest time read and the start is `silentMs`
  * or more before now, else
  * `max` once `maxMs` has passed since the start; silent wins when both hold at one check. Between checks it sleeps
  * until the next deadline, at most `checkMs`, and every deadline is read against `now`, the wall clock.
- * @param {{ dirs: string[], silentMs: number, maxMs: number, checkMs?: number, now?: () => number, sleep?: (ms: number) => Promise<void>, read?: (dirs: string[]) => Newest }} opts
- * @returns {Promise<{ end: "silent" | "max", newest: Newest, at: number, quietMs: number, ranMs: number }>}
+ * @template T
+ * @param {{ dirs: string[], silentMs: number, maxMs: number, checkMs?: number, now?: () => number, sleep?: (ms: number) => Promise<void>, read?: (dirs: string[]) => Newest, stop?: () => T | null }} opts
+ * @returns {Promise<{ end: "failed" | "silent" | "max", newest: Newest, at: number, quietMs: number, ranMs: number, failed: T | null }>}
  */
-export async function watchFolders({ dirs, silentMs, maxMs, checkMs = CHECK_MS, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), read = newestUnder }) {
+export async function watchFolders({ dirs, silentMs, maxMs, checkMs = CHECK_MS, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), read = newestUnder, stop = () => null }) {
   const start = now();
   for (;;) {
     const newest = read(dirs);
+    const failed = stop();
     const at = now();
     const quietMs = at - Math.max(newest.ms, start);
     const ranMs = at - start;
-    if (quietMs >= silentMs) return { end: "silent", newest, at, quietMs, ranMs };
-    if (ranMs >= maxMs) return { end: "max", newest, at, quietMs, ranMs };
+    if (failed !== null) return { end: "failed", newest, at, quietMs, ranMs, failed };
+    if (quietMs >= silentMs) return { end: "silent", newest, at, quietMs, ranMs, failed };
+    if (ranMs >= maxMs) return { end: "max", newest, at, quietMs, ranMs, failed };
     await sleep(Math.max(1, Math.min(checkMs, silentMs - quietMs, maxMs - ranMs)));
   }
 }

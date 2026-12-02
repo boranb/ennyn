@@ -316,3 +316,146 @@ test("watch cli: a folder that cannot be read below a named one is said in the l
     chmodSync(join(top, "wt", "shut"), 0o755);
   }
 });
+
+test("watch: a stop check that answers ends the wait at once as failed, before silent and max, and is asked at every check", async () => {
+  const start = 1_000_000;
+  // It answers at its third call: the wait ends there, at the second sleep's end.
+  let calls = 0;
+  let f = fake({ start, changes: [[0, 5]] });
+  let r = await watchFolders({ dirs: ["x"], silentMs: 10 * 60_000, maxMs: 60 * 60_000, now: f.now, sleep: f.sleep, read: f.read, stop: () => (++calls === 3 ? { kind: "server_error" } : null) });
+  assert.deepEqual([r.end, r.failed, r.ranMs, calls], ["failed", { kind: "server_error" }, 2 * CHECK_MS, 3]);
+  // At the moment silence and max both hold, an answer wins.
+  f = fake({ start, changes: [[0, 5]] });
+  r = await watchFolders({ dirs: ["x"], silentMs: 4 * 60_000, maxMs: 4 * 60_000, now: f.now, sleep: f.sleep, read: f.read, stop: () => (f.at() - start >= 4 * 60_000 ? "e" : null) });
+  assert.deepEqual([r.end, r.failed], ["failed", "e"]);
+  // No answer: the wait ends as before, and says no failure.
+  f = fake({ start, changes: [[0, 5]] });
+  r = await watchFolders({ dirs: ["x"], silentMs: 4 * 60_000, maxMs: 9 * 60_000, now: f.now, sleep: f.sleep, read: f.read, stop: () => null });
+  assert.deepEqual([r.end, r.failed], ["silent", null]);
+});
+
+/**
+ * A session transcript with one subagent, in the shape `ennyn agents` reads (test/agents.test.mjs); its record ends
+ * on an API error line as cycle 77's lab drew it from Claude Code 2.1.310 when `failed` (not by a test: cycle 77).
+ * @param {string} top @param {{ failed?: boolean }} [o]
+ */
+function session(top, { failed = false } = {}) {
+  const transcript = join(top, "cfg", "s1.jsonl");
+  const sub = join(top, "cfg", "s1", "subagents");
+  mkdirSync(sub, { recursive: true });
+  writeFileSync(transcript, `${JSON.stringify({ type: "user", message: { content: "go" } })}\n`);
+  writeFileSync(join(sub, "agent-b1.meta.json"), JSON.stringify({ agentType: "general-purpose", finished: failed }));
+  const lines = [{ type: "user", message: { content: "task" } }];
+  writeFileSync(join(sub, "agent-b1.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  if (failed) failAgent(top);
+  return transcript;
+}
+
+/** The fixture agent's record once it ends on the API error line, as Claude Code writes it when a call failed for good. */
+const FAILED = [{ type: "user", message: { content: "task" } }, { type: "assistant", message: { id: "e1", model: "<synthetic>", stop_reason: "stop_sequence", content: [{ type: "text", text: "API Error: 500" }] }, error: "server_error", isApiErrorMessage: true, apiErrorStatus: 500 }].map((l) => JSON.stringify(l)).join("\n") + "\n";
+
+/** The fixture agent's record path. @param {string} top */
+const agentRecord = (top) => join(top, "cfg", "s1", "subagents", "agent-b1.jsonl");
+
+/** Writes the API error line as the fixture agent's last. @param {string} top */
+const failAgent = (top) => writeFileSync(agentRecord(top), FAILED);
+
+test("watch cli: --agent ends 5 when the agent's record ends on an API error, at the start or during the wait; an agent with no record is said", () => {
+  const top = tree(["wt/a.txt", "lab/"]);
+  // Ended before the watch starts: the first check ends it.
+  let transcript = session(top, { failed: true });
+  let t0 = Date.now();
+  let r = run(top, "1", "2", "wt", "lab", "--agent", "b1", "--session", transcript);
+  assert.equal(r.code, 5, r.stderr);
+  assert.ok(Date.now() - t0 < 30_000, "at the first check");
+  assert.equal(r.stdout, "failed: agent b1 ended on an API error (server_error, HTTP 500), a host fault: resume it by message; the newest is wt, changed 2026-01-01T00:00:00.000Z\n");
+  assert.equal(r.stderr, "");
+  // A session given by a link whose name is no transcript's: read as a path, the transcript it names.
+  const link = join(top, "current");
+  symlinkSync(transcript, link);
+  r = run(top, "1", "2", "wt", "--agent", "b1", "--session", link);
+  assert.equal(r.code, 5, r.stderr);
+  // Ends during the wait: the check after it ends the wait as failed, not as silent.
+  transcript = session(top);
+  t0 = Date.now();
+  const child = spawnSync(
+    process.execPath,
+    ["-e", `const p=require("child_process").spawn(process.execPath,[${JSON.stringify(CLI)},"watch","0.05","1","wt","--agent","b1","--session",${JSON.stringify(transcript)}],{cwd:${JSON.stringify(top)},stdio:["ignore","pipe","pipe"]});let out="";p.stdout.on("data",d=>out+=d);setTimeout(()=>require("fs").writeFileSync(${JSON.stringify(agentRecord(top))},${JSON.stringify(FAILED)}),1000);p.on("close",c=>process.stdout.write(JSON.stringify({c,out})));`],
+    { encoding: "utf8" },
+  );
+  const got = JSON.parse(child.stdout);
+  assert.equal(got.c, 5, child.stderr);
+  assert.match(got.out, /^failed: agent b1 ended on an API error \(server_error, HTTP 500\)/);
+  // A prompt too long (HTTP 400, invalid_request): an API error no resume cures, exit 6 with its kind.
+  writeFileSync(agentRecord(top), FAILED.replace('"error":"server_error"', '"error":"invalid_request"').replace('"apiErrorStatus":500', '"apiErrorStatus":400'));
+  r = run(top, "1", "2", "wt", "--agent", "b1", "--session", transcript);
+  assert.equal(r.code, 6, r.stderr);
+  assert.match(r.stdout, /^failed: agent b1 ended on an API error \(invalid_request, HTTP 400\) that is no host fault: no resume cures it, so a fresh start or the report; the newest is wt, /);
+  // An agent at work: the wait ends as it would without --agent.
+  session(top);
+  r = run(top, "0.02", "1", "wt", "--agent", "b1", "--session", transcript);
+  assert.equal(r.code, 3, r.stderr);
+  assert.equal(r.stdout, "silent: nothing under the folders changed for 0.02 min; the newest is wt, changed 2026-01-01T00:00:00.000Z\n");
+  // An id with no record (a typo, or an agent not yet started): the line says so.
+  r = run(top, "0.02", "1", "wt", "--agent", "zz", "--session", transcript);
+  assert.equal(r.code, 3, r.stderr);
+  assert.match(r.stdout, /; no record of agent zz was found\n$/);
+  // A subagent folder that cannot be listed: the line says the record was not read, never an agent at work.
+  const sub = join(top, "cfg", "s1", "subagents");
+  chmodSync(sub, 0o000);
+  try {
+    let blocked = true;
+    try {
+      readdirSync(sub);
+      blocked = false;
+    } catch {
+      // Held back.
+    }
+    r = run(top, "0.02", "1", "wt", "--agent", "b1", "--session", transcript);
+    assert.equal(r.code, 3, r.stderr);
+    if (blocked) assert.match(r.stdout, /; the agent's record could not be read at \d+ checks\n$/);
+    else assert.equal(process.getuid?.(), 0, "only root is not held back");
+  } finally {
+    chmodSync(sub, 0o755);
+  }
+});
+
+test("watch cli: --agent takes an id of its own shape, --session only beside it; with no session to read it exits 1", () => {
+  const top = tree(["wt/a.txt"]);
+  for (const [args, said] of [
+    [["1", "1", "wt", "--agent", "a/b"], /^--agent takes a subagent's id/m],
+    [["1", "1", "wt", "--agent", ""], /^--agent takes a subagent's id/m],
+    [["1", "1", "wt", "--session", "s1"], /^--session is read only with --agent$/m],
+    [["1", "1", "wt", "--agent", "b1", "--session", "no good"], /^--session takes a session id/m],
+  ]) {
+    const r = run(top, .../** @type {string[]} */ (args));
+    assert.equal(r.code, 2, `${args.join(" ")}: ${r.stdout}`);
+    assert.match(r.stderr, /** @type {RegExp} */ (said), args.join(" "));
+    assert.equal(r.stdout, "");
+  }
+  // A session path that names no transcript: exit 1 at the start, never the whole wait.
+  const t0 = Date.now();
+  const gone = run(top, "0.5", "1", "wt", "--agent", "b1", "--session", join(top, "none.jsonl"));
+  assert.deepEqual([gone.code, gone.stdout], [1, ""], gone.stderr);
+  assert.ok(Date.now() - t0 < 25_000, "at the start");
+  assert.notEqual(gone.stderr, "");
+  // A repository whose Claude Code folder holds no project folder: no session, exit 1 before any wait.
+  spawnSync("git", ["init", "-q"], { cwd: top });
+  mkdirSync(join(top, ".ennyn"));
+  writeFileSync(join(top, ".ennyn", "config.json"), '{"language":"en"}\n');
+  const res = spawnSync(process.execPath, [CLI, "watch", "1", "1", "wt", "--agent", "b1"], { cwd: top, encoding: "utf8", env: { ...process.env, CLAUDE_CONFIG_DIR: join(top, "nocfg") } });
+  assert.equal(res.status, 1, res.stdout);
+  assert.equal(res.stdout, "");
+  assert.notEqual(res.stderr, "");
+  // A session id its project folder does not hold: exit 1 at the start too.
+  const cfg = join(top, "cfg2");
+  const projects = join(cfg, "projects");
+  mkdirSync(projects, { recursive: true });
+  const name = realpathSync(top).normalize("NFC").replace(/[^a-zA-Z0-9]/g, "-");
+  mkdirSync(join(projects, name));
+  const t1 = Date.now();
+  const byId = spawnSync(process.execPath, [CLI, "watch", "0.5", "1", "wt", "--agent", "b1", "--session", "nosuch"], { cwd: top, encoding: "utf8", env: { ...process.env, CLAUDE_CONFIG_DIR: cfg } });
+  assert.deepEqual([byId.status, byId.stdout], [1, ""], byId.stderr);
+  assert.ok(Date.now() - t1 < 25_000, "at the start");
+  assert.match(byId.stderr, /nosuch/);
+});

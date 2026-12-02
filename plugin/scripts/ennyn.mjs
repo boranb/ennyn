@@ -3,11 +3,11 @@
  * ennyn CLI.
  *
  * Exit codes: 0 ok · 1 check failed, config error or runtime error (a git call that failed included) ·
- * 2 usage error · 3 push-check's asked push, and watch's silent end · 4 watch's deadline end · 141 stdout closed before the output was written, as for a process ended by SIGPIPE.
+ * 2 usage error · 3 push-check's asked push, and watch's silent end · 4 watch's deadline end · 5 watch's end on an agent's API error that is a host fault, 6 on one that is not · 141 stdout closed before the output was written, as for a process ended by SIGPIPE.
  */
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CONFIG_PATH, loadConfig, ConfigError } from "../core/config.mjs";
@@ -47,7 +47,7 @@ import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJourna
 import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs";
 import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
 import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, roomThresholds, runLocked } from "../core/heavy-lock.mjs";
-import { READ_LINE_MAX, ALIASES, TranscriptError, agentUsage, claudeConfigDir, defaultSession, namedFolder, projectFolder, projectsDir } from "../adapters/claude-code/agent-usage.mjs";
+import { READ_LINE_MAX, ALIASES, AGENT_ID, TranscriptError, agentEnd, agentUsage, claudeConfigDir, sessionTranscript, defaultSession, namedFolder, projectFolder, projectsDir } from "../adapters/claude-code/agent-usage.mjs";
 
 export const USAGE = `Usage: ennyn <command> [options]
 
@@ -143,7 +143,10 @@ Commands:
                                                     the folders (each folder's own too, .git and node_modules skipped, ${MAX_DEPTH} levels deep), checked every
                                                     ${CHECK_MS / 60_000} minutes and at each deadline; minutes may be decimals, silentMin at most maxMin. One line,
                                                     then exit 3 when nothing changed for silentMin minutes, 4 when maxMin minutes have passed; a read that
-                                                    failed is counted in the line. Exit 2 when a folder is not there, 1 when one could not be listed at the start
+                                                    failed is counted in the line. --agent <id> [--session <id or path>]: that subagent's record, in the session agents reads, is read at
+                                                    each check too: exit 5 when it ends on an API error that is a host fault (resume it by message), 6 on one
+                                                    no resume cures (its kind said); a record not found or not read is said in the line. Exit 2 when a
+                                                    folder is not there, 1 when one could not be listed at the start or the session has no transcript
   gate-record --start <epoch-s> --exit <code> [--kind full|message] [--commit <rev>] [--step <name>] [--runner <name>]
                                                     record one commit-gate attempt (called by the commit wrapper)
   gate-stats [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json]
@@ -237,6 +240,49 @@ const LEFTOVERS_SHOWN = 50;
 
 /** How many levels of local callees the commit-msg hook reads, one git round each; past it they are said unread. */
 const CALLEE_ROUNDS = 20;
+
+/**
+ * The --session of agents and watch: null when not given; a usage error when it is neither a session id nor a path.
+ * @param {string | true | undefined} v
+ */
+function sessionArg(v) {
+  if (v === undefined) return null;
+  const given = strOpt(v);
+  if (given === null) throw new UsageError("--session needs a session id or a transcript's path");
+  if (!sessionAsPath(given) && !SESSION_ID.test(given)) throw new UsageError("--session takes a session id (letters, digits, - and _) or a transcript's path");
+  return given;
+}
+
+/** Whether a --session value is a transcript's path, not an id. @param {string} given */
+const sessionAsPath = (given) => given.includes("/") || given.includes("\\") || given.endsWith(".jsonl");
+
+/**
+ * The session transcript agents and watch read, from --session (sessionArg) or, with none, the one running the command,
+ * else this repository's newest (defaultSession). `missing`: the message key when no transcript can be named.
+ * A projects folder that cannot be read throws TranscriptError.
+ * @param {string | null} given @param {string} cwd
+ * @returns {{ missing: string } | { transcript: string, chosen: "given" | "running" | "newest", why: string | null, tops: string[], asPath: boolean }}
+ */
+function findSession(given, cwd) {
+  let real = cwd;
+  try {
+    real = realpathSync(cwd);
+  } catch {
+    // The spelling git gave is the one tried.
+  }
+  const tops = [...new Set([cwd, real])];
+  if (given !== null && sessionAsPath(given)) return { transcript: resolve(process.cwd(), given), chosen: "given", why: null, tops, asPath: true };
+  const folder = projectFolder(projectsDir(), tops, namedFolder());
+  if (folder === null) return { missing: "agents.noFolder" };
+  if (given !== null) return { transcript: join(folder, `${given}.jsonl`), chosen: "given", why: null, tops, asPath: false };
+  const d = defaultSession(folder);
+  if (d.chosen === "missing") return { missing: "agents.noRunning" };
+  if (d.transcript === null) return { missing: "agents.noFolder" };
+  return { transcript: d.transcript, chosen: d.chosen, why: d.why, tops, asPath: false };
+}
+
+/** An API error's kind and status as one short text: `server_error, HTTP 500`; a kind not read is `kind unknown`. @param {{ kind: string | null, status: number | null }} e */
+const apiErrorWords = (e) => [e.kind ?? "kind unknown", ...(e.status === null ? [] : [`HTTP ${e.status}`])].join(", ");
 
 /**
  * @param {string[]} args
@@ -2349,10 +2395,14 @@ const COMMANDS = {
   },
 
   async watch(args) {
-    const { positional, help } = parseArgs(args, { positional: Infinity });
+    const { positional, opts, help } = parseArgs(args, { positional: Infinity, options: ["agent", "session"] });
     if (help) return (out(USAGE), 0);
     const [silent, max, ...dirs] = positional;
     if (silent === undefined || max === undefined || !dirs.length) throw new UsageError("watch takes <silentMin> <maxMin> <dir>...");
+    const agent = opts.agent === undefined ? null : strOpt(opts.agent);
+    if (opts.agent !== undefined && (agent === null || !AGENT_ID.test(agent))) throw new UsageError("--agent takes a subagent's id (letters, digits, - and _)");
+    if (opts.session !== undefined && agent === null) throw new UsageError("--session is read only with --agent");
+    const given = sessionArg(opts.session);
     /** @param {string} v @param {string} name */
     const minutesOf = (v, name) => {
       const n = /^\d+(\.\d+)?$/.test(v) ? Number(v) : NaN;
@@ -2373,12 +2423,54 @@ const COMMANDS = {
     const bad = badFolder(dirs);
     if (bad?.why === "missing") throw new UsageError(`watch: ${inQuotes(bad.dir)} is not a folder`);
     if (bad) return (err(tShown("watch.unread", { dir: [bad.dir], error: bad.error }, lang)), 1);
-    const r = await watchFolders({ dirs, silentMs: silentMin * 60_000, maxMs: maxMin * 60_000 });
+    // The agent's own record, read at each check: one that ends on an API error ends the wait at once.
+    /** @type {string | null} */
+    let transcript = null;
+    if (agent !== null) {
+      let found;
+      try {
+        found = findSession(given, projectDir());
+      } catch (e) {
+        if (e instanceof TranscriptError) return (err(`ennyn watch: ${e.message}`), 1);
+        throw e;
+      }
+      if ("missing" in found) return (err(t(found.missing, {}, lang)), 1);
+      // A session named that has no transcript: no wait on an agent nothing can be read of.
+      let isFile = false;
+      try {
+        isFile = statSync(sessionTranscript(found.transcript)).isFile();
+      } catch {
+        // Not there, or not to be looked at: said below.
+      }
+      if (!isFile) return (err(tShown(found.asPath ? "agents.noPath" : "agents.noSession", { session: basename(found.transcript, ".jsonl") }, lang)), 1);
+      transcript = found.transcript;
+    }
+    /** Whether the agent's record was found at some check, and the checks whose read failed. */
+    const record = { seen: false, unread: 0 };
+    const stop = () => {
+      if (transcript === null || agent === null) return null;
+      try {
+        const e = agentEnd({ transcript, id: agent });
+        if (e.there) record.seen = true;
+        return e.apiError;
+      } catch (e) {
+        // A record not read is said in the line, never read as an agent at work.
+        if (!(e instanceof TranscriptError)) throw e;
+        record.unread++;
+        return null;
+      }
+    };
+    const r = await watchFolders({ dirs, silentMs: silentMin * 60_000, maxMs: maxMin * 60_000, stop });
     const n = r.newest;
     const newest = n.path === null ? t("watch.noneRead", {}, lang) : tShown("watch.newest", { path: [n.path], at: new Date(n.ms).toISOString() }, lang);
     const unread = n.unread ? tShown("watch.unreadEntries", { n: n.unread, path: [String(n.firstUnread)] }, lang) : "";
     const vars = { silent: silentMin, max: maxMin, quiet: Math.floor((r.at - n.ms) / 60_000), newest: { shown: newest }, unread: { shown: unread } };
-    out(t(r.end === "silent" ? "watch.silent" : "watch.max", vars, lang));
+    // A host fault is resumed by message (exit 5); any other API error no resume cures (exit 6).
+    if (r.failed) return (out(tShown(r.failed.hostFault ? "watch.failed" : "watch.failedNotHost", { agent: [String(agent)], error: { shown: apiErrorWords(r.failed) }, newest: { shown: newest } }, lang)), r.failed.hostFault ? 5 : 6);
+    let line = t(r.end === "silent" ? "watch.silent" : "watch.max", vars, lang);
+    if (agent !== null && record.unread) line += t("watch.agentUnread", { n: record.unread }, lang);
+    else if (agent !== null && !record.seen) line += tShown("watch.agentMissing", { agent: [agent] }, lang);
+    out(line);
     return r.end === "silent" ? 3 : 4;
   },
 
@@ -2502,35 +2594,14 @@ const COMMANDS = {
   agents(args) {
     const { opts, help } = parseArgs(args, { options: ["session"], flags: ["json"] });
     if (help) return (out(USAGE), 0);
-    const given = opts.session === undefined ? null : strOpt(opts.session);
-    if (opts.session !== undefined && given === null) throw new UsageError("--session needs a session id or a transcript's path");
-    const asPath = given !== null && (given.includes("/") || given.includes("\\") || given.endsWith(".jsonl"));
-    if (given !== null && !asPath && !SESSION_ID.test(given)) throw new UsageError("--session takes a session id (letters, digits, - and _) or a transcript's path");
+    const given = sessionArg(opts.session);
     const cwd = projectDir();
     const cfg = config(cwd);
     const lang = cfg.language;
-    let transcript;
-    /** How the session was picked: given by --session, the one running, or the newest, and why not the one running. */
-    let chosen = "given";
-    /** @type {string | null} */
-    let why = null;
     try {
-      let real = cwd;
-      try {
-        real = realpathSync(cwd);
-      } catch {
-        // The spelling git gave is the one tried.
-      }
-      const tops = [...new Set([cwd, real])];
-      if (asPath) transcript = resolve(process.cwd(), /** @type {string} */ (given));
-      else {
-        const folder = projectFolder(projectsDir(), tops, namedFolder());
-        if (folder === null) return (err(t("agents.noFolder", {}, lang)), 1);
-        if (given !== null) transcript = join(folder, `${given}.jsonl`);
-        else ({ transcript, chosen, why } = defaultSession(folder));
-        if (chosen === "missing") return (err(t("agents.noRunning", {}, lang)), 1);
-        if (transcript === null) return (err(t("agents.noFolder", {}, lang)), 1);
-      }
+      const found = findSession(given, cwd);
+      if ("missing" in found) return (err(t(found.missing, {}, lang)), 1);
+      const { transcript, chosen, why, tops, asPath } = found;
       const read = (/** @type {string} */ path) => readIfThere(path);
       const report = agentUsage({ transcript, tops, configDir: claudeConfigDir(), read });
       if (!report.there) return (err(tShown(asPath ? "agents.noPath" : "agents.noSession", { session: basename(transcript, ".jsonl") }, lang)), 1);
@@ -2545,6 +2616,7 @@ const COMMANDS = {
         parts.push(a.lastContext === null ? t("agents.lastContextUnmeasured", {}, lang) : t("agents.lastContext", { n: a.lastContext }, lang));
         if (a.usageMissing) parts.push(t("agents.usageMissing", { n: a.usageMissing, calls: a.calls }, lang));
         if (a.mismatch) parts.push(t("agents.mismatchMark", {}, lang));
+        if (a.apiError) parts.push(t(a.apiError.hostFault ? "agents.apiError" : "agents.apiErrorNotHost", { error: apiErrorWords(a.apiError) }, lang));
         out(shown(parts.join(" · ")).text);
       }
       if (report.agents.length) {
