@@ -5,7 +5,8 @@
  * directions are held. Then a real bash, with a stand-in rm on PATH, runs generated texts in three environments, and
  * the reader's verdict is held against whether the paths bash hands rm move with what lies outside the text. Then the
  * hook itself, as Claude Code runs it, on temporary projects. Nothing here runs a real rm: the bash runs reach only the
- * stand-in, and every generated text is checked before it runs.
+ * stand-in, and every generated text is checked before it runs. The safety is a write fence, not the check: every run
+ * is inside a boundary that lets it change nothing outside the box's folder (`rmFence`), or no text runs.
  */
 
 import assert from "node:assert/strict";
@@ -16,6 +17,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { rmTarget } from "../plugin/adapters/claude-code/rm-targets.mjs";
+import { PROFILE, fenceName, fencedArgv } from "./shell-box.mjs";
 
 /** Removals whose every path the text spells out or owns, and texts that only name rm. */
 const PASS = [
@@ -430,16 +432,154 @@ test("rm reader: 64 KB of the shapes it reads is read well inside the hook's 10 
   }
 });
 
+const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+/**
+ * macOS's sandbox for the rm box: the kill box's profile (test/shell-box.mjs: no signal, connection or named pipe out),
+ * and no write outside the box's folder, which sandbox-exec is given as BOX (`-D`), so no path is written into the
+ * profile. A write covers a removal, a rename, a link and a change of mode alike; a symbolic link in the box is
+ * followed to where it leads (measured on macOS 27.2.1: a write, a touch, a mv, an ln -s and a hard link to a file
+ * outside were refused, and left it as it was (not by a test: cycle 75 T1 lab)). /bin/bash makes a here-document's
+ * file in /private/tmp whatever TMPDIR says, and where it may not write there, in its working folder, which is in the
+ * box (measured with bash 3.2 on macOS 27.2.1 (not by a test: cycle 75 T1 lab)). /dev/fd/N, where bash's `>(…)`
+ * writes, reaches only a descriptor the run already holds, so such a text runs as it would outside; a descriptor
+ * read-only on a file outside stays so (measured the same way). /dev/stdout and the like are no text's here: `leaves`
+ * refuses a path under /dev.
+ */
+const RM_PROFILE = `${PROFILE}(deny file-write*)(allow file-write* (subpath (param "BOX")) (literal "/dev/null") (subpath "/dev/fd"))`;
+/** The marker the starter of a container that is thrown away after the run sets (test/linux-run.mjs). */
+const THROWAWAY = "ENNYN_THROWAWAY_CONTAINER";
+/** The kernel's file systems a container mounts for itself under /proc, /sys and /dev. */
+const KERNEL_FS = new Set(["proc", "sysfs", "tmpfs", "devpts", "mqueue", "cgroup", "cgroup2", "devtmpfs", "securityfs", "debugfs", "tracefs", "bpf", "nsfs", "pstore", "configfs", "fusectl", "hugetlbfs", "binfmt_misc", "autofs"]);
+/** The files a container engine binds into each container from its own folder for that container. */
+const ENGINE_FILES = ["/etc/hosts", "/etc/hostname", "/etc/resolv.conf"];
+
+/**
+ * Whether a mount is the container's own, by where it stands and what of its file system it shows, never by the
+ * type alone (a bind mount shows the type it comes from: a host's tmpfs or overlay folder too): the root at `/`
+ * showing its whole file system; a kernel file system under /proc, /sys or /dev showing its whole one, or the
+ * engine's mask of a /proc file (`/null` of the container's /dev); the engine's own files. A host's tmpfs bound whole
+ * at such a point (`/dev/shm` with `--ipc=host`) reads as the container's own: a limit.
+ * @param {string} point @param {string} root @param {string} type
+ */
+const ownMount = (point, root, type) =>
+  (point === "/" && root === "/") || ENGINE_FILES.includes(point) || (/^\/(proc|sys|dev)(\/|$)/.test(point) && KERNEL_FS.has(type) && (root === "/" || (type === "tmpfs" && root === "/null")));
+
+/**
+ * The mount points of /proc/self/mountinfo a run could write the host's files through: every read-write mount that is
+ * not the container's own (`ownMount`). A line it cannot read, or no line at all, is named as such, so it counts.
+ * @param {string} text
+ */
+function hostWritable(text) {
+  const lines = text.split("\n").filter((l) => l.trim());
+  if (!lines.length) return ["unread: no mount"];
+  return lines.flatMap((line) => {
+    const [left, right] = line.split(" - ");
+    const f = (left ?? "").split(" ");
+    const type = (right ?? "").split(" ")[0];
+    if (f.length < 6 || !type) return [`unread: ${line.slice(0, 80)}`];
+    const unescape = (/** @type {string} */ p) => p.replace(/\\(\d{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8)));
+    const point = unescape(f[4]);
+    return f[5].split(",").includes("rw") && !ownMount(point, unescape(f[3]), type) ? [point] : [];
+  });
+}
+
+/**
+ * Where the rm box's texts run, from what the machine says, or why none runs. macOS: the sandbox (RM_PROFILE). Linux:
+ * the fence test/shell-box.mjs picks; its namespace keeps only the box's folder, on a root whose /usr and /etc the
+ * user cannot write but by a group (node shell-box-groups-design-decision); its container is no write fence, so texts
+ * run there only when the container is thrown away after the run: its starter says so and no mount of the host's is
+ * writable. Elsewhere, and on Linux with no fence, it throws: the test fails, never skips.
+ * @param {{ platform: string, fence: string | null, marked: boolean, hostWritable: string[] | null }} m
+ *   `fence`: shell-box's on Linux; `marked`: THROWAWAY is 1; `hostWritable`: hostWritable's list, null when unread
+ * @returns {{ run: "sandbox" | "namespace" | "container" } | { skip: string }}
+ */
+function rmFence(m) {
+  if (m.platform === "darwin") return { run: "sandbox" };
+  if (m.platform === "linux" && m.fence === "namespace") return { run: "namespace" };
+  if (m.platform === "linux" && m.fence === "container") {
+    if (!m.marked) return { skip: `a container nobody said is thrown away after the run (${THROWAWAY}=1 not set): no write fence holds here` };
+    if (m.hostWritable === null) return { skip: "a container whose mounts could not be read (/proc/self/mountinfo)" };
+    if (m.hostWritable.length) return { skip: `a container with the host's files mounted writable: ${m.hostWritable.join(", ")}` };
+    return { run: "container" };
+  }
+  throw new Error(`no write fence for the rm box on ${m.platform} here (fence ${m.fence ?? "none"}): it runs nothing`);
+}
+
+/** rmFence's readings on this machine; shell-box's fence is read on Linux only (it throws where none holds). */
+function rmFenceHere() {
+  const linux = process.platform === "linux";
+  let mounts = null;
+  if (linux) {
+    try {
+      mounts = hostWritable(readFileSync("/proc/self/mountinfo", "utf8"));
+    } catch {}
+  }
+  return rmFence({ platform: process.platform, fence: linux ? fenceName() : null, marked: process.env[THROWAWAY] === "1", hostWritable: mounts });
+}
+
+/** What goes before the box's bash in each run: the fence's program, or nothing in a thrown-away container. @param {"sandbox" | "namespace" | "container"} where @param {string} box */
+const fencePrefix = (where, box) => (where === "sandbox" ? [SANDBOX_EXEC, "-D", `BOX=${box}`, "-p", RM_PROFILE] : where === "namespace" ? fencedArgv([], [box]) : []);
+
+/**
+ * The write check a fence is held to, writes only: 0 when, from inside, a write to a file made outside the box is
+ * refused and leaves it as it was, and one to a file in the box goes; 3 when the outside write went, 4 when the inside
+ * one did not, 5 when the outside file changed though the shell said refused. `prefix`: what runs the check's shell.
+ * @param {string[]} prefix @param {string} box
+ */
+function writeFenceExit(prefix, box) {
+  const out = realpathSync(mkdtempSync(join(tmpdir(), "en-rm-out-")));
+  const outside = join(out, "kept");
+  const inside = join(box, "fence-check");
+  writeFileSync(outside, "before\n");
+  try {
+    const [program, ...args] = [...prefix, "/bin/sh", "-c", 'echo x > "$1" && exit 3; echo x > "$2" || exit 4; exit 0', "sh", outside, inside];
+    const r = spawnSync(program, args, { env: { ...process.env, LC_ALL: "C" }, stdio: "ignore", timeout: 10000, killSignal: "SIGKILL" });
+    if (r.status === 0 && readFileSync(outside, "utf8") !== "before\n") return 5;
+    if (r.status === 0 && !existsSync(inside)) return 4;
+    return r.status;
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+    rmSync(inside, { force: true });
+  }
+}
+
 /**
  * A box for the differential run: a temporary folder whose PATH holds only a stand-in rm, which writes the words it
  * was given and removes nothing, a stand-in mktemp that names one fixed path, and wrappers that run the machine's own
- * bash, env, xargs and cat. A text runs as `bash -c <text>` with no startup file. `run` refuses a text before it runs
- * when `leaves` gives a reason, and the differential test checks every generated text before any runs.
+ * bash, env, xargs and cat. A text runs as `bash -c <text>` with no startup file, inside the fence `rmFence` picks,
+ * whose write check (`writeFenceExit`) must hold when the box is made, or it throws. `run` refuses a text before it
+ * runs when `leaves` gives a reason, and the differential test checks every generated text before any runs. Where no
+ * text may run, `skipped` says why and `run` throws after that check.
+ * @param {(where: "sandbox" | "namespace" | "container", box: string) => string[]} [prefixFor] what runs before the
+ *   box's bash: the fence's program by default; a test hands one that is no fence
+ * @param {ReturnType<typeof rmFence>} [where] rmFence's answer on this machine by default; a test hands a skip
  */
-function rmBox() {
+function rmBox(prefixFor = fencePrefix, where = rmFenceHere()) {
   const bash = ["/bin/bash", "/usr/bin/bash"].find((p) => existsSync(p));
   assert.ok(bash, "this harness needs bash");
   const box = realpathSync(mkdtempSync(join(tmpdir(), "en-rm-bash-")));
+  const close = () => rmSync(box, { recursive: true, force: true });
+  if ("skip" in where) {
+    return {
+      skipped: where.skip,
+      box,
+      /** @param {string} text @returns {string[]} */
+      run: (text) => {
+        const why = leaves(text);
+        if (why) throw new Error(`refused before it runs: ${why}: ${text}`);
+        throw new Error(`the rm box runs no text here: ${where.skip}`);
+      },
+      close,
+    };
+  }
+  const prefix = prefixFor(where.run, box);
+  if (where.run !== "container") {
+    const exit = writeFenceExit(prefix, box);
+    if (exit !== 0) {
+      close();
+      throw new Error(`the rm box's ${where.run} let a write out of the box, or did not start (check exit ${exit}): the box runs nothing`);
+    }
+  }
   const bin = join(box, "bin");
   const work = join(box, "work");
   const log = join(box, "log");
@@ -455,6 +595,7 @@ function rmBox() {
     writeFileSync(join(bin, name), `#!/bin/sh\nexec '${at}' "$@"\n`, { mode: 0o755 });
   }
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("BASH_FUNC_") && !["ENV", "BASH_ENV", "CDPATH", "GLOBIGNORE", "SHELLOPTS", "BASHOPTS", "IFS", "X", "D", "L", "M", "d", "e"].includes(k)));
+  const [program, ...before] = [...prefix, join(bin, "bash")];
   /**
    * The paths rm was handed with -r or -f, in each of three environments that differ only outside the text: X set,
    * empty, unset; what the folder holds; what stdin gives. HOME and the working folder are the same in all three.
@@ -472,7 +613,7 @@ function rmBox() {
       // Every name a text reads, set the same way: a value, empty, unset.
       const names = x === null ? {} : Object.fromEntries(["X", "D", "L", "M", "d", "e"].map((n) => [n, x && `${x}-${n}`]));
       const env = { ...inherited, PATH: bin, HOME: home, TMPDIR: join(box, "t"), LC_ALL: "C", ...names };
-      const r = spawnSync(join(bin, "bash"), ["-c", text], { cwd: work, env, input: stdin, encoding: "utf8", timeout: 10000, killSignal: "SIGKILL" });
+      const r = spawnSync(program, [...before, "-c", text], { cwd: work, env, input: stdin, encoding: "utf8", timeout: 10000, killSignal: "SIGKILL" });
       assert.equal(r.signal, null, `bash did not end: ${text}`);
       const calls = readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => l.split("\u001f").slice(1));
       // A call whose every operand is absolute does not move with its folder: its folder is left out.
@@ -481,7 +622,7 @@ function rmBox() {
     }
     return seen;
   };
-  return { run, close: () => rmSync(box, { recursive: true, force: true }) };
+  return { skipped: /** @type {string | null} */ (null), fence: where.run, box, run, close };
 }
 
 /**
@@ -493,7 +634,7 @@ function rmBox() {
  * second reading (`env "-i"`, `PA''TH=`, `/b''in/rm`). A path at a word's start whose top folder is on this machine is
  * refused (`/usr/bin/env`, `cd /bin && ./rm`, `cd / && bin/rm`); the generated texts' absolute paths (`/lit`, `/p`, `/d`) name
  * folders no machine here holds. A word check is no boundary: it keeps this test's own texts from the real programs,
- * and a probe that deletes runs in a container (task-brief.md, Rules).
+ * and the write fence (`rmFence`) is what keeps a text that gets past it from changing anything outside the box.
  * @param {string} text
  */
 function leaves(text) {
@@ -542,19 +683,24 @@ const CONTEXTS = [
 ];
 
 test("rm reader: a real bash agrees on generated texts: nothing it passes hands rm -r or -f a path that moves with what lies outside the text, and what it refuses that does not move is counted", (t) => {
+  /** @type {string[]} */
+  const texts = [];
+  for (const ctx of CONTEXTS) for (const flag of ctx === "{}" ? FLAGS : ["-rf"]) for (const op of OPERANDS) {
+    const cmd = `rm ${flag} ${op}`;
+    if (/'\{\}'|<<EOF/.test(ctx) && /['\\]/.test(cmd)) continue;
+    if (/"[^"]*\{\}/.test(ctx) && /"/.test(cmd)) continue;
+    texts.push(ctx.replace("{}", cmd));
+  }
+  const control = ["/bin/rm -rf x", "command rm -rf x", "PATH=/bin rm x", "find . -delete", "exec rm x", ". ./x", "env -i rm x"];
+  assert.deepEqual(control.filter((t) => !leaves(t)), [], "the safety check misses a text it must refuse");
+  assert.deepEqual(texts.filter((t) => leaves(t)), [], "a generated text could reach a real deletion");
+  assert.ok(texts.length >= 700, `${texts.length} texts`);
   const box = rmBox();
   try {
-    /** @type {string[]} */
-    const texts = [];
-    for (const ctx of CONTEXTS) for (const flag of ctx === "{}" ? FLAGS : ["-rf"]) for (const op of OPERANDS) {
-      const cmd = `rm ${flag} ${op}`;
-      if (/'\{\}'|<<EOF/.test(ctx) && /['\\]/.test(cmd)) continue;
-      if (/"[^"]*\{\}/.test(ctx) && /"/.test(cmd)) continue;
-      texts.push(ctx.replace("{}", cmd));
+    if (box.skipped !== null) {
+      t.diagnostic(`no text ran, the reader's verdicts were not held against bash: ${box.skipped}`);
+      return;
     }
-    const control = ["/bin/rm -rf x", "command rm -rf x", "PATH=/bin rm x", "find . -delete", "exec rm x", ". ./x", "env -i rm x"];
-    assert.deepEqual(control.filter((t) => !leaves(t)), [], "the safety check misses a text it must refuse");
-    assert.deepEqual(texts.filter((t) => leaves(t)), [], "a generated text could reach a real deletion");
     /** @type {string[]} */
     const looser = [];
     /** @type {Map<string, number>} */
@@ -570,7 +716,6 @@ test("rm reader: a real bash agrees on generated texts: nothing it passes hands 
       if (!moved && said) stricter.set(`${op} (${said.why})`, (stricter.get(`${op} (${said.why})`) ?? 0) + 1);
     }
     assert.deepEqual(looser, [], "passed, and the paths bash hands rm move with what lies outside the text");
-    assert.ok(texts.length >= 700, `${texts.length} texts`);
     assert.ok(moves >= texts.length / 3, `${moves} texts whose paths move`);
     // Refused by design where nothing moves here: a variable that starts the path though the text set it
     // (`L=/lit/lab; rm -rf "$L/src"`, `$D/x`), as Claude Code's own check asks there; `$(pwd)`, `$(echo a)` and `~+`,
@@ -578,14 +723,14 @@ test("rm reader: a real bash agrees on generated texts: nothing it passes hands 
     // path after `cd $X` that bash never reaches, the home (two runs) or a missing folder alike holding the same path.
     const counted = [...stricter].map(([k, n]) => `${k}: ${n}`).sort();
     const total = [...stricter.values()].reduce((n, k) => n + k, 0);
-    t.diagnostic(`${texts.length} texts, ${moves} move, ${total} refused that do not move: ${counted.join("; ")}`);
+    t.diagnostic(`${texts.length} texts in the ${box.fence}, ${moves} move, ${total} refused that do not move: ${counted.join("; ")}`);
     assert.ok(total <= texts.length / 4, `${total} of ${texts.length} refused that do not move`);
   } finally {
     box.close();
   }
 });
 
-test("rm reader: the real-bash box refuses, before it runs, a text that clears or replaces the environment, names a program by its path or runs command -p", () => {
+test("rm reader: the real-bash box refuses, before it runs, a text that clears or replaces the environment, names a program by its path or runs command -p", (t) => {
   // Each shape is read, never run: a mutant of the check would hand it to a real bash.
   const shapes = [
     "env -i bash -c 'rm -rf x'", "env - bash -c 'rm -rf x'", "env -u PATH rm -rf x", "env --ignore-environment rm -rf x", 'env "-i" rm -rf x', "e'n'v -i rm -rf x", "env \\-i rm -rf x",
@@ -601,10 +746,107 @@ test("rm reader: the real-bash box refuses, before it runs, a text that clears o
   const box = rmBox();
   try {
     for (const text of ["env -i true", "env -u PATH true", "exec -c true", "PATH=$PATH true", "/usr/bin/true", "command -p true", "bash -lc true"]) assert.throws(() => box.run(text), /^Error: refused before it runs: /, text);
+    if (box.skipped !== null) {
+      assert.throws(() => box.run("rm -rf /lit/a"), /^Error: the rm box runs no text here: /, "a text the check passes runs nowhere");
+      t.diagnostic(`no text ran: ${box.skipped}`);
+      return;
+    }
     assert.deepEqual(box.run("rm -rf /lit/a"), Array(3).fill(JSON.stringify([["-rf", "/lit/a"]])), "a text the check passes runs, and reaches the stand-in");
   } finally {
     box.close();
   }
+});
+
+test("rm box: the write fence is chosen from what the machine says, and a container runs texts only when its starter throws it away and no mount of the host's is writable", () => {
+  /** @type {[Parameters<typeof rmFence>[0], string][]} */
+  const cells = [
+    [{ platform: "darwin", fence: null, marked: false, hostWritable: null }, "run sandbox"],
+    [{ platform: "linux", fence: "namespace", marked: false, hostWritable: [] }, "run namespace"],
+    [{ platform: "linux", fence: "namespace", marked: true, hostWritable: ["/out"] }, "run namespace"],
+    [{ platform: "linux", fence: "container", marked: true, hostWritable: [] }, "run container"],
+    [{ platform: "linux", fence: "container", marked: false, hostWritable: [] }, `skip ${"ENNYN_THROWAWAY_CONTAINER"}=1 not set`],
+    [{ platform: "linux", fence: "container", marked: true, hostWritable: null }, "skip could not be read"],
+    [{ platform: "linux", fence: "container", marked: true, hostWritable: ["/out", "/w"] }, "skip mounted writable: /out, /w"],
+  ];
+  for (const [m, want] of cells) {
+    const got = rmFence(m);
+    if (want.startsWith("run ")) assert.deepEqual(got, { run: want.slice(4) }, JSON.stringify(m));
+    else assert.ok("skip" in got && got.skip.includes(want.slice(5)), `${JSON.stringify(m)}: ${JSON.stringify(got)}`);
+  }
+  for (const m of [{ platform: "linux", fence: null, marked: true, hostWritable: [] }, { platform: "win32", fence: null, marked: true, hostWritable: [] }, { platform: "freebsd", fence: "container", marked: true, hostWritable: [] }]) {
+    assert.throws(() => rmFence(m), /^Error: no write fence for the rm box on /, JSON.stringify(m));
+  }
+  // A box told to skip checks a text as before, then runs none: no stand-in is even written.
+  const box = rmBox(fencePrefix, { skip: "told so" });
+  try {
+    assert.equal(box.skipped, "told so");
+    assert.throws(() => box.run("env -i true"), /^Error: refused before it runs: /);
+    assert.throws(() => box.run("rm -rf /lit/a"), /^Error: the rm box runs no text here: told so$/);
+    assert.equal(existsSync(join(box.box, "bin")), false, "no stand-in written");
+  } finally {
+    box.close();
+  }
+});
+
+test("rm box: a container's mounts the host's files could be written through are read from mountinfo by point and root, never by type alone: the engine's own files and the container's own mounts are not", () => {
+  // The shapes of a node:22 container's /proc/self/mountinfo under docker in colima (cycle 75 T1 lab), paths made up.
+  const own = [
+    "1093 935 0:68 / / rw,relatime master:396 - overlay overlay rw,lowerdir=/x/l,upperdir=/x/u,workdir=/x/w",
+    "1094 1093 0:71 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw",
+    "1095 1093 0:72 / /dev rw,nosuid - tmpfs tmpfs rw,size=65536k,mode=755",
+    "1096 1095 0:73 / /dev/pts rw,nosuid,noexec,relatime - devpts devpts rw,gid=5,mode=620,ptmxmode=666",
+    "1097 1093 0:74 / /sys ro,nosuid,nodev,noexec,relatime - sysfs sysfs ro",
+    "1098 1097 0:30 / /sys/fs/cgroup ro,nosuid,nodev,noexec,relatime - cgroup2 cgroup rw",
+    "1099 1095 0:70 / /dev/mqueue rw,nosuid,nodev,noexec,relatime - mqueue mqueue rw",
+    "1100 1095 0:75 / /dev/shm rw,nosuid,nodev,noexec,relatime - tmpfs shm rw,size=65536k",
+    "1101 1093 254:1 /docker/containers/c1/resolv.conf /etc/resolv.conf rw,relatime - ext4 /dev/vda1 rw",
+    "1102 1093 254:1 /docker/containers/c1/hostname /etc/hostname rw,relatime - ext4 /dev/vda1 rw",
+    "1103 1093 254:1 /docker/containers/c1/hosts /etc/hosts rw,relatime - ext4 /dev/vda1 rw",
+    "1104 1093 0:80 /lab/src /src ro,relatime - virtiofs mount0 rw",
+    "1105 1094 0:71 /bus /proc/bus ro,nosuid,nodev,noexec,relatime - proc proc rw",
+    "1106 1094 0:76 / /proc/acpi ro,relatime - tmpfs tmpfs ro",
+    "1107 1094 0:72 /null /proc/kcore rw,nosuid - tmpfs tmpfs rw,size=65536k,mode=755",
+    "1108 1097 0:77 / /sys/firmware ro,relatime - tmpfs tmpfs ro",
+  ];
+  assert.deepEqual(hostWritable(own.join("\n")), [], "a container of its own and a read-only copy");
+  /** @type {[string, string][]} each mount line of the host's, and the point it names */
+  const host = [
+    ["1110 1093 0:80 /lab/out /out rw,relatime - virtiofs mount0 rw", "/out"],
+    ["1111 1093 254:1 / /host rw,relatime - ext4 /dev/vda1 rw", "/host"],
+    ["1112 1093 0:40 / /tmp rw,nosuid,nodev shared:5 - tmpfs tmpfs rw,size=8g", "/tmp"],
+    ["1113 1093 0:40 /out /out rw,relatime - tmpfs tmpfs rw", "/out"],
+    ["1114 1093 0:90 /data /data rw - overlay overlay rw,lowerdir=/a,upperdir=/b,workdir=/c", "/data"],
+    ["1115 1093 0:91 / /out rw - fuse.sshfs sshfs rw", "/out"],
+    ["1116 1095 0:40 /out /dev/out rw - tmpfs tmpfs rw", "/dev/out"],
+    ["1117 1094 254:1 /x /proc/x rw - ext4 /dev/vda1 rw", "/proc/x"],
+    ["1118 1093 254:1 /a /w\\040x rw - ext4 /dev/vda1 rw", "/w x"],
+    ["1119 935 254:1 /srv/x / rw - ext4 /dev/vda1 rw", "/"],
+    ["1120 1095 254:1 / /dev/disk rw - ext4 /dev/vda1 rw", "/dev/disk"],
+  ];
+  for (const [line, point] of host) assert.deepEqual(hostWritable([...own, line].join("\n")), [point], line);
+  assert.match(hostWritable("broken line")[0], /^unread: broken line/, "a line it cannot read counts");
+  assert.deepEqual(hostWritable(""), ["unread: no mount"], "no mount read is no clean reading");
+});
+
+test("rm box: where texts run, from inside its fence a write to a file outside the box is refused and leaves it, one inside goes; the check sees a write that goes out; a box whose fence lets one out runs nothing; a here-document and a process substitution run", (t) => {
+  const box = rmBox();
+  try {
+    if (box.skipped !== null) {
+      t.diagnostic(`no text ran: ${box.skipped}`);
+      return;
+    }
+    assert.equal(writeFenceExit([], box.box), 3, "with no fence the outside write goes, and the check says so");
+    // A fence that says it refused and did not, read from the files: one that lets the write out, one that runs nothing.
+    assert.equal(writeFenceExit(["/bin/sh", "-c", '"$@"; exit 0', "lies"], box.box), 5, "the outside file changed");
+    assert.equal(writeFenceExit(["/bin/sh", "-c", "exit 0", "lies"], box.box), 4, "the inside file is not there");
+    if (box.fence === "container") t.diagnostic("the container is the fence, thrown away after the run: no write check inside it");
+    else assert.equal(writeFenceExit(fencePrefix(box.fence, box.box), box.box), 0, `the ${box.fence}`);
+    assert.deepEqual(box.run("cat <<'EOF' | bash\nrm -rf /lit/h\nEOF"), Array(3).fill(JSON.stringify([["-rf", "/lit/h"]])), "bash makes the here-document's file inside the fence");
+    assert.deepEqual(box.run("echo x > >(cat) && rm -rf /lit/p"), Array(3).fill(JSON.stringify([["-rf", "/lit/p"]])), "a write to a descriptor the run holds goes");
+  } finally {
+    box.close();
+  }
+  if (process.platform === "darwin" || fenceName() === "namespace") assert.throws(() => rmBox(() => []), /^Error: the rm box's (sandbox|namespace) let a write out of the box, or did not start \(check exit 3\)/);
 });
 
 const HOOK = fileURLToPath(new URL("../plugin/adapters/claude-code/hooks/rm-targets.mjs", import.meta.url));

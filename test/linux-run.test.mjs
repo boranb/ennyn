@@ -81,6 +81,8 @@ if (cmd === "version") {
 process.stdin.resume();
 process.stdin.on("end", () => {
   if (cmd === "build") process.exit(spec.build ?? 0);
+  // test/rm-targets.test.mjs runs its texts in a container only when told it is thrown away after the run.
+  if (rest[rest.indexOf("-e") + 1] !== "ENNYN_THROWAWAY_CONTAINER=1") { process.stdout.write("no throwaway marker\\n"); process.exit(1); }
   const run = spec.runs[rest[rest.indexOf("--user") + 2]];
   process.stdout.write(run.out);
   process.exit(run.status);

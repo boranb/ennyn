@@ -211,7 +211,8 @@ function main() {
           continue;
         }
       }
-      const r = docker(["run", "--rm", "-i", "--user", "node", run.image, "sh", "-c", IN_CONTAINER], { input });
+      // Thrown away after the run, with nothing of the host's mounted: test/rm-targets.test.mjs runs its texts only so.
+      const r = docker(["run", "--rm", "-i", "-e", "ENNYN_THROWAWAY_CONTAINER=1", "--user", "node", run.image, "sh", "-c", IN_CONTAINER], { input });
       const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
       const verdict = judgeRun({ out, status: r.error ? null : r.status, signal: r.signal ?? r.error?.message ?? null, node: run.node, git: run.git });
       if (verdict.tests) totals.add(verdict.tests);
