@@ -102,10 +102,11 @@ Commands:
                                                     cycle begins, one record per work tree; after it, untracked files that appeared and changes not committed
                                                     (staged, intent to add, changed), each part found, clean or unmeasured; it removes nothing; exit 1 unless both are clean
   journal start --cycle N [--release <node>] [--findings <path>] [--tasks <id>,<id>]
-  journal task <id> [--node <node>] [--worktree <path>] [--step <step>] [--round N]
+  journal task <id> [--node <node>] [--worktree <path>] [--step <step>] [--round N] [--reason <text>]
   journal wait <text> | journal wait --clear | journal close
                                                     write the cycle's state to this work tree's journal in the state dir, one event a call;
-                                                    start needs leftovers --start at this HEAD and no open cycle; steps: ${STEPS.join(", ")}
+                                                    start needs leftovers --start at this HEAD and no open cycle; steps: ${STEPS.join(", ")};
+                                                    closed (a task with no commit of its own) names its --reason
   status [--line] [--json]                          the cycle as the journal holds it: tasks landed of planned, each task's step and round, percent in
                                                     steps (never time), time since the start, what waits for the user, the release node's needs done
                                                     of total (this loads the work graph as core does: a .mjs graph runs); ids and the waiting text are
@@ -1858,10 +1859,10 @@ const COMMANDS = {
       const tasks = strOpt(opts.tasks);
       event = { ev: "start", cycle: intOpt(opts.cycle, "cycle"), release: strOpt(opts.release), findings: strOpt(opts.findings), tasks: tasks ? tasks.split(",") : [] };
     } else if (verb === "task") {
-      const { positional, opts } = parseArgs(rest, { positional: 1, options: ["node", "worktree", "step", "round"] });
+      const { positional, opts } = parseArgs(rest, { positional: 1, options: ["node", "worktree", "step", "round", "reason"] });
       if (!positional[0]) throw new UsageError("journal task needs a task id");
       event = { ev: "task", id: positional[0] };
-      for (const k of ["node", "worktree", "step"]) if (opts[k] !== undefined) event[k] = strOpt(opts[k]) ?? "";
+      for (const k of ["node", "worktree", "step", "reason"]) if (opts[k] !== undefined) event[k] = strOpt(opts[k]) ?? "";
       if (opts.round !== undefined) event.round = intOpt(opts.round, "round");
     } else if (verb === "wait") {
       const { positional, opts } = parseArgs(rest, { positional: 1, flags: ["clear"] });
@@ -1876,6 +1877,7 @@ const COMMANDS = {
       out(tShown("journal.written", { event: verb, cycle: state.cycle, path }, cfg.language));
       if (landing?.unchecked) out(t("journal.landingUnchecked", { why: landing.unchecked }, cfg.language));
       if (landing?.late) out(t("journal.landingLate", { why: landing.late }, cfg.language));
+      if (landing?.unread) out(t("journal.landingUnread", { why: landing.unread }, cfg.language));
       return 0;
     } catch (e) {
       if (!(e instanceof RangeError)) throw e;
@@ -1941,7 +1943,10 @@ const COMMANDS = {
     }
     out(tShown(s.open ? "status.head" : "status.headClosed", { cycle: s.cycle, landed: s.landed, planned: s.planned, pct, time, head: s.head ? s.head.slice(0, 10) : "—" }, lang));
     if (!s.head && !startWhy) out(t("status.noStart", {}, lang));
-    for (const task of s.tasks) out(tShown("status.task", { task: taskWord(task), node: task.node ?? "—", worktree: task.worktree ?? "—" }, lang));
+    for (const task of s.tasks) {
+      out(tShown("status.task", { task: taskWord(task), node: task.node ?? "—", worktree: task.worktree ?? "—" }, lang));
+      if (task.step === "closed" && task.reason) out(tShown("status.taskClosed", { reason: task.reason }, lang));
+    }
     if (s.waits) out(tShown("status.waits", { text: s.waits }, lang));
     if (release) out(t("status.release", { id: /** @type {string} */ (state.release), done: release.done, total: release.total }, lang));
     else if (state.release) out(tShown("status.releaseUnread", { id: state.release, error: releaseWhy }, lang));

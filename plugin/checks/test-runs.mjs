@@ -158,35 +158,64 @@ export function movedAt(cwd, head) {
 }
 
 /**
- * Whether a landing may be written as done (`ennyn journal task <id> --step landed`, after the main branch moved): the
- * task's branch, as the journal recorded it when its worktree was named, has its tip in HEAD, and that tip holds work
- * of the task: it is in neither the merge base recorded at the naming (a branch reset onto main, or one made at HEAD,
- * holds no commit since) nor the HEAD an earlier landing of another task recorded (a branch reset onto main after
- * that landing). The branch is read, never the worktree: one removed, re-added detached or reset changes nothing the
- * branch does not show. Then HEAD's tree must hold a green run recorded before the branch moved there. Read newest
- * first over the runs on that tree: a red run decides; a green whole run answers, also one made after the move (it
- * tests the whole tree, whatever the branch held: `late` says so, as it says a reflog that cannot date the move); a
- * green fast run answers only when it started (a skip line: the run it rests on, by its end) in a second before the
- * move's, by the branch's reflog, and its base is in HEAD's history, and not while the newest whole run on the tree is
- * red: a narrower green does not answer for a wider red. A fast run after the move chose its tests against the landed
- * commit, whatever base it wrote. The reflog counts whole seconds, so a run started in the move's own second counts as
- * after it: a quick run chained right after the move is refused, and so is a run that started and ended within the
- * second before a move chained to it. With no test command set nothing can be recorded: unchecked, and nothing else
- * is read.
- * @param {string} cwd the repository's top @param {any} config
- * @param {{ id: string, worktree: string | null, branch: string | null, base: string | null, landed: { id: string, head: string }[] }} task
- *   as the journal holds it; `landed`: the HEAD each earlier landing of another task recorded
- * @returns {{ ok: true, late?: string } | { unchecked: string } | { refused: string }}
+ * A reflog subject that moved a branch to commits made elsewhere: a merge (fast-forward or not), a pull, a rebase, a
+ * fetch into it, a reset (`reset: moving to`, and `branch: Reset to` that `checkout -B`, `switch -C` and `branch -f`
+ * write). A merge whose conflict was resolved by a commit (`commit (merge)`) is a move only for a tip it brought from a
+ * parent other than its first (MERGED).
  */
-export function landingRecord(cwd, config, task) {
-  if (typeof config.commands.fastTest !== "string" && typeof config.commands.wholeTest !== "string") return { unchecked: "commands.fastTest and commands.wholeTest name no command" };
+const MOVE = /^(?:merge |pull[ :]|rebase[ :]|fetch[ :]|reset: moving to |branch: Reset to )/;
+const MERGED = /^commit \(merge\): /;
+/** The most reflog entries read for a landing; a cycle moves the main branch a few dozen times. */
+const LOG_MAX = 2000;
+
+/**
+ * HEAD's branch's reflog, newest first: each value, the second it was written (git's committer time) and its subject.
+ * Null when HEAD is on no branch.
+ * @param {string} cwd
+ * @returns {{ name: string, entries: { hash: string, at: number, subject: string }[] } | null}
+ */
+function branchLog(cwd) {
+  const ref = gitMaybe(["symbolic-ref", "-q", "HEAD"], { cwd, absent: [1] });
+  if (!ref) return null;
+  const log = gitMaybe(["reflog", "show", "--date=unix", "--format=%H %gd %gs", ref, "--"], { cwd, absent: [128] }) ?? "";
+  const entries = [];
+  for (const line of log.split("\n")) {
+    const m = /^([0-9a-f]{40,64}) \S*@\{(\d+)\} ?(.*)$/.exec(line);
+    if (m) entries.push({ hash: m[1], at: Number(m[2]), subject: m[3] });
+  }
+  return { name: ref.replace(/^refs\/heads\//, ""), entries };
+}
+
+/**
+ * What the task's branch, as the journal recorded it when its worktree was named, brought to HEAD: `work` when its tip
+ * is in HEAD and holds work of the task, `none` when it is in HEAD and holds none, `refused` when that cannot be told.
+ * The tip holds none when it is in the merge base recorded at the naming (a branch reset onto main, or made at HEAD,
+ * holds no commit since), in the HEAD an earlier landing of another task left (a branch reset or rebased onto main
+ * after that landing; a landing an older journal wrote with no HEAD is read as main's value at its line's second, from
+ * main's reflog), or when the tip came into main by a commit made on it: HEAD's branch's reflog, newest first, holds the
+ * tip from some entry on, and the oldest entry of that run is the move that brought it; only a move to commits made
+ * elsewhere (MOVE: merge, pull, rebase, fetch, reset; a conflicted merge's commit when the tip came from a later parent)
+ * brings a task's work, and a `commit`, `cherry-pick` or any other subject
+ * is a commit made on main (a no-commit branch rebased onto a hand-made commit, or reset onto it). What the reflog
+ * cannot say (HEAD on no branch, a reflog that does not end at HEAD, whose every entry holds the tip, or with no entry
+ * from an older landing's time) is left to the commit graph and said in `unread`, as a move the reflog cannot date is.
+ * The branch is read, never the worktree: one removed, re-added detached or reset changes nothing the branch does not
+ * show.
+ * @param {string} cwd the repository's top
+ * @param {{ id: string, worktree: string | null, branch: string | null, base: string | null, landed: { id: string, head: string | null, at: string }[] }} task
+ *   as the journal holds it; `landed`: each earlier landing of another task, the HEAD it recorded (null in a line an
+ *   older journal wrote) and its line's time
+ * @param {"landed" | "closed"} step the step asked, which a refusal names as the next command
+ * @returns {{ work: string, head: string, unread?: string } | { none: string } | { refused: string }}
+ */
+export function taskWork(cwd, task, step) {
   const head = gitMaybe(["rev-parse", "--verify", "-q", "HEAD^{commit}"], { cwd, absent: [1] });
   if (!head) return { refused: "HEAD names no commit" };
   if (!task.worktree) return { refused: "the journal names no worktree for the task: `--worktree <path>` names it when the worktree is made" };
-  if (!task.branch || !task.base) return { refused: `the journal names ${task.worktree} with no branch (a journal written before branches were recorded): \`ennyn journal task ${task.id} --worktree ${task.worktree}\` names it again, which records its branch (also after the main branch moved), and then \`ennyn journal task ${task.id} --step landed\`` };
+  if (!task.branch || !task.base) return { refused: `the journal names ${task.worktree} with no branch (a journal written before branches were recorded): \`ennyn journal task ${task.id} --worktree ${task.worktree}\` names it again, which records its branch (also after the main branch moved), and then \`ennyn journal task ${task.id} --step ${step}\`` };
   const name = task.branch.replace(/^refs\/heads\//, "");
   const tip = gitMaybe(["rev-parse", "--verify", "-q", `${task.branch}^{commit}`], { cwd, absent: [1] });
-  if (!tip) return { refused: `the task's branch ${name} is gone: the landing reads the branch, written before it is deleted` };
+  if (!tip) return { refused: `the task's branch ${name} is gone: the journal reads the branch, written before it is deleted` };
   const own = `the task's branch ${name} at ${tip.slice(0, 10)}`;
   /** Whether `a` is in `b`'s history; a commit git cannot read refuses, never reads as no. @param {string} a @param {string} b */
   const holds = (a, b) => {
@@ -197,14 +226,89 @@ export function landingRecord(cwd, config, task) {
   if (inHead === null) return { refused: `${own} cannot be read against HEAD ${head.slice(0, 10)}` };
   if (!inHead) return { refused: `${own} is not in HEAD ${head.slice(0, 10)}: the main branch has not moved to the task` };
   const since = holds(tip, task.base);
+  if (since === null) return { refused: `${own} cannot be read against the commit it was named on, ${task.base.slice(0, 10)}` };
+  if (since) return { none: `${own} holds no commit since its worktree was named (on ${task.base.slice(0, 10)}): HEAD holds none of the task's work` };
+  /** @type {ReturnType<typeof branchLog> | undefined} */
+  let log;
+  const readLog = () => (log === undefined ? (log = branchLog(cwd)) : log);
+  // What the main branch's reflog could not say: the landing goes on the commit graph alone there, and says so.
+  /** @type {string | undefined} */
+  let unread;
+  for (const o of task.landed) {
+    let at = o.head;
+    if (at === null) {
+      const second = Math.floor(Date.parse(o.at) / 1000);
+      at = readLog()?.entries.slice(0, LOG_MAX).find((e) => e.at <= second)?.hash ?? null;
+      if (at === null) {
+        unread ??= `task ${o.id} is written landed with no HEAD recorded (a journal written before landings recorded it), and the main branch's reflog holds no entry from ${o.at}, so whether ${own} is in its landing is not read`;
+        continue;
+      }
+    }
+    const earlier = holds(tip, at);
+    if (earlier === null) return { refused: `${own} cannot be read against task ${o.id}'s landing, ${at.slice(0, 10)}` };
+    if (earlier) return { none: `${own} is in ${at.slice(0, 10)}, which task ${o.id} landed: HEAD holds none of this task's work since; one task lands per move of the main branch` };
+  }
+  const read = readLog();
+  const how = `how ${own} came into HEAD ${head.slice(0, 10)} cannot be read from the main branch's reflog`;
+  const entries = read?.entries.slice(0, LOG_MAX) ?? [];
+  /** @type {{ hash: string, at: number, subject: string } | null} */
+  let arrival = null;
+  /** @type {string | undefined} */
+  let why = !read ? "HEAD is on no branch" : entries[0]?.hash !== head ? "it does not end at HEAD (none kept, expired, or the branch moved without one)" : undefined;
+  for (const e of why ? [] : entries) {
+    const has = holds(tip, e.hash);
+    if (has === null) {
+      why = `its entry ${e.hash.slice(0, 10)} cannot be read`;
+      break;
+    }
+    if (!has) break;
+    arrival = e;
+  }
+  if (!why && (!arrival || arrival === entries.at(-1))) why = "every entry read holds the tip, so none shows the move that brought it";
+  if (why || !arrival) return { work: own, head, unread: unread ?? `${how}: ${why}, so a commit made on it by hand is not told from the task's` };
+  // Only the reflog's verb is said, never the commit subject after it.
+  const verb = arrival.subject.split(":")[0].slice(0, 40) || "no subject";
+  // A merge made by a commit brought the tip when the tip is in one of its later parents and not in its first, which
+  // was main before it.
+  let merged = false;
+  if (MERGED.test(arrival.subject)) {
+    const parents = (gitMaybe(["rev-list", "--parents", "-n", "1", arrival.hash], { cwd, absent: [128] }) ?? "").split(" ").slice(1);
+    const first = parents[0] ? holds(tip, parents[0]) : null;
+    const later = parents.slice(1).map((c) => holds(tip, c));
+    if (first === null || later.includes(null)) return { refused: `${how}: the merge ${arrival.hash.slice(0, 10)} cannot be read` };
+    merged = !first && later.includes(true);
+  }
+  if (!merged && !MOVE.test(arrival.subject)) return { none: `${own} came into ${read?.name} by a commit made on it (${verb}, its reflog): HEAD holds none of the task's work` };
+  return unread ? { work: own, head, unread } : { work: own, head };
+}
+
+/**
+ * Whether a landing may be written as done (`ennyn journal task <id> --step landed`, after the main branch moved): the
+ * task's branch brought its work to HEAD (taskWork). Then HEAD's tree must hold a green run recorded before the branch
+ * moved there. Read newest first over the runs on that tree: a red run decides; a green whole run answers, also one
+ * made after the move (it tests the whole tree, whatever the branch held: `late` says so, as it says a reflog that
+ * cannot date the move); a green fast run answers only when it started (a skip line: the run it rests on, by its end)
+ * in a second before the move's, by the branch's reflog, and its base is in HEAD's history, and not while the newest
+ * whole run on the tree is red: a narrower green does not answer for a wider red. A fast run after the move chose its
+ * tests against the landed commit, whatever base it wrote. The reflog counts whole seconds, so a run started in the
+ * move's own second counts as after it: a quick run chained right after the move is refused, and so is a run that
+ * started and ended within the second before a move chained to it. With no test command set nothing can be recorded:
+ * unchecked, and nothing else is read.
+ * @param {string} cwd the repository's top @param {any} config
+ * @param {Parameters<typeof taskWork>[1]} task as the journal holds it
+ * @returns {{ ok: true, late?: string, unread?: string } | { unchecked: string } | { refused: string }}
+ *   `unread`: what the main branch's reflog could not say of the task's work (taskWork)
+ */
+export function landingRecord(cwd, config, task) {
+  if (typeof config.commands.fastTest !== "string" && typeof config.commands.wholeTest !== "string") return { unchecked: "commands.fastTest and commands.wholeTest name no command" };
+  const work = taskWork(cwd, task, "landed");
   // A task whose branch holds no commit of its own (an audit, a measurement, a branch reset onto main) is never
   // written landed, whatever moved main last: nothing of it is in main to land.
-  const none = `; a task with no commit of its own is not written landed: it stays at its step, and the cycle's report names it as closed with no commit`;
-  if (since !== false) return { refused: since === null ? `${own} cannot be read against the commit it was named on, ${task.base.slice(0, 10)}` : `${own} holds no commit since its worktree was named (on ${task.base.slice(0, 10)}): HEAD holds none of the task's work${none}` };
-  for (const o of task.landed) {
-    const earlier = holds(tip, o.head);
-    if (earlier !== false) return { refused: earlier === null ? `${own} cannot be read against task ${o.id}'s landing, ${o.head.slice(0, 10)}` : `${own} is in ${o.head.slice(0, 10)}, which task ${o.id} landed: HEAD holds none of this task's work since; one task lands per move of the main branch${none}` };
-  }
+  if ("none" in work) return { refused: `${work.none}; a task with no commit of its own is not written landed: \`ennyn journal task ${task.id} --step closed --reason "<why>"\` closes it` };
+  if ("refused" in work) return work;
+  const head = work.head;
+  /** @param {{ late?: string }} o */
+  const ok = (o) => ({ ok: /** @type {const} */ (true), ...o, ...(work.unread ? { unread: work.unread } : {}) });
   const tree = git(["rev-parse", `${head}^{tree}`], { cwd });
   const at = `the tree ${tree.slice(0, 12)} (HEAD ${head.slice(0, 10)})`;
   const movedSecond = movedAt(cwd, head);
@@ -225,15 +329,15 @@ export function landingRecord(cwd, config, task) {
     const r = mine[i];
     if (r.exit !== 0) return { refused: `${at} holds no green fast or whole run: its last run is red (${r.kind}, exit ${r.exit}, ${r.end})${tail}` };
     if (r.kind === "whole") {
-      if (movedSecond === null) return { ok: true, late: `when the branch moved to HEAD cannot be read from its reflog; the green whole run on ${at} ended ${r.end}` };
-      return Math.floor(Date.parse(r.skipOf ?? r.end) / 1000) > moved ? { ok: true, late: `the green whole run on ${at} ended ${r.end}, after the branch moved to HEAD` } : { ok: true };
+      if (movedSecond === null) return ok({ late: `when the branch moved to HEAD cannot be read from its reflog; the green whole run on ${at} ended ${r.end}` });
+      return Math.floor(Date.parse(r.skipOf ?? r.end) / 1000) > moved ? ok({ late: `the green whole run on ${at} ended ${r.end}, after the branch moved to HEAD` }) : ok({});
     }
     const began = Math.floor(Date.parse(r.skipOf ?? r.start) / 1000);
     if (lastWhole && lastWhole.exit !== 0) return { refused: `${at}: its newest whole run is red (exit ${lastWhole.exit}, ${lastWhole.end}), and a fast run does not answer for it${tail}` };
     if (!(r.base && within(cwd, r.base, head))) passed ??= "its green fast runs chose their tests against a commit outside HEAD's history";
     else if (movedSecond === null) passed ??= "when the branch moved to HEAD cannot be read from its reflog, so no fast run can be shown to come before the move";
     else if (began >= moved) passed ??= `its green fast runs started after the branch moved to HEAD (${new Date(moved * 1000).toISOString()}), or in its second, so they chose their tests against the landed commit`;
-    else return { ok: true };
+    else return ok({});
   }
   const found = passed ?? (runs.length ? `no run is recorded on it; the newest is a ${runs[runs.length - 1].kind} run on the tree ${runs[runs.length - 1].tree.slice(0, 12)}` : "the record holds no run");
   return { refused: `${at} holds no green fast or whole run: ${found}${tail}` };

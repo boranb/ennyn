@@ -84,8 +84,9 @@ test("journal: real CLI calls write it, status --json reads it back, a compacted
       ["T3", null, null, null, null, "author", 0],
     ],
   );
-  // Steps, never time: review 3, landed 5, author 2 of 5 each.
-  assert.equal(s.percent, Math.round((100 * (3 + 5 + 2)) / (3 * (STEPS.length - 1))));
+  // Steps, never time: review 3, landed 5, author 2 of 5 each (closed, after landed, counts as landed).
+  assert.equal(STEPS.indexOf("landed"), 5);
+  assert.equal(s.percent, Math.round((100 * (3 + 5 + 2)) / (3 * 5)));
   assert.equal(s.waits, "push approval");
   assert.equal(s.findings, "rows/t1.jsonl");
   assert.equal(s.bad, 0);
@@ -576,6 +577,8 @@ test("journal: a task lands only once HEAD holds its branch's work and its tree 
   const dated = blind.land();
   assert.equal(dated.status, 0, dated.stderr);
   assert.match(dated.stdout, /The landing moved the main branch before its record: when the branch moved to HEAD cannot be read from its reflog; the green whole run/);
+  // Nor can the reflog say how the tip came in: the landing goes on the commit graph alone, and says so.
+  assert.match(dated.stdout, /The landing was written on the commit graph alone: how the task's branch task at [0-9a-f]{10} came into HEAD [0-9a-f]{10} cannot be read from the main branch's reflog: it does not end at HEAD \(none kept, expired, or the branch moved without one\), so a commit made on it by hand is not told from the task's\./);
 
   // A quick fast run chained right after the move, in the move's own second: refused (it starts in that second).
   const chained = landing();
@@ -701,7 +704,7 @@ test("journal: a task's branch is recorded when its worktree is named, and its l
   assert.deepEqual([taskOf("T4").worktree, taskOf("T4").branch], [other, "refs/heads/other"]);
   // A task named only now, on a fresh branch at HEAD: it holds no commit of its own, and its landing is refused, with
   // what closes such a task.
-  refused(["T4", "--step", "landed"], /task T4 is not landed: the task's branch other at [0-9a-f]{10} holds no commit since its worktree was named \(on [0-9a-f]{10}\): HEAD holds none of the task's work; a task with no commit of its own is not written landed: it stays at its step, and the cycle's report names it as closed with no commit/);
+  refused(["T4", "--step", "landed"], /task T4 is not landed: the task's branch other at [0-9a-f]{10} holds no commit since its worktree was named \(on [0-9a-f]{10}\): HEAD holds none of the task's work; a task with no commit of its own is not written landed: `ennyn journal task T4 --step closed --reason "<why>"` closes it/);
   // A branch reset onto main after another task landed: its tip is in the HEAD that landing recorded.
   git(["reset", "-q", "--hard", "main"], { cwd: late });
   refused(["T5", "--step", "landed"], new RegExp(`task T5 is not landed: the task's branch late at [0-9a-f]{10} is in ${second.slice(0, 10)}, which task T2 landed: HEAD holds none of this task's work since; one task lands per move of the main branch; a task with no commit of its own is not written landed`));
@@ -816,4 +819,247 @@ test("journal: a task's branch is recorded when its worktree is named, and its l
   assert.equal(wrote.state.tasks.T10.branch, "refs/heads/own");
   assert.doesNotMatch(journal().trim().split("\n").at(-1) ?? "", /"(branch|base)"/);
   assert.equal(status(dir).bad, bad);
+});
+
+test("journal: a task with no commit of its own is closed with its reason, and a tip made on the main branch by hand never lands", LIMIT, () => {
+  // Node landing-tip-design-decision: the commit graph cannot tell a commit made on main by hand from the task's own,
+  // so a no-commit branch rebased or reset onto one landed (cycle 72 review), and an older journal's landing that
+  // recorded no HEAD held nothing back. The landing reads main's reflog: the move that brought the tip is a merge,
+  // pull, rebase or reset, never a commit made on main; an older landing is main's value at its line's second. A task
+  // with no commit of its own ends with `--step closed --reason`, by the same reading.
+  const dir = project({ commands: { wholeTest: "node -e 0" } });
+  assert.equal(cli(dir, "leftovers", "--start").status, 0);
+  assert.equal(cli(dir, "journal", "start", "--cycle", "8", "--tasks", "T1,T2,A,B,H").status, 0);
+  const add = (/** @type {string} */ name) => (git(["worktree", "add", "-q", "-b", name, `${dir}-${name}`], { cwd: dir }), `${dir}-${name}`);
+  let n = 0;
+  const commit = (/** @type {string} */ wt, msg = "feat: x") => {
+    const f = `${basename(wt)}-${n++}`;
+    writeFileSync(join(wt, f), "x\n");
+    git(["add", f], { cwd: wt });
+    git([...ID, "commit", "-q", "-m", msg], { cwd: wt });
+  };
+  const journal = () => readFileSync(journalOf(dir), "utf8");
+  const task_ = (/** @type {string[]} */ ...args) => cli(dir, "journal", "task", ...args);
+  const refused = (/** @type {string[]} */ args, /** @type {RegExp} */ found) => {
+    const before = journal();
+    const r = task_(...args);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, found);
+    assert.equal(journal(), before, "a refused event writes nothing");
+  };
+  const land = (/** @type {string} */ id, /** @type {string} */ wt, /** @type {string} */ branch) => {
+    git([...ID, "rebase", "-q", "main"], { cwd: wt });
+    git(["merge", "-q", "--ff-only", branch], { cwd: dir });
+    assert.equal(cli(dir, "test", "whole").status, 0);
+    return task_(id, "--step", "landed");
+  };
+  const taskOf = (/** @type {string} */ id) => status(dir).tasks.find((/** @type {any} */ x) => x.id === id);
+  const wt = Object.fromEntries(["t1", "t2", "a", "b", "h"].map((b) => [b, add(b)]));
+  for (const [id, b] of [["T1", "t1"], ["T2", "t2"], ["A", "a"], ["B", "b"], ["H", "h"]]) assert.equal(task_(id, "--worktree", wt[b], "--step", "author").status, 0, id);
+
+  // The closed step names its reason, and only it does.
+  for (const [args, found] of /** @type {[string[], RegExp][]} */ ([
+    [["A", "--step", "closed"], /the closed step, and only it, names its reason/],
+    [["A", "--step", "review", "--reason", "x"], /the closed step, and only it, names its reason/],
+    [["A", "--step", "closed", "--reason", "x".repeat(301)], /one line of at most 300 characters/],
+  ])) refused(args, found);
+  // A task whose branch holds commits main lacks is not closed: it lands, or stays at its step.
+  commit(wt.t1);
+  commit(wt.t2);
+  refused(["T1", "--step", "closed", "--reason", "an audit"], /task T1 is not closed: the task's branch t1 at [0-9a-f]{10} is not in HEAD [0-9a-f]{10}: the main branch has not moved to the task; a task is closed only when its branch brought nothing of its own to HEAD/);
+  // An audit with no commit, its branch where it was named: closed, its reason kept and shown.
+  assert.equal(task_("A", "--step", "closed", "--reason", "audit: no finding needed a change").status, 0);
+  assert.deepEqual([taskOf("A").step, taskOf("A").reason], ["closed", "audit: no finding needed a change"]);
+
+  // The real flow: a chore made on main by hand between landings, each task rebased and fast-forwarded: each lands.
+  commit(dir, "chore: graph");
+  const t1 = land("T1", wt.t1, "t1");
+  assert.equal(t1.status, 0, t1.stderr);
+  assert.doesNotMatch(t1.stdout, /commit graph alone/);
+  // A task whose work main holds by a move is landed, not closed.
+  refused(["T1", "--step", "closed", "--reason", "x"], /task T1 is not closed: it is landed; a task ends landed or closed, not both/);
+  refused(["T2", "--step", "closed", "--reason", "x"], /task T2 is not closed: the task's branch t2 at [0-9a-f]{10} is not in HEAD/);
+  commit(dir, "chore: budget");
+  // Moved but not yet written landed: its work is in HEAD by a move, so it is not closed.
+  git([...ID, "rebase", "-q", "main"], { cwd: wt.t2 });
+  git(["merge", "-q", "--ff-only", "t2"], { cwd: dir });
+  refused(["T2", "--step", "closed", "--reason", "x"], /task T2 is not closed: the task's branch t2 at [0-9a-f]{10} brought the task's work to HEAD [0-9a-f]{10}: it is landed, `ennyn journal task T2 --step landed`/);
+  const t2 = land("T2", wt.t2, "t2");
+  assert.equal(t2.status, 0, t2.stderr);
+
+  // c72-t1-code-r1-03: a no-commit branch rebased onto a chore made on main by hand: refused, the reflog's verb said;
+  // it is closed instead.
+  commit(dir, "chore: handoff");
+  git([...ID, "rebase", "-q", "main"], { cwd: wt.b });
+  // Main moved on since by a merge of a branch no task names: the move that brought the tip is still the commit.
+  const side = add("side");
+  commit(side, "chore: side");
+  git(["merge", "-q", "--ff-only", "side"], { cwd: dir });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  refused(["B", "--step", "landed"], /task B is not landed: the task's branch b at [0-9a-f]{10} came into main by a commit made on it \(commit, its reflog\): HEAD holds none of the task's work; a task with no commit of its own is not written landed: `ennyn journal task B --step closed --reason "<why>"` closes it/);
+  assert.equal(task_("B", "--step", "closed", "--reason", "measurement only").status, 0);
+  // c72-t1-author-r0-03: a commit made on main by hand, amended there, and the task's branch reset onto it: refused.
+  commit(dir, "feat: by hand");
+  git([...ID, "commit", "-q", "--amend", "-m", "feat: by hand, amended"], { cwd: dir });
+  git(["reset", "-q", "--hard", "main"], { cwd: wt.h });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  refused(["H", "--step", "landed"], /task H is not landed: the task's branch h at [0-9a-f]{10} came into main by a commit made on it \(commit \(amend\), its reflog\)/);
+  // A cherry-pick onto main is a commit made there too.
+  const c = add("c");
+  assert.equal(task_("C", "--worktree", c).status, 0);
+  commit(c);
+  git([...ID, "cherry-pick", "c"], { cwd: dir });
+  git([...ID, "rebase", "-q", "main"], { cwd: c });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  refused(["C", "--step", "landed"], /came into main by a commit made on it \(cherry-pick, its reflog\)/);
+
+  // Closed and landed end a task: neither follows the other, and a closed task's worktree is not replaced.
+  refused(["A", "--step", "landed"], /task A is not landed: it is closed \(audit: no finding needed a change\); a task ends landed or closed, not both/);
+  const again = add("again");
+  refused(["A", "--worktree", again], /task A keeps its worktree: the task is closed on \S+-a; a closed task's worktree is not replaced/);
+  // Nor does the fold take a line that replaces it.
+  appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id: "A", worktree: again, branch: "refs/heads/again", base: git(["rev-parse", "HEAD"], { cwd: dir }), replaces: wt.a })}\n`);
+  assert.deepEqual([taskOf("A").worktree, taskOf("A").branch], [wt.a, "refs/heads/a"]);
+  // A landed task whose step was moved back is still landed: not closed.
+  assert.equal(task_("T1", "--step", "review").status, 0);
+  refused(["T1", "--step", "closed", "--reason", "x"], /task T1 is not closed: it is landed on [0-9a-f]{10}; a task ends landed or closed, not both/);
+  // (It stays at review: written landed again it would be refused, its tip in the HEAD T2 landed.)
+  // Closed again keeps the newest reason.
+  assert.equal(task_("A", "--step", "closed", "--reason", "audit: nothing to change").status, 0);
+  assert.equal(taskOf("A").reason, "audit: nothing to change");
+
+  // status: a closed task is done in the percent, says its reason, and the status line lists only open tasks.
+  const s = status(dir);
+  assert.deepEqual([s.planned, s.landed, s.closed], [6, 1, 2]);
+  assert.equal(s.percent, Math.round((100 * (3 + 5 + 5 + 5 + 2 + 0)) / (6 * 5)));
+  const shown = cli(dir, "status");
+  assert.match(shown.stdout, /\n  A closed r0 · node — · worktree \S+-a\n    closed with no commit of its own: audit: nothing to change\n/);
+  assert.match(shown.stdout, /\n    closed with no commit of its own: measurement only\n/);
+  assert.match(cli(dir, "status", "--line").stdout, /· T1 review r0, H author r0, C planned r0$/m);
+  // A reflog started after the tip was in main (its file removed, then a move): every entry holds the tip, so the
+  // oldest, a merge, is no arrival; the landing goes on the commit graph alone and says so.
+  const t5 = add("t5");
+  assert.equal(task_("T5", "--worktree", t5).status, 0);
+  commit(t5);
+  git([...ID, "rebase", "-q", "main"], { cwd: t5 });
+  git(["merge", "-q", "--ff-only", "t5"], { cwd: dir });
+  rmSync(join(dir, ".git", "logs", "refs", "heads", "main"));
+  const t6 = add("t6");
+  commit(t6);
+  git(["merge", "-q", "--ff-only", "t6"], { cwd: dir });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  const started = task_("T5", "--step", "landed");
+  assert.equal(started.status, 0, started.stderr);
+  assert.match(started.stdout, /The landing was written on the commit graph alone: how the task's branch t5 at [0-9a-f]{10} came into HEAD [0-9a-f]{10} cannot be read from the main branch's reflog: every entry read holds the tip, so none shows the move that brought it, so a commit made on it by hand is not told from the task's\./);
+});
+
+test("journal: an older journal's landing with no HEAD recorded holds back a task whose tip it brought, by main's reflog", LIMIT, () => {
+  // c72-t1-code-r2-01: a journal written before landings recorded HEAD; its task named again after the move takes its
+  // base from main's reflog, and nothing held it back from landing on the other task's work.
+  const dir = project({ commands: { wholeTest: "node -e 0" } });
+  assert.equal(cli(dir, "leftovers", "--start").status, 0);
+  assert.equal(cli(dir, "journal", "start", "--cycle", "8", "--tasks", "T1,T2,A,T3").status, 0);
+  const add = (/** @type {string} */ name) => (git(["worktree", "add", "-q", "-b", name, `${dir}-${name}`], { cwd: dir }), `${dir}-${name}`);
+  const line = (/** @type {Record<string, unknown>} */ o) => appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", ...o })}\n`);
+  const commit = (/** @type {string} */ wt) => (writeFileSync(join(wt, basename(wt)), "x\n"), git(["add", basename(wt)], { cwd: wt }), git([...ID, "commit", "-q", "-m", "feat: x"], { cwd: wt }));
+  const t1 = add("t1");
+  const t2 = add("t2");
+  const a = add("a");
+  const t3 = add("t3");
+  for (const [id, wt] of [["T1", t1], ["T2", t2], ["A", a], ["T3", t3]]) line({ id, worktree: wt });
+  commit(t1);
+  commit(t3);
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: dir });
+  // T1 is written landed as an older journal wrote it: no HEAD.
+  line({ id: "T1", step: "landed" });
+  // Its step moved back by a later line, it still landed then: its landed line holds the others back.
+  line({ id: "T1", step: "review" });
+  // A second later, T2's branch reset onto main and A's rebased onto it, both named again after the move: each is
+  // refused, its tip in main's value at T1's line.
+  const later = { ...process.env, GIT_COMMITTER_DATE: `@${Math.floor(Date.now() / 1000) + 2} +0000` };
+  git(["reset", "-q", "--hard", "main"], { cwd: t2 });
+  git([...ID, "rebase", "-q", "main"], { cwd: a });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  for (const [id, wt, b] of [["T2", t2, "t2"], ["A", a, "a"]]) {
+    assert.equal(cli(dir, "journal", "task", id, "--worktree", wt).status, 0, id);
+    const r = cli(dir, "journal", "task", id, "--step", "landed");
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, new RegExp(`task ${id} is not landed: the task's branch ${b} at [0-9a-f]{10} is in [0-9a-f]{10}, which task T1 landed: HEAD holds none of this task's work since`));
+    assert.equal(cli(dir, "journal", "task", id, "--step", "closed", "--reason", "no commit").status, 0, id);
+  }
+  // A real task landing after it (moved later) is not held back by it.
+  git([...ID, "rebase", "-q", "main"], { cwd: t3, env: later });
+  git(["merge", "-q", "--ff-only", "t3"], { cwd: dir, env: later });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  assert.equal(cli(dir, "journal", "task", "T3", "--worktree", t3).status, 0);
+  // A later event on T1 (its round, written after T3's move) does not move when T1 landed: its landed line dates it.
+  const after = new Date((Math.floor(Date.now() / 1000) + 4) * 1000).toISOString();
+  line({ id: "T1", round: 1, at: after });
+  // Nor does a second landed line: the first dates the landing.
+  line({ id: "T1", step: "landed", at: after });
+  const landed = cli(dir, "journal", "task", "T3", "--step", "landed");
+  assert.equal(landed.status, 0, landed.stderr);
+  assert.equal(status(dir).tasks.find((/** @type {any} */ x) => x.id === "T3").step, "landed");
+  // With main's reflog gone the older landing cannot be read: the landing goes on the commit graph alone and says so.
+  const t4 = add("t4");
+  assert.equal(cli(dir, "journal", "task", "T4", "--worktree", t4).status, 0);
+  commit(t4);
+  rmSync(join(dir, ".git", "logs", "refs", "heads", "main"));
+  // Moved in a later second than T1's line, as a real landing is: one in that same second reads as part of it (refused).
+  git(["merge", "-q", "--ff-only", "t4"], { cwd: dir, env: later });
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  const blind = cli(dir, "journal", "task", "T4", "--step", "landed");
+  assert.equal(blind.status, 0, blind.stderr);
+  assert.match(blind.stdout, /The landing was written on the commit graph alone: task T1 is written landed with no HEAD recorded \(a journal written before landings recorded it\), and the main branch's reflog holds no entry from \S+, so whether the task's branch t4 at [0-9a-f]{10} is in its landing is not read\./);
+});
+
+test("journal: a merge commit that resolved a conflict, and a reset of the main branch by checkout -B, land the task's work", LIMIT, () => {
+  // c73-t2-code-r1-01: git writes `commit (merge)` for a merge whose conflict a commit resolved, and `branch: Reset to`
+  // for checkout -B, switch -C and branch -f: both bring commits made elsewhere, as merge and reset do.
+  const dir = project({ commands: { wholeTest: "node -e 0" } });
+  assert.equal(cli(dir, "leftovers", "--start").status, 0);
+  assert.equal(cli(dir, "journal", "start", "--cycle", "8", "--tasks", "T1,T2,A").status, 0);
+  const add = (/** @type {string} */ name) => (git(["worktree", "add", "-q", "-b", name, `${dir}-${name}`], { cwd: dir }), `${dir}-${name}`);
+  const [t1, t2, a] = ["t1", "t2", "a"].map(add);
+  for (const [id, wt] of [["T1", t1], ["T2", t2], ["A", a]]) assert.equal(cli(dir, "journal", "task", id, "--worktree", wt).status, 0, id);
+  const write = (/** @type {string} */ cwd, /** @type {string} */ text, /** @type {string} */ msg) => (writeFileSync(join(cwd, "f"), text), git(["add", "f"], { cwd }), git([...ID, "commit", "-q", "-m", msg], { cwd }));
+  write(t1, "task\n", "feat: the task");
+  write(dir, "main\n", "chore: graph");
+  // The merge stops on the conflict; a commit resolves it.
+  assert.notEqual(spawnSync("git", [...ID, "merge", "t1"], { cwd: dir, encoding: "utf8" }).status, 0);
+  writeFileSync(join(dir, "f"), "both\n");
+  git(["add", "f"], { cwd: dir });
+  git([...ID, "commit", "-q", "--no-edit"], { cwd: dir });
+  assert.match(git(["reflog", "show", "--format=%gs", "-1", "refs/heads/main", "--"], { cwd: dir }), /^commit \(merge\): /);
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  // A no-commit branch rebased onto the chore made on main is still a commit made there, also after a merge made by a commit:
+  git([...ID, "rebase", "-q", "main^1"], { cwd: a });
+  const r = cli(dir, "journal", "task", "A", "--step", "landed");
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /came into main by a commit made on it \(commit, its reflog\)/);
+  const merged = cli(dir, "journal", "task", "T1", "--step", "landed");
+  assert.equal(merged.status, 0, merged.stderr);
+  // checkout -B moves main to the task's rebased tip.
+  writeFileSync(join(t2, "g"), "x\n");
+  git(["add", "g"], { cwd: t2 });
+  git([...ID, "commit", "-q", "-m", "feat: two"], { cwd: t2 });
+  git([...ID, "rebase", "-q", "main"], { cwd: t2 });
+  git(["checkout", "-q", "-B", "main", "t2"], { cwd: dir });
+  assert.match(git(["reflog", "show", "--format=%gs", "-1", "refs/heads/main", "--"], { cwd: dir }), /^branch: Reset to t2$/);
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  const reset = cli(dir, "journal", "task", "T2", "--step", "landed");
+  assert.equal(reset.status, 0, reset.stderr);
+  // A fetch into main (from a detached checkout) moves it to the task's tip too.
+  const t3 = add("t3");
+  assert.equal(cli(dir, "journal", "task", "T3", "--worktree", t3).status, 0);
+  writeFileSync(join(t3, "h"), "x\n");
+  git(["add", "h"], { cwd: t3 });
+  git([...ID, "commit", "-q", "-m", "feat: three"], { cwd: t3 });
+  git(["checkout", "-q", "--detach"], { cwd: dir });
+  git(["fetch", "-q", ".", "t3:main"], { cwd: dir });
+  git(["checkout", "-q", "main"], { cwd: dir });
+  assert.match(git(["reflog", "show", "--format=%gs", "-1", "refs/heads/main", "--"], { cwd: dir }), /^fetch /);
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  const fetched = cli(dir, "journal", "task", "T3", "--step", "landed");
+  assert.equal(fetched.status, 0, fetched.stderr);
 });
