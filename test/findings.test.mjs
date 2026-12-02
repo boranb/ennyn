@@ -1808,6 +1808,75 @@ test("findings close: the command's usage: the verb, --cycle and at least one fi
   assert.equal(c.ledgerText(), null);
 });
 
+/** A made-up home path and a retold act of the user, each spelled in parts: whole, the commit hook would refuse this file. */
+const SOME_HOME = "/" + "home/someone";
+const ACTED = "the user " + "asked for it";
+
+test("findings close: a row holding private text under the commit hook's rules is refused before anything is written, dry run or not, named by its id and field, never the text", () => {
+  const c = closing();
+  c.put({ ".ennyn/config.json": '{ "language": "en", "security": { "privateText": { "home": true, "conversation": true } } }\n' });
+  // A made-up word on this clone's list, as the commit hook reads it: hashed in the state dir by the real command.
+  const add = spawnSync(process.execPath, [CLI, "private-text", "add"], { cwd: c.dir, encoding: "utf8", input: "quillfen\n" });
+  assert.equal(add.status, 0, add.stderr);
+  const good = c.rows("t1-author.jsonl", [kept("c17-t1-author-r0-01")]);
+  const rows = [
+    kept("c17-t2-code-r1-01", { fingerprint: "a Quillfen state read as clean" }),
+    kept("c17-t2-code-r1-02", { escapePoint: `the reader under ${SOME_HOME}/x missed it` }),
+    kept("c17-t2-code-r1-03", { quote: "const quillfen = 1;" }),
+    kept("c17-t2-code-r1-04", { class: ["known-class", "new: quillfen drift"] }),
+    kept("c17-t2-code-r1-05", { extra: { note: ["fine", ACTED] } }),
+    kept("c17-t2-quillfen-r1-06", { fingerprint: "a cause of its own" }),
+    { ...kept("c17-t2-code-r1-07"), quillfen: "x" },
+  ];
+  // A word written as a JSON escape is the word once parsed, and the word is what the close would write.
+  const bad = c.rows("t2-code.jsonl", `${rows.map((x) => JSON.stringify(x)).join("\n")}\n${JSON.stringify(kept("c17-t2-code-r1-08", { trigger: "QUILLFEN" })).replace("QUILLFEN", "\\u0051UILLFEN")}\n`);
+  for (const dry of [["--dry-run"], []]) {
+    const r = c.close("--cycle", "17", ...dry, good, bad);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.equal(c.ledgerText(), null, "nothing appended, the good file's row neither");
+    assert.deepEqual(r.stdout.split("\n").filter((l) => l.startsWith("✗")), [
+      `✗ ${bad} line 1 (c17-t2-code-r1-01): fingerprint holds private text: a word of this clone's private list, 8 characters`,
+      `✗ ${bad} line 2 (c17-t2-code-r1-02): escapePoint holds private text: a home path, 13 characters`,
+      `✗ ${bad} line 3 (c17-t2-code-r1-03): quote holds private text: a word of this clone's private list, 8 characters`,
+      `✗ ${bad} line 4 (c17-t2-code-r1-04): class[1] holds private text: a word of this clone's private list, 8 characters`,
+      `✗ ${bad} line 5 (c17-t2-code-r1-05): extra.note[1] holds private text: an act of the user retold, 14 characters`,
+      `✗ ${bad} line 6: id holds private text: a word of this clone's private list, 8 characters`,
+      `✗ ${bad} line 7 (c17-t2-code-r1-07): a field name in the row holds private text: a word of this clone's private list, 8 characters`,
+      `✗ ${bad} line 8 (c17-t2-code-r1-08): trigger holds private text: a word of this clone's private list, 8 characters`,
+    ], r.stdout);
+    assert.ok(r.stdout.includes(`${good}: rows 1`) && r.stdout.includes(`${bad}: rows 8`), r.stdout);
+    assert.doesNotMatch(r.stdout + r.stderr, /quillfen|\/home\/someone|user asked/i, "no refusal shows what it matched");
+    assert.equal(r.stderr, "ennyn findings close: refused: nothing appended to .ennyn/findings.jsonl\n");
+  }
+  // A field name that hits names its value by where it stands, never by the name.
+  writeFileSync(bad, `${JSON.stringify({ ...kept("c17-t2-code-r1-07"), quillfen: { why: "Quillfen" } })}\n`);
+  const named = c.close("--cycle", "17", "--dry-run", bad);
+  assert.deepEqual(named.stdout.split("\n").filter((l) => l.startsWith("✗")), [
+    `✗ ${bad} line 1 (c17-t2-code-r1-07): a field name in the row holds private text: a word of this clone's private list, 8 characters; the row's field of that name.why holds private text: a word of this clone's private list, 8 characters`,
+  ]);
+  // A list that cannot be read is no empty list: the close is refused, nothing written.
+  const list = join(c.dir, ".git", "ennyn", "private-literals");
+  const listText = readFileSync(list, "utf8");
+  writeFileSync(list, `${listText}not an entry\n`);
+  const unread = c.close("--cycle", "17", "--dry-run", good);
+  assert.equal(unread.status, 1, unread.stdout);
+  assert.match(unread.stdout, /^✗ the clone's private word list could not be read: line \d+ is not "exact\|folded <length> <sha256>"$/m);
+  writeFileSync(list, listText);
+  // Reworded, the rows pass the hook's rules and the close appends them.
+  c.rows("t2-code.jsonl", [kept("c17-t2-code-r1-01", { fingerprint: "a state read as clean" }), kept("c17-t2-code-r1-02", { escapePoint: "the reader under a home folder missed it" })]);
+  const fine = c.close("--cycle", "17", good, bad);
+  assert.equal(fine.status, 0, fine.stdout + fine.stderr);
+  assert.equal(c.ledgerText()?.split("\n").filter(Boolean).length, 3);
+});
+
+test("findings close: with no list and the opt-in rules off, a row is held to nothing the commit hook would not hold it to", () => {
+  const c = closing();
+  const f = c.rows("t.jsonl", [kept("c17-t1-code-r1-01", { escapePoint: `the reader under ${SOME_HOME}/x missed it`, fingerprint: ACTED })]);
+  const r = c.close("--cycle", "17", f);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(c.ledgerText()?.split("\n").filter(Boolean).length, 1);
+});
+
 // ---------------------------------------------------------------------------------------------- quotes --
 
 /** A review report's lines, joined. @param {...string} lines */

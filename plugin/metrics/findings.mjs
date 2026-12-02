@@ -54,6 +54,7 @@ import { dirname, extname, relative, resolve, sep } from "node:path";
 import { leavesRoot, READ_LIMIT, readRegular, writeState } from "../core/files.mjs";
 import { git, gitBytes, HOOK_READ_ENV } from "../core/git.mjs";
 import { tShown } from "../core/i18n.mjs";
+import { privateFields, readLiterals, ruleWords, textRules } from "../checks/private-text.mjs";
 import { cycleStart } from "./bypass.mjs";
 import { HASH, classProblems, currentClass, isId, isObject, loadClasses, plain, quoted } from "./classes.mjs";
 import { formatConvergence } from "./convergence.mjs";
@@ -412,6 +413,9 @@ export function closeRows({ cwd, config, cycle, files, commits = new Map() }) {
     const ended = text === "" || text.endsWith("\n") ? text : `${text}\n`;
     parts.push({ name, text: ended, lines: ended === "" ? 0 : ended.split("\n").length - 1 });
   }
+  const held = privateRows(cwd, config, parts.slice(1));
+  if (typeof held === "string") return fail(held);
+  if (held.length) return { ...close, files: filesOf(parts), refused: held.slice(0, REFUSED_MAX), refusedCount: held.length };
   const own = parseFindings(parts[0].text, reg);
   if (own.refusedCount) return { ...close, refused: own.refused.map((r) => ({ ...r, at: `${path} ${r.at}` })), refusedCount: own.refusedCount, stopped: own.stopped };
   const ledgerIds = new Set(own.rows.map((r) => r.id));
@@ -448,7 +452,7 @@ export function closeRows({ cwd, config, cycle, files, commits = new Map() }) {
   close.refused = all.refused;
   close.refusedCount = all.refusedCount;
   close.stopped = all.stopped;
-  for (const part of parts.slice(1)) close.files.push({ path: part.name, rows: part.text.split("\n").filter((l) => l.trim() !== "").length });
+  close.files = filesOf(parts);
   if (all.refusedCount || close.same.length) return close;
   const rows = fresh.map((r) => ({ .../** @type {Record<string, unknown>} */ (/** @type {unknown} */ (r)) }));
   for (const [task, commit] of commits) {
@@ -457,6 +461,49 @@ export function closeRows({ cwd, config, cycle, files, commits = new Map() }) {
     close.commits.push({ task, commit, rows: set.length });
   }
   return { ...close, rows };
+}
+
+/** Each rows file a close reads, with its rows: lines that are not blank. @param {{ name: string, text: string }[]} parts the ledger first */
+const filesOf = (parts) => parts.slice(1).map((part) => ({ path: part.name, rows: part.text.split("\n").filter((l) => l.trim() !== "").length }));
+
+/**
+ * The rows of the kept files that hold private text under the rules the commit hook holds the ledger's lines to
+ * (checks/private-text.mjs: the clone's list, home paths, conversation shapes, addresses, as security.privateText and
+ * commits.addresses set them): every string of a row and every field's name, read before the validator, so a close
+ * never appends a line the closing's commit would be refused for. A refusal names the file, the line, the row's id
+ * and the field, with each rule and its length, never the text: the id only when it holds none itself. These come
+ * first and alone: the validator's lines and the fingerprint groups name ids, and wait for the run after. A line
+ * that does not parse, or is no object, is the validator's. A list that cannot be read is the error string, never
+ * an empty list.
+ * @param {string} cwd @param {any} config @param {{ name: string, text: string }[]} files
+ * @returns {Refused[] | string}
+ */
+function privateRows(cwd, config, files) {
+  let literals;
+  try {
+    literals = readLiterals(cwd, config);
+  } catch (e) {
+    return `the clone's private word list could not be read: ${oneLine(e)}`;
+  }
+  const rules = textRules(config, literals);
+  /** @type {Refused[]} */
+  const out = [];
+  for (const { name, text } of files) {
+    for (const [i, line] of text.split("\n").entries()) {
+      /** @type {unknown} */
+      let raw;
+      try {
+        raw = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const hits = privateFields(raw, rules);
+      if (!hits.length) continue;
+      const id = isObject(raw) && typeof raw.id === "string" && !hits.some((h) => h.field === "id") ? raw.id : null;
+      out.push({ at: `${name} line ${i + 1}${id === null ? "" : ` (${id})`}`, problems: hits.map((h) => `${h.field} holds private text: ${ruleWords(h.hits, config.language)}`) });
+    }
+  }
+  return out;
 }
 
 /** The text a close appends: each row as JSON, a line feed after each. @param {Close} close */

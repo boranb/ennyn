@@ -86,7 +86,9 @@ Commands:
                                                     validator before anything is written, then appended to paths.findings as LF lines;
                                                     refused, nothing appended, for a row refused, of another cycle, still open, whose id the
                                                     ledger holds, or with a new: class no registry entry resolves, and for two rows of cycle N
-                                                    with one fingerprint and no dupOf (with a row of another cycle: said); --commit sets
+                                                    with one fingerprint and no dupOf (with a row of another cycle: said); first and alone, for a
+                                                    row any string or field name of which holds private text by the commit hook's rules
+                                                    (security.privateText), named by id and field, never the text; --commit sets
                                                     commit on that task's fixed rows that hold none; --dry-run writes nothing; exit 1 when refused
   findings quotes --commit <rev> <report>...        each finding's Quote in each review report (finding-schema.md) checked against the commit it
                                                     reviewed: the file is there, the line in range, and its text the quoted text after whitespace and

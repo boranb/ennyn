@@ -253,6 +253,35 @@ export function lineHits(line, rules) {
   ];
 }
 
+/** @typedef {{ field: string, hits: Hit[] }} FieldHit */
+
+/**
+ * The private text in a parsed JSON value, field by field, under the rules a commit is held to: each string, in an
+ * object's fields and an array's items at any depth, and each field's name, read as lineHits reads a line. A field is
+ * named by its path (`fingerprint`, `class[0]`, `a.b`); a name that hits is named by where it stands
+ * (`a field name in class[0]`), never as written. What `JSON.stringify` writes of the value is these strings: the
+ * line a commit would stage holds nothing they do not.
+ * @param {unknown} value @param {TextRules} rules @param {string} [path] the value's own path, "" for the whole
+ * @returns {FieldHit[]}
+ */
+export function privateFields(value, rules, path = "") {
+  if (typeof value === "string") {
+    const hits = lineHits(value, rules);
+    return hits.length ? [{ field: path, hits }] : [];
+  }
+  if (Array.isArray(value)) return value.flatMap((v, i) => privateFields(v, rules, `${path}[${i}]`));
+  if (value === null || typeof value !== "object") return [];
+  /** @type {FieldHit[]} */
+  const out = [];
+  for (const [key, v] of Object.entries(value)) {
+    const hits = lineHits(key, rules);
+    if (hits.length) out.push({ field: `a field name in ${path || "the row"}`, hits });
+    // A name that hits is no name to show: its value is named by where the name stands.
+    out.push(...privateFields(v, rules, hits.length ? `${path || "the row"}'s field of that name` : path ? `${path}.${key}` : key));
+  }
+  return out;
+}
+
 /**
  * The rules a commit is held to: the config's switches, the list of words (null: none read), and the allowed addresses
  * from commits.addresses, read through commitRule; with that list unset the address rule does not run, since every
@@ -429,7 +458,7 @@ const cutShown = (text, hits) => {
 };
 
 /** The words for a place's hits: each rule once, with the lengths it matched. @param {Hit[]} hits @param {string} lang */
-const ruleWords = (hits, lang) => {
+export const ruleWords = (hits, lang) => {
   /** @type {Map<string, number[]>} */
   const by = new Map();
   for (const h of hits) {
