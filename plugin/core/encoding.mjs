@@ -177,3 +177,58 @@ export function wideLines(blob, wide, lines) {
       return { line: n, text: text[n - 1] ?? "", ...(from ? { from } : {}) };
     });
 }
+
+/**
+ * The escapes a string literal writes a character with, after its backslash: a control letter (`\n`, `\r`, `\t`, `\b`,
+ * `\f`, `\v`), octal (`\0` to `\777`), `\xHH`, `\uHHHH`, `\u{H…}`. The one set every reader of an escape takes:
+ * checks/secrets.mjs as a token's boundary (escapeEnds), checks/private-text.mjs decoded (unescaped).
+ */
+export const ESCAPE_FORMS = [String.raw`[nrtbfv]`, String.raw`[0-7]{1,3}`, String.raw`x[0-9A-Fa-f]{2}`, String.raw`u[0-9A-Fa-f]{4}`, String.raw`u\{[0-9A-Fa-f]{1,6}\}`];
+
+/** A lookbehind for each form: the place right after an escape. */
+export const escapeEnds = ESCAPE_FORMS.map((f) => String.raw`(?<=\\${f})`).join("|");
+
+/**
+ * An escape where it stands: a run of backslashes before one form is that escape (`\\n` in JSON written inside a
+ * string), as the readers before this set read it. Matched from the run's first backslash only, so a long run that ends
+ * in no form costs its length once.
+ */
+const ESCAPE = new RegExp(String.raw`(?<!\\)\\+(?:${ESCAPE_FORMS.join("|")})`, "g");
+
+/**
+ * A text with its string escapes decoded: `\n` and `\r` as a line break, `\t`, `\b`, `\f`, `\v` as a space, the others
+ * as the character they name (a code point above U+10FFFF stays as written). `from[i]`, `to[i]`: the span of `text`
+ * the i-th code unit stands for. Null when the text holds no escape.
+ * @param {string} text
+ * @returns {{ text: string, from: number[], to: number[] } | null}
+ */
+export function unescaped(text) {
+  if (!text.includes("\\")) return null;
+  /** @type {string[]} */
+  const parts = [];
+  /** @type {number[]} */
+  const from = [];
+  /** @type {number[]} */
+  const to = [];
+  let last = 0;
+  /** @param {number} a @param {number} b */
+  const keep = (a, b) => {
+    parts.push(text.slice(a, b));
+    for (let i = a; i < b; i++) from.push(i), to.push(i + 1);
+  };
+  for (const m of text.matchAll(ESCAPE)) {
+    const end = m.index + m[0].length;
+    const form = m[0].replace(/^\\+/, "");
+    const letter = form[0];
+    const code = /[0-7]/.test(letter) ? parseInt(form, 8) : letter === "x" || letter === "u" ? parseInt(form.replace(/^[xu]\{?|\}$/g, ""), 16) : -1;
+    const ch = letter === "n" || letter === "r" ? "\n" : "tbfv".includes(letter) ? " " : code <= 0x10ffff ? String.fromCodePoint(code) : null;
+    if (ch === null) continue;
+    keep(last, m.index);
+    parts.push(ch);
+    for (let i = 0; i < ch.length; i++) from.push(m.index), to.push(end);
+    last = end;
+  }
+  if (!parts.length) return null;
+  keep(last, text.length);
+  return { text: parts.join(""), from, to };
+}

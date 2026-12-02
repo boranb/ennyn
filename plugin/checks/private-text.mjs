@@ -14,7 +14,13 @@
  * (listMissing), never refused.
  * Words are matched as test/hygiene.test.mjs matches them (it imports literalHits): each word whole, in its parts
  * (`name.md`, `name-server`, `NAME_HOME`), in an identifier's pieces (`nameServer`, `name2`), in its ASCII runs and
- * after a string's escape (`"a\nname"`), exactly or in lower case.
+ * less a Turkish suffix (`nameın`, `Şahinin`), exactly or in lower case.
+ *
+ * Every rule reads two texts: the text as written and its view (textView), where string escapes are decoded (the one
+ * set core/encoding.mjs gives secrets.mjs too: `"a\nname"`, `A`) and each run of characters outside ASCII is in
+ * NFKC with the default-ignorable characters removed (a fullwidth, styled, ligature, zero-width or soft-hyphen
+ * spelling reads as the plain word). A hit in either is a hit, named at the span of the text as written: a list hashed
+ * before the view (NFC) still matches, and a word added now is hashed in the view's form (literalEntry).
  *
  * The conversation shapes and the address exemptions are measured: the history kept from before the rewrite, every
  * added line, file name and message of its 348 commits, against the full read's findings and the rewrite's tables
@@ -24,13 +30,15 @@
 
 import { createHash } from "node:crypto";
 import { join, posix } from "node:path";
+import { unescaped } from "../core/encoding.mjs";
 import { readRegular } from "../core/files.mjs";
 import { resolveStateDir, stateRoot } from "../core/git.mjs";
 import { shown, t } from "../core/i18n.mjs";
 import { addressFold, commitRule } from "./commit-identity.mjs";
 import { masked } from "./secrets.mjs";
 
-/** @typedef {{ exact: Set<string>, folded: Set<string>, lengths?: Set<number> }} Literals digests; `lengths`: of the strings hashed, to hash only words of those lengths */
+/** @typedef {{ exact: Set<string>, folded: Set<string>, lengths?: Set<number>, sized?: Set<number> }} Literals digests; `lengths`: of the strings hashed, to hash only words of those lengths, when every entry has one; `sized`: the lengths the entries that have one give */
+/** @typedef {{ text: string, from: number[] | null, to: number[] | null }} Reading a text a rule reads; `from[i]`, `to[i]`: the span of the text as written its i-th code unit stands for (null: the text itself) */
 /** @typedef {{ literals: Literals | null, home: boolean, addresses: string[] | null, conversation: boolean }} TextRules */
 /** @typedef {"literal" | "home" | "address" | "conversation"} Rule */
 /** @typedef {{ rule: Rule, at: number, end: number, length: number, shape?: string }} Hit `at`..`end`: the span to cut when shown; `length`: of what matched */
@@ -41,11 +49,104 @@ import { masked } from "./secrets.mjs";
  */
 const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*/gu;
 
+/** A character no reader sees: a zero-width space or joiner, a soft hyphen, a bidi control, a variation selector. */
+const IGNORABLE = /\p{Default_Ignorable_Code_Point}/gu;
+
+/**
+ * A character outside ASCII, or an ASCII one with marks after it, with its marks and the vowel and final jamo that
+ * compose a Hangul syllable with it: a letter written decomposed (`s` and U+0327) is normalised whole. Nothing composes
+ * across two of them, so each normalised alone is the text normalised whole, and a word in the view starts and ends
+ * where it does in the text.
+ */
+const OUTSIDE = /[^\0-\x7f][\p{M}\u1160-\u11ff]*|[\0-\x7f]\p{M}+/gu;
+
+/**
+ * A reading with each ASCII stretch through `ascii` (one code unit for one) and each OUTSIDE character through `run`;
+ * the code units it gives all stand for its span.
+ * @param {Reading} r @param {(s: string) => string} ascii @param {(s: string) => string} run
+ * @returns {Reading}
+ */
+function runWise(r, ascii, run) {
+  /** @type {string[]} */
+  const parts = [];
+  /** @type {number[]} */
+  const from = [];
+  /** @type {number[]} */
+  const to = [];
+  const src = r.text;
+  /** @param {number} a @param {number} b */
+  const keep = (a, b) => {
+    parts.push(ascii(src.slice(a, b)));
+    for (let i = a; i < b; i++) from.push(r.from ? r.from[i] : i), to.push(r.to ? r.to[i] : i + 1);
+  };
+  let last = 0;
+  for (const m of src.matchAll(OUTSIDE)) {
+    keep(last, m.index);
+    const n = run(m[0]);
+    const end = m.index + m[0].length;
+    const a = r.from ? r.from[m.index] : m.index;
+    const b = r.to ? r.to[end - 1] : end;
+    parts.push(n);
+    for (let i = 0; i < n.length; i++) from.push(a), to.push(b);
+    last = end;
+  }
+  keep(last, src.length);
+  return { text: parts.join(""), from, to };
+}
+
+/** The normal form of a run: NFKC, with the default-ignorable characters removed. @param {string} s */
+const normal = (s) => s.replace(IGNORABLE, "").normalize("NFKC");
+
+/**
+ * The view of a text every rule reads beside it: string escapes decoded (core/encoding.mjs, unescaped), then each run
+ * outside ASCII (OUTSIDE) in its normal form; null when it is the text (no backslash, nothing outside ASCII, or nothing changed).
+ * @param {string} text
+ * @returns {Reading | null}
+ */
+export function textView(text) {
+  if (!/[\\\u0080-\uffff]/.test(text)) return null;
+  // The rules of one line read it one after another: the last view is kept.
+  if (lastView.text !== text) {
+    const decoded = unescaped(text);
+    const view = runWise(decoded ?? { text, from: null, to: null }, (s) => s, normal);
+    lastView = { text, view: view.text === text ? null : view };
+  }
+  return lastView.view;
+}
+/** @type {{ text: string | null, view: Reading | null }} */
+let lastView = { text: null, view: null };
+
+/** The texts a rule reads: the text as written, and its view when that differs. @param {string} text @returns {Reading[]} */
+const readings = (text) => {
+  const view = textView(text);
+  return view ? [{ text, from: null, to: null }, view] : [{ text, from: null, to: null }];
+};
+
+/**
+ * The hits of `find` in every reading of a text, each at the span of the text as written, once per rule, shape and
+ * span, in order.
+ * @param {string} text @param {(s: string) => Hit[]} find
+ * @returns {Hit[]}
+ */
+function everyReading(text, find) {
+  /** @type {Map<string, Hit>} */
+  const out = new Map();
+  for (const r of readings(text)) {
+    for (const h of find(r.text)) {
+      const at = r.from ? r.from[h.at] : h.at;
+      const end = r.to ? r.to[h.end - 1] : h.end;
+      const key = `${h.rule}:${h.shape ?? ""}:${at}:${end}`;
+      if (!out.has(key)) out.set(key, { ...h, at, end });
+    }
+  }
+  return [...out.values()].sort((a, b) => a.at - b.at || a.end - b.end);
+}
+
 /**
  * A home directory: /Users/<name> or /home/<name>, C:\Users\ with any number of backslashes (prose, a JS string, JSON in
- * a string); at a word's start, or after a string's escape written as two characters (`"a\n/Users/<name>"`), as ADDRESS.
+ * a string); at a word's start. One after a string's escape (`"a\n/Users/<name>"`) starts a word in the view.
  */
-export const HOME_PATH = /(?:(?<=\\[nrt])|(?<![\w.-]))(\/(?:Users|home)\/[^\s/\\"'`<>]+|[A-Za-z]:\\+Users\\+[^\s\\"']+)/gu;
+export const HOME_PATH = /(?<![\w.-])(\/(?:Users|home)\/[^\s/\\"'`<>]+|[A-Za-z]:\\+Users\\+[^\s\\"']+)/gu;
 
 /** @param {string} s */
 export const digest = (s) => createHash("sha256").update(s).digest("hex");
@@ -66,47 +167,91 @@ export const foldCase = (s) => s.normalize("NFC").replace(/[Iıİ]/g, "i").toLow
  */
 const JOINS = /(?<=[\p{Ll}\p{M}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=[\p{L}\p{M}])(?=\p{N})|(?<=\p{N})(?=\p{L})/gu;
 const JOINABLE = /\p{N}|.\p{Lu}/su;
-/** The most pieces, and characters, a run of an identifier's pieces is read as one word in. */
+/**
+ * The most characters a run of an identifier's pieces is read as one word in, and the most pieces when the run's
+ * length is no listed one: a digest with no length is read in runs of up to RUN_PIECES pieces, since hashing every run
+ * of RUN_CHARS characters from each piece costs more than a tree of base64 runs can pay.
+ */
 const RUN_PIECES = 6;
 const RUN_CHARS = 64;
 
 /**
- * The listed words a text holds: each word whole, in its parts, in an identifier's pieces (JOINS) and in its ASCII
- * runs (a Turkish suffix written without its apostrophe), composed (NFC), compared as written with `exact` and folded
- * (foldCase) with `folded`. A word after a string's escape written as two characters (`"a\nName"`) is read without the
- * escape's letter too, as ADDRESS reads one. One hit for each place a candidate stands.
+ * Turkish suffixes a name takes, written without the apostrophe (`Şahinin`, `İzmir'de` as `İzmirde`): case, with their
+ * buffer letters, the plural, the possessive, `-ki`, `-ce`; taken off one after another (SUFFIX_DEPTH). Read only on a
+ * part that holds a letter outside ASCII, with at least two letters left: an ASCII word with an ASCII suffix (`Namein`)
+ * is a longer word, as `Namees` is.
+ */
+const SUFFIXES = [...new Set(["lerden", "lardan", "lerde", "larda", "lerin", "ların", "lerle", "larla", "leri", "ları", "lere", "lara", "daki", "deki", "taki", "teki", "nın", "nin", "nun", "nün", "dan", "den", "tan", "ten", "yla", "yle", "ler", "lar", "ın", "in", "un", "ün", "yı", "yi", "yu", "yü", "ya", "ye", "da", "de", "ta", "te", "la", "le", "ı", "i", "u", "ü", "a", "e", "ki", "ca", "ce", "ça", "çe", "imiz", "ımız", "umuz", "ümüz", "iniz", "ınız", "unuz", "ünüz", "im", "ım", "um", "üm", "sı", "si", "su", "sü", "na", "ne", "nda", "nde", "ndan", "nden"].map((x) => foldCase(x)))];
+/** How many suffixes are taken off one after another: plural, possessive, case and `-ki` stack (`Şahinlerindeki`). */
+const SUFFIX_DEPTH = 4;
+
+/** A word with its trailing `.`, `_` and `-` off, a character at a time: a run of them inside costs its length once. @param {string} w */
+const trimMarks = (w) => {
+  let end = w.length;
+  while (end > 0 && (w[end - 1] === "." || w[end - 1] === "_" || w[end - 1] === "-")) end--;
+  return w.slice(0, end);
+};
+
+/**
+ * The listed words a text holds, in every reading (everyReading: as written and its view): each word whole, in its
+ * parts, in an identifier's pieces (JOINS), in its ASCII runs and less a Turkish suffix (SUFFIXES) (a suffix written
+ * without its apostrophe), composed (NFC), compared as written with `exact` and folded (foldCase) with `folded`. One
+ * hit for each place a candidate stands.
  * @param {string} text @param {Literals} list
  * @returns {Hit[]}
  */
-export function literalHits(text, list) {
+export const literalHits = (text, list) => everyReading(text, (s) => wordHits(s, list));
+
+/** literalHits in one reading. @param {string} text @param {Literals} list @returns {Hit[]} */
+function wordHits(text, list) {
   /** @type {Hit[]} */
   const out = [];
+  // The lengths a run past RUN_PIECES pieces is hashed at.
+  const longRuns = list.lengths ?? list.sized;
   for (const m of text.matchAll(WORD)) {
-    const whole = m[0].replace(/[._-]+$/, "");
+    const word = trimMarks(m[0]);
     /**
      * Each candidate hashed once, with every place it stands in the word: a word written twice in one (`name-name`)
      * is two hits, so a name shown with its hits cut keeps neither. @type {Map<string, Set<number>>}
      */
     const at = new Map();
     const add = (/** @type {string} */ w, /** @type {number} */ i) => at.set(w, (at.get(w) ?? new Set()).add(i));
-    // The word as written, and after an escape's letter (`\n`, `\r`, `\t`), the word without it.
-    const escaped = m.index > 0 && text[m.index - 1] === "\\" && /^[nrt]./su.test(whole);
-    for (const from of escaped ? [0, 1] : [0]) {
-      const word = whole.slice(from);
-      add(word, from);
-      for (const p of word.matchAll(/[^._-]+/g)) {
-        const base = from + p.index;
-        add(p[0], base);
-        // A join needs a digit, or a capital past the first letter: most parts hold neither, and skip the search.
-        const cuts = [0, ...(JOINABLE.test(p[0]) ? [...p[0].matchAll(JOINS)].map((j) => /** @type {number} */ (j.index)) : []), p[0].length];
-        // Each run of adjacent pieces, a listed word with a join of its own too (`name42` in `name42Config`), up to
-        // RUN_PIECES pieces and RUN_CHARS characters from each start: linear in the part.
-        for (let a = 0; cuts.length > 2 && a < cuts.length - 1; a++) {
-          for (let b = a + 1; b < cuts.length && b - a <= RUN_PIECES && cuts[b] - cuts[a] <= RUN_CHARS; b++) {
-            if (a > 0 || b < cuts.length - 1) add(p[0].slice(cuts[a], cuts[b]), base + cuts[a]);
-          }
+    add(word, 0);
+    for (const p of word.matchAll(/[^._-]+/g)) {
+      const base = p.index;
+      add(p[0], base);
+      // A join needs a digit, or a capital past the first letter: most parts hold neither, and skip the search.
+      const cuts = [0, ...(JOINABLE.test(p[0]) ? [...p[0].matchAll(JOINS)].map((j) => /** @type {number} */ (j.index)) : []), p[0].length];
+      // Each run of adjacent pieces, a listed word with a join of its own too (`name42` in `name42Config`), up to
+      // RUN_CHARS characters from each start, past RUN_PIECES pieces only at a listed length: linear in the part.
+      for (let a = 0; cuts.length > 2 && a < cuts.length - 1; a++) {
+        for (let b = a + 1; b < cuts.length && cuts[b] - cuts[a] <= RUN_CHARS; b++) {
+          if (a === 0 && b === cuts.length - 1) continue;
+          if (b - a > RUN_PIECES && !longRuns?.has(cuts[b] - cuts[a])) continue;
+          add(p[0].slice(cuts[a], cuts[b]), base + cuts[a]);
         }
-        for (const r of p[0].matchAll(/[A-Za-z0-9]+/g)) add(r[0], base + r.index);
+      }
+      for (const r of p[0].matchAll(/[A-Za-z0-9]+/g)) add(r[0], base + r.index);
+      if (/[^\0-\x7f]/.test(p[0])) {
+        // Each stem one suffix shorter than the last, SUFFIX_DEPTH deep, each stem once: a bounded number of slices.
+        let stems = [p[0]];
+        /** @type {Set<string>} */
+        const seen = new Set();
+        for (let d = 0; d < SUFFIX_DEPTH && stems.length; d++) {
+          /** @type {string[]} */
+          const next = [];
+          for (const w of stems) {
+            for (const s of SUFFIXES) {
+              if (w.length - s.length < 2 || foldCase(w.slice(-s.length)) !== s) continue;
+              const stem = w.slice(0, -s.length);
+              if (seen.has(stem)) continue;
+              seen.add(stem);
+              add(stem, base);
+              next.push(stem);
+            }
+          }
+          stems = next;
+        }
       }
     }
     for (const [w, places] of at) {
@@ -114,24 +259,23 @@ export function literalHits(text, list) {
       const low = foldCase(w);
       if (list.lengths && !list.lengths.has(nfc.length) && !list.lengths.has(low.length)) continue;
       if (!list.exact.has(digest(nfc)) && !list.folded.has(digest(low))) continue;
-      for (const i of [...places].sort((a, b) => a - b)) out.push({ rule: "literal", at: m.index + i, end: m.index + i + w.length, length: w.length });
+      for (const i of places) out.push({ rule: "literal", at: m.index + i, end: m.index + i + w.length, length: w.length });
     }
   }
   return out;
 }
 
 /** @param {string} text @returns {Hit[]} */
-export function homeHits(text) {
-  return [...text.matchAll(HOME_PATH)].map((m) => ({ rule: /** @type {Rule} */ ("home"), at: m.index, end: m.index + m[0].length, length: m[0].length }));
-}
+export const homeHits = (text) =>
+  everyReading(text, (s) => [...s.matchAll(HOME_PATH)].map((m) => ({ rule: /** @type {Rule} */ ("home"), at: m.index, end: m.index + m[0].length, length: m[0].length })));
 
 /**
- * An e-mail address: a local part that starts the word (after a space, a mark, or an escape such as `\n` in a
- * quoted string: `\n@a.md` is no address), a domain whose last label is letters. The local part may end in
+ * An e-mail address: a local part that starts the word (after a space or a mark; after a backslash only in the view,
+ * where an escape such as `\n` in a quoted string is decoded: `\n@a.md` is no address), a domain whose last label is letters. The local part may end in
  * bracketed words, as a GitHub app's noreply address does with one (`<id>+<app>[bot]@users.noreply.github.com`); a bracket
  * anywhere else is no part of it, so `[a@x.test]` reads as `a@x.test`.
  */
-const ADDRESS = /(?<=^|[^\w.%+\\-]|\\[nrt])[A-Za-z0-9._%+-]+(?:\[[A-Za-z0-9._-]+\])*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g;
+const ADDRESS = /(?<=^|[^\w.%+\\-])[A-Za-z0-9._%+-]+(?:\[[A-Za-z0-9._-]+\])*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g;
 
 /** The names RFC 2606 (sections 2, 3) and RFC 6761 (6.2-6.5) reserve for tests and examples, and every name below them. */
 const RESERVED = /(?:^|\.)(?:test|example|invalid|localhost|example\.com|example\.net|example\.org)$/i;
@@ -152,12 +296,38 @@ const NOT_MAIL_HOST = /^(?:.*\.(?:png|jpe?g|gif|webp|svg|avif|heic|heif|jxl|ico|
 const notMailbox = (text, at, end, domain) => NOT_MAIL_HOST.test(domain) || /:\/\/[^\s/@]*$/.test(text.slice(Math.max(0, at - 512), at)) || /^(?::[\w~./-]|\/)/.test(text.slice(end, end + 2));
 
 /**
- * The addresses a text holds that `allowed` does not, folded by commits.addresses' own fold (addressFold), past
- * reserved names and what is no mailbox.
+ * The addresses a text holds that `allowed` does not, as written and in its view (textView), folded by commits.addresses'
+ * own fold (addressFold), past reserved names and what is no mailbox.
  * @param {string} text @param {string[]} allowed folded, as commitRule gives them
  * @returns {Hit[]}
  */
 export function addressHits(text, allowed) {
+  const view = textView(text);
+  if (!view) return addressesIn(text, allowed);
+  /** @type {Map<string, Hit>} */
+  const out = new Map(addressesIn(text, allowed).map((h) => [`${h.at}:${h.end}`, h]));
+  for (const h of addressesIn(view.text, allowed)) {
+    let at = /** @type {number[]} */ (view.from)[h.at];
+    const end = /** @type {number[]} */ (view.to)[h.end - 1];
+    // Right after an escape the written letters may be the address's own (`x\bob@…` is `bob@…` or `\b` and `ob@…`): read
+    // whole, from the escape's letter, and let through when either spelling is allowed or no mailbox.
+    const before = h.at - 1;
+    if (before >= 0 && /** @type {number[]} */ (view.to)[before] === at && text[/** @type {number[]} */ (view.from)[before]] === "\\") {
+      let letter = /** @type {number[]} */ (view.from)[before];
+      while (text[letter] === "\\") letter++;
+      const written = ` ${text.slice(letter, end)}`;
+      const ends = (/** @type {{ index: number, 0: string } | Hit} */ m) => ("end" in m ? m.end : m.index + m[0].length) === written.length;
+      if ([...written.matchAll(ADDRESS)].some(ends) && !addressesIn(written, allowed).some(ends)) continue;
+      at = letter;
+    }
+    const key = `${at}:${end}`;
+    if (!out.has(key)) out.set(key, { ...h, at, end });
+  }
+  return [...out.values()].sort((a, b) => a.at - b.at || a.end - b.end);
+}
+
+/** addressHits in one reading. @param {string} text @param {string[]} allowed @returns {Hit[]} */
+function addressesIn(text, allowed) {
   /** @type {Hit[]} */
   const out = [];
   for (const m of text.matchAll(ADDRESS)) {
@@ -241,8 +411,27 @@ export function closedSource(text) {
   return !conversationHits(source).length;
 }
 
-/** Where a clause starts: a line's start, after a mark that ends a sentence or opens a quote, a list marker. */
-const CLAUSE = String.raw`(?<=^\s*(?:[-*>]\s+)?|[.;:!?]\s+|["'“‘(\[]|\s[—–]\s)`;
+const SPACE = /\s/;
+
+/**
+ * Whether a clause starts at `i`: a line's start (spaces and a list marker before it), after a mark that ends a sentence
+ * and a space, right after a mark that opens a quote or a bracket, after a dash between spaces. A walk back over the
+ * spaces before `i`, once a match: the spaces before one match lie after the one before it, so a line costs its length.
+ * @param {string} text @param {number} i
+ */
+function clauseStart(text, i) {
+  let j = i;
+  while (j > 0 && SPACE.test(text[j - 1])) j--;
+  if (j === 0) return true;
+  const c = text[j - 1];
+  if (j === i) return "\"'“‘([".includes(c);
+  if (".;:!?".includes(c)) return true;
+  if (i >= 3 && "—–".includes(text[i - 2]) && SPACE.test(text[i - 3])) return true;
+  if (!"-*>".includes(c)) return false;
+  let k = j - 1;
+  while (k > 0 && SPACE.test(text[k - 1])) k--;
+  return k === 0;
+}
 
 /**
  * Conversation shapes, each bound to a structure (docs/evidence.md counts them on the pre-rewrite history):
@@ -252,20 +441,51 @@ const CLAUSE = String.raw`(?<=^\s*(?:[-*>]\s+)?|[.;:!?]\s+|["'“‘(\[]|\s[—�
  */
 const SHAPES = /** @type {[string, RegExp][]} */ ([
   ["dated", /\b(?:the )?user, \d{4}-\d{2}-\d{2}\b|\bthe user(?:'s)?\b[^.;\n"]{0,40}?\b\d{4}-\d{2}-\d{2}\b|\b\d{4}-\d{2}-\d{2},? the user\b/gi],
-  ["act", new RegExp(`${CLAUSE}the user (?:asked|wanted|said|declined|delegated|left|chose|moved|typed|told|preferred|decided|requested|insisted|wants|prefers)\\b`, "gi")],
-  ["word", /\b(?:on|by|at) the user's (?:word|ask|decision|request|delegation|rule)\b|\bthe user's delegation\b/gi],
+  // At a clause's start (clauseStart), read after the match.
+  ["act", /the user (?:asked|wanted|said|declined|delegated|left|chose|moved|typed|told|preferred|decided|requested|insisted|wants|prefers)\b/gi],
+  // `\s`, not a space: in the view, where `\b` reads as one, the pattern would be the shape it finds.
+  ["word", /\b(?:on|by|at) the user's (?:word|ask|decision|request|delegation|rule)\b|\bthe user's\sdelegation\b/gi],
   ["messages", /\b(?:messages?|words) the user (?:typed|sent|wrote)\b|\bthe user's \d+ messages\b/gi],
   ["speaker", /^\s*(?:[-*>]\s*)*(?:\*\*|__)?(?:User|Human|Assistant|AI)(?:\*\*|__)?\s*:\s+\S/g],
 ]);
 
-/** @param {string} raw one line @returns {Hit[]} */
+/**
+ * The conversation shapes in one line as written, whole and split at its line breaks (a parsed value holds real ones),
+ * and in each line of its view (textView, where an escaped `\n` is one): a speaker's label or a clause after one is at a
+ * line's start.
+ * @param {string} raw one line @returns {Hit[]}
+ */
 export function conversationHits(raw) {
+  /** @type {Map<string, Hit>} */
+  const out = new Map();
+  /** @param {Hit} h */
+  const put = (h) => out.has(`${h.shape}:${h.at}:${h.end}`) || out.set(`${h.shape}:${h.at}:${h.end}`, h);
+  shapesIn(raw).forEach(put);
+  const view = textView(raw);
+  // The text as written split at its own line breaks too: a parsed value holds real ones and may have no view.
+  for (const r of view ? [{ text: raw, from: null, to: null }, view] : [{ text: raw, from: null, to: null }]) {
+    if (r === view || /[\n\r]/.test(raw)) {
+      for (const line of r.text.matchAll(/[^\n\r]+/g)) {
+        for (const h of shapesIn(line[0])) {
+          const a = line.index + h.at;
+          const b = line.index + h.end;
+          put({ ...h, at: r.from ? r.from[a] : a, end: r.to ? r.to[b - 1] : b });
+        }
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** The conversation shapes in one reading of a line. @param {string} raw @returns {Hit[]} */
+function shapesIn(raw) {
   // A curly apostrophe is the straight one, one character for one: the spans stand.
   const text = raw.replace(/\u2019/g, "'");
   /** @type {Hit[]} */
   const out = [];
   for (const [shape, re] of SHAPES) {
     for (const m of text.matchAll(re)) {
+      if (shape === "act" && !clauseStart(text, m.index)) continue;
       if (shape === "dated" && /^(?:the )?user/i.test(m[0])) {
         CLOSED_LINE.lastIndex = m.index;
         if (CLOSED_LINE.test(text)) continue;
@@ -344,7 +564,8 @@ export const LITERALS_FILE = "private-literals";
 
 /**
  * A line of the list: `exact` or `folded`, the length of the string hashed, its SHA-256. The length may be left out
- * (a digest from elsewhere, as those taken over from the hygiene test): then every word is hashed.
+ * (a digest from elsewhere, as those taken over from the hygiene test): then every word is hashed, and a run of an
+ * identifier's pieces is read for such a digest up to RUN_PIECES pieces only.
  */
 const ENTRY = /^(exact|folded) (?:(\d{1,4}) )?([0-9a-f]{64})$/;
 
@@ -356,7 +577,7 @@ const ENTRY = /^(exact|folded) (?:(\d{1,4}) )?([0-9a-f]{64})$/;
  */
 export function parseLiterals(text) {
   /** @type {Literals} */
-  const list = { exact: new Set(), folded: new Set(), lengths: new Set() };
+  const list = { exact: new Set(), folded: new Set(), lengths: new Set(), sized: new Set() };
   let everyLength = true;
   text.split("\n").forEach((raw, i) => {
     const line = raw.replace(/\r$/, "").trim();
@@ -365,7 +586,10 @@ export function parseLiterals(text) {
     if (!m) throw new Error(`line ${i + 1} is not "exact|folded <length> <sha256>"`);
     (m[1] === "exact" ? list.exact : list.folded).add(m[3]);
     if (m[2] === undefined) everyLength = false;
-    else /** @type {Set<number>} */ (list.lengths).add(Number(m[2]));
+    else {
+      /** @type {Set<number>} */ (list.lengths).add(Number(m[2]));
+      /** @type {Set<number>} */ (list.sized).add(Number(m[2]));
+    }
   });
   if (!everyLength) delete list.lengths;
   return list;
@@ -398,14 +622,15 @@ export const listMissing = (config, literals) => config.security.privateText.lis
 export const listShown = (config) => posix.join(String(config.paths.stateDir).replace(/\\/g, "/"), LITERALS_FILE);
 
 /**
- * The entry for a word: one word as the matcher reads it (no space, no mark at its ends), else null. `folded`
+ * The entry for a word: one word as the matcher reads it (no space, no mark at its ends), else null, in the view's
+ * normal form (NFKC, the default-ignorable characters removed: textView), which the view of a text is read in. `folded`
  * holds it in any case.
  * @param {string} word @param {boolean} fold
  */
 export function literalEntry(word, fold) {
-  const w = word.trim().normalize("NFC");
+  const w = normal(word.trim());
   if (!/^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}])?$/u.test(w)) return null;
-  const s = fold ? foldCase(w) : w.normalize("NFC");
+  const s = fold ? foldCase(w) : w;
   return `${fold ? "folded" : "exact"} ${s.length} ${digest(s)}`;
 }
 
@@ -489,17 +714,24 @@ export const privateShown = (path, rules) => cutShown(path, lineHits(path, rules
 
 /**
  * A text with every span cut, shown as a name: what a hit matched is never printed, neither where it hit nor at any
- * other place the same text stands, compared folded (foldCase): `<word>s/<word>.md` hits only the second, and the
- * first is cut too. Overlapping spans are cut as one.
+ * other place the same text stands, compared folded (foldCase) in every reading (as written and its view), so a place
+ * written in another normal form is cut too: `<word>s/<word>.md` hits only the second, and the first is cut too.
+ * Overlapping spans are cut as one.
  * @param {string} text @param {Hit[]} hits
  */
 const cutShown = (text, hits) => {
   /** @type {[number, number][]} */
   const spans = hits.map((h) => [h.at, h.end]);
+  const folded = readings(text).map((r) => runWise(r, (s) => s.toLowerCase(), foldCase));
   for (const h of hits) {
-    const n = h.end - h.at;
-    const matched = foldCase(text.slice(h.at, h.end));
-    for (let i = 0; n > 0 && i + n <= text.length; i++) if (i !== h.at && foldCase(text.slice(i, i + n)) === matched) spans.push([i, i + n]);
+    const piece = text.slice(h.at, h.end);
+    for (const needle of new Set([foldCase(piece), foldCase(textView(piece)?.text ?? piece)])) {
+      for (const r of folded) {
+        for (let i = needle ? r.text.indexOf(needle) : -1; i !== -1; i = r.text.indexOf(needle, i + 1)) {
+          spans.push([/** @type {number[]} */ (r.from)[i], /** @type {number[]} */ (r.to)[i + needle.length - 1]]);
+        }
+      }
+    }
   }
   /** @type {[number, number][]} */
   const merged = [];

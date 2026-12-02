@@ -9,7 +9,7 @@ import { git } from "../plugin/core/git.mjs";
 import { loadConfig } from "../plugin/core/config.mjs";
 import { LOOSENING_LINE, gateKeyKind, loosenedKeys } from "../plugin/checks/loosening.mjs";
 import { installHook } from "../plugin/setup/hook.mjs";
-import { addressHits, closedSource, conversationHits, digest, foldCase, homeHits, lineHits, literalEntry, literalHits, newLines, parseLiterals, privateErrors, privateShown, sourceHits, textRules } from "../plugin/checks/private-text.mjs";
+import { addressHits, closedSource, conversationHits, digest, foldCase, homeHits, lineHits, literalEntry, literalHits, newLines, parseLiterals, privateErrors, privateFields, privateShown, sourceHits, textRules } from "../plugin/checks/private-text.mjs";
 
 // Every fixture that a rule refuses is built from parts at run time, as test/hygiene.test.mjs builds its own: this
 // file holds no word, path, address or shape the gate refuses, so a commit that changes it passes the gate.
@@ -116,6 +116,164 @@ test("private text: a listed word with a join of its own is found inside an iden
   for (const s of [`zor${"kel4"}Config`, `use${"Quan"}Hook${"Tiller"}`, `use${capital.toLowerCase()}Hook`, `${digit}3Config`, "quanTill" + "erX"]) assert.deepEqual(literalHits(s, both), [], s);
   const at = literalHits(`get${"Z" + digit.slice(1)}Path`, both)[0];
   assert.deepEqual([at.at, at.end], [3, 3 + digit.length]);
+});
+
+/** Fullwidth letters for ASCII ones. @param {string} s */
+const fullwidth = (s) => [...s].map((c) => String.fromCodePoint(/** @type {number} */ (c.codePointAt(0)) + 0xfee0)).join("");
+/** Mathematical bold letters for ASCII ones. @param {string} s */
+const bold = (s) => [...s].map((c) => String.fromCodePoint(/[A-Z]/.test(c) ? 0x1d400 + c.charCodeAt(0) - 65 : 0x1d41a + c.charCodeAt(0) - 97)).join("");
+/** The places of a word's hits. @param {string} s @param {import("../plugin/checks/private-text.mjs").Literals} l */
+const spans = (s, l) => literalHits(s, l).map((h) => [h.at, h.end]);
+
+test("private text: a listed word in a compatibility or invisible spelling is found where it is written; an old digest still matches", () => {
+  // Audit 73 (r0-07): fullwidth, styled, ligature, zero-width, soft hyphen and other default-ignorable spellings.
+  const zw = (/** @type {string} */ sep) => `${NAME.slice(0, 3)}${sep}${NAME.slice(3)}`;
+  for (const w of [fullwidth(NAME), bold(NAME), zw("\u200b"), zw("\u00ad"), zw("\u200d"), zw("\u2060"), zw("\ufeff"), zw("\u034f"), `${NAME.slice(0, 4)}\ufe0f${NAME.slice(4)}`, fullwidth(NAME.toUpperCase())]) {
+    assert.deepEqual(spans(`see ${w} here`, list), [[4, 4 + w.length]], JSON.stringify(w));
+  }
+  // A ligature: a made-up word holding `fi`, listed plainly and written with U+FB01.
+  const lig = "Quel" + "firn";
+  assert.deepEqual(spans(`a Quel\ufb01rn.md`, parseLiterals(literalEntry(lig, true) ?? "")), [[2, 9]]);
+  // A word added in a compatibility spelling is hashed in the normal form; the plain word is it.
+  assert.equal(literalEntry(fullwidth(NAME), true), literalEntry(NAME, true));
+  assert.equal(literalEntry(`Quel\ufb01rn`, false), literalEntry(lig, false));
+  assert.equal(literalEntry(zw("\u00ad"), true), literalEntry(NAME, true));
+  // A digest made before the normal form (NFC, the ligature kept) still matches the text as written.
+  const before = parseLiterals(`exact 7 ${digest("Quel\ufb01rn")}\n`);
+  assert.deepEqual(spans("x Quel\ufb01rn y", before), [[2, 9]]);
+  // Still other words: a confusable letter (Cyrillic \u0430) and a word that only looks split.
+  for (const s of [NAME.replace("o", "\u043e"), `${NAME.slice(0, 3)} ${NAME.slice(3)}`, `${NAME.slice(0, 3)}\u2009${NAME.slice(3)}`]) assert.deepEqual(literalHits(s, list), [], JSON.stringify(s));
+  // A no-break space is a space: the word beside it is read whole.
+  assert.deepEqual(spans(`a\u00a0${NAME}\u00a0b`, list), [[2, 2 + NAME.length]]);
+});
+
+test("private text: a listed word, home path, address or shape written with a string's escapes is read decoded, at the escapes' place", () => {
+  // Audit 73 (r0-08): one escape set, core/encoding.mjs's, read by every rule.
+  const tail = NAME.slice(1);
+  const cases = /** @type {[string, number, number][]} */ ([
+    [`a \\x56${tail}`, 2, 6 + tail.length],
+    [`a \\u0056${tail}`, 2, 8 + tail.length],
+    [`a \\u{56}${tail}`, 2, 8 + tail.length],
+    [`a \\126${tail}`, 2, 6 + tail.length],
+    [`a\\b${NAME}`, 3, 3 + NAME.length],
+    [`a\\v${NAME}`, 3, 3 + NAME.length],
+    // In lower case no identifier join reads it: only the decoded view does.
+    [`a\\b${NAME.toLowerCase()}`, 3, 3 + NAME.length],
+    [`a\\f${NAME.toLowerCase()}`, 3, 3 + NAME.length],
+    [`a\\v${NAME.toLowerCase()}`, 3, 3 + NAME.length],
+    [`"a\\\\n${NAME}"`, 5, 5 + NAME.length],
+    [`"a\\n${NAME}"`, 4, 4 + NAME.length],
+    [`x \\u0056\\u0065${tail.slice(1)}`, 2, 14 + tail.length - 1],
+  ]);
+  for (const [s, at, end] of cases) assert.deepEqual(spans(s, list), [[at, end]], s);
+  // An escape that names no character, or a letter no escape has, reads as written.
+  for (const s of [`a\\q${NAME.toLowerCase()}s`, `a\\u{110000}x`, `\\x5${tail}`]) assert.deepEqual(literalHits(s, list), [], s);
+  // A home path and an address spelled with escapes; a Windows path whose name opens with an escape's letter still reads.
+  const slash = "\\u002" + "F";
+  assert.deepEqual(homeHits(`cd ${slash}Users${slash}someone`).map((h) => [h.at, h.end]), [[3, 3 + 24]]);
+  assert.equal(homeHits("C:" + "\\" + "Users" + "\\" + "nora").length, 1);
+  assert.equal(addressHits(`ask carol\\u0040mail${"host"}.co${"m"}`, []).length, 1);
+  assert.deepEqual(addressHits("a\\x40b", []), [], "no domain");
+  // A run of backslashes before an escape is that escape, whole: no backslash is left before the address's start.
+  assert.equal(addressHits(`ask \\\\x41carol@mail${"host"}.co${"m"}`, []).length, 1);
+  // Review c74-t1-code-r1-02: after a backslash, an address is read whole: from the escape's letter, let through when
+  // either spelling is allowed.
+  const bob = "bob@" + "mailhost.co" + "m";
+  assert.deepEqual(addressHits(`x\\${bob}`, [bob]), [], "the written spelling allowed");
+  assert.deepEqual(addressHits(`x\\${bob}`, []).map((h) => [h.at, h.end]), [[2, 2 + bob.length]], "the cut keeps no letter of it");
+  assert.deepEqual(addressHits(`"a\\n${bob}"`, [bob]), [], "the decoded spelling allowed");
+  assert.deepEqual(addressHits(`"a\\n${bob}"`, []).map((h) => [h.at, h.end]), [[3, 4 + bob.length]]);
+  assert.deepEqual(addressHits(`x \\u0062ob@mail${"host"}.co${"m"}`, [bob]), [], "an escape that is the letter itself");
+  // The written spelling no address (an escape inside it too): the decoded one is read, and refused.
+  assert.equal(addressHits(`"a\\nb\\x6fb@mail${"host"}.co${"m"}"`, []).length, 1);
+  // A view (a fullwidth letter) with no escape before the address: the address alone, once.
+  assert.deepEqual(addressHits(`\uff41 ${bob}`, []).map((h) => [h.at, h.end]), [[2, 2 + bob.length]]);
+  // An invisible character between the escape and the address parts them: the address starts at its own letter.
+  assert.deepEqual(addressHits(`"a\\n\u200b${bob}"`, []).map((h) => [h.at, h.end]), [[5, 5 + bob.length]]);
+  // A speaker's label and a retold act after an escaped line break are at a line's start.
+  assert.deepEqual(rulesOf(`"note": "done\\n${"User"}: please do it"`), ["conversation.speaker"]);
+  assert.deepEqual(rulesOf(`"note": "done\\n${U} asked for it"`), ["conversation.act"]);
+  const at = conversationHits(`"x\\n${"User"}: go"`)[0];
+  assert.deepEqual([at.at, at.end], [4, 11]);
+  assert.deepEqual(rulesOf(`"done\\nsee ${U} asked"`), [], "not a clause's start in the view either");
+  // Review c74-t1-code-r1-01: a parsed value holds real line breaks, with or without a view.
+  const shapes = { literals: null, home: false, addresses: null, conversation: true };
+  for (const [v, shape] of [[`ok\n${"User"}: hello`, "speaker"], [`ok\n${U} asked for it`, "act"], [`ok\u00e9\n${"User"}: hello`, "speaker"], [`ok\u00e9\n${U} asked for it`, "act"], [`ok\r\n${U} asked for it`, "act"]]) {
+    assert.deepEqual(privateFields({ a: v }, shapes).map((f) => f.hits.map((h) => h.shape)), [[shape]], JSON.stringify(v));
+  }
+  const real = conversationHits(`ok\n${"User"}: go`)[0];
+  assert.deepEqual([real.at, real.end], [3, 10]);
+  assert.deepEqual(conversationHits(`ok\nsee ${U} asked`), [], "a line's start only");
+});
+
+test("private text: a long run of spaces or marks costs its length, not its square", () => {
+  // Audit 73 (r0-05, r0-06): the clause's start and the trailing marks were read again at every position.
+  const n = 200000;
+  const start = performance.now();
+  assert.deepEqual(rulesOf(`${" ".repeat(n)}${U} asked`), ["conversation.act"]);
+  assert.deepEqual(rulesOf(`:${" ".repeat(n)}${U} asked`), ["conversation.act"]);
+  assert.deepEqual(rulesOf(`${"- ".repeat(n / 2)}${U} asked`), [], "a list marker opens a clause once, at the line's start");
+  assert.deepEqual(rulesOf(`- ${" ".repeat(n)}${U} asked`), ["conversation.act"]);
+  assert.deepEqual(spans(`a${".".repeat(n)}${NAME}`, list), [[n + 1, n + 1 + NAME.length]]);
+  assert.deepEqual(literalHits(`${NAME}${"-".repeat(n)}x`, list).length, 1);
+  assert.deepEqual(literalHits(`a${"\\".repeat(n)}q`, list), []);
+  // The trailing marks are off the whole word, a listed word with a mark inside it too.
+  const marked = parseLiterals(literalEntry("quil" + "-varn", true) ?? "");
+  for (const s of ["see quil" + "-varn--", "quil" + "-varn._-.", "quil" + "-varn_"]) assert.equal(literalHits(s, marked).length, 1, s);
+  // Before: about 50 s for these on the machine that measured it; now well under one.
+  assert.ok(performance.now() - start < 10000, `${(performance.now() - start).toFixed(0)} ms`);
+  // The clause's other starts, as the lookbehind read them.
+  for (const s of [`ok. ${U} asked`, `"${U} asked"`, `(${U} asked)`, `x \u2014 ${U} asked`, `x \u2013 ${U} asked`, `> ${U} asked`]) assert.deepEqual(rulesOf(s), ["conversation.act"], s);
+  for (const s of [`x ${U} asked`, `x \u2014${U} asked`, `x  \u2014 ${U} asked`.replace("  \u2014", "\u2014"), `a-${U} asked`]) assert.deepEqual(rulesOf(s), [], s);
+});
+
+test("private text: a listed word with a letter outside ASCII is found with a Turkish suffix written without its apostrophe", () => {
+  // Audit 73 (r0-11): the ASCII runs read an ASCII word with such a suffix; this is the other half.
+  const tr = "\u015e" + "emvar";
+  const l = parseLiterals(literalEntry(tr, true) ?? "");
+  for (const s of [`${tr}\u0131n`, `${tr}lardan`, `${tr.toUpperCase()}DA`, `${tr}e`, `${tr}deki`, `S\u0327emvar\u0131n`, `x/${tr}ler.md`]) assert.equal(literalHits(s, l).length, 1, s);
+  for (const s of [`${tr}xyz`, `${tr}ab`, `${tr.slice(0, 2)}`]) assert.deepEqual(literalHits(s, l), [], s);
+  // Review c74-t1-code-r1-03: suffixes stack (plural, possessive, case, -ki), taken off one after another.
+  const sm = "\u015e" + "ermet";
+  const ls = parseLiterals(literalEntry(sm, true) ?? "");
+  for (const x of ["lerine", "lerinde", "lerinden", "lerdeki", "indeki", "inki", "tekiler", "\u00e7e", "imiz"]) assert.equal(literalHits(`${sm}${x}`, ls).length, 1, x);
+  for (const x of ["lerxine", "q", "ler" + "xyz"]) assert.deepEqual(literalHits(`${sm}${x}`, ls), [], x);
+  // Two letters at least stay: a two-letter word with a suffix of its own is not read less it.
+  const short = parseLiterals(literalEntry("\u00e7a", true) ?? "");
+  assert.equal(literalHits("\u00e7ada", short).length, 1);
+  assert.deepEqual(literalHits("\u00e7a", parseLiterals(literalEntry("\u00e7", true) ?? "")), []);
+  // An ASCII word with an ASCII suffix stays a longer word (a limit); with a suffix outside ASCII it is found.
+  assert.deepEqual(literalHits(`${NAME}in`, list), []);
+  assert.equal(literalHits(`${NAME}\u0131n`, list).length, 1);
+});
+
+test("private text: a listed word made of more than six identifier pieces is found at its listed length; a digest with no length is not", () => {
+  const word = "q1w2" + "e3r4";
+  const sized = parseLiterals(literalEntry(word, true) ?? "");
+  assert.deepEqual(spans(`get${"Q" + word.slice(1)}Path`, sized), [[3, 11]]);
+  assert.deepEqual(spans(`x_my${"Q" + word.slice(1)}Config2`, sized), [[4, 12]]);
+  // Beside a digest with no length, the sized entry's length still reads long runs.
+  const mixed = parseLiterals(`${literalEntry(word, true)}\nfolded ${digest("other")}\n`);
+  assert.equal(mixed.lengths, undefined);
+  assert.equal(literalHits(`get${"Q" + word.slice(1)}Path`, mixed).length, 1);
+  // A limit: a digest with no length is read in runs of six pieces at most.
+  assert.deepEqual(literalHits(`get${"Q" + word.slice(1)}Path`, parseLiterals(`folded ${digest(word)}\n`)), []);
+  assert.equal(literalHits(word, parseLiterals(`folded ${digest(word)}\n`)).length, 1, "whole, it is read");
+  // Two listed words that start at one place, one a run of the other's pieces: both are hits.
+  const two = parseLiterals(["zor" + "kel", "zor" + "kel42"].map((w) => literalEntry(w, true)).join("\n"));
+  assert.deepEqual(spans(`${"zor" + "kel42"}Config`, two), [[0, 6], [0, 8]]);
+});
+
+test("private text: a name shown in a refusal keeps no place of the word in another normal form", () => {
+  // Review c73-t4-code-r2-01: the cut compared windows of the hit's raw length.
+  const tr = "\u015e" + "emvar";
+  const rules = { literals: parseLiterals([literalEntry(tr, true), literalEntry(NAME, true)].join("\n")), home: false, addresses: null, conversation: false };
+  const plain = (/** @type {string} */ s) => foldCase(s.normalize("NFKC"));
+  for (const p of [`a/${tr}s/S\u0327emvar.md`, `a/S\u0327emvars/${tr}.md`, `a/${NAME}s/${fullwidth(NAME)}.md`, `a/${fullwidth(NAME)}x/${NAME}.md`, `a/${NAME.slice(0, 3)}\u200b${NAME.slice(3)}x/${NAME}.md`]) {
+    const shownName = privateShown(p, rules);
+    for (const w of [tr, NAME]) assert.ok(!plain(shownName).replace(/\u200b/g, "").includes(plain(w)), `${JSON.stringify(p)}: ${JSON.stringify(shownName)}`);
+  }
+  assert.equal(privateShown(`a/${tr}s/S\u0327emvar.md`, rules), "a/\u2026s/\u2026.md");
 });
 
 test("private text: a home path in its usual forms; other absolute paths and a tilde are not one", () => {
@@ -278,7 +436,7 @@ test("private text: a refusal names each place and rule with a length and never 
   assert.match(e, /the commit message, line 3 \(the user and a date outside/);
   assert.match(e, /\.ennyn\/graph\.json:9 \(a graph source that names the user/);
   assert.deepEqual(privateErrors({ rules: ALL, lang: "en", lines: new Map([["a", [{ line: 1, text: "clean" }]]]), names: ["a"], message: "feat: x" }), []);
-  // Past five places, the rest is counted.
+  // Past ten places, the rest is counted.
   const many = new Map([["m.txt", Array.from({ length: 13 }, (_, i) => ({ line: i + 1, text: HOME }))]]);
   const capped = privateErrors({ rules: ALL, lang: "en", lines: many });
   assert.equal(capped.length, 12);

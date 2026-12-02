@@ -4,7 +4,7 @@
  *
  * High confidence only: each kind is a prefix its issuer documents, with the length and characters the issuer
  * states where it states them, and a boundary on each side, so a hash, a UUID or a base64 blob is no token. A
- * letter before the prefix is a boundary when it ends an escape (`\n`, `\x3d`, `\u003d`; `%3D` is read through
+ * letter before the prefix is a boundary when it ends an escape (`\n`, `\x3d`, `\u003d`, `\u{3d}`; `%3D` is read through
  * the decoded view): a token is often written right after one. Two structural rules let through what no random source writes: a body of
  * fewer than 8 distinct characters (or a third of its length) and one whose letters mostly run in order
  * (`xxxx`, `abcd…`). AWS's documented examples end in "EXAMPLE" (a real key id does once in 36^7). Out, with
@@ -21,13 +21,13 @@
  */
 
 import { matchAny } from "../core/glob.mjs";
-import { decodeWide, wideEncoding } from "../core/encoding.mjs";
+import { decodeWide, escapeEnds, wideEncoding } from "../core/encoding.mjs";
 
 /** @typedef {import("../core/git.mjs").AddedLine} AddedLine */
 /** @typedef {{ path: string, line: number, kind: string, shown: string, value: string, from?: string }} SecretHit */
 
-/** The letters that end an escape: a token right after one is at a boundary. */
-const ESCAPED = String.raw`(?<=\\[nrtbfv])|(?<=\\[0-7]{1,3})|(?<=\\x[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4})`;
+/** The letters that end an escape (core/encoding.mjs, the one set private text decodes): a token right after one is at a boundary. */
+const ESCAPED = escapeEnds;
 /** @param {string} cls the characters a token's alphabet has, none of which may stand before it @param {string} body */
 const token = (cls, body) => new RegExp(String.raw`(?:(?<![${cls}])|${ESCAPED})` + body, "g");
 

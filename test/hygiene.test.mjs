@@ -41,6 +41,7 @@ export function namesOf(root) {
     exact: new Set([...CONTROLS.exact, ...own.exact]),
     folded: new Set([...CONTROLS.folded, ...own.folded]),
     ...(own.lengths && CONTROLS.lengths ? { lengths: new Set([...CONTROLS.lengths, ...own.lengths]) } : {}),
+    sized: new Set([...(CONTROLS.sized ?? []), ...(own.sized ?? [])]),
   };
   return { list, missing: own.exact.size + own.folded.size ? null : `the private word list (${where}) holds no word: no project name was checked; ${how}` };
 }
