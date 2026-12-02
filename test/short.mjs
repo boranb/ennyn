@@ -37,6 +37,7 @@ import * as nodeModule from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { unsettled } from "../plugin/checks/test-runs.mjs";
 import { readIfThere } from "../plugin/core/files.mjs";
 import { git, gitMaybe } from "../plugin/core/git.mjs";
 import { matchAny } from "../plugin/core/glob.mjs";
@@ -289,10 +290,17 @@ export function decide(root, env = process.env) {
 /**
  * Records the read list: the short suite's files run once with test/reads.mjs preloaded, from a folder outside the
  * tree, in every node process they start (NODE_OPTIONS, and a `node` first on PATH for a child that drops it). A run
- * that fails, or a file with no record, writes nothing.
+ * that fails, or a file with no record, writes nothing; on a tree with an operation in progress or a path unmerged
+ * (unsettled) nothing runs.
  * @param {string} root @returns {Promise<number>}
  */
 export async function record(root) {
+  // A tree half through a rebase, merge or other operation records reads no landed tree has (checks/test-runs.mjs).
+  const halfway = unsettled(root);
+  if (halfway) {
+    console.error(`--record runs on a settled tree: ${halfway.why}; ${READS} is not written`);
+    return 1;
+  }
   if (typeof registerHooks !== "function") {
     console.error(`--record needs module.registerHooks (Node 22.15 or later); this is node ${process.version}`);
     return 2;

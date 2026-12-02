@@ -77,6 +77,7 @@
   "push.modeRecorded": "push.mode after-closing ve kayıt, HEAD'in {head} ağacında push'un istediğini tutuyor (kayıt da bir sözdür: buradaki her süreç yazabilir), commit'lenmemiş bir şey yok: {branch} dalını kendi çağrısında yalın git push ile gönder ve push'u raporda adlandır.",
   "push.testedRed": "--tested geçmez: kayıt HEAD'in {tree} ağacında {end} tarihli kırmızı bir {kind} koşusu tutuyor, çıkış {exit}.",
   "test.noCommand": "{key} bir komut adlandırmıyor: ayarda projenin komutuna ayarla, sonra yeniden koş.",
+  "test.unsettled": "Koşulmadı: {why}. Önce bitir ya da iptal et (git status nasıl olduğunu söyler), sonra yeniden koş; hiçbir şey kaydedilmedi.",
   "test.unrecorded": "Bu koşu kaydedilmedi: {why}.",
   "test.skipped": "{tree} ağacının yeşil bir {kind} koşusu {end} tarihinde kayıtlı: yeniden koşulmadı (--again koşar); atlama kaydedildi.",
   "test.unfinished": "Test komutu bitmedi ({why}); hiçbir şey kaydedilmedi.",

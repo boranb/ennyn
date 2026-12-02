@@ -77,6 +77,7 @@
   "push.modeRecorded": "push.mode is after-closing and the record holds what the push needs on HEAD's tree {head} (a record is a word too: any process here can write it), with nothing uncommitted: push {branch} with a bare git push, in a call of its own, and name the push in the report.",
   "push.testedRed": "--tested does not stand: the record holds a red {kind} run on HEAD's tree {tree}, at {end}, exit {exit}.",
   "test.noCommand": "{key} names no command: set it in the config to the project's command, then run again.",
+  "test.unsettled": "Not run: {why}. Finish or abort it (git status says how), then run again; nothing is recorded.",
   "test.unrecorded": "This run is not recorded: {why}.",
   "test.skipped": "A green {kind} run of tree {tree} is recorded at {end}: not run again (--again runs it); the skip is recorded.",
   "test.unfinished": "The test command did not finish ({why}); nothing is recorded.",

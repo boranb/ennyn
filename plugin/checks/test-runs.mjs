@@ -7,14 +7,16 @@
  * common git dir, so the main checkout reads what a run in a linked worktree wrote. The tree is HEAD's, and a run is
  * written only when the work tree was clean (no change, staged or not, no untracked file) before it and still is,
  * on the same HEAD, after it: `git write-tree` and HEAD's tree both miss an unstaged edit and an untracked file, so a
- * run on a dirty tree would read as a run on HEAD (measured on git 2.56.0 (not by a test: no record), `test/cli.test.mjs` "cli: test records a run by HEAD's tree"). An ignored file is in no tree hash.
+ * run on a dirty tree would read as a run on HEAD (measured on git 2.56.0 (not by a test: no record), `test/cli.test.mjs` "cli: test records a run by HEAD's tree"). An ignored file is in no tree hash. A tree with
+ * a rebase, merge or other operation in progress, or a path unmerged, is never recorded, and one with a path unmerged or
+ * an operation stopped with changes is not run at all (unsettled).
  *
  * A green run already on the tree is not run again: the line that says so (`skipOf`) is a record too. The record is
  * a fact push-check reads, never an approval: any process that can write the git dir can write a line, so it is the
  * caller's word, as `push-check --tested` is, and no line turns push.mode ask into a push.
  */
 
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { appendBounded, readRegular } from "../core/files.mjs";
 import { commonDir, git, gitMaybe, gitRun, resolveStateDir, stateRoot } from "../core/git.mjs";
@@ -38,13 +40,70 @@ export function runsPath(cwd, stateDir) {
 }
 
 /**
- * HEAD and its tree when the work tree holds nothing HEAD does not (untracked files included), else why not.
+ * The files git leaves in a work tree's own git dir while an operation is in progress, as `git status` reads them
+ * (git 2.34.1 and 2.56.0, `test/cli.test.mjs` "cli: test runs nothing on a path unmerged":
+ * `rebase-apply/applying` tells an am session from a rebase by the apply backend, `sequencer` alone stays when a
+ * cherry-pick or revert of several commits stopped and its conflict was committed). AUTO_MERGE and
+ * REBASE_HEAD stay after an operation ended and are not read.
+ */
+const IN_PROGRESS = ["rebase-merge", "rebase-apply", "rebase-apply/applying", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "sequencer", "BISECT_START", "BISECT_LOG"];
+
+/**
+ * Why the work tree is not settled, or null: a rebase, an am session, a merge, a cherry-pick, a revert or a bisect in
+ * progress, or a path the index holds unmerged (a stash pop's conflict leaves one with no operation). Read in the
+ * work tree's own git dir (`git rev-parse --git-path`: a linked worktree's, never the main checkout's); with no
+ * repository there is no state, and null. A state file that lstat refuses (EACCES) is named as one that could not be
+ * read, never read as absent. No run there is recorded (cleanTree). `stops`: a run there would test a tree half
+ * made, so `ennyn test` runs nothing: a path unmerged, or a rebase, am, merge, cherry-pick or revert with changes
+ * `git status` lists. A bisect, or one of those stopped on a tree equal to HEAD (a rebase at `edit`, `break` or an
+ * `exec` line, a sequencer after a committed conflict, an am whose patch did not apply), runs: `git bisect run` and
+ * `git rebase -x` read the test's own exit status there (`test/cli.test.mjs` "cli: git bisect run and git rebase -x").
+ * @param {string} cwd
+ * @returns {{ why: string, stops: boolean } | null}
+ */
+export function unsettled(cwd) {
+  if (commonDir(cwd) === null) return null;
+  const paths = git(["rev-parse", ...IN_PROGRESS.flatMap((n) => ["--git-path", n])], { cwd }).split("\n");
+  if (paths.length !== IN_PROGRESS.length) throw new Error(`git rev-parse --git-path named ${paths.length} paths for ${IN_PROGRESS.length}`);
+  const why = [];
+  /** @type {Record<string, boolean>} */
+  const has = {};
+  for (const [i, name] of IN_PROGRESS.entries()) {
+    try {
+      lstatSync(resolve(cwd, paths[i]));
+      has[name] = true;
+    } catch (e) {
+      const code = /** @type {NodeJS.ErrnoException} */ (e).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") why.push(`${name} in the git dir could not be read (${code})`);
+    }
+  }
+  if (has["rebase-merge"] || (has["rebase-apply"] && !has["rebase-apply/applying"])) why.push("a rebase is in progress");
+  if (has["rebase-apply/applying"]) why.push("an am session is in progress");
+  if (has.MERGE_HEAD) why.push("a merge is in progress");
+  if (has.CHERRY_PICK_HEAD) why.push("a cherry-pick is in progress");
+  if (has.REVERT_HEAD) why.push("a revert is in progress");
+  if (has.sequencer && !has.CHERRY_PICK_HEAD && !has.REVERT_HEAD) why.push("a cherry-pick or revert of several commits is in progress");
+  if (has.BISECT_START || has.BISECT_LOG) why.push("a bisect is in progress");
+  // One line a stage: a path is counted once.
+  const unmerged = new Set(git(["ls-files", "-u", "-z"], { cwd, walk: true }).split("\0").filter(Boolean).map((e) => e.slice(e.indexOf("\t") + 1))).size;
+  if (unmerged) why.push(`${unmerged} ${unmerged === 1 ? "path is" : "paths are"} unmerged`);
+  if (!why.length) return null;
+  const operation = has["rebase-merge"] || has["rebase-apply"] || has.MERGE_HEAD || has.CHERRY_PICK_HEAD || has.REVERT_HEAD || has.sequencer;
+  const changed = Boolean(operation) && git(["status", "--porcelain=v1", "-z", "--untracked-files=no"], { cwd, walk: true }) !== "";
+  return { why: why.join("; "), stops: unmerged > 0 || changed };
+}
+
+/**
+ * HEAD and its tree when the work tree holds nothing HEAD does not (untracked files included) and is settled
+ * (unsettled), else why not.
  * @param {string} cwd
  * @returns {{ head: string, tree: string } | { dirty: string }}
  */
 export function cleanTree(cwd) {
   const head = gitMaybe(["rev-parse", "--verify", "-q", "HEAD^{commit}"], { cwd, absent: [1] });
   if (!head) return { dirty: "no commit yet" };
+  const halfway = unsettled(cwd);
+  if (halfway) return { dirty: halfway.why };
   // --ignore-submodules=none: a submodule whose content or commit differs reads clean under `.gitmodules`
   // `ignore = all|dirty` or `diff.ignoreSubmodules`, and the run tested it.
   if (git(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=none"], { cwd, walk: true }) !== "") return { dirty: "the work tree holds changes or untracked files" };

@@ -1044,6 +1044,199 @@ test("cli: test runs but records nothing on a sparse checkout, a skip-worktree o
   assert.match(run(noop.dir, "doctor").stdout, /✗ whole test: npm test \|\| true exits 0 whatever runs/);
 });
 
+test("cli: test runs nothing on a path unmerged or an operation stopped with changes, and runs unrecorded on a bisect or a stop on HEAD's tree, in the main checkout or a linked worktree", async () => {
+  const { readRuns } = await import("../plugin/checks/test-runs.mjs");
+  const { loadConfig } = await import("../plugin/core/config.mjs");
+  // Each state's files measured in a lab on git 2.34.1 and 2.56.0 (not by a test: cycle 76); this test runs on the
+  // machine's git, the Linux floor image's among them.
+  const p = recorded();
+  const ID = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+  /** git where a stop is the point: its status, never a throw. @param {string} cwd @param {string[]} args @param {NodeJS.ProcessEnv} [env] */
+  const stop = (cwd, args, env = {}) => spawnSync("git", [...ID, ...args], { cwd, encoding: "utf8", env: { ...process.env, GIT_EDITOR: "true", ...env } }).status;
+  const g = (/** @type {string[]} */ args, cwd = p.dir) => git([...ID, ...args], { cwd });
+  g(["checkout", "-q", "-b", "side"]);
+  p.commit({ "f.txt": "side\n" }, "side");
+  p.commit({ "g.txt": "side\n" }, "side two");
+  g(["checkout", "-q", "-b", "extra", "main"]);
+  p.commit({ "h.txt": "extra\n" }, "extra");
+  g(["checkout", "-q", "main"]);
+  p.commit({ "f.txt": "main\n" }, "main");
+  p.commit({ "f.txt": "main two\n" }, "main two");
+  const patch = join(mkdtempSync(join(tmpdir(), "pl-cli-am-")), "side.patch");
+  writeFileSync(patch, g(["format-patch", "-1", "--stdout", "side~1"]));
+  const runs = () => readRuns(p.dir, loadConfig({ cwd: p.dir, env: {} })).runs.length;
+  /** @param {string} cwd @param {string} why */
+  const refused = (cwd, why) => {
+    for (const kind of ["fast", "whole"]) {
+      const r = p.go(cwd, ["test", kind]);
+      assert.equal(r.code, 75, `${why}: ${r.stdout}${r.stderr}`);
+      assert.ok(r.stderr.includes(`Not run: ${why}. Finish or abort it (git status says how), then run again; nothing is recorded.\n`), `${why}: ${r.stderr}`);
+      assert.doesNotMatch(r.stdout, /recorded/i, why);
+    }
+    assert.equal(p.ran(), ran, `${why}: nothing ran`);
+    assert.equal(runs(), 0, `${why}: nothing recorded`);
+  };
+  /** A state whose tree is HEAD's: the command runs and its exit is its own, and no run is recorded. @param {string} cwd @param {string} why */
+  const unrecorded = (cwd, why) => {
+    for (const [kind, exit] of [["fast", "0"], ["whole", "3"]]) {
+      const r = p.go(cwd, ["test", kind], exit);
+      assert.equal(r.code, Number(exit), `${why}: ${r.stdout}${r.stderr}`);
+      assert.ok(r.stdout.includes(`This run is not recorded: ${why}.\n`), `${why}: ${r.stdout}`);
+      assert.doesNotMatch(r.stderr, /Not run/, why);
+    }
+    ran = `${ran} fast whole`.trim();
+    assert.equal(p.ran(), ran, `${why}: both ran`);
+    assert.equal(runs(), 0, `${why}: nothing recorded`);
+  };
+  let ran = "";
+  const head = g(["rev-parse", "HEAD"]);
+  /** @type {[string, boolean, () => unknown, () => unknown][]} each state, whether it stops the run, how it begins and how it ends */
+  const states = [
+    ["a rebase is in progress; 1 path is unmerged", true, () => stop(p.dir, ["rebase", "main", "side"]), () => (g(["rebase", "--abort"]), g(["checkout", "-q", "main"]))],
+    ["a rebase is in progress", false, () => stop(p.dir, ["rebase", "-i", "side~1", "side"], { GIT_SEQUENCE_EDITOR: "sed -i.bak 1s/^pick/edit/" }), () => (g(["rebase", "--abort"]), g(["checkout", "-q", "main"]))],
+    // The patch did not apply and git left the tree as HEAD's.
+    ["an am session is in progress", false, () => stop(p.dir, ["am", patch]), () => g(["am", "--abort"])],
+    // Clean, but the merge's changes are staged.
+    ["a merge is in progress", true, () => stop(p.dir, ["merge", "--no-commit", "--no-ff", "extra"]), () => g(["merge", "--abort"])],
+    ["a cherry-pick is in progress; 1 path is unmerged", true, () => stop(p.dir, ["cherry-pick", "side~1"]), () => g(["cherry-pick", "--abort"])],
+    // Several commits: the sequencer beside CHERRY_PICK_HEAD or REVERT_HEAD says nothing more.
+    ["a cherry-pick is in progress; 1 path is unmerged", true, () => stop(p.dir, ["cherry-pick", "side~1", "side"]), () => g(["cherry-pick", "--abort"])],
+    ["a revert is in progress; 1 path is unmerged", true, () => stop(p.dir, ["revert", "--no-edit", "HEAD~1", "HEAD"]), () => g(["revert", "--abort"])],
+    // The first pick's conflict committed by hand: only the sequencer is left, and git status lists nothing.
+    ["a cherry-pick or revert of several commits is in progress", false, () => (stop(p.dir, ["cherry-pick", "side~1", "side"]), writeFileSync(join(p.dir, "f.txt"), "both\n"), g(["add", "f.txt"]), g(["commit", "-q", "--no-edit"])), () => (g(["cherry-pick", "--quit"]), g(["reset", "-q", "--hard", head]))],
+    ["a revert is in progress", true, () => stop(p.dir, ["revert", "--no-commit", "HEAD"]), () => g(["revert", "--abort"])],
+    ["a bisect is in progress", false, () => stop(p.dir, ["bisect", "start"]), () => g(["bisect", "reset"])],
+  ];
+  for (const [why, stops, begin, end] of states) {
+    begin();
+    (stops ? refused : unrecorded)(p.dir, why);
+    end();
+    assert.equal(g(["status", "--porcelain"]), "", `${why}: ended`);
+    assert.equal(g(["rev-parse", "HEAD"]), head, `${why}: back on main`);
+  }
+  // A stash whose pop conflicts: a path unmerged with no operation in progress.
+  writeFileSync(join(p.dir, "f.txt"), "stashed\n");
+  g(["stash", "-q"]);
+  p.commit({ "f.txt": "moved on\n" }, "main again");
+  assert.notEqual(stop(p.dir, ["stash", "pop"]), 0, "the pop conflicts");
+  refused(p.dir, "1 path is unmerged");
+  g(["reset", "-q", "--hard"]);
+  g(["stash", "drop", "-q"]);
+  // Settled: it runs and records.
+  assert.equal(p.go(p.dir, ["test", "fast", "--again"]).code, 0);
+  ran = `${ran} fast`;
+  assert.equal(p.ran(), ran);
+  assert.equal(runs(), 1);
+  // A linked worktree's own git dir: its rebase stops it, and the main checkout beside it still runs.
+  const wt = join(mkdtempSync(join(tmpdir(), "pl-cli-wt-")), "wt");
+  g(["worktree", "add", "-q", "-b", "lw", wt, "side~2"]);
+  writeFileSync(join(wt, "f.txt"), "linked\n");
+  g(["add", "f.txt"], wt);
+  g(["commit", "-q", "-m", "linked"], wt);
+  assert.notEqual(stop(wt, ["rebase", "main"]), 0, "the linked rebase conflicts");
+  const r = p.go(wt, ["test", "fast"]);
+  assert.equal(r.code, 75, r.stdout + r.stderr);
+  assert.match(r.stderr, /Not run: a rebase is in progress; 1 path is unmerged\./);
+  assert.equal(p.go(p.dir, ["test", "whole"]).code, 0, "the main checkout is settled");
+  assert.equal(p.ran(), `${ran} whole`);
+  assert.equal(runs(), 2);
+  // A run that leaves an operation begun is not recorded: the tree after it is not settled.
+  const begins = project({ commands: { fastTest: "git bisect start" } });
+  begins.commit({ "a.txt": "1" }, "c1");
+  const left = run(begins.dir, "test", "fast");
+  assert.equal(left.code, 0, left.stdout + left.stderr);
+  assert.match(left.stdout, /This run is not recorded: a bisect is in progress\./);
+  // No repository: no state to read, and a run that is never recorded runs as before.
+  const bare = mkdtempSync(join(tmpdir(), "pl-cli-norepo-"));
+  mkdirSync(join(bare, ".ennyn"));
+  writeFileSync(join(bare, ".ennyn", "config.json"), JSON.stringify({ commands: { fastTest: `"${process.execPath}" -e "process.exit(4)" | cat`, wholeTest: `"${process.execPath}" -e "process.exit(5)" || true` } }));
+  const piped = run(bare, "test", "fast");
+  assert.equal(piped.code, 0, piped.stdout + piped.stderr);
+  assert.match(piped.stdout, /This run is not recorded: commands\.fastTest holds a pipe/);
+  const noop = run(bare, "test", "whole");
+  assert.equal(noop.code, 0, noop.stdout + noop.stderr);
+  assert.match(noop.stdout, /This run is not recorded: commands\.wholeTest exits 0 whatever runs/);
+});
+
+test("cli: git bisect run and git rebase -x read ennyn test's own exit status: bisect names the first bad commit, rebase stops at the first red commit", () => {
+  const p = project({ commands: { fastTest: `"${process.execPath}" check.mjs` } });
+  const ID = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+  const check = 'import { readFileSync } from "node:fs";\nprocess.exit(Number(readFileSync("v.txt", "utf8")) >= 4 ? 1 : 0);\n';
+  for (let i = 0; i < 6; i++) p.commit({ "v.txt": String(i), "check.mjs": check }, `c${i}`, i);
+  const at = (/** @type {string} */ subject) => git(["log", "--format=%H", "--grep", `^${subject}$`, "main"], { cwd: p.dir }).trim();
+  git(["bisect", "start", "main", "main~5"], { cwd: p.dir });
+  const bisect = spawnSync("git", [...ID, "bisect", "run", process.execPath, CLI, "test", "fast"], { cwd: p.dir, encoding: "utf8" });
+  assert.equal(bisect.status, 0, bisect.stdout + bisect.stderr);
+  // git 2.56.0 quotes the term ('bad'), older gits do not (not by a test: cycle 76).
+  assert.match(bisect.stdout, new RegExp(`^${at("c4")} is the first '?bad'? commit`, "m"));
+  assert.doesNotMatch(bisect.stdout + bisect.stderr, /Not run/);
+  git(["bisect", "reset"], { cwd: p.dir });
+  // Each exec line runs mid-rebase, on HEAD's tree: c1 to c3 pass, c4 fails and the rebase stops there.
+  const rebase = spawnSync("git", [...ID, "rebase", "-q", "--force-rebase", "-x", `"${process.execPath}" "${CLI}" test fast`, "main~5"], { cwd: p.dir, encoding: "utf8", env: { ...process.env, GIT_EDITOR: "true" } });
+  assert.notEqual(rebase.status, 0, rebase.stdout + rebase.stderr);
+  assert.doesNotMatch(rebase.stdout + rebase.stderr, /Not run/);
+  assert.equal(git(["log", "-1", "--format=%s"], { cwd: p.dir }).trim(), "c4");
+  assert.equal((rebase.stdout.match(/This run is not recorded: a rebase is in progress\./g) ?? []).length, 4, rebase.stdout);
+  git(["rebase", "--abort"], { cwd: p.dir });
+});
+
+test("cli: test's unsettled reads each state file by itself, a file where git keeps a folder included, and names one it cannot look at", async () => {
+  const { unsettled } = await import("../plugin/checks/test-runs.mjs");
+  const p = project({});
+  p.commit({ "a.txt": "1" }, "c1");
+  const dir = join(p.dir, ".git");
+  assert.equal(unsettled(p.dir), null);
+  /** @type {[string, "file" | "folder", string][]} */
+  const alone = [
+    ["rebase-merge", "folder", "a rebase is in progress"],
+    ["rebase-apply", "folder", "a rebase is in progress"],
+    // A file where git keeps a folder: nothing is below it, and that is no failure to look.
+    ["rebase-apply", "file", "a rebase is in progress"],
+    ["MERGE_HEAD", "file", "a merge is in progress"],
+    ["CHERRY_PICK_HEAD", "file", "a cherry-pick is in progress"],
+    ["REVERT_HEAD", "file", "a revert is in progress"],
+    ["sequencer", "folder", "a cherry-pick or revert of several commits is in progress"],
+    ["BISECT_START", "file", "a bisect is in progress"],
+    ["BISECT_LOG", "file", "a bisect is in progress"],
+  ];
+  for (const [name, kind, why] of alone) {
+    const at = join(dir, name);
+    if (kind === "folder") mkdirSync(at);
+    else writeFileSync(at, "");
+    assert.deepEqual(unsettled(p.dir), { why, stops: false }, `${name} as a ${kind}: the tree is HEAD's`);
+    // A change git status lists stops every operation but a bisect.
+    writeFileSync(join(p.dir, "a.txt"), "changed");
+    assert.deepEqual(unsettled(p.dir), { why, stops: !name.startsWith("BISECT") }, `${name} as a ${kind}, with a change`);
+    git(["checkout", "-q", "--", "a.txt"], { cwd: p.dir });
+    rmSync(at, { recursive: true });
+  }
+  mkdirSync(join(dir, "rebase-apply"));
+  writeFileSync(join(dir, "rebase-apply", "applying"), "");
+  assert.deepEqual(unsettled(p.dir), { why: "an am session is in progress", stops: false });
+  // The same state with a change git status lists stops the run; an untracked file does not.
+  writeFileSync(join(p.dir, "new.txt"), "x");
+  assert.equal(unsettled(p.dir)?.stops, false, "untracked");
+  writeFileSync(join(p.dir, "a.txt"), "changed");
+  assert.equal(unsettled(p.dir)?.stops, true, "changed");
+  git(["checkout", "-q", "--", "a.txt"], { cwd: p.dir });
+  // A bisect with a change still runs: it stops nothing of its own.
+  rmSync(join(dir, "rebase-apply"), { recursive: true });
+  writeFileSync(join(dir, "BISECT_START"), "");
+  writeFileSync(join(p.dir, "a.txt"), "changed");
+  assert.deepEqual(unsettled(p.dir), { why: "a bisect is in progress", stops: false });
+  git(["checkout", "-q", "--", "a.txt"], { cwd: p.dir });
+  rmSync(join(dir, "BISECT_START"));
+  mkdirSync(join(dir, "rebase-apply"));
+  writeFileSync(join(dir, "rebase-apply", "applying"), "");
+  // A folder that cannot be searched: what may lie below it is named, never read as absent (root searches it).
+  chmodSync(join(dir, "rebase-apply"), 0o000);
+  try {
+    assert.equal(unsettled(p.dir)?.why, process.getuid?.() === 0 ? "an am session is in progress" : "rebase-apply/applying in the git dir could not be read (EACCES); a rebase is in progress");
+  } finally {
+    chmodSync(join(dir, "rebase-apply"), 0o755);
+  }
+});
+
 test("cli: a red run of either kind on HEAD's tree stops --tested; a fast run counts only when its base is the push's upstream or before it", async () => {
   const p = recorded({ push: { mode: "after-closing", codeGlobs: ["**/*.mjs"] } });
   p.commit({ "src/y.mjs": "export {};\n" }, "c2");

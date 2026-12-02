@@ -24,7 +24,7 @@ import { ConfigPicked, ConfigUnread, LOOSENING_LINE, commitConfig, looseningErro
 import { pushVerdict, saidText } from "../checks/push-mode.mjs";
 import { addressFold, commitRule } from "../checks/commit-identity.mjs";
 import { API, apiBase, isAddress, isLogin, noreplyLogin, setupCommands, signersPath, signersText, signingKeys, writeSigners } from "../setup/clone-setup.mjs";
-import { cleanTree, lastRun, readRuns, recordRun, runBase, within } from "../checks/test-runs.mjs";
+import { cleanTree, lastRun, readRuns, recordRun, runBase, unsettled, within } from "../checks/test-runs.mjs";
 import { buildImpactTable, formatImpactTable } from "../impact/table.mjs";
 import { FILE_LIMIT, FLOOR, SHOWN, SiblingsError, featureText, findSiblings } from "../impact/siblings.mjs";
 import { REWORK_DAYS, reworkRate } from "../metrics/szz.mjs";
@@ -127,7 +127,8 @@ Commands:
                                                     each for --address (else the list's only address); exit 1 when it could not, the file unchanged
   test fast|whole [--again]                         run commands.fastTest or commands.wholeTest from the top and record its result by HEAD's tree when the
                                                     work tree is clean before and after; a green run already recorded on the tree is not run again
-                                                    (--again: run it); exit as the command does
+                                                    (--again: run it); exit as the command does; an unmerged path, or a rebase, am, merge,
+                                                    cherry-pick or revert stopped with changes: nothing runs, exit 75
   lock [--limit <minutes>] -- <command> [args...]   run a heavy job (a whole suite, a mutation run, a lab, a platform image) when its turn
                                                     comes in this machine's one queue (ENNYN_LOCK_DIR, else ~/.ennyn-lock), under a time
                                                     limit (default ${DEFAULT_LIMIT_MIN}, at most ${MAX_LIMIT_MIN}): at it the run's process group
@@ -2219,6 +2220,11 @@ const COMMANDS = {
     const command = cfg.commands[key];
     // No command: 78 (EX_CONFIG), apart from the 1 of a red run that most test commands give.
     if (typeof command !== "string") return (err(t("test.noCommand", { key: `commands.${key}` }, lang)), 78);
+    // A tree with a path unmerged, or a rebase, merge, cherry-pick, revert or am stopped with changes, is not run at
+    // all: 75 (EX_TEMPFAIL), it passes once the operation ends. A bisect or a stop on HEAD's tree runs, unrecorded
+    // (cleanTree), so git bisect run and rebase -x read the test's own status (checks/test-runs.mjs).
+    const halfway = unsettled(cwd);
+    if (halfway?.stops) return (err(t("test.unsettled", { why: halfway.why }, lang)), 75);
     // A command doctor fails as one that cannot fail, or a pipeline, whose status is its last program's, is run and
     // never recorded: its green would say nothing.
     const why = cannotFail(command) ? "test.noop" : pipes(command) ? "test.pipe" : null;

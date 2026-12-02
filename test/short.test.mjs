@@ -341,6 +341,7 @@ const file = (name) => `import { test } from "node:test";\ntest(${JSON.stringify
 function copy(tests) {
   const dir = repo({ "test/hermetic.mjs": "globalThis.HERMETIC = true;\n", [HOOK]: file("the slow file ran"), ...tests });
   cpSync(join(ROOT, "plugin", "core"), join(dir, "plugin", "core"), { recursive: true });
+  cpSync(join(ROOT, "plugin", "checks", "test-runs.mjs"), join(dir, "plugin", "checks", "test-runs.mjs"));
   copyFileSync(join(ROOT, "test", "short.mjs"), join(dir, "test", "short.mjs"));
   copyFileSync(join(ROOT, "test", "guards.mjs"), join(dir, "test", "guards.mjs"));
   copyFileSync(join(ROOT, "test", "run.mjs"), join(dir, "test", "run.mjs"));
@@ -948,4 +949,34 @@ test("short: --record writes what each short-suite file read, in the node childr
   assert.match(cut.stderr, /the recording run failed, exit 1; test\/reads\.json is not written\nnot every test ran: test\/d\.test\.mjs: /);
   assert.equal(readFileSync(join(dir, READS), "utf8"), "kept\n");
   writeFileSync(join(dir, READS), before);
+});
+
+test("short: --record on a tree with a merge or a bisect in progress, or a path unmerged, runs nothing and writes no read list", () => {
+  const dir = copy({ "test/a.test.mjs": file("the fast file ran"), "notes.txt": "start\n" });
+  const script = join(dir, "test", "short.mjs");
+  const id = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+  git(["checkout", "-q", "-b", "other"], { cwd: dir });
+  put(dir, { "notes.txt": "other\n" });
+  commit(dir, "other");
+  git(["checkout", "-q", "work"], { cwd: dir });
+  put(dir, { "notes.txt": "work\n" });
+  commit(dir, "work");
+  /** @param {RegExp} why */
+  const refused = (why) => {
+    const r = run(script, dir, ["--record"]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, new RegExp(`^--record runs on a settled tree: ${why.source}; test/reads\\.json is not written$`, "m"));
+    assert.doesNotMatch(r.stdout + r.stderr, /test concurrency/, "no run started");
+    assert.ok(!existsSync(join(dir, READS)));
+  };
+  assert.notEqual(spawnSync("git", [...id, "merge", "-q", "other"], { cwd: dir, encoding: "utf8" }).status, 0, "the merge conflicts");
+  refused(/a merge is in progress; 1 path is unmerged/);
+  git(["merge", "--abort"], { cwd: dir });
+  git(["bisect", "start", "work", "main"], { cwd: dir });
+  refused(/a bisect is in progress/);
+  git(["bisect", "reset"], { cwd: dir });
+  // Settled again: it runs (a Node with no registerHooks stops there, after the look).
+  copyFileSync(join(ROOT, "test", "reads.mjs"), join(dir, "test", "reads.mjs"));
+  const done = run(script, dir, ["--record"]);
+  assert.equal(done.status, typeof registerHooks === "function" ? 0 : 2, done.stdout + done.stderr);
 });
