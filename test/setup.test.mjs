@@ -3358,6 +3358,11 @@ const PUSH_SPELLINGS = [
   { id: "powershell-exact", rule: "PowerShell(git push)", said: true },
   { id: "bash-case-over-says", rule: "Bash(GIT PUSH)", said: true },
   { id: "tool-wide", rule: "Bash(*)", said: false },
+  // Feature audit, cycle 72 (mutation): the trimmed content is what is tool-wide; a `:*` prefix ends at a word; the
+  // bare command matches only when the content's one `*` ends it after a space.
+  { id: "tool-wide-spaced", rule: "Bash( * )", said: false },
+  { id: "colon-part-word", rule: "Bash(git pu:*)", said: false },
+  { id: "two-stars-after-space", rule: "Bash(git push **)", said: false },
   { id: "tool-name", rule: "Bash", said: false },
   { id: "another-command", rule: "Bash(git status *)", said: false },
   { id: "push-with-more", rule: "Bash(git push origin *)", said: false },
