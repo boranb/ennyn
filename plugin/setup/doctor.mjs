@@ -785,9 +785,12 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
     }
     // security.privateText.listExpected: the project keeps a list of private words; a clone with none checks no word.
     // Off, no line: the list is read only when the project says it expects one.
+    // A digest with no length is read in short runs only, and has every word hashed: adding the word again gives it one.
     if (config.security.privateText.listExpected) {
       try {
-        if (listMissing(config, readLiterals(cwd, config))) add("warn", "doctor.privateListMissing", { clone: [cwd], path: [listShown(config)] });
+        const literals = readLiterals(cwd, config);
+        if (listMissing(config, literals)) add("warn", "doctor.privateListMissing", { clone: [cwd], path: [listShown(config)] });
+        else if (literals?.unsized) add("warn", "doctor.privateListUnsized", { n: literals.unsized, path: [listShown(config)] });
         else add("ok", "doctor.privateListOk", {});
       } catch (e) {
         add("fail", "doctor.privateListUnread", { error: oneLine(e) });

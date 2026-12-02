@@ -14,12 +14,14 @@
  * (listMissing), never refused.
  * Words are matched as test/hygiene.test.mjs matches them (it imports literalHits): each word whole, in its parts
  * (`name.md`, `name-server`, `NAME_HOME`), in an identifier's pieces (`nameServer`, `name2`), in its ASCII runs and
- * less a Turkish suffix (`nameın`, `Şahinin`), exactly or in lower case.
+ * less a Turkish suffix (`nameın`, `Şahinin`, `Namein`), exactly or in lower case. The suffix reading's reach is one
+ * decision (stemsOf): a stem of fewer than four letters only less one suffix, an ASCII stem of five letters or more.
  *
  * Every rule reads two texts: the text as written and its view (textView), where string escapes are decoded (the one
  * set core/encoding.mjs gives secrets.mjs too: `"a\nname"`, `A`) and each run of characters outside ASCII is in
- * NFKC with the default-ignorable characters removed (a fullwidth, styled, ligature, zero-width or soft-hyphen
- * spelling reads as the plain word). A hit in either is a hit, named at the span of the text as written: a list hashed
+ * NFKC with the default-ignorable characters removed and Cyrillic and Greek look-alikes in a word with a Latin letter
+ * as the Latin letter (a fullwidth, styled, ligature, zero-width, soft-hyphen or look-alike spelling reads as the plain
+ * word). A hit in either is a hit, named at the span of the text as written: a list hashed
  * before the view (NFC) still matches, and a word added now is hashed in the view's form (literalEntry).
  *
  * The conversation shapes and the address exemptions are measured: the history kept from before the rewrite, every
@@ -37,7 +39,7 @@ import { shown, t } from "../core/i18n.mjs";
 import { addressFold, commitRule } from "./commit-identity.mjs";
 import { masked } from "./secrets.mjs";
 
-/** @typedef {{ exact: Set<string>, folded: Set<string>, lengths?: Set<number>, sized?: Set<number> }} Literals digests; `lengths`: of the strings hashed, to hash only words of those lengths, when every entry has one; `sized`: the lengths the entries that have one give */
+/** @typedef {{ exact: Set<string>, folded: Set<string>, lengths?: Set<number>, sized?: Set<number>, unsized?: number }} Literals digests; `lengths`: of the strings hashed, to hash only words of those lengths, when every entry has one; `sized`: the lengths the entries that have one give; `unsized`: how many digests have no length */
 /** @typedef {{ text: string, from: number[] | null, to: number[] | null }} Reading a text a rule reads; `from[i]`, `to[i]`: the span of the text as written its i-th code unit stands for (null: the text itself) */
 /** @typedef {{ literals: Literals | null, home: boolean, addresses: string[] | null, conversation: boolean }} TextRules */
 /** @typedef {"literal" | "home" | "address" | "conversation"} Rule */
@@ -94,12 +96,39 @@ function runWise(r, ascii, run) {
   return { text: parts.join(""), from, to };
 }
 
+/**
+ * The Cyrillic and Greek letters Unicode's confusables (UTS #39, confusables.txt) map to one ASCII letter, and
+ * that letter: a Latin word spelled with look-alikes (a Cyrillic `\u0435` for `e`) reads as the Latin word. The
+ * file maps capital iota, Cyrillic I and palochka to `l`; here they are `I`, the letter they stand for. Look-alikes of
+ * other scripts are not folded. Only a word that mixes them with a Latin letter is folded (UTS #39's mixed-script
+ * case): a word wholly in Cyrillic or Greek is that script's own word, and stays as written.
+ */
+const LOOKALIKE_FROM = "\u03b1\u0430\u0391\u0410\u042c\u0392\u0412\u03f2\u0441\u1c83\u03f9\u0421\u0501\u0435\u04bd\u0395\u0415\u03dc\u050c\u04bb\u04ba\u0397\u041d\u03b9\u0456\ua647\u03f3\u0458\u037f\u0408\u039a\u041a\u0399\u0406\u04cf\u04c0\u039c\u03fa\u041c\u039d\u03bf\u03c3\u043e\u1c82\u039f\u041e\u03c1\u03f1\u03f8\u0440\u03a1\u0420\u051b\u051a\u1d26\u0433\u0455\u0405\u03a4\u0422\u03c5\u03bd\u0475\u0474\u0461\u0448\u051d\u051c\u0445\u03a7\u0425\u03b3\u0443\u04af\u03a5\u03d2\u0423\u04ae\u0396";
+const LOOKALIKE_TO = "aaAAbBBcccCCdeeEEFGhhHHiiijjJJKKIIlIMMMNooooOOppppPPqQrrsSTTuvvVwwwWxXXyyyYYYYZ";
+const LOOKALIKES = new Map([...LOOKALIKE_FROM].map((c, i) => [c, LOOKALIKE_TO[i]]));
+const LOOKALIKE = new RegExp(`[${LOOKALIKE_FROM}]`, "gu");
+
+/** A run of letters, marks and digits, the unit a look-alike is judged in, and a Latin letter in it. */
+const LETTERS = /[\p{L}\p{M}\p{N}]+/gu;
+const LATIN = /\p{Script=Latin}/u;
+
+/**
+ * A text with each look-alike (LOOKALIKES) as its ASCII letter, in each run of letters that also holds a Latin one;
+ * one code unit for one, so a reading's spans stand. @param {string} s
+ */
+const unmixed = (s) => {
+  LOOKALIKE.lastIndex = 0;
+  if (!LOOKALIKE.test(s)) return s;
+  return s.replace(LETTERS, (w) => (LATIN.test(w) ? w.replace(LOOKALIKE, (c) => /** @type {string} */ (LOOKALIKES.get(c))) : w));
+};
+
 /** The normal form of a run: NFKC, with the default-ignorable characters removed. @param {string} s */
 const normal = (s) => s.replace(IGNORABLE, "").normalize("NFKC");
 
 /**
  * The view of a text every rule reads beside it: string escapes decoded (core/encoding.mjs, unescaped), then each run
- * outside ASCII (OUTSIDE) in its normal form; null when it is the text (no backslash, nothing outside ASCII, or nothing changed).
+ * outside ASCII (OUTSIDE) in its normal form, and a look-alike in a word that mixes it with Latin as the Latin letter
+ * (unmixed); null when it is the text (no backslash, nothing outside ASCII, or nothing changed).
  * @param {string} text
  * @returns {Reading | null}
  */
@@ -109,6 +138,8 @@ export function textView(text) {
   if (lastView.text !== text) {
     const decoded = unescaped(text);
     const view = runWise(decoded ?? { text, from: null, to: null }, (s) => s, normal);
+    // Look-alikes after the normal form, judged by the word they stand in (unmixed).
+    view.text = unmixed(view.text);
     lastView = { text, view: view.text === text ? null : view };
   }
   return lastView.view;
@@ -177,13 +208,67 @@ const RUN_CHARS = 64;
 
 /**
  * Turkish suffixes a name takes, written without the apostrophe (`Şahinin`, `İzmir'de` as `İzmirde`): case, with their
- * buffer letters, the plural, the possessive, `-ki`, `-ce`; taken off one after another (SUFFIX_DEPTH). Read only on a
- * part that holds a letter outside ASCII, with at least two letters left: an ASCII word with an ASCII suffix (`Namein`)
- * is a longer word, as `Namees` is.
+ * buffer letters, the plural, the possessive, `-ki`, `-ce`; taken off one after another (SUFFIX_DEPTH), as stemsOf
+ * reads them: an ending that is none of these is a longer word (`Namees`).
  */
 const SUFFIXES = [...new Set(["lerden", "lardan", "lerde", "larda", "lerin", "ların", "lerle", "larla", "leri", "ları", "lere", "lara", "daki", "deki", "taki", "teki", "nın", "nin", "nun", "nün", "dan", "den", "tan", "ten", "yla", "yle", "ler", "lar", "ın", "in", "un", "ün", "yı", "yi", "yu", "yü", "ya", "ye", "da", "de", "ta", "te", "la", "le", "ı", "i", "u", "ü", "a", "e", "ki", "ca", "ce", "ça", "çe", "imiz", "ımız", "umuz", "ümüz", "iniz", "ınız", "unuz", "ünüz", "im", "ım", "um", "üm", "sı", "si", "su", "sü", "na", "ne", "nda", "nde", "ndan", "nden"].map((x) => foldCase(x)))];
 /** How many suffixes are taken off one after another: plural, possessive, case and `-ki` stack (`Şahinlerindeki`). */
 const SUFFIX_DEPTH = 4;
+
+/**
+ * The fewest letters a stem keeps to be read less a stack of suffixes, and an ASCII run inside a part with a letter
+ * outside ASCII to be read at all: a shorter one is read only as the part less one suffix (`ayın` for `Ay`). Two or three
+ * letters stand in many ordinary words (`aynası` is `ay` less `-na` and `-sı`, `tanımlı` holds the run `tan`).
+ */
+const SHORT = 4;
+
+/**
+ * The fewest letters an ASCII part keeps at each suffix taken off (`Namein`, `Namelerinde`): a shorter ASCII name with
+ * an ASCII ending is an ordinary English word as often (`done`, `same`, `time` for `Don`, `Sam`, `Tim`).
+ */
+const ASCII_STEM = 5;
+
+/** The suffixes by their last letter. @type {Map<string, string[]>} */
+const BY_LAST = new Map();
+for (const x of SUFFIXES) BY_LAST.set(x[x.length - 1], [...(BY_LAST.get(x[x.length - 1]) ?? []), x]);
+
+/**
+ * The lengths of the stems a part is read as, less a stack of suffixes (SUFFIXES, up to SUFFIX_DEPTH): each stem one
+ * suffix shorter than the last, each once. A part with a letter outside ASCII keeps two letters, and a stem of fewer
+ * than SHORT only with one suffix off; an ASCII part keeps ASCII_STEM letters at each step.
+ * @param {string} part @param {boolean} wide whether the part holds a letter outside ASCII
+ * @returns {number[]}
+ */
+function stemsOf(part, wide) {
+  const min = wide ? 2 : ASCII_STEM;
+  const f = foldCase(part);
+  // Folded one code unit for one (composed already, no dotted i): each suffix is compared in place, found by its last
+  // letter; else each slice is folded alone.
+  const aligned = f.length === part.length && part === part.normalize("NFC");
+  /** @type {number[]} */
+  const out = [];
+  /** @type {Set<number>} */
+  const seen = new Set();
+  let stems = [part.length];
+  for (let d = 0; d < SUFFIX_DEPTH && stems.length; d++) {
+    /** @type {number[]} */
+    const next = [];
+    for (const len of stems) {
+      for (const x of aligned ? (BY_LAST.get(f[len - 1]) ?? []) : SUFFIXES) {
+        const stem = len - x.length;
+        if (stem < min || seen.has(stem)) continue;
+        if (aligned ? !f.startsWith(x, stem) : foldCase(part.slice(stem, len)) !== x) continue;
+        const short = part.slice(0, stem).normalize("NFC").length < SHORT;
+        if (short && d > 0) continue;
+        seen.add(stem);
+        out.push(stem);
+        if (!short) next.push(stem);
+      }
+    }
+    stems = next;
+  }
+  return out;
+}
 
 /** A word with its trailing `.`, `_` and `-` off, a character at a time: a run of them inside costs its length once. @param {string} w */
 const trimMarks = (w) => {
@@ -194,7 +279,7 @@ const trimMarks = (w) => {
 
 /**
  * The listed words a text holds, in every reading (everyReading: as written and its view): each word whole, in its
- * parts, in an identifier's pieces (JOINS), in its ASCII runs and less a Turkish suffix (SUFFIXES) (a suffix written
+ * parts, in an identifier's pieces (JOINS), in its ASCII runs and less a Turkish suffix (stemsOf) (a suffix written
  * without its apostrophe), composed (NFC), compared as written with `exact` and folded (foldCase) with `folded`. One
  * hit for each place a candidate stands.
  * @param {string} text @param {Literals} list
@@ -231,28 +316,10 @@ function wordHits(text, list) {
           add(p[0].slice(cuts[a], cuts[b]), base + cuts[a]);
         }
       }
-      for (const r of p[0].matchAll(/[A-Za-z0-9]+/g)) add(r[0], base + r.index);
-      if (/[^\0-\x7f]/.test(p[0])) {
-        // Each stem one suffix shorter than the last, SUFFIX_DEPTH deep, each stem once: a bounded number of slices.
-        let stems = [p[0]];
-        /** @type {Set<string>} */
-        const seen = new Set();
-        for (let d = 0; d < SUFFIX_DEPTH && stems.length; d++) {
-          /** @type {string[]} */
-          const next = [];
-          for (const w of stems) {
-            for (const s of SUFFIXES) {
-              if (w.length - s.length < 2 || foldCase(w.slice(-s.length)) !== s) continue;
-              const stem = w.slice(0, -s.length);
-              if (seen.has(stem)) continue;
-              seen.add(stem);
-              add(stem, base);
-              next.push(stem);
-            }
-          }
-          stems = next;
-        }
-      }
+      // A part with a letter outside ASCII: its ASCII runs of SHORT letters or more, and the part less suffixes (stemsOf).
+      const wide = /[^\0-\x7f]/.test(p[0]);
+      for (const r of p[0].matchAll(/[A-Za-z0-9]+/g)) if (!wide || r[0].length >= SHORT) add(r[0], base + r.index);
+      if (wide || p[0].length > ASCII_STEM) for (const len of stemsOf(p[0], wide)) add(p[0].slice(0, len), base);
     }
     for (const [w, places] of at) {
       const nfc = w.normalize("NFC");
@@ -565,7 +632,8 @@ export const LITERALS_FILE = "private-literals";
 /**
  * A line of the list: `exact` or `folded`, the length of the string hashed, its SHA-256. The length may be left out
  * (a digest from elsewhere, as those taken over from the hygiene test): then every word is hashed, and a run of an
- * identifier's pieces is read for such a digest up to RUN_PIECES pieces only.
+ * identifier's pieces is read for such a digest up to RUN_PIECES pieces only. The same digest on a line with its
+ * length (`private-text add` of the word again) gives it that length.
  */
 const ENTRY = /^(exact|folded) (?:(\d{1,4}) )?([0-9a-f]{64})$/;
 
@@ -577,21 +645,25 @@ const ENTRY = /^(exact|folded) (?:(\d{1,4}) )?([0-9a-f]{64})$/;
  */
 export function parseLiterals(text) {
   /** @type {Literals} */
-  const list = { exact: new Set(), folded: new Set(), lengths: new Set(), sized: new Set() };
-  let everyLength = true;
+  const list = { exact: new Set(), folded: new Set(), lengths: new Set(), sized: new Set(), unsized: 0 };
+  /** The digests with a length and with none, by kind (`exact 9f…`). */
+  const withLength = new Set();
+  const bare = new Set();
   text.split("\n").forEach((raw, i) => {
     const line = raw.replace(/\r$/, "").trim();
     if (!line || line.startsWith("#")) return;
     const m = ENTRY.exec(line);
     if (!m) throw new Error(`line ${i + 1} is not "exact|folded <length> <sha256>"`);
     (m[1] === "exact" ? list.exact : list.folded).add(m[3]);
-    if (m[2] === undefined) everyLength = false;
+    if (m[2] === undefined) bare.add(`${m[1]} ${m[3]}`);
     else {
+      withLength.add(`${m[1]} ${m[3]}`);
       /** @type {Set<number>} */ (list.lengths).add(Number(m[2]));
       /** @type {Set<number>} */ (list.sized).add(Number(m[2]));
     }
   });
-  if (!everyLength) delete list.lengths;
+  list.unsized = [...bare].filter((d) => !withLength.has(d)).length;
+  if (list.unsized) delete list.lengths;
   return list;
 }
 
@@ -623,12 +695,12 @@ export const listShown = (config) => posix.join(String(config.paths.stateDir).re
 
 /**
  * The entry for a word: one word as the matcher reads it (no space, no mark at its ends), else null, in the view's
- * normal form (NFKC, the default-ignorable characters removed: textView), which the view of a text is read in. `folded`
+ * normal form (NFKC, the default-ignorable characters removed, look-alikes in a word mixed with Latin: textView), which the view of a text is read in. `folded`
  * holds it in any case.
  * @param {string} word @param {boolean} fold
  */
 export function literalEntry(word, fold) {
-  const w = normal(word.trim());
+  const w = unmixed(normal(word.trim()));
   if (!/^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}._-]*[\p{L}\p{M}\p{N}])?$/u.test(w)) return null;
   const s = fold ? foldCase(w) : w;
   return `${fold ? "folded" : "exact"} ${s.length} ${digest(s)}`;
@@ -756,8 +828,8 @@ export const ruleWords = (hits, lang) => {
   return [...by].map(([key, n]) => t(`shape.privateRule.${key}`, { n: n.join(", ") }, lang)).join("; ");
 };
 
-/** At most this many places are named, one line each; the rest are counted. */
-const PLACES = 10;
+/** At most this many places are named, one line each; the rest are counted (docs/modules.md says the number). */
+export const PLACES = 10;
 
 /**
  * The private text a commit brings: a line for each place (up to PLACES, the rest counted), with its rules and

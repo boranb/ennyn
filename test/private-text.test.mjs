@@ -9,7 +9,7 @@ import { git } from "../plugin/core/git.mjs";
 import { loadConfig } from "../plugin/core/config.mjs";
 import { LOOSENING_LINE, gateKeyKind, loosenedKeys } from "../plugin/checks/loosening.mjs";
 import { installHook } from "../plugin/setup/hook.mjs";
-import { addressHits, closedSource, conversationHits, digest, foldCase, homeHits, lineHits, literalEntry, literalHits, newLines, parseLiterals, privateErrors, privateFields, privateShown, sourceHits, textRules } from "../plugin/checks/private-text.mjs";
+import { PLACES, addressHits, closedSource, conversationHits, digest, foldCase, homeHits, lineHits, literalEntry, literalHits, newLines, parseLiterals, privateErrors, privateFields, privateShown, sourceHits, textRules } from "../plugin/checks/private-text.mjs";
 
 // Every fixture that a rule refuses is built from parts at run time, as test/hygiene.test.mjs builds its own: this
 // file holds no word, path, address or shape the gate refuses, so a commit that changes it passes the gate.
@@ -141,8 +141,34 @@ test("private text: a listed word in a compatibility or invisible spelling is fo
   // A digest made before the normal form (NFC, the ligature kept) still matches the text as written.
   const before = parseLiterals(`exact 7 ${digest("Quel\ufb01rn")}\n`);
   assert.deepEqual(spans("x Quel\ufb01rn y", before), [[2, 9]]);
-  // Still other words: a confusable letter (Cyrillic \u0430) and a word that only looks split.
-  for (const s of [NAME.replace("o", "\u043e"), `${NAME.slice(0, 3)} ${NAME.slice(3)}`, `${NAME.slice(0, 3)}\u2009${NAME.slice(3)}`]) assert.deepEqual(literalHits(s, list), [], JSON.stringify(s));
+  // Cycle 75: a Cyrillic or Greek look-alike letter reads as the Latin one, where it is written; the word added with
+  // one is the Latin word.
+  for (const w of [NAME.replace("o", "\u043e"), NAME.replace("e", "\u0435"), NAME.replace("o", "\u03bf"), NAME.toUpperCase().replace("E", "\u0395").replace("X", "\u03a7"), `${NAME.slice(0, 2)}\u0445${NAME.slice(3)}`]) {
+    assert.deepEqual(spans(`see ${w} here`, list), [[4, 4 + w.length]], JSON.stringify(w));
+  }
+  assert.equal(literalEntry(NAME.replace("o", "\u043e"), true), literalEntry(NAME, true));
+  assert.equal(literalEntry("\u0406" + "vrak", false), literalEntry("Ivrak", false), "Cyrillic I is I, not l");
+  // Review c75-t2-code-r1-01: a word wholly in Cyrillic or Greek is that script's word, listed or written: a name
+  // listed so does not refuse the Latin word it looks like, and a Latin name is not found in it.
+  const cyr = "\u0422\u043e\u0440";
+  const greek = "\u039a\u039f\u03a1\u0391";
+  for (const w of [cyr, greek]) {
+    assert.notEqual(literalEntry(w, true), literalEntry(w.replace(/./g, (c) => ({ "\u0422": "T", "\u043e": "o", "\u0440": "p", "\u039a": "K", "\u039f": "O", "\u03a1": "P", "\u0391": "A" })[c] ?? c), true), w);
+    const own = parseLiterals(literalEntry(w, true) ?? "");
+    assert.deepEqual(spans(`see ${w}.md here`, own), [[4, 4 + w.length]], "found as written");
+  }
+  const own = parseLiterals([literalEntry(cyr, true), literalEntry(greek, true)].join("\n"));
+  for (const s of ["see top here", "Top", "KOPA", "kopa.md"]) assert.deepEqual(literalHits(s, own), [], s);
+  const latin = parseLiterals(["Top", "Kopa"].map((w) => literalEntry(w, true)).join("\n"));
+  for (const s of [`see ${cyr} here`, `${greek}.md`, `${cyr}-${greek}`]) assert.deepEqual(literalHits(s, latin), [], s);
+  // Mixed with a Latin letter in one run of letters, it is folded: `x` and the Cyrillic word.
+  assert.deepEqual(spans(`x${cyr}`, latin), [[1, 4]]);
+  // A Latin letter outside ASCII mixes too.
+  assert.equal(literalHits("\u015e\u043e\u0440", parseLiterals(literalEntry("\u015eop", true) ?? "")).length, 1);
+  assert.deepEqual(rulesOf(`ok. ${U.replace("e", "\u0435")} asked for it`), ["conversation.act"], "a shape is read in the view too");
+  assert.equal(privateShown(`a/${NAME.replace("o", "\u043e")}.md`, { literals: list, home: false, addresses: null, conversation: false }), "a/\u2026.md");
+  // Still other words: a word that only looks split.
+  for (const s of [`${NAME.slice(0, 3)} ${NAME.slice(3)}`, `${NAME.slice(0, 3)}\u2009${NAME.slice(3)}`]) assert.deepEqual(literalHits(s, list), [], JSON.stringify(s));
   // A no-break space is a space: the word beside it is read whole.
   assert.deepEqual(spans(`a\u00a0${NAME}\u00a0b`, list), [[2, 2 + NAME.length]]);
 });
@@ -242,9 +268,38 @@ test("private text: a listed word with a letter outside ASCII is found with a Tu
   const short = parseLiterals(literalEntry("\u00e7a", true) ?? "");
   assert.equal(literalHits("\u00e7ada", short).length, 1);
   assert.deepEqual(literalHits("\u00e7a", parseLiterals(literalEntry("\u00e7", true) ?? "")), []);
-  // An ASCII word with an ASCII suffix stays a longer word (a limit); with a suffix outside ASCII it is found.
-  assert.deepEqual(literalHits(`${NAME}in`, list), []);
+  // With a suffix outside ASCII it is found; an ASCII one: the next test.
   assert.equal(literalHits(`${NAME}\u0131n`, list).length, 1);
+});
+
+test("private text: a short stem is read less one suffix only, an ASCII stem of five letters or more less any stack", () => {
+  // Cycle 75 (private-text-reach-design-decision): ordinary words beside a 2-3 letter name were refused.
+  const two = "Q" + "o";
+  const three = "Z" + "an";
+  const wide = "Q" + "\u00fcl";
+  const short = parseLiterals([two, three, wide].map((w) => literalEntry(w, true)).join("\n"));
+  // One suffix off: the name's own inflection.
+  for (const s of [`${two.toLowerCase()}\u0131n`, `${three}\u0131m\u0131z`, `${three.toLowerCase()}\u0131n`, `${wide}\u00fcn`, `${wide}lerin`, `${wide.toUpperCase()}DA`]) assert.equal(literalHits(s, short).length, 1, s);
+  // A stack, or a run of fewer than four letters inside a longer word with a letter outside ASCII: another word.
+  // A letter written decomposed counts once: `Qu` and U+0308 then `l` is three letters, stacked or not.
+  for (const s of [`${two.toLowerCase()}nas\u0131`, "Qu\u0308llerinde", `${three.toLowerCase()}\u0131m\u0131`, `${three.toLowerCase()}\u0131d\u0131k`, `${three.toLowerCase()}\u00e7\u0131k`, `de\u011f${three.toLowerCase()}`, `${wide}lerinde`, `${three.toLowerCase()}umlar\u0131`]) {
+    assert.deepEqual(literalHits(s, short), [], s);
+  }
+  // Four letters and more: stacked suffixes and an ASCII run read as before.
+  const four = "Q" + "orv";
+  const l4 = parseLiterals(literalEntry(four, true) ?? "");
+  for (const s of [`${four}lar\u0131nda`, `${four.toLowerCase()}\u00e7`, `${four}\u0131m\u0131z\u0131`]) assert.equal(literalHits(s, l4).length, 1, s);
+  // An ASCII word with an ASCII suffix (`Namein`), stacked too, at five letters or more; shorter, an ordinary word's shape.
+  for (const s of [`${NAME}in`, `${NAME.toLowerCase()}lerinde`, `${NAME}ye`, `x_${NAME}den.md`]) assert.equal(literalHits(s, list).length, 1, s);
+  assert.deepEqual(spans(`${NAME}lerinde`, list), [[0, NAME.length]]);
+  // A stem whose fold is shorter than it (an `i` with a combining dot above, what toLowerCase makes of the dotted I):
+  // each suffix compared on its own slice.
+  const dotted = parseLiterals(literalEntry("\u0130" + "mprazelk", true) ?? "");
+  assert.deepEqual(spans("i\u0307mprazelkte", dotted), [[0, 10]]);
+  const five = "Q" + "orvi";
+  assert.equal(literalHits(`${five}nin`, parseLiterals(literalEntry(five, true) ?? "")).length, 1);
+  for (const s of [`${four}in`, `${four}e`, `${four.toLowerCase()}lerde`]) assert.deepEqual(literalHits(s, l4), [], s);
+  for (const s of [`${NAME}es`, `${NAME}xin`]) assert.deepEqual(literalHits(s, list), [], s);
 });
 
 test("private text: a listed word made of more than six identifier pieces is found at its listed length; a digest with no length is not", () => {
@@ -257,7 +312,15 @@ test("private text: a listed word made of more than six identifier pieces is fou
   assert.equal(mixed.lengths, undefined);
   assert.equal(literalHits(`get${"Q" + word.slice(1)}Path`, mixed).length, 1);
   // A limit: a digest with no length is read in runs of six pieces at most.
-  assert.deepEqual(literalHits(`get${"Q" + word.slice(1)}Path`, parseLiterals(`folded ${digest(word)}\n`)), []);
+  const bare = parseLiterals(`folded ${digest(word)}\n`);
+  assert.deepEqual(literalHits(`get${"Q" + word.slice(1)}Path`, bare), []);
+  assert.equal(bare.unsized, 1);
+  // The same digest with its length (the word added again) gives it the length: the list is sized again.
+  const twin = parseLiterals(`folded ${digest(word)}\n${literalEntry(word, true)}\n`);
+  assert.deepEqual([twin.unsized, [...(twin.lengths ?? [])]], [0, [word.length]]);
+  assert.equal(literalHits(`get${"Q" + word.slice(1)}Path`, twin).length, 1);
+  // An exact twin does not size a folded digest.
+  assert.equal(parseLiterals(`folded ${digest(word)}\n${literalEntry(word, false)}\n`).unsized, 1);
   assert.equal(literalHits(word, parseLiterals(`folded ${digest(word)}\n`)).length, 1, "whole, it is read");
   // Two listed words that start at one place, one a run of the other's pieces: both are hits.
   const two = parseLiterals(["zor" + "kel", "zor" + "kel42"].map((w) => literalEntry(w, true)).join("\n"));
@@ -436,11 +499,20 @@ test("private text: a refusal names each place and rule with a length and never 
   assert.match(e, /the commit message, line 3 \(the user and a date outside/);
   assert.match(e, /\.ennyn\/graph\.json:9 \(a graph source that names the user/);
   assert.deepEqual(privateErrors({ rules: ALL, lang: "en", lines: new Map([["a", [{ line: 1, text: "clean" }]]]), names: ["a"], message: "feat: x" }), []);
-  // Past ten places, the rest is counted.
-  const many = new Map([["m.txt", Array.from({ length: 13 }, (_, i) => ({ line: i + 1, text: HOME }))]]);
+  // Past PLACES places, the rest is counted.
+  const many = new Map([["m.txt", Array.from({ length: PLACES + 3 }, (_, i) => ({ line: i + 1, text: HOME }))]]);
   const capped = privateErrors({ rules: ALL, lang: "en", lines: many });
-  assert.equal(capped.length, 12);
-  assert.match(capped[10], /^3 more place\(s\) hold private text/);
+  assert.equal(capped.length, PLACES + 2);
+  assert.match(capped[PLACES], /^3 more place\(s\) hold private text/);
+  assert.match(capped[PLACES - 1], new RegExp(`^m\\.txt:${PLACES} \\(a home path`));
+});
+
+test("private text: the number of places a refusal names is the one docs/modules.md gives", () => {
+  const doc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "docs", "modules.md"), "utf8");
+  const said = [...doc.matchAll(/a line for each of the first (\w+) places/g)].map((m) => m[1]);
+  assert.equal(said.length, 1, "docs/modules.md names the places once");
+  const NUMBERS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
+  assert.equal(NUMBERS.indexOf(said[0]) === -1 ? Number(said[0]) : NUMBERS.indexOf(said[0]), PLACES, said[0]);
 });
 
 test("private text: a line HEAD's file already holds, moved or given a trailing comma, is not the commit's; a new one is", () => {
@@ -663,6 +735,14 @@ test("private list expected: with a list, or with the key off, neither line; an 
   const listed = doctorList(r.dir);
   assert.equal(listed.length, 1, listed.join("\n"));
   assert.match(listed[0], /^✓ security\.privateText: this clone holds a list of private words/);
+  // A digest with no length (the hygiene test's old form): doctor counts it; the word added again sizes it.
+  const file = join(r.dir, ".git", "ennyn", "private-literals");
+  writeFileSync(file, `${readFileSync(file, "utf8")}folded ${digest("q1w2" + "e3r4")}\n`);
+  const unsized = doctorList(r.dir);
+  assert.equal(unsized.length, 1, unsized.join("\n"));
+  assert.match(unsized[0], /^! security\.privateText: 1 entr\(ies\) of the list of private words at \.git\/ennyn\/private-literals carry no length/);
+  assert.equal(r.add(`${"q1w2" + "e3r4"}\n`).status, 0);
+  assert.match(doctorList(r.dir)[0] ?? "", /^✓ /, "added again, the entry has its length");
   const off = repo({});
   const plain = off.attempt({ "a.txt": "plain\n" });
   assert.equal(plain.status, 0, plain.stderr);
