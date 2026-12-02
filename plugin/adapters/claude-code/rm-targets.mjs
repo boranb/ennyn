@@ -19,10 +19,10 @@
  * wrote it, and a program's name it or a run fills in whole there (`bash <<< "$CMD"`, `bash -c "$CMD"`) is text no
  * reader sees. One the inner shell makes itself is owned by the inner text's settings; by the outer text's only when it
  * runs the text in its own process (`eval`, `source`, `trap`), else only when it exported the name (`export`,
- * `declare -x`) or set it before that program (`X=/a bash -c …`), and only through heads known to keep the
- * environment (KEEPS), never past one that drops it (`env -i`, `env -u D`, `exec -c`, `su -`, `runuser -l`) or runs the
- * text elsewhere (`sudo`, `ssh`, `wsl`, `docker run`, `systemd-run`, a program not known):
- * `D=lab; bash -c 'rm -rf "/tmp/$D"'` runs rm -rf /tmp/.
+ * `declare -x`) or set it before that program (`X=/a bash -c …`), and only through programs known to keep the
+ * environment, found where each runner's row in one table (KEEPERS) says its program stands, never past one that drops
+ * it (`env -i`, `exec -c`, `su -`, `runuser -l`; `env -u D` drops D) or runs the text elsewhere (`sudo`, `ssh`, `wsl`,
+ * `docker run`, `systemd-run`, a program not known): `D=lab; bash -c 'rm -rf "/tmp/$D"'` runs rm -rf /tmp/.
  *
  * - Refused, `variable`: an operand with a parameter or arithmetic expansion in it, quoted or not (`$X`, `"${X}/b"`,
  *   `$1`, `$$`). Refused, `substitution`: a command or process substitution (`$(pwd)/x`, a backtick). Refused, `glob`:
@@ -53,8 +53,9 @@
  * alias or a function defined earlier, flags held in a variable (`rm $OPTS x`), a command held in a variable, a path
  * a literal symbolic link leads elsewhere, PowerShell's `Remove-Item` and its `rm` alias (read only where its words
  * look like rm's), other programs that delete (`rimraf`, `git clean`, `rsync --delete`), text ssh feeds a remote
- * shell, a setting after `&&` whose earlier command fails (`cd x && D=/a; rm -rf "$D"`), `cd -` and `CDPATH`, and a
- * hook that crashes or times out: Claude Code runs the call.
+ * shell, a setting after `&&` whose earlier command fails (`cd x && D=/a; rm -rf "$D"`), `cd -` and `CDPATH`, a
+ * runner's option KEEPERS does not list (taken as a flag, so a value of it is read as the program), `docker run -e D` and
+ * `sudo -E` (they clear every name: refused), and a hook that crashes or times out: Claude Code runs the call.
  */
 
 import { ASSIGNMENT, GAP, KEYWORD, RUNS, WRAPS, commandsOf } from "./push-spellings.mjs";
@@ -84,70 +85,159 @@ const CD = /^(cd|pushd)$/;
 /** Heads after which an assignment sets the shell's variable; `local` sets one only inside its function. */
 const DECLARES = /^(export|readonly|declare|typeset)$/;
 /**
- * Heads that hand a program they start this shell's environment: a shell, the wrappers that only change how it runs,
- * the ones that run their words here (`find`, `xargs`, `parallel`, `watch`, `flock`, `script`, `coproc`) and `su` or
- * `runuser` with no login (`man su`: the environment is kept but for HOME, SHELL, USER). Any other head (`sudo`,
- * `doas`, `ssh`, `wsl`, `docker run`, `systemd-run`, a program not known) runs its text with an environment of its own.
+ * @typedef {"value" | "unset" | "clear" | "away" | "flag"} Kind what an option does: `flag`, it takes no value (listed so
+ *   that a white-space word after it is the runner's own text, not a value); `value`, it takes a value (the rest of
+ *   its word, after `=` for a long one, or the next word; flock's and script's `-c` text is read again on its own);
+ *   `unset`, it takes a name and leaves it out of the environment (one the shell builds, any name); `clear`, it leaves
+ *   out every name (env's `-S` too: its text becomes env's own options and program); `away`, it takes a value and runs the program on another machine
+ * @typedef {{ short?: Record<string, Kind>, long?: Record<string, Kind>, before?: number, settings?: boolean }} Keeper
+ *   `before`: the words that are no option and no program between the options and the program; `settings`: `NAME=value`
+ *   words before the program are settings (env)
  */
-const KEEPS = /^((ba|z|da|k|mk|c|tc|fi|a|rba)?sh|eval|source|\.|trap|env|command|builtin|exec|nohup|nice|ionice|time|timeout|gtimeout|stdbuf|caffeinate|setsid|busybox|toybox|chroot|noglob|nocorrect|find|xargs|parallel|watch|flock|script|coproc|su|runuser)$/i;
-/** Programs that run their words in a container, a unit or another system: never named among the wrappers. */
-const ELSEWHERE = /^(docker|podman|nerdctl|kubectl|oc|lxc|incus|machinectl|systemd-run|systemd-nspawn|distrobox|toolbox|flatpak-spawn|vagrant)$/i;
+/** Options that take a value, by name, parted by spaces. @param {string} names @returns {Record<string, Kind>} */
+const valued = (names) => Object.fromEntries(names.split(" ").map((n) => [n, "value"]));
+/** Options that take no value, by name, parted by spaces. @param {string} names @returns {Record<string, Kind>} */
+const flags = (names) => Object.fromEntries(names.split(" ").map((n) => [n, "flag"]));
+/** timeout's and gtimeout's row: the duration stands before the program. */
+const TIMEOUT = { short: valued("s k"), long: valued("signal kill-after"), before: 1 };
+/**
+ * The heads that hand a program they start this shell's environment, and where that program's name stands in their
+ * words: past their options (one not listed here is a flag), past `before` words (timeout's duration, flock's lock
+ * file, chroot's new root, script's file), and for env past its settings. The one place that says which words of a
+ * command are programs, read by clearsAt and nothing else. From each program's usage text: coreutils' env, nice, time,
+ * timeout, stdbuf and chroot, findutils' and BSD's xargs, GNU parallel, procps' watch, util-linux' flock, script, setsid
+ * and ionice, BSD's script, bash's exec, command and builtin, macOS caffeinate. A shell, `eval`, `source`, `.`, `trap`,
+ * `su` and `runuser` keep it too, and their words are their text and its arguments (LAST); find, after each `-exec`.
+ * @type {Record<string, Keeper>}
+ */
+const KEEPERS = {
+  env: { short: { ...valued("C P a"), u: "unset", i: "clear", S: "clear" }, long: { ...valued("chdir argv0"), unset: "unset", "ignore-environment": "clear", "split-string": "clear" }, settings: true },
+  exec: { short: { a: "value", c: "clear" } },
+  command: {},
+  builtin: {},
+  nohup: {},
+  noglob: {},
+  nocorrect: {},
+  busybox: {},
+  toybox: {},
+  setsid: {},
+  coproc: {},
+  nice: { short: valued("n"), long: valued("adjustment") },
+  ionice: { short: valued("c n p P u"), long: valued("class classdata pid pgid uid") },
+  time: { short: valued("f o"), long: valued("format output") },
+  timeout: TIMEOUT,
+  gtimeout: TIMEOUT,
+  stdbuf: { short: valued("i o e"), long: valued("input output error") },
+  caffeinate: { short: valued("t w") },
+  chroot: { short: valued("u g G"), long: valued("userspec groups"), before: 1 },
+  xargs: { short: valued("I E L P a d n s J R S"), long: valued("arg-file delimiter max-args max-procs max-chars process-slot-var") },
+  parallel: {
+    short: { ...flags("0 X g k m p q r t u v"), ...valued("a C d E I J j L N n P s"), S: "away" },
+    long: {
+      ...flags("bar dry-run eta group keep-order lb line-buffer no-notice no-run-if-empty null progress quote shuf tag ungroup verbose will-cite xargs"),
+      ...valued("arg-file colsep delimiter jobs max-args max-replace-args tmpdir joblog results env halt delay timeout retries workdir wd basefile bf transferfile tf return tagstring block memfree load nice rpl sshdelay termseq limit id semaphorename profile"),
+      sshlogin: "away",
+      sshloginfile: "away",
+      slf: "away",
+    },
+  },
+  watch: { short: { ...flags("b c C d e g p r t w x"), ...valued("n q") }, long: { ...flags("beep color no-color differences errexit chgexit precise no-rerun no-title no-wrap exec"), ...valued("interval equexit") } },
+  flock: { short: valued("w E c"), long: valued("timeout conflict-exit-code command"), before: 1 },
+  script: { short: valued("E I O B T m o t c"), long: valued("echo log-in log-out log-io log-timing logging-format output-limit command"), before: 1 },
+};
+const KEEPER_NAMES = Object.keys(KEEPERS).map((n) => /** @type {[string, RegExp]} */ ([n, new RegExp(`^${n}$`, "i")]));
 
 /**
- * Whether the keeping head at `k` drops the environment by its options: `env -i`, `env -`, `env -u NAME`, `--unset`,
- * `--ignore-environment` (each taken as clearing every name), bash's and zsh's `exec -c`, `su` or `runuser` with `-`,
- * `-l` or `--login` anywhere (they keep only TERM). In bash 3.2 `exec -c` and `exec -lc` give the program an empty
- * environment (not by a test: cycle 75).
- * @param {Word[]} words @param {number} k
+ * Heads after which the words are their text and its arguments, no program on the way: a shell, `eval`, `source`, `.`,
+ * `trap`, `su`, `runuser`.
  */
-function drops(words, k) {
-  const login = is(words[k], /^(su|runuser)$/i);
-  const env = is(words[k], /^env$/i);
-  for (let j = k + 1; j < words.length; j++) {
-    const t = words[j].text;
-    if (login) {
-      if (t === "--") break;
-      if (/^(-|-[a-zA-Z]*l[a-zA-Z]*|--l[a-z]*)$/.test(t)) return true;
-      continue;
-    }
-    // Options end at the first other word (GNU env stops there, a setting included).
-    if (!/^-/.test(t) || t === "--") break;
-    if (env && /^(-|-[^-]*[iu].*|--(u|i)[\w-]*(=.*)?)$/s.test(t)) return true;
-    if (is(words[k], /^exec$/i) && /^-[a-z]*c/.test(t)) return true;
-    // An option whose value is the next word: env's `-C`, `-S`, `-P`, exec's `-a`.
-    if (/^-[^-]*[CSPa]$|^--(chdir|split-string)$/.test(t)) j++;
-  }
-  return false;
-}
+const LAST = /^((ba|z|da|k|mk|c|tc|fi|a|rba)?sh|eval|source|\.|trap|su|runuser)$/i;
 
 /**
- * Heads after which the words are their text and its arguments, no program on the way: a shell, `su`, `runuser`. Not
- * `.`, which is also find's starting point (`find . -exec env -i sh -c …`).
+ * Which of this text's names a new process the command starts gets none of: `true` for every name, else the names an
+ * `env -u` leaves out. The walk goes from the head along the program words only, each found by its runner's row in
+ * KEEPERS; at each it stops at a shell, `su` or `runuser` (LAST: with `-`, `-l` or `--login` anywhere, they keep only
+ * TERM, `man su`) or at a word holding white space (a shell's text: `watch` and `parallel` join their words into one,
+ * and no other runner has a program of that name; `read` reads it again), walks each of find's `-exec`, `-execdir`,
+ * `-ok`, `-okdir` from the word after it, and clears every name at any other program (`sudo`, `ssh`, `wsl`, `docker`, a
+ * program not known, a name a run builds), at the head and after a wrapper alike. So a runner's own text and arguments
+ * (`parallel '…' ::: docker`, `bash -c '…' _ docker`) and an option's value (`timeout -s sh`, `xargs -I sh`) are no
+ * program. An option the table does not list is taken as a flag (stated limit: its value is then read as the program),
+ * and a word holding white space right after one clears every name (it may be that option's value).
+ * @param {Word[]} words @param {number} k the head @returns {true | Set<string>}
  */
-const LAST = /^((ba|z|da|k|mk|c|tc|fi|a|rba)?sh|eval|source|trap|su|runuser)$/i;
-
-/**
- * Whether a new process the command starts gets none of this text's names: a program on the way to it keeps no
- * environment (not in KEEPS) or drops it by an option (drops). A program is the head, or a word in the program places
- * (`at`) that names a runner (KEEPS, RUNS, OPENS, ELSEWHERE), read up to the first shell, `su` or `runuser`, whose
- * words are its own arguments (`bash -c '…' _ docker`), and past find's words up to its `-exec`, `-execdir`, `-ok` or
- * `-okdir` (`find . -name docker -exec sh -c …`).
- * @param {Word[]} words @param {number[]} at
- */
-function clearsAt(words, at) {
-  let find = false;
-  for (const k of at) {
+function clearsAt(words, k) {
+  /** @type {Set<string>} */
+  const gone = new Set();
+  // Whether the word before the program place was an option the table does not list: it may be that option's value.
+  let loose = false;
+  while (k < words.length) {
     const w = words[k];
-    if (find) {
-      find = !FIND_RUNS.test(w.text);
-      continue;
+    if (is(w, LAST)) {
+      if (!is(w, /^(su|runuser)$/i)) return gone;
+      for (let j = k + 1; j < words.length && words[j].text !== "--"; j++) if (/^(-|-[a-zA-Z]*l[a-zA-Z]*|--l[a-z]*)$/.test(words[j].text)) return true;
+      return gone;
     }
-    if (k !== at[0] && !is(w, KEEPS) && !is(w, RUNS) && !is(w, OPENS) && !is(w, ELSEWHERE)) continue;
-    if (!is(w, KEEPS) || drops(words, k)) return true;
-    if (is(w, LAST)) return false;
-    find = is(w, FIND);
+    if (/\s/.test(w.text)) return loose || gone;
+    if (is(w, FIND)) {
+      for (let j = k + 1; j < words.length; j++) {
+        if (!FIND_RUNS.test(words[j].text)) continue;
+        const r = clearsAt(words, j + 1);
+        if (r === true) return true;
+        for (const n of r) gone.add(n);
+      }
+      return gone;
+    }
+    const row = KEEPER_NAMES.find(([, re]) => is(w, re));
+    if (!row) return true;
+    const { short = {}, long = {}, before = 0, settings = false } = KEEPERS[row[0]];
+    let left = before;
+    let j = k + 1;
+    for (; j < words.length; j++) {
+      const t = words[j].text;
+      // `--` is an option of no name, a flag; a program named like an option after it runs nothing.
+      if (/^-./s.test(t)) {
+        /** @type {Kind | undefined} */
+        let kind;
+        /** @type {string | undefined} */
+        let value;
+        if (t.startsWith("--")) {
+          const [name, ...rest] = t.slice(2).split("=");
+          // GNU takes an unambiguous prefix of a long option: `--unset`, `--uns`.
+          const hits = Object.keys(long).filter((n) => n.startsWith(name));
+          kind = Object.hasOwn(long, name) ? long[name] : name && hits.length === 1 ? long[hits[0]] : undefined;
+          if (kind && kind !== "clear" && kind !== "flag") value = rest.length ? rest.join("=") : words[++j]?.text;
+        } else {
+          // Letters joined after one another (`-kv`): flags go on, the first that takes a value ends the word.
+          let unlisted = false;
+          for (let i = 1; i < t.length; i++) {
+            kind = short[t[i]];
+            if (!kind) unlisted = true;
+            if (!kind || kind === "flag") continue;
+            if (kind !== "clear") value = i + 1 < t.length ? t.slice(i + 1) : words[++j]?.text;
+            break;
+          }
+          if (kind === "flag" && unlisted) kind = undefined;
+        }
+        if (kind === "clear" || kind === "away") return true;
+        // A name the shell builds (`-u "$N"`, `-u{A,D}`) could be any name.
+        if (kind === "unset") {
+          if (value === undefined || !/^[A-Za-z_]\w*$/.test(value)) return true;
+          gone.add(value);
+        }
+        loose = kind === undefined;
+        continue;
+      }
+      // env's `-` (its -i) stands where the program would: no program known, every name cleared.
+      if ((settings && ASSIGNMENT.test(t)) || left-- > 0) {
+        loose = false;
+        continue;
+      }
+      break;
+    }
+    k = j;
   }
-  return false;
+  return gone;
 }
 
 /**
@@ -633,9 +723,12 @@ function read(command, depth, outer, movedIn, whole) {
     // up only when asked. A name this text marked (it expands it) is this text's whatever it runs; one another level
     // marked goes on to that level. A name the inner text expands itself is this text's in a run in this process
     // (`eval`, `source`, `trap`); a new process gets only what this text exported or set before the program (`X=… bash`),
-    // or what this text got so and did not set; nothing unless every head on the way keeps the environment (KEEPS) and
-    // none drops it by an option (`env -i`, `env -u D`, `exec -c`, `su -`).
-    const clears = clearsAt(words, at);
+    // or what this text got so and did not set; nothing unless every program on the way keeps the environment
+    // (KEEPERS, clearsAt) and none drops it by an option (`env -i`, `exec -c`, `su -`), and not a name `env -u` took out.
+    // On the words as the shell splits them (`xargs -I{}` is one word); a head a PowerShell brace was split from is no
+    // program known.
+    const head = cmd.words.indexOf(words[at[0]]);
+    const clears = head < 0 ? true : clearsAt(cmd.words, head);
     /** @param {boolean} same the inner text runs in this shell's process @returns {Names} */
     const made = (same) => (name) => {
       const m = MARKED.exec(name);
@@ -649,7 +742,7 @@ function read(command, depth, outer, movedIn, whole) {
         return v && { ...v, at: holds(v, cmd) ? -1 : Infinity, sites: null, exported: mine ? env.exported(name, cmd) : Boolean(v.exported) };
       }
       // In the new process every name it got is exported again.
-      if (clears) return undefined;
+      if (clears === true || clears.has(name)) return undefined;
       const pre = env.prefix(cmd)?.get(name);
       if (pre) return pre;
       if (!mine) return outer(name)?.exported ? outer(name) : undefined;
