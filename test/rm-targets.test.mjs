@@ -18,6 +18,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { rmTarget } from "../plugin/adapters/claude-code/rm-targets.mjs";
 import { FIRST_PID_NS, PROFILE, fenceName, fencedArgv } from "./shell-box.mjs";
+import { assertCpuUnder, cpuMs } from "./timing.mjs";
 
 /** Removals whose every path the text spells out or owns, and texts that only name rm. */
 const PASS = [
@@ -502,10 +503,7 @@ test("rm reader: 64 KB of the shapes it reads is read well inside the hook's 10 
     `${"X=a; bash <<< \"rm -rf /tmp/$X\"; ".repeat(1500)}`,
   ].map((t) => t.slice(0, 65536));
   for (const t of texts) {
-    const at = performance.now();
-    rmTarget(t);
-    const ms = performance.now() - at;
-    assert.ok(ms < 2000, `${t.slice(0, 30)}: ${Math.round(ms)} ms`);
+    assertCpuUnder(cpuMs(() => rmTarget(t)), 2000, t.slice(0, 30));
   }
 });
 

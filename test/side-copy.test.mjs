@@ -18,6 +18,7 @@ import {
   rulesForPath,
   splitFrontMatter,
 } from "../plugin/adapters/claude-code/rules-index.mjs";
+import { assertGrowth } from "./timing.mjs";
 
 const hookPath = fileURLToPath(new URL("../plugin/adapters/claude-code/hooks/side-copy-rules.mjs", import.meta.url));
 const resetPath = fileURLToPath(new URL("../plugin/adapters/claude-code/hooks/side-copy-reset.mjs", import.meta.url));
@@ -222,14 +223,8 @@ test("rules-index: a rule's paths name a path as Claude Code matches them: a .gi
 });
 
 test("rules-index (review): reading a rule's paths and matching a path take time linear in the text and the path", () => {
-  // Growth, not a wall-clock bound: eight times the input costs about eight times the time if linear, sixty-four if
-  // quadratic, 512 if cubic (main's reader took 40 s at 10 KB, its matcher 17 s at an 8 KB path).
-  const best = (/** @type {() => void} */ f) => Math.min(...[0, 1, 2].map(() => {
-    const t0 = performance.now();
-    f();
-    return performance.now() - t0;
-  }));
-  const growth = (/** @type {(n: number) => () => void} */ make) => (best(make(8 * 1024)) + 5) / (best(make(1024)) + 5);
+  // Growth, not a wall-clock bound (test/timing.mjs): eight times the input costs about eight times the time if
+  // linear, sixty-four if quadratic, 512 if cubic (main's reader took 40 s at 10 KB, its matcher 17 s at an 8 KB path).
   for (const [name, make] of /** @type {[string, (n: number) => () => void][]} */ ([
     ["a paths key whose list never closes, again on every line", (n) => () => parsePaths("paths: [a\n".repeat(n / 10))],
     ["a run of quotes in a list", (n) => () => parsePaths(`paths: [a${'"'.repeat(n)}]`)],
@@ -237,8 +232,7 @@ test("rules-index (review): reading a rule's paths and matching a path take time
     ["three ** against a path that repeats their names", (n) => () => pathRuleMatches("**/src/**/test/**/*.ts", `${"src/test/".repeat(n / 9)}x.js`)],
     ["a name at any depth", (n) => () => pathRuleMatches("*.ts", `${"a/".repeat(n / 2)}x.js`)],
   ])) {
-    const g = growth(make);
-    assert.ok(g < 24, `${name}: eight times the input took ${g.toFixed(1)} times as long`);
+    assertGrowth(`${name}: eight times the input`, make(1024), make(8 * 1024), 24);
   }
 });
 

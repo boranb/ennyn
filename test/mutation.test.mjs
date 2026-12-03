@@ -8,6 +8,7 @@ import { dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { git } from "../plugin/core/git.mjs";
 import { journalPath, moduleGoal, MutationError, nodeParses, otherNames, parseMutants, restoreJournal, runCommand, runMutants, summarizeMutants } from "../plugin/metrics/mutation.mjs";
+import { scaledLimit } from "./timing.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
 const NODE = JSON.stringify(process.execPath);
@@ -385,6 +386,14 @@ async function endGroups(entries) {
 }
 
 /**
+ * The time limit a test hands mutate where a run has to reach it: 1.5 s on a quiet machine, up to eight times that on
+ * a loaded one (test/timing.mjs). Mutate refuses a limit under one and a half times its run without mutants, a node
+ * start that took past 1 s in whole suites at load 26 to 102 while the file alone passed. Every run it has to cut
+ * goes on for 30 s or more, past twice the largest limit.
+ */
+const runLimit = () => scaledLimit(1500, { cap: 8 });
+
+/**
  * A test command that writes `pid:start` of itself to `starts` and, while notes.txt says "sleep", runs `act`,
  * writes its pid to `sleeping` and sleeps. Its code is in single quotes for the shell, so it holds none.
  * @param {string} act
@@ -602,7 +611,7 @@ test("mutate: a pass ended by a stop that did not take puts the file back, remov
   const asked = [];
   try {
     // Each start of the command is written down: the first run, the one at the time limit, is the one refused (no retry).
-    const run = runMutants({ cwd: p.dir, mutants: [m("t2", "notes.txt", "alpha", "alpha sleep")], command: stuckCommand(""), journal: p.journal, timeoutMs: 1500, stop: (pid) => (asked.push(ident(pid)), false) });
+    const run = runMutants({ cwd: p.dir, mutants: [m("t2", "notes.txt", "alpha", "alpha sleep")], command: stuckCommand(""), journal: p.journal, timeoutMs: runLimit(), stop: (pid) => (asked.push(ident(pid)), false) });
     const never = new Promise((r) => setTimeout(r, 30_000).unref());
     const refused = await Promise.race([run.then(() => "resolved", (e) => e), never.then(() => "no answer in 30 s")]);
     assert.ok(refused instanceof MutationError, String(refused));
@@ -623,7 +632,7 @@ test("mutate: a command still running that wrote the file under test is said fir
   /** @type {{ pid: number, start: string | null }[]} */
   const asked = [];
   try {
-    const run = runMutants({ cwd: p.dir, mutants: [m("t3", "notes.txt", "alpha", "alpha sleep")], command: stuckCommand(WRITES_NOTES), journal: p.journal, timeoutMs: 1500, stop: (pid) => (asked.push(ident(pid)), false) });
+    const run = runMutants({ cwd: p.dir, mutants: [m("t3", "notes.txt", "alpha", "alpha sleep")], command: stuckCommand(WRITES_NOTES), journal: p.journal, timeoutMs: runLimit(), stop: (pid) => (asked.push(ident(pid)), false) });
     const never = new Promise((r) => setTimeout(r, 30_000).unref());
     const refused = await Promise.race([run.then(() => "resolved", (e) => e), never.then(() => "no answer in 30 s")]);
     assert.ok(refused instanceof MutationError, String(refused));
@@ -1809,7 +1818,7 @@ describe("mutate: runs that wait", { concurrency: 4 }, () => {
     const p = project();
     const started = performance.now();
     // Two commands: the shell forks the test process instead of becoming it, so killing the shell alone would leave it.
-    const res = await runMutants({ cwd: p.dir, mutants: [m("t1", "data.json", '"limit": 3', '"limit": 3, "sleep": 1')], command: `${NODE} check.mjs && true`, journal: p.journal, timeoutMs: 1500 });
+    const res = await runMutants({ cwd: p.dir, mutants: [m("t1", "data.json", '"limit": 3', '"limit": 3, "sleep": 1')], command: `${NODE} check.mjs && true`, journal: p.journal, timeoutMs: runLimit() });
     assert.ok(performance.now() - started < 45_000, "the run ends at the timeouts, not when the test process would (60 s)");
     assert.deepEqual(res.results.map(said), ["timeout"]);
     assert.deepEqual(summarizeMutants(res.results), { killed: 1, total: 1, timeout: 1, survived: 0, invalid: 0, unapplied: 0, unchecked: 0, uncheckedSurvived: 0 });
@@ -1819,7 +1828,7 @@ describe("mutate: runs that wait", { concurrency: 4 }, () => {
 
   test("mutate: where no parse check reads, a hang is unchecked, not a kill", async () => {
     const p = project();
-    const res = await runMutants({ cwd: p.dir, mutants: [m("t2", "notes.txt", "alpha", "alpha sleep")], command: `${NODE} check.mjs && true`, journal: p.journal, timeoutMs: 1500 });
+    const res = await runMutants({ cwd: p.dir, mutants: [m("t2", "notes.txt", "alpha", "alpha sleep")], command: `${NODE} check.mjs && true`, journal: p.journal, timeoutMs: runLimit() });
     assert.deepEqual(res.results.map(said), ["unchecked mutate.reason.noCheck"]);
     assert.deepEqual(p.snapshot(), p.before);
   });
@@ -1893,10 +1902,10 @@ test("mutate: what a test run leaves running is stopped before the next mutant",
     // c3's check fails on the original too; its tests pass: a survivor, counted apart.
     assert.deepEqual(res.results.map(said), ["invalid mutate.reason.parse", "killed", "survived mutate.reason.originalFails", "invalid mutate.reason.parse", "invalid mutate.reason.parse"]);
     // A check that runs past the tests' limit answers nothing: the mutant is unchecked, never invalid.
-    const slow = await runMutants({ cwd: p.dir, mutants: [m("c4", "notes.txt", "alpha", "beta")], command: `${NODE} check.mjs`, check: `sleep 5; ${NODE} checker.mjs {file}`, journal: p.journal, timeoutMs: 1500 });
+    const slow = await runMutants({ cwd: p.dir, mutants: [m("c4", "notes.txt", "alpha", "beta")], command: `${NODE} check.mjs`, check: `sleep 30; ${NODE} checker.mjs {file}`, journal: p.journal, timeoutMs: runLimit() });
     assert.deepEqual(slow.results.map(said), ["unchecked mutate.reason.checkNoAnswer"]);
     // The check answers for the file as it is, but not for the mutant: unchecked too.
-    const stalls = await runMutants({ cwd: p.dir, mutants: [m("c5", "notes.txt", "alpha", "SLOW beta")], command: `${NODE} check.mjs`, check: `${NODE} checker.mjs {file}`, journal: p.journal, timeoutMs: 1500 });
+    const stalls = await runMutants({ cwd: p.dir, mutants: [m("c5", "notes.txt", "alpha", "SLOW beta")], command: `${NODE} check.mjs`, check: `${NODE} checker.mjs {file}`, journal: p.journal, timeoutMs: runLimit() });
     assert.deepEqual(stalls.results.map(said), ["unchecked mutate.reason.checkNoAnswer"]);
     // A check killed by a signal answers nothing either.
     const killed = await runMutants({ cwd: p.dir, mutants: [m("c8", "notes.txt", "alpha", "beta")], command: `${NODE} check.mjs`, check: "kill -9 $$", journal: p.journal });

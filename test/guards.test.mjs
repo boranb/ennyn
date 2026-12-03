@@ -38,11 +38,17 @@ const quote = (s) => `'${s.replace(/'/g, "'\\''")}'`;
  * signal, which the shell reports as an exit of 128 and more) is no kill.
  * @param {Awaited<ReturnType<typeof runMutants>>} res
  * @param {import("./guards.mjs").Guard[]} guards
- * @param {{ name: string, baseline: string | null, runs: Map<string, string | null> } | null} [tap]
+ * A run with no guard that failed is said as no guard's result, by the tests its report names as failed; `again`, when
+ * it failed on a second run too.
+ * @param {{ name: string, baseline: string | null, runs: Map<string, string | null>, again?: boolean } | null} [tap]
  * @returns {string[]}
  */
 export function verdict(res, guards, tap = null) {
-  if (res.baseline.exit !== 0) return [`the gate test fails with no guard applied (${res.baseline.exit ?? res.baseline.signal}): ${res.baseline.tail.trim().split("\n").slice(-5).join(" | ")}`];
+  if (res.baseline.exit !== 0) {
+    const failed = failedTests(tap?.baseline ?? null);
+    const where = failed.length ? `, at ${failed.map((n) => JSON.stringify(n)).join(", ")}` : ", no test named failed in its report";
+    return [`no guard's result: the gate test fails with no guard applied${tap?.again ? ", on a second run too" : ""} (${res.baseline.exit ?? res.baseline.signal})${where}: ${res.baseline.tail.trim().split("\n").slice(-5).join(" | ")}`];
+  }
   const base = tap && testOutcome(tap.baseline, tap.name);
   if (tap && base !== "ok") return [`with no guard applied, "${tap.name}" ${base ? `reported ${base}` : "did not run"}: the pattern runs no test, so its guards show nothing`];
   const limit = `${((res.timeoutMs ?? 0) / 1000).toFixed(1)} s`;
@@ -90,8 +96,7 @@ export function testOutcome(report, name) {
   for (const [i, line] of lines.entries()) {
     const m = /^(not ok|ok) \d+ - (.*)$/.exec(line);
     if (!m) continue;
-    const directive = /(?<!\\)# (?:SKIP|TODO)\b/i.exec(m[2]);
-    const title = (directive ? m[2].slice(0, directive.index).trimEnd() : m[2]).replace(/\\([\\#])/g, "$1");
+    const { title, directive } = titleOf(m[2]);
     if (title !== name) continue;
     if (directive) return "skipped";
     if (m[1] === "ok") return "ok";
@@ -101,6 +106,46 @@ export function testOutcome(report, name) {
     return block.some((l) => /^ {2}failureType: '?hookFailed'?$/.test(l)) ? "hook failed" : "not ok";
   }
   return null;
+}
+
+/**
+ * A test's name in a TAP line and whether a SKIP or TODO directive follows it (after an unescaped "#").
+ * @param {string} text the line after "ok N - "
+ */
+function titleOf(text) {
+  const directive = /(?<!\\)# (?:SKIP|TODO)\b/i.exec(text);
+  return { title: (directive ? text.slice(0, directive.index).trimEnd() : text).replace(/\\([\\#])/g, "$1"), directive: Boolean(directive) };
+}
+
+/**
+ * The tests a TAP report says failed, at any depth, each by its path from the top ("a > b > c"): a test that failed
+ * only because a subtest did is named through that subtest; a TODO that failed is no failure.
+ * @param {string | null} report
+ * @returns {string[]}
+ */
+export function failedTests(report) {
+  const lines = (report ?? "").split("\n");
+  /** The names of the tests open at each depth, from their "# Subtest:" lines. @type {string[]} */
+  const path = [];
+  /** @type {string[]} */
+  const out = [];
+  for (const [i, line] of lines.entries()) {
+    const sub = /^((?: {4})*)# Subtest: (.*)$/.exec(line);
+    if (sub) {
+      path.length = sub[1].length / 4;
+      path.push(sub[2]);
+      continue;
+    }
+    const m = /^((?: {4})*)not ok \d+ - (.*)$/.exec(line);
+    if (!m) continue;
+    const { title, directive } = titleOf(m[2]);
+    if (directive) continue;
+    const end = lines.findIndex((l, k) => k > i && l === `${m[1]}  ...`);
+    const block = lines.slice(i + 1, end === -1 ? undefined : end);
+    if (block.some((l) => l === `${m[1]}  failureType: 'subtestsFailed'`)) continue;
+    out.push([...path.slice(0, m[1].length / 4), title].join(" > "));
+  }
+  return out;
 }
 
 /**
@@ -323,19 +368,22 @@ test("guards: every guard makes its gate test fail", async (t) => {
   const problems = [];
   /** @type {{ test: string, ms: number }[]} */
   const spent = [];
+  /** @type {string[]} */
+  const flakes = [];
   let next = 0;
   const worker = async () => {
     while (next < jobs.length) {
       const { gate, groups } = jobs[next++];
       const started = performance.now();
       const dir = cloneOfTree(TOP);
-      for (const [pattern, guards] of groups) for (const p of await runGuards(dir, gate.test, pattern, guards)) problems.push(`${gate.test} (${pattern}): ${p}`);
+      for (const [pattern, guards] of groups) for (const p of await runGuards(dir, gate.test, pattern, guards, flakes)) problems.push(`${gate.test} (${pattern}): ${p}`);
       rmSync(dirname(dir), { recursive: true, force: true });
       spent.push({ test: gate.test, ms: performance.now() - started });
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(3, availableParallelism() - 1)) }, worker));
   for (const line of slowestFirst(spent)) t.diagnostic(line);
+  for (const line of flakes) t.diagnostic(line);
   assert.equal(spent.length, jobs.length, "every gate's guards ran");
   assert.deepEqual(problems, []);
 });
@@ -345,9 +393,11 @@ test("guards: every guard makes its gate test fail", async (t) => {
  * runner's TAP report of each run kept in the git dir and taken before the next run writes its own.
  * @param {string} dir @param {string} file the gate test, relative to dir @param {string} pattern
  * @param {import("./guards.mjs").Guard[]} guards
+ * @param {string[]} [notes] where a run with no guard that failed once and passed when run again is said: a gate test
+ *   that failed on its own (a loaded machine), not a guard's result
  * @returns {Promise<string[]>} the verdict's problems
  */
-export async function runGuards(dir, file, pattern, guards) {
+export async function runGuards(dir, file, pattern, guards, notes = []) {
   const names = testNames(readFileSync(join(dir, file), "utf8"));
   const report = join(dir, ".git", "ennyn-guard.tap");
   const take = () => {
@@ -362,15 +412,24 @@ export async function runGuards(dir, file, pattern, guards) {
   // file started with the runner's NODE_TEST_CONTEXT reports to a parent instead and exits 0 whatever it found.
   const command = `unset NODE_TEST_CONTEXT; ${NODE} --import ./test/hermetic.mjs ${reporters} --test-name-pattern=${quote(pattern)} ${file}`;
   rmSync(report, { force: true });
-  const res = await runMutants({
-    cwd: dir,
-    mutants: guards,
-    command,
-    check: ANY_TEXT,
-    journal: journalPath(dir, ".git/ennyn"),
-    onBaseline: () => (tap.baseline = take()),
-    onResult: (r) => tap.runs.set(r.id, take()),
-  });
+  const run = () =>
+    runMutants({
+      cwd: dir,
+      mutants: guards,
+      command,
+      check: ANY_TEXT,
+      journal: journalPath(dir, ".git/ennyn"),
+      onBaseline: () => (tap.baseline = take()),
+      onResult: (r) => tap.runs.set(r.id, take()),
+    });
+  let res = await run();
+  if (res.baseline.exit !== 0) {
+    // No guard ran: the gate test failed by itself. Once more tells a flake from a gate that fails.
+    const first = { exit: res.baseline.exit ?? res.baseline.signal, failed: failedTests(take()) };
+    res = await run();
+    if (res.baseline.exit === 0) notes.push(`${file} (${pattern}): with no guard applied the gate test failed once (${first.exit}${first.failed.length ? `, at ${first.failed.map((n) => JSON.stringify(n)).join(", ")}` : ""}) and passed when run again: no guard's result`);
+    else Object.assign(tap, { baseline: take(), again: true });
+  }
   return verdict(res, guards, tap);
 }
 
@@ -454,6 +513,73 @@ test("guards control: every test of a gate file is decided once, each pattern na
     't: "a: two" has no guard, and others does not say why',
     't: others gives no reason for "b: three"',
   ]);
+});
+
+test("guards control: a gate test that fails with no guard applied is no guard's result: run again, and named by the subtests that failed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "en-guards-base-"));
+  git(["init", "-q"], { cwd: dir });
+  mkdirSync(join(dir, "test"));
+  writeFileSync(join(dir, "test", "hermetic.mjs"), "");
+  // Each run counts itself in a file: "flaky" fails a subtest on the first run only, "broken" on every run.
+  const gateFile = [
+    'import { test } from "node:test";',
+    'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
+    'const doc = readFileSync(new URL("../doc.md", import.meta.url), "utf8");',
+    'const runs = new URL("../runs.txt", import.meta.url);',
+    'const n = existsSync(runs) ? Number(readFileSync(runs, "utf8")) + 1 : 1;',
+    "writeFileSync(runs, String(n));",
+    'test("named", async (t) => {',
+    '  await t.test("fine", () => {});',
+    '  await t.test("shape b", () => { if (doc.includes("broken") || (doc.includes("flaky") && n === 1)) throw new Error("x"); });',
+    '  if (doc.includes("bad")) throw new Error("bad");',
+    "});",
+    "",
+  ].join("\n");
+  writeFileSync(join(dir, "test", "gate.test.mjs"), gateFile);
+  const guard = { id: "kills", why: "kills", file: "doc.md", old: "clean", new: "bad", pattern: "^named" };
+  writeFileSync(join(dir, "doc.md"), "clean flaky\n");
+  /** @type {string[]} */
+  const notes = [];
+  assert.deepEqual(await runGuards(dir, "test/gate.test.mjs", "^named", [guard], notes), [], "run again, the gate passes and its guard kills");
+  assert.deepEqual(notes, ['test/gate.test.mjs (^named): with no guard applied the gate test failed once (1, at "named > shape b") and passed when run again: no guard\'s result']);
+  writeFileSync(join(dir, "doc.md"), "clean broken\n");
+  const twice = /** @type {string[]} */ ([]);
+  const problems = await runGuards(dir, "test/gate.test.mjs", "^named", [guard], twice);
+  assert.equal(problems.length, 1, JSON.stringify(problems));
+  assert.match(problems[0], /^no guard's result: the gate test fails with no guard applied, on a second run too \(1\), at "named > shape b": /);
+  assert.deepEqual(twice, []);
+  // The report's failures at any depth, by path; a test failed only by its subtests is named through them; a TODO is none.
+  const report = [
+    "# Subtest: every staged",
+    "    # Subtest: shape a",
+    "    ok 1 - shape a",
+    "    # Subtest: shape b",
+    "        # Subtest: deep \\# x",
+    "        not ok 1 - deep \\# x",
+    "          ---",
+    "          failureType: 'testCodeFailure'",
+    "          ...",
+    "    not ok 2 - shape b",
+    "      ---",
+    "      failureType: 'subtestsFailed'",
+    "      ...",
+    "not ok 1 - every staged",
+    "  ---",
+    "  failureType: 'subtestsFailed'",
+    "  ...",
+    "# Subtest: later",
+    "not ok 2 - later # TODO not yet",
+    "# Subtest: h",
+    "not ok 3 - h",
+    "  ---",
+    "  failureType: 'hookFailed'",
+    "  ...",
+    "",
+  ].join("\n");
+  assert.deepEqual(failedTests(report), ["every staged > shape b > deep # x", "h"]);
+  assert.deepEqual([failedTests(null), failedTests("ok 1 - a\n")], [[], []]);
+  const failing = { restored: null, timeoutMs: null, baseline: { exit: 1, signal: null, ms: 1, tail: "x\n" }, results: [] };
+  assert.match(verdict(/** @type {any} */ (failing), [], { name: "n", baseline: null, runs: new Map() }).join(), /^no guard's result: the gate test fails with no guard applied \(1\), no test named failed in its report: x$/);
 });
 
 test("guards control: a kill is the named test reported failed by its runner; a run that failed otherwise is none", async () => {

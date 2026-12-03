@@ -22,6 +22,7 @@ import { recordRun } from "../plugin/checks/test-runs.mjs";
 import { DEFAULTS, loadConfig } from "../plugin/core/config.mjs";
 import { SPELLINGS, readRecord } from "./reference/claude-code.mjs";
 import { inFence, inRoot, shellBox, unsafeTexts } from "./shell-box.mjs";
+import { assertGrowth } from "./timing.mjs";
 
 /**
  * Pushes left alone, which only the rule stops: a shell reaches each, and Claude Code's parser finishes on each, so the rule
@@ -776,18 +777,12 @@ test("push reader: on hostile text just under the ceiling its time grows with th
     "nested branches": (n) => `${fill("if :; then ", n)}git -C . push`,
     "brace groups in a backtick": (n) => `${fill("{ :;", n / 2)}echo \`${fill("{ :;", n / 2)}\`; git -C . push`,
   };
-  const spent = (/** @type {string} */ text) => {
-    const start = process.cpuUsage();
-    pushSpelling(text);
-    const { user, system } = process.cpuUsage(start);
-    return (user + system) / 1000;
-  };
   for (const [id, make] of Object.entries(shapes)) {
-    const small = spent(make(15 * 1024));
-    const large = spent(make(60 * 1024));
-    assert.ok(make(60 * 1024).length <= 65536, id);
-    // Linear is four; a square would be sixteen. The floor keeps a run of a few milliseconds from deciding.
-    assert.ok(large < Math.max(small * 9, 400), `${id}: 15 KiB ${small} ms, 60 KiB ${large} ms`);
+    const [a, b] = [make(15 * 1024), make(60 * 1024)];
+    assert.ok(b.length <= 65536, id);
+    // Growth (test/timing.mjs): linear is four; a square would be sixteen. The floor keeps a run of a few
+    // milliseconds from deciding.
+    assertGrowth(`${id}: four times the text`, () => pushSpelling(a), () => pushSpelling(b), 9, { floor: 25 });
   }
   // And it still decides there: 2,000 brace groups before and inside a backtick, then a push.
   assert.notEqual(pushSpelling(`${"{ :;".repeat(2000)}echo \`${"{ :;".repeat(2000)}\`; git -C . push origin main`), null);

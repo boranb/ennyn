@@ -13,6 +13,7 @@ import { parseConvergence } from "../plugin/metrics/convergence.mjs";
 import { frozenRows, noAgeRows } from "./__fixtures__/findings/frozen.mjs";
 import { SHOWN_MAX, checkQuotes, reportOf, reportQuotes, same } from "../plugin/metrics/quotes.mjs";
 import { FINGERPRINT_MAX, KEPT_MAX, NOTE_MAX, REFUSED_MAX, appendClose, closeRows, closeText, cycleReport, ledgerLine, loadLedger, parseFindings, recentRecurrence, reportLines } from "../plugin/metrics/findings.mjs";
+import { assertGrowth } from "./timing.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
 const HASH = "a".repeat(40);
@@ -366,21 +367,14 @@ test("findings ledger: without a registry, classes are left unchecked and the re
 });
 
 test("findings ledger: reading takes time linear in the file, at the size it may have", () => {
-  // Growth, not a wall-clock bound: eight times the rows costs about eight times the time if linear, 64 if quadratic.
-  // CPU time, the best of three runs, on text built before the clock starts: load moves neither much. Quadratic steps
-  // were there once: 83,886 rows of one fingerprint took 17 s.
-  const best = (/** @type {string} */ text) => Math.min(...[0, 1, 2].map(() => {
-    const t0 = process.cpuUsage();
-    parsed(text);
-    const { user, system } = process.cpuUsage(t0);
-    return (user + system) / 1000;
-  }));
+  // Growth, not a wall-clock bound (test/timing.mjs): eight times the rows costs about eight times the time if
+  // linear, 64 if quadratic, on text built before the clock starts. Quadratic steps were there once: 83,886 rows of
+  // one fingerprint took 17 s.
   const print = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => JSON.stringify(row({ id: `r${i}` }))).join("\n");
   const chain = (/** @type {number} */ n) => Array.from({ length: n }, (_, i) => JSON.stringify(row({ id: `r${i}`, fingerprint: `f${i}`, dupOf: i + 1 === n ? null : `r${i + 1}` }))).join("\n");
   for (const [name, make] of /** @type {[string, (n: number) => string][]} */ ([["one fingerprint", print], ["a chain of dupOf", chain]])) {
-    const small = best(make(4000));
-    const large = best(make(32000));
-    assert.ok((large + 5) / (small + 5) < 32, `${name}: ${small.toFixed(1)} ms, then ${large.toFixed(1)} ms at eight times the rows`);
+    const [a, b] = [make(4000), make(32000)];
+    assertGrowth(`${name}: eight times the rows`, () => parsed(a), () => parsed(b), 32);
   }
 });
 
@@ -396,9 +390,8 @@ test("findings ledger: a long superseded chain is walked once, however many rows
     const { user, system } = process.cpuUsage(t0);
     return (user + system) / 1000;
   };
-  const small = Math.min(cost(1000), cost(1000), cost(1000));
-  const large = Math.min(cost(8000), cost(8000), cost(8000));
-  assert.ok((large + 5) / (small + 5) < 32, `${small.toFixed(1)} ms, then ${large.toFixed(1)} ms at eight times the chain`);
+  // The registry is built outside the clock: cost gives the CPU time of the lookups alone.
+  assertGrowth("eight times the chain", () => cost(1000), () => cost(8000), 32, { measure: (f) => /** @type {number} */ (f()) });
 });
 
 // ------------------------------------------------------------------------------------------ the file --

@@ -10,6 +10,7 @@ import { reworkRate, deletedCodeLines, isCodeLine, parseBound, commitMessages, r
 import { parseConvergence, formatConvergence, MAX_ROUNDS } from "../plugin/metrics/convergence.mjs";
 import { t } from "../plugin/core/i18n.mjs";
 import { READ_LIMIT } from "../plugin/core/files.mjs";
+import { assertGrowth } from "./timing.mjs";
 
 const cfg = (override = {}) => loadConfig({ cwd: mkdtempSync(join(tmpdir(), "pl-m-")), env: {}, override });
 /** One-line fixtures: the strong-link floor is lowered so window, filter and range logic are under test. */
@@ -715,16 +716,8 @@ test("convergence columns: a catalog label starts with a letter, and no count la
 test("convergence audit: reading takes time linear in the text, by run, by line and by cell, and a run of megabytes does not crash it", () => {
   const en = { language: "en" };
   const tr = { language: "tr" };
-  // Growth, not a wall-clock bound (see the secret scan's test): four times the run costs about four times the time
-  // if linear, 16 if quadratic, 64 if cubic. These took 5.6 s at 3000 spaces and 15 s at 160,000 dots. CPU time, the
-  // best of five runs each.
-  const best = (/** @type {string} */ text, config = en) => Math.min(...[0, 1, 2, 3, 4].map(() => {
-    const t0 = process.cpuUsage();
-    parseConvergence(text, config);
-    const { user, system } = process.cpuUsage(t0);
-    return (user + system) / 1000;
-  }));
-  const growth = (/** @type {(size: number) => string} */ make, /** @type {number} */ small, config = en) => (best(make(small * 4), config) + 5) / (best(make(small), config) + 5);
+  // Growth, not a wall-clock bound (test/timing.mjs): four times the run costs about four times the time if linear,
+  // 16 if quadratic, 64 if cubic. These took 5.6 s at 3000 spaces and 15 s at 160,000 dots. The best of five runs each.
   const hostile = /** @type {[string, (size: number) => string, number, { language: string }?][]} */ ([
     ["spaces in a count cell", (n) => `Findings: real escape${" ".repeat(n)}x y`, 500],
     ["spaces in a count cell, with a repeat", (n) => `Findings: real escape 1 · ${`real escape${" ".repeat(n)}x y · `.repeat(2)}`, 500],
@@ -743,9 +736,9 @@ test("convergence audit: reading takes time linear in the text, by run, by line 
     ["notes", (n) => `Findings: ${"real escape 1 (a) · ".repeat(n)}`, 5000],
     ["deep notes", (n) => `Findings: real escape 1 ${"(".repeat(n)}${")".repeat(n)}`, 20000],
   ]);
-  for (const [name, make, small, config] of hostile) {
-    const g = growth(make, small, config);
-    assert.ok(g < 10, `${name}: four times the run took ${g.toFixed(1)} times as long`);
+  for (const [name, make, small, config = en] of hostile) {
+    const [a, b] = [make(small), make(small * 4)];
+    assertGrowth(`${name}: four times the run`, () => parseConvergence(a, config), () => parseConvergence(b, config), 10, { runs: 5 });
   }
   // Past 8 MB of one run, an open repeat runs V8 out of stack.
   const huge = 9 * 1024 * 1024;

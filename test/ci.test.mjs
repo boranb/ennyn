@@ -10,6 +10,7 @@ import { git, stagedVersions } from "../plugin/core/git.mjs";
 import { loadConfig, ConfigError } from "../plugin/core/config.mjs";
 import { checkSetup } from "../plugin/setup/doctor.mjs";
 import { TOKENS } from "./secret-shapes.mjs";
+import { assertCpuUnder, assertGrowth, cpuSince } from "./timing.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
 const SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1";
@@ -437,13 +438,13 @@ test("ci round one: the reader follows the YAML GitHub runs, and refuses what it
   assert.deepEqual(usesOf("jobs:\n  secrets:\n    uses: o/r/.github/workflows/x.yml@main\n"), [[3, "o/r/.github/workflows/x.yml@main", false]]);
   assert.deepEqual(usesOf("jobs:\n  a:\n    strategy:\n      matrix:\n        uses: [a, b]\n"), []);
   // What the reading cannot follow, and input built to make it slow, ends in a refusal, at once.
-  const started = performance.now();
+  const started = process.cpuUsage();
   assert.ok(ciFindings(`${"- ".repeat(50000)}x\n`, "workflow").unread.length);
   let laughs = "a: &a [x,x,x,x,x,x,x,x,x,x]\n";
   for (let k = 0; k < 9; k++) laughs += `b${k}: &b${k} [${Array(10).fill(k ? `*b${k - 1}` : "*a").join(",")}]\n`;
   assert.ok(ciFindings(laughs, "workflow").unread.length);
   for (const line of ["a" + " ".repeat(40000) + "b", 'x "'.repeat(80000), "a:".repeat(100000), "run: ${{ ".repeat(100000)]) ciFindings(`${line}\n`, "workflow");
-  assert.ok(performance.now() - started < 5000, `${performance.now() - started} ms`);
+  assertCpuUnder(cpuSince(started), 5000, "the readings built to be slow");
 });
 
 test("ci round one: a pull request's code fetched in more ways, through a callee, and a local action from an unpinned checkout, are found", () => {
@@ -632,10 +633,10 @@ test("ci round two: a root action, a call six deep and a change under an explici
 
 test("ci round two: files that are large, many or not UTF-8 by name, and untouched, neither switch the check off nor fail it", async () => {
   // Reading stays under a few seconds on many steps that check out another repository, and many jobs.
-  const started = performance.now();
+  const started = process.cpuUsage();
   ciFindings(`jobs:\n  a:\n    steps:\n${"      - with: { repository: o/r }\n".repeat(20000)}`, "workflow");
   ciFindings(`on: push\njobs:\n${Array.from({ length: 20000 }, (_, k) => `  j${k}:\n    runs-on: x\n`).join("")}`, "workflow");
-  assert.ok(performance.now() - started < 5000, `${performance.now() - started} ms`);
+  assertCpuUnder(cpuSince(started), 5000, "large and many files read");
   const r = repo();
   // Untouched workflows that add up past one read of git's buffer: the staged one is still checked.
   const big = `on: push\npermissions: {}\njobs:\n  a:\n    steps:\n      - uses: ./x\n${"#".repeat(13 * 1024 * 1024)}\n`;
@@ -792,10 +793,10 @@ test("ci round four: an anchor named again means the newest node, and many local
   // (The anchored mapping sits under env, where a uses is no step's; read again as a step, it is one.)
   assert.deepEqual(usesOf("env:\n  X: &s scalar\n  Y: &s\n    uses: actions/checkout@v4\nsteps:\n  - *s\n"), [[6, "actions/checkout@v4", false]]);
   assert.deepEqual(usesOf("x: &s\n  uses: actions/checkout@v4\ny: &s scalar\nsteps:\n  - uses: *s\n"), [[2, "actions/checkout@v4", false], [5, "scalar", false]]);
-  const started = performance.now();
+  const started = process.cpuUsage();
   const steps = Array.from({ length: 20000 }, () => "      - uses: ./a\n").join("");
   ciSet(new Map([[".github/workflows/w.yml", `on: push\npermissions: {}\njobs:\n  j:\n    steps:\n${steps}`], ["a/action.yml", `runs:\n  using: composite\n  steps:\n    - uses: actions/checkout@${SHA}\n      with:\n        repository: o/r\n`]]));
-  assert.ok(performance.now() - started < 5000, `${performance.now() - started} ms`);
+  assertCpuUnder(cpuSince(started), 5000, "many local calls into a placing action");
 });
 
 test("ci round four: a patch of the pull request by URL, a ref passed through for, read or a function, and a stale key anchor are found", () => {
@@ -823,12 +824,12 @@ test("ci round four: a callee nobody can read is said on every commit, and place
   // Two placements of one directory in a job: the earlier one already covers a step between them.
   const twice = `jobs:\n  a:\n    steps:\n      - run: git clone https://github.com/o/r ext\n      - uses: ./ext/x\n      - run: git clone https://github.com/o/q ext\n`;
   assert.deepEqual(ciFindings(twice, "workflow").uses.map((u) => u.pinned), [false]);
-  const started = performance.now();
+  const started = process.cpuUsage();
   // Under GitHub's 1 MiB limit, past which the file is refused whole.
   const pairs = Array.from({ length: 7000 }, (_, k) => `      - uses: actions/checkout@${SHA}\n        with: { repository: a/b, path: d${k} }\n      - uses: ./d${k}/x\n`).join("");
   const many = ciSet(new Map([[".github/workflows/w.yml", `on: push\npermissions: {}\njobs:\n  j:\n    steps:\n${pairs}`]]));
   assert.equal(many.findings.get(".github/workflows/w.yml")?.uses.filter((u) => !u.pinned).length, 7000);
-  assert.ok(performance.now() - started < 5000, `${performance.now() - started} ms`);
+  assertCpuUnder(cpuSince(started), 5000, "seven thousand placements read");
 });
 
 test("ci reader: a workflow past GitHub's limit is refused whole, one at the limit is read", () => {
@@ -844,8 +845,8 @@ test("ci reader: a workflow past GitHub's limit is refused whole, one at the lim
 });
 
 test("ci reader: every joiner and every run rule takes time linear in the text, on texts built to make one rescan", () => {
-  // Growth, not a wall-clock bound, in CPU time, the best of three: sixteen times the text costs about sixteen times
-  // the time if linear, 256 if quadratic. Round one of cycle 14 measured a 1 MB double-quoted run at 96.6 s (the
+  // Growth, not a wall-clock bound (test/timing.mjs): sixteen times the text costs about sixteen times the time if
+  // linear, 256 if quadratic. Round one of cycle 14 measured a 1 MB double-quoted run at 96.6 s (the
   // escaped-break test ran over the whole joined value on each line), a flow collection of 40k lines at 17 s, and a
   // line of `read … <<<` at 22-106 s.
   const head = "on: pull_request_target\npermissions: {}\njobs:\n  a:\n    runs-on: x\n    steps:\n";
@@ -867,15 +868,9 @@ test("ci reader: every joiner and every run rule takes time linear in the text, 
     "open expressions, one closed at the end": (/** @type {number} */ n) => `${head}      - run: x${" a=${{".repeat(n / 6)} }}\n`,
     "backtick continuations": (/** @type {number} */ n) => `${head}      - run: |\n${"          a `\n".repeat(n / 14)}          x\n`,
   };
-  const best = (/** @type {string} */ text) => Math.min(...[0, 1, 2].map(() => {
-    const t0 = process.cpuUsage();
-    ciFindings(text, "workflow", { targeted: true });
-    const { user, system } = process.cpuUsage(t0);
-    return (user + system) / 1000;
-  }));
   for (const [name, text] of Object.entries(make)) {
-    const g = (best(text(512 * 1024)) + 5) / (best(text(32 * 1024)) + 5);
-    assert.ok(g < 48, `${name}: sixteen times the text took ${g.toFixed(1)} times as long`);
+    const [a, b] = [text(32 * 1024), text(512 * 1024)];
+    assertGrowth(`${name}: sixteen times the text`, () => ciFindings(a, "workflow", { targeted: true }), () => ciFindings(b, "workflow", { targeted: true }), 48);
   }
 });
 

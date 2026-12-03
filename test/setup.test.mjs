@@ -25,6 +25,7 @@ import {
 import { askReport, checkSetup, pipes, worktreesIgnored } from "../plugin/setup/doctor.mjs";
 import { shown, t, tShown } from "../plugin/core/i18n.mjs";
 import { ownHome } from "./own-home.mjs";
+import { assertGrowth } from "./timing.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
 // The doctor tests write the global git ignore under the home: one of this file's own, or it refuses to run.
@@ -2551,14 +2552,8 @@ test("scan audit: the fence reader, the roadmap checkboxes and the commit-rule s
   const accept = ["1. Commit", "**Commit** step", "> - `commit` step", "## 2) commit step", "_commit_ step", "| commit | step", "* * * commit step"];
   const reject = ["Before the commit run tests", "x commit step", "_-commit step", "1 commit step", "a. commit step"];
   assert.deepEqual(commitRuleLines([...accept, ...reject].join("\n")), accept);
-  // Growth, not a wall-clock bound (see the secrets test): eight times the text costs about eight times the
-  // time if linear, sixty-four if quadratic; these took 25 s and more at 200,000 blank lines.
-  const best = (/** @type {() => void} */ f) => Math.min(...[0, 1, 2].map(() => {
-    const t0 = performance.now();
-    f();
-    return performance.now() - t0;
-  }));
-  const growth = (/** @type {(size: number) => () => void} */ make) => (best(make(128 * 1024)) + 5) / (best(make(16 * 1024)) + 5);
+  // Growth, not a wall-clock bound (test/timing.mjs): eight times the text costs about eight times the time if
+  // linear, sixty-four if quadratic; these took 25 s and more at 200,000 blank lines.
   const dir = mkdtempSync(join(tmpdir(), "en-roadmap-time-"));
   const roadmap = (/** @type {number} */ n) => {
     // The item first: a pattern that runs over line breaks backtracks at every blank line after it.
@@ -2573,9 +2568,8 @@ test("scan audit: the fence reader, the roadmap checkboxes and the commit-rule s
     ["roadmap checkboxes over blank lines", roadmap],
     ["commit-rule start over a run of markers", (n) => () => commitRuleLines("*".repeat(n) + " x commit step")],
   ])) {
-    const g = growth(make);
+    const g = assertGrowth(`${name}: eight times the text`, make(16 * 1024), make(128 * 1024), 24);
     t.diagnostic(`${name}: ${g.toFixed(1)}`);
-    assert.ok(g < 24, `${name}: eight times the text took ${g.toFixed(1)} times as long`);
   }
 });
 

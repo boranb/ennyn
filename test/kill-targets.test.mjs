@@ -18,6 +18,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { killTarget } from "../plugin/adapters/claude-code/kill-targets.mjs";
 import { FIRST_PID_NS, PROFILE, UNSHARE_ARGS, fenceExit, fenceName, fencedArgv, inFence, inRoot, namespaceArgv, pickFence, refusedExit, shellBox, unsafeTexts } from "./shell-box.mjs";
+import { assertCpuUnder, cpuMs } from "./timing.mjs";
 
 /** A kill by a literal PID or process group, a job of this shell, a PID this text took from `$!` or Start-Process, and text that only names a kill. */
 const PASS = [
@@ -253,10 +254,9 @@ test("kill reader: 64 KB of the shapes its PID-file trust and its program places
     [`eval x; ${fill(() => "echo kill; ", "echo")}`, "unread"],
   ];
   for (const [text, why] of shapes) {
-    const t0 = performance.now();
-    const r = killTarget(/** @type {string} */ (text));
-    const ms = performance.now() - t0;
-    assert.ok(ms < 3000, `${String(text).slice(0, 40)}…: ${Math.round(ms)} ms`);
+    /** @type {ReturnType<typeof killTarget>} */
+    let r = null;
+    assertCpuUnder(cpuMs(() => (r = killTarget(/** @type {string} */ (text)))), 3000, `${String(text).slice(0, 40)}…`);
     assert.equal(r?.why ?? null, why, String(text).slice(0, 60));
   }
 });
