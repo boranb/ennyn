@@ -57,6 +57,10 @@
 - The rm hook reads which word a wrapper runs from one table: a runner's own text and arguments (parallel, watch, flock -c, script -c) and an option's value are no longer taken as programs, env -u NAME drops only that name, and env -S or a -u name the shell builds clears every name.
 - `ennyn watch --agent <id>` ends with exit 5 when that subagent's record ends on an API error that is a host fault (a dropped connection, a 5xx, a TLS error) and 6 on any other kind, and `ennyn agents` names the kind; the cycle skill resumes a host fault by message with back-off and keeps a wake due within 30 minutes.
 - `ennyn journal task <id> --step landed` runs commit-check again on each commit the moves to the task brought, merges included, as the commit-msg hook would have, and refuses the landing for a commit that fails (made with `--no-verify`, `-n`, `core.hooksPath`, or by a cherry-pick, rebase, am or revert), for more than 10 commits, or for one it could not check.
+- Fixed: `ennyn journal task <id> --worktree` works on git 2.34, the supported floor, which has no `worktree list -z`; one reader serves the journal, the mutation search and the replay sweep, and a worktree path holding a line feed, which git without -z cannot list apart, is refused there instead of misread.
+- push-check runs commit-check again on each commit a push sends (up to 100) and refuses one that fails it or cannot be checked; the push hook lets a bare push go by itself only when push-check recorded that replay for the same upstream and HEAD.
+- `ennyn journal task <id> --step stopped --reason "<why>"` ends a task that never landed (refused when the journal reads that its work is in HEAD): status counts it as ended and says it never landed, and its worktree and branch may be named by another task.
+- Tests: a time a test bounds holds on a loaded machine (test/timing.mjs): in-process work is held to its bound in CPU time, a linear-time check reads three times before it fails, and guards.test runs a gate that fails with no guard applied once more and names the subtests that failed.
 
 ## 0.1.2 (2026-11-28)
 

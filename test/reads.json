@@ -1,6 +1,6 @@
 {
  "version": 1,
- "code": "5829e85bf8384b977485484ddcd47a0dfc4c09603edf833bd37859fc97399751",
+ "code": "1605274a34972dc00ed1f0d02f15c9f09ace2f8548b809e437a2ccae699cb1a7",
  "tests": {
   "test/agents.test.mjs": {
    "reads": [
@@ -222,7 +222,8 @@
     "test/ci.test.mjs",
     "test/hermetic.mjs",
     "test/hostile.mjs",
-    "test/secret-shapes.mjs"
+    "test/secret-shapes.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [
     "plugin/.orphaned_at"
@@ -790,9 +791,12 @@
     "test/side-copy.test.mjs",
     "test/style.test.mjs",
     "test/tally.mjs",
+    "test/timing.mjs",
+    "test/timing.test.mjs",
     "test/verdicts.mjs",
     "test/verdicts.test.mjs",
     "test/watch.test.mjs",
+    "test/worktree-list.test.mjs",
     "test/worktree-oracle.test.mjs",
     "test/worktrees-oracle.test.mjs",
     "test/worktrees.test.mjs"
@@ -1077,7 +1081,8 @@
     "test/__fixtures__/findings/frozen.mjs",
     "test/findings.test.mjs",
     "test/hermetic.mjs",
-    "test/hostile.mjs"
+    "test/hostile.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [
     "plugin/.orphaned_at"
@@ -1639,6 +1644,8 @@
     "test/side-copy.test.mjs",
     "test/style.test.mjs",
     "test/tally.mjs",
+    "test/timing.mjs",
+    "test/timing.test.mjs",
     "test/verdicts.mjs",
     "test/verdicts.test.mjs",
     "test/verdicts/bans.json",
@@ -1652,6 +1659,7 @@
     "test/verdicts/push.json",
     "test/verdicts/secrets.json",
     "test/watch.test.mjs",
+    "test/worktree-list.test.mjs",
     "test/worktree-oracle.test.mjs",
     "test/worktrees-oracle.test.mjs",
     "test/worktrees.test.mjs"
@@ -1977,9 +1985,12 @@
     "test/side-copy.test.mjs",
     "test/style.test.mjs",
     "test/tally.mjs",
+    "test/timing.mjs",
+    "test/timing.test.mjs",
     "test/verdicts.mjs",
     "test/verdicts.test.mjs",
     "test/watch.test.mjs",
+    "test/worktree-list.test.mjs",
     "test/worktree-oracle.test.mjs",
     "test/worktrees-oracle.test.mjs",
     "test/worktrees.test.mjs"
@@ -2029,7 +2040,8 @@
     "test/reference/claude-bin.mjs",
     "test/reference/claude-code.mjs",
     "test/shell-box.mjs",
-    "test/shell-templates.test.mjs"
+    "test/shell-templates.test.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [
     "plugin/adapters",
@@ -2394,9 +2406,12 @@
     "test/side-copy.test.mjs",
     "test/style.test.mjs",
     "test/tally.mjs",
+    "test/timing.mjs",
+    "test/timing.test.mjs",
     "test/verdicts.mjs",
     "test/verdicts.test.mjs",
     "test/watch.test.mjs",
+    "test/worktree-list.test.mjs",
     "test/worktree-oracle.test.mjs",
     "test/worktrees-oracle.test.mjs",
     "test/worktrees.test.mjs"
@@ -2463,7 +2478,8 @@
     "plugin/setup/secret-setup.mjs",
     "test/hermetic.mjs",
     "test/hostile.mjs",
-    "test/metrics.test.mjs"
+    "test/metrics.test.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [],
    "unseen": []
@@ -2518,7 +2534,8 @@
     "plugin/setup/uninstall.mjs",
     "test/hermetic.mjs",
     "test/hostile.mjs",
-    "test/mutation.test.mjs"
+    "test/mutation.test.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [],
    "unseen": []
@@ -3023,6 +3040,7 @@
   "test/push-spellings.test.mjs": {
    "reads": [
     "SECURITY.md",
+    "plugin/adapters/claude-code/agent-usage.mjs",
     "plugin/adapters/claude-code/config-place.mjs",
     "plugin/adapters/claude-code/hooks/push-spellings.mjs",
     "plugin/adapters/claude-code/push-spellings.mjs",
@@ -3030,8 +3048,10 @@
     "plugin/checks/ci.mjs",
     "plugin/checks/commit-identity.mjs",
     "plugin/checks/commit-replay.mjs",
+    "plugin/checks/commit-shape.mjs",
     "plugin/checks/deps.mjs",
     "plugin/checks/loosening.mjs",
+    "plugin/checks/private-text.mjs",
     "plugin/checks/push-mode.mjs",
     "plugin/checks/secrets.mjs",
     "plugin/checks/test-runs.mjs",
@@ -3040,20 +3060,43 @@
     "plugin/core/files.mjs",
     "plugin/core/git.mjs",
     "plugin/core/glob.mjs",
+    "plugin/core/heavy-lock.mjs",
     "plugin/core/i18n.mjs",
+    "plugin/core/js-tokens.mjs",
     "plugin/i18n/en.json",
+    "plugin/impact/siblings.mjs",
+    "plugin/impact/table.mjs",
+    "plugin/metrics/bypass.mjs",
+    "plugin/metrics/classes.mjs",
+    "plugin/metrics/convergence.mjs",
+    "plugin/metrics/findings.mjs",
+    "plugin/metrics/gate-log.mjs",
+    "plugin/metrics/leftovers.mjs",
+    "plugin/metrics/mutation.mjs",
+    "plugin/metrics/quotes.mjs",
+    "plugin/metrics/szz.mjs",
     "plugin/plan/audit.mjs",
+    "plugin/plan/cycle-journal.mjs",
+    "plugin/plan/mechanization.mjs",
+    "plugin/plan/watch.mjs",
+    "plugin/plan/worktrees.mjs",
+    "plugin/scripts/ennyn.mjs",
     "plugin/setup/budget.mjs",
+    "plugin/setup/clone-setup.mjs",
+    "plugin/setup/doctor.mjs",
+    "plugin/setup/hook.mjs",
     "plugin/setup/permissions.mjs",
     "plugin/setup/scan.mjs",
     "plugin/setup/secret-setup.mjs",
+    "plugin/setup/uninstall.mjs",
     "test/hermetic.mjs",
     "test/hostile.mjs",
     "test/push-spellings.test.mjs",
     "test/reference/claude-bin.mjs",
     "test/reference/claude-code.json",
     "test/reference/claude-code.mjs",
-    "test/shell-box.mjs"
+    "test/shell-box.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [
     "plugin/adapters",
@@ -3148,6 +3191,7 @@
     "test/reference.test.mjs",
     "test/rm-targets.test.mjs",
     "test/side-copy.test.mjs",
+    "test/worktree-list.test.mjs",
     "test/worktree-oracle.test.mjs",
     "test/worktrees.test.mjs"
    ],
@@ -3177,8 +3221,11 @@
     "plugin/adapters/claude-code/compact-boundary.mjs",
     "plugin/adapters/claude-code/rules-index.mjs",
     "plugin/checks/ci.mjs",
+    "plugin/checks/commit-identity.mjs",
     "plugin/checks/commit-replay.mjs",
     "plugin/checks/deps.mjs",
+    "plugin/checks/loosening.mjs",
+    "plugin/checks/push-mode.mjs",
     "plugin/checks/secrets.mjs",
     "plugin/checks/test-runs.mjs",
     "plugin/core/config.mjs",
@@ -3260,7 +3307,8 @@
     "test/hermetic.mjs",
     "test/hostile.mjs",
     "test/rm-targets.test.mjs",
-    "test/shell-box.mjs"
+    "test/shell-box.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [
     "plugin/adapters",
@@ -3370,7 +3418,8 @@
     "test/hermetic.mjs",
     "test/hostile.mjs",
     "test/secret-shapes.mjs",
-    "test/secrets.test.mjs"
+    "test/secrets.test.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [
     "plugin/.orphaned_at"
@@ -3430,7 +3479,8 @@
     "test/hermetic.mjs",
     "test/hostile.mjs",
     "test/own-home.mjs",
-    "test/setup.test.mjs"
+    "test/setup.test.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [
     ".orphaned_at",
@@ -3721,6 +3771,8 @@
     "test/side-copy.test.mjs",
     "test/style.test.mjs",
     "test/tally.mjs",
+    "test/timing.mjs",
+    "test/timing.test.mjs",
     "test/verdicts.mjs",
     "test/verdicts.test.mjs",
     "test/verdicts/bans.json",
@@ -3734,6 +3786,7 @@
     "test/verdicts/push.json",
     "test/verdicts/secrets.json",
     "test/watch.test.mjs",
+    "test/worktree-list.test.mjs",
     "test/worktree-oracle.test.mjs",
     "test/worktrees-oracle.test.mjs",
     "test/worktrees.test.mjs"
@@ -3844,7 +3897,8 @@
     "plugin/side-copy/map-path.mjs",
     "test/hermetic.mjs",
     "test/hostile.mjs",
-    "test/side-copy.test.mjs"
+    "test/side-copy.test.mjs",
+    "test/timing.mjs"
    ],
    "dirs": [
     "plugin/.orphaned_at"
@@ -3889,6 +3943,16 @@
    "dirs": [
     "plugin/styles"
    ],
+   "unseen": []
+  },
+  "test/timing.test.mjs": {
+   "reads": [
+    "test/hermetic.mjs",
+    "test/hostile.mjs",
+    "test/timing.mjs",
+    "test/timing.test.mjs"
+   ],
+   "dirs": [],
    "unseen": []
   },
   "test/verdicts.test.mjs": {
@@ -3991,6 +4055,22 @@
     "test/hermetic.mjs",
     "test/hostile.mjs",
     "test/watch.test.mjs"
+   ],
+   "dirs": [],
+   "unseen": []
+  },
+  "test/worktree-list.test.mjs": {
+   "reads": [
+    "plugin/checks/commit-replay.mjs",
+    "plugin/checks/test-runs.mjs",
+    "plugin/core/config.mjs",
+    "plugin/core/encoding.mjs",
+    "plugin/core/files.mjs",
+    "plugin/core/git.mjs",
+    "plugin/core/glob.mjs",
+    "test/hermetic.mjs",
+    "test/hostile.mjs",
+    "test/worktree-list.test.mjs"
    ],
    "dirs": [],
    "unseen": []

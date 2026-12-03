@@ -416,19 +416,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "suite-wall-clock-limits",
-      "title": "Fixed wall-clock limits in tests fail npm test on a loaded machine: mutation.test.mjs's timeoutMs 1500/2000 (refused once the baseline passes 1 s: 4 tests failed in npm test at load 26-28, the file alone passed), the < 45 s, < 25 s and < 3000 ms asserts; scale them from a measured baseline; cycle 9 added < 5000 ms reads in test/ci.test.mjs (generous: the readings take under 300 ms at load 5); 2026-10-29: test/setup.test.mjs:1038 (scan linearity, a ratio of wall-clock times) failed in npm test at load 19-29 ('many distinct imports: eight times the text took 32.8 times as long') and passed alone 5 of 5 (3.4 to 3.6 times); on Node 24 in test:linux at load 41-44 it read 24.4 times, together with test/mutation.test.mjs:867 (timeoutMs 1500 under a 1.1 s baseline), the class 4f8a71a fixed at :814 Cycles 55 to 57: a suite was red on a timing test that passed alone in each (test/impact.test.mjs:312, test/setup.test.mjs's linear-time reads, :2539 in cycle 57) and was run again, 23.9 minutes a whole run. (cycles 76-77: a ratio bound is a wall-clock limit too: setup.test.mjs scan audit 41.1x under load, 3.4x alone; and guards.test's baseline of input-shapes \"every staged\" failed once under a 21-minute load; the guards baseline should name the failing subtest and tell a baseline flake from a guard result)",
-      "value": "high",
-      "cost": "M",
-      "cluster": "gates",
-      "mechanization": true,
-      "sourceClass": "timing-test-under-load",
-      "source": "cycle 2026-10-24 (8), review round 1 of guards-under-load; measured in the T4 landing run; cycle 2026-10-25 (10): the secrets linear-time ratio failed two full runs at load 8-40 (fixed with CPU time, 95d1519); the other wall-clock reads remain; cycle 2026-10-26 (12): at load 50-274 single full runs failed on the fence-reader timing test, a verdicts secrets cell (the hook past 60 s), guards' inner runs, deps' OSV test (stalled 15 minutes) and mutate's runs that wait; each file passed alone, so no run of the cycle's last two landings was clean on the first try; cycle 2026-10-27 (13): at load 83-115 single full runs failed on mutate's runs that wait and its owner-stamp test (the parse check gave no answer), the fault matrix control (its fake git writes the pid it counts only after starting sleep, so a 1 s limit can stop it first: write a marker first), guards' baselines of fault-injection and verdicts, and two hook tests (exit null); each file passed alone; cycle 2026-10-28 (14): the Linux run measured waits shorter than their limits (730 ms against 1 s, 1785 and 1801 ms against 2 s) in the fault matrix control: the tests read Date.now(), which the VM's clock adjustment moves; every test that times a wait reads performance.now() since 14f65dc; the fixed limits remain; cycle 2026-10-31 (15): setup.test.mjs:1038 failed once at load 40-67 (alone 78/78), and mutation.test.mjs:795 and :838 once at load 95; guards' input-shapes cell once at load 17-27 in the guards clone (alone 10/10); four parallel full suites took the machine to load 124; 2026-10-31 research on closing escaped classes: named in cycles 12 and 13, came back in cycles 8, 9, 10, 12, 13, 14 and 15, never flagged; 2026-10-31: test/input-shapes.test.mjs:493's cleanup failed once in npm test at load about 42 (ENOTEMPTY on a temporary repository's .git/objects/pack, so something was writing there during rmSync, cause not found), the file alone passed 8 of 8 three times; cycle 2026-11-01 (16): three whole suites at once took the machine to load 330 and swap to 11.8 of 13.3 GB; failures read as load: setup's imports-over-blank-lines, the fault matrix's never-ending git control, input-shapes in guards' baseline and mutation, each green alone; 2026-11-01: published work favours limits derived from past durations over hand-raised ones (SAP cut timeout flakes 80%, arXiv 2402.05223, one of two SAP studies, which disagree on load); cycle 16 measured: 10 of 23 whole suites red, 3 of them real, median 654 s against 444-490 s on a quiet machine; cycle 2026-11-01 (17): the fault matrix's never-ending git control leaves this node. Its red was no fixed limit moved by CPU load: macOS holds the first run of a new file until a system check has read it (0.2-0.9 s alone, 17 s behind 60 others at load 11-18), and the fake's shell had not reached its first line at the 1 s limit, so the marker first named here for cycle 13 would not have helped. Fixed in 2bd6d9f: first run under no limit; a run lost to a slow start runs again and is judged. Not a bound load cannot move: with 90 or more start loops and the machine out of memory the control ends at its 45 s watchdog, and that reads as slow, not hung. Spinners up to load 332 never failed it; the short suite failed it 8 of 12 runs at load 12-50. Other tests here have not been checked for this: first-run-under-limit; cycle 2026-11-02 (18): 'a diff that stops after its output' failed on 'the streamed diff was held' at load 150 and again in guards' clone at 190, 12/12 alone; test/mutation.test.mjs lost four to mutate's own 1.5 s limit at load 102, 76/76 alone at load 143; a landing suite can go red on these; cycle 2026-11-02 (19): setup's linear-time test failed in T5's landing suite at load ~100 (alone 88/88 at load 124) and in T1's short suite at ~114; a fault-matrix cell (budget --record, eacces statSync) failed once at load 25-55, alone 1/1; cycle 2026-11-04 (20) in WSL: at T1's landing four subtests of mutate: runs that wait failed (baseline 11 s against the 1.5 s timeout; one parse check gave no answer), the file alone 76/76; the hook-oracle-limit guard survived twice under load and was killed alone; a compaction corpus cell timed out at 2 s; cycle 2026-11-04 (21): the cycle-20 test:linux on node 20.0.0, git 2.34.1 at load 85: metrics.test.mjs:748 (four times the run took 14.6 times as long) and secrets.test.mjs:221 (sixteen times the line took 64.8 times as long), 1360/1362, the run stopped as untrustworthy",
-      "since": 8
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "guards-accounting-gaps",
       "title": "Guards: node:test reached dynamically in a gate file (const check = test, (0, test)(…), await import, createRequire) is not counted (gap cells in test/verdicts/declarations.json); the fault matrix's git and file-read tests have no guard of their own (their judge, case lists and preload do)",
       "value": "low",
@@ -3801,17 +3788,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "mutation-worktree-list-z",
-      "title": "metrics/mutation.mjs reads git worktree list --porcelain without -z, so a path holding a line feed splits wrongly; it only reads",
-      "value": "low",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "cycle 2026-11-02 (19), cycle-worktree-teardown's mark lab: a path ending in a line feed and 'locked ennyn:19' forges a lock line",
-      "since": 19
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "worktree-remove-racy-index-window",
       "title": "What ennyn worktrees --remove leaves open is git worktree remove's own status: 0.36 s for a 1 GiB file on git 2.34.1 with the index refreshed, 36 s when the index entry was written in the same second as the file; an ignored file written in that time is lost",
       "value": "low",
@@ -4639,17 +4615,6 @@
       "needs": [],
       "id": "agent-usage-against-claude-code",
       "title": "adapters/claude-code/agent-usage.mjs reads Claude Code transcripts and folder names; hold that reading to a Claude Code run against the stand-in model, as test/reference/claude-code.mjs does for other records",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "metrics",
-      "source": "cycle 2026-11-06 (25), T3 reader-against-real-program: a known gap of test/readers.test.mjs",
-      "since": 25
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "mutation-worktree-porcelain",
-      "title": "metrics/mutation.mjs workTrees() parses git worktree list --porcelain without -z: a worktree path holding a newline and the word bare is dropped and cut (git 2.56); read it with -z, or hold it to git in a harness",
       "value": "medium",
       "cost": "S",
       "cluster": "metrics",
@@ -8239,28 +8204,6 @@
       "since": 76
     },
     {
-      "id": "journal-stopped-task",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (76) journal-audit-76, audit",
-      "title": "a cycle task stopped after its author committed has no ending step: closed is refused (branch not in HEAD), so it stays open in status, the line and the percent until the cycle closes; give it a stopped step with a reason (c76-t4-audit-r0-03)",
-      "status": "planned",
-      "needs": [],
-      "since": 76
-    },
-    {
-      "id": "journal-audit-76-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (76) journal-audit-76, audit and review",
-      "title": "journal-audit-76 low findings left (cycle 76): r0-04, reusing a stopped task's worktree path or branch is refused with advice to rename the stopped task, which does not apply; c76-t4-code-r1-01, the writer's recheck refusal names the rule, not the resolved branch or real path that broke it",
-      "status": "planned",
-      "needs": [],
-      "since": 76
-    },
-    {
       "id": "reflog-readers-one",
       "value": "low",
       "cost": "S",
@@ -8305,28 +8248,6 @@
       "since": 77
     },
     {
-      "id": "push-check-replays-commits",
-      "value": "medium",
-      "cost": "M",
-      "cluster": "gates",
-      "source": "cycle 2026-12-03 (77) no-verify-gap, author lab",
-      "title": "push-check checks only who wrote and signed each unpushed commit (commitsRefused): a commit made on main by hand without the hook, or brought by a pull, reaches the push unread; run the landing's replay (commit-replay.mjs) over <upstream>..HEAD before the push",
-      "status": "planned",
-      "needs": [],
-      "since": 77
-    },
-    {
-      "id": "worktree-list-z-floor",
-      "value": "high",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "cycle 2026-12-03 (77) no-verify-gap, author floor run",
-      "title": "worktreeEntries calls git worktree list --porcelain -z, which git 2.34.1 (the supported floor) refuses, so every ennyn journal --worktree fails on the floor and 10 journal tests fail on the floor image; read the list without -z there (or quote-aware), and run journal.test on the floor",
-      "status": "planned",
-      "needs": [],
-      "since": 77
-    },
-    {
       "id": "landing-replay-walk-survivors",
       "value": "low",
       "cost": "S",
@@ -8358,6 +8279,138 @@
       "status": "planned",
       "needs": [],
       "since": 77
+    },
+    {
+      "id": "journal-task-work-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-03 (78) journal-stopped-task, review round 2",
+      "title": "plugin/plan/cycle-journal.mjs is at the fix-loop brake (cycle 78, round 2): decide in one place, not by patches, how the journal reads whether a task's work is in HEAD (landed, closed and stopped alike; taskWork, the branch's own reflog, main's reflog). Left open: c78-t4-code-r2-01, a branch fast-forwarded to a newer main before its first commit reads main's hand commit as task work, so stopped is refused with a false landing message; c78-t4-code-r2-02, a landed branch deleted and made again under the same name is accepted as stopped, never landed (deleting a branch drops its reflog)",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "push-replay-check-drift",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (78) push-check-replays-commits, author",
+      "title": "push-check's replay judges older commits with today's commit-check: one of the 30 commits of a real past push of this repository would be refused now; say which rule changed and whether a push of old commits should be read by the rules of their own time",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "replay-line-temp-path",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (78) push-check-replays-commits, author",
+      "title": "replayed commit-check lines name the temporary worktree's absolute path (a machine path in a line a person reads); name the commit's own paths",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "quiet-start-per-platform",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (78) suite-wall-clock-limits, review",
+      "title": "test/timing.mjs QUIET_START_MS is one Mac value (20 ms): a node start reads 26-30 ms here at load 11 and is slower in a container or on the floor image, so a quiet slower machine reads as loaded and every wall-clock bound loosens; measure a quiet start per platform (c78-t3-code-r1-02)",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "guards-rerun-fresh-clone",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (78) suite-wall-clock-limits, review",
+      "title": "guards.test reruns a gate that fails with no guard applied in the same clone, so a failure the first try left state for can read as a flake; rerun in a fresh copy",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "guards-test-needs-history",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (78) suite-wall-clock-limits, author Linux run",
+      "title": "guards.test's main test cannot run in a one-commit git archive copy (the Linux template): the hygiene, evidence-history and classes-seed baselines need the repository's history; give the Linux run history or mark those gates",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "linear-by-op-count",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (78) suite-wall-clock-limits",
+      "title": "count operations in product readers (rm, kill, push, ci, secrets) instead of timing them where the code can count, so a linear-time test holds at any load",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "tests-race-under-load",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (78) lesson: cycles 77-78 landing gates",
+      "title": "tests that pass alone fail under the cycle's load for reasons other than a time bound: input-shapes.test (ENOTEMPTY removing its temp folder; its every-staged baseline once in guards) and side-copy.test map-path audit (git: not in a git directory on a temp --git-dir), cycles 77-78; find the race in each (a child still writing, a folder reused) and fix it",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "cycle-sessions-run-hooks",
+      "value": "high",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-03 (78) lesson: cycle 78 author",
+      "title": "the cycle's own sessions run without Ennyn's hooks: an author ran rm -rf on a variable path twice (cycles 76 and 78) and nothing asked, though the shipped rm hook refuses it; run the cycle with the plugin's hooks active in its sessions and subagents, and doctor or status says when the session running a cycle has them off",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "lock-queue-sizing",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "cycle",
+      "source": "cycle 2026-12-03 (78) lesson: cycle 78",
+      "title": "lock waits reached hours in cycle 78 (one author 3.7 h in one round, about 6 h over a task) with four authors, their reviewers and another project's sessions on one lock; record each job's queue time (lock log) and size a cycle's parallel tasks to it, so the cycle-time goal can hold",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "test-heavy-needs-lock",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (78) lesson: cycle 78 review",
+      "title": "ennyn test fast|whole started outside ennyn lock runs beside the queue (a reviewer's lab started a whole run by its cwd, cycle 78); refuse a heavy kind outside the lock when the project uses one, or take it",
+      "status": "planned",
+      "needs": [],
+      "since": 78
+    },
+    {
+      "id": "closing-done-node-docs",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-03 (78) lesson: cycle 77 closing",
+      "title": "the closing closed a node SECURITY.md still named as an open gap (cycle 77) and a pipe into tail hid the record run's failure; doctor names a done node that SECURITY.md, DESIGN.md or code still name as open, and the closing checks each gate's own exit",
+      "status": "planned",
+      "needs": [],
+      "since": 78
     }
   ],
   "done": [
@@ -10039,6 +10092,55 @@
     {
       "id": "rm-box-fence-design-decision",
       "title": "Closed in cycle 77 (1025f20), decision: a container mount is the rm box's own only when it shows an instance the engine makes fresh for that container (the root, /proc proc, /dev tmpfs, /dev/pts devpts, /dev/shm tmpfs, /dev/mqueue mqueue: ENGINE_MOUNTS), with proc, shm and mqueue own only while the PID or IPC namespace is not the machine's first, or one of the engine's three files; every other writable mount is the host's. --ipc=host, --pid=host, -v /dev:/dev, -v /sys:/sys, --privileged and host binds under /dev are refused; a plain node:22 container runs the box.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "method"
+    },
+    {
+      "id": "worktree-list-z-floor",
+      "title": "Closed in cycle 78 (c0b1921): worktreeList in core/git.mjs is the one reader of git worktree list for the journal, the mutation search and the replay sweep; it tries -z and on git 2.34 (exit 129) reads the form without it, refusing the list when the repository's path or any worktrees/<id>/gitdir record (read by raw bytes, never through a link) holds a line feed or cannot be read; journal.test 23/23 on the floor image.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "gates"
+    },
+    {
+      "id": "mutation-worktree-porcelain",
+      "title": "Closed in cycle 78 (c0b1921) with worktree-list-z-floor: mutation.mjs reads the worktree list through worktreeList, so a path holding a line feed no longer forges an entry.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "metrics"
+    },
+    {
+      "id": "mutation-worktree-list-z",
+      "title": "Closed in cycle 78 (c0b1921) with worktree-list-z-floor: mutation.mjs reads the worktree list through worktreeList, so a path holding a line feed no longer forges an entry.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "gates"
+    },
+    {
+      "id": "push-check-replays-commits",
+      "title": "Closed in cycle 78 (7c63ffb): push-check replays commit-check over <upstream>..HEAD (at most 100 commits, failing closed; a commit whose own and parent config both fail to load is unread), records each passing replay in push-replays.jsonl, and the push hook (no replay, no network) lets a bare push go by itself only with that record for the same upstream and HEAD; the threw signal is a file the replay names, not output text.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "gates"
+    },
+    {
+      "id": "suite-wall-clock-limits",
+      "title": "Closed in cycle 78 (ae46758): test/timing.mjs holds every bound a load can move: CPU time for in-process work held to its bound as given (assertCpuUnder), wall-clock bounds scaled by a node-start slowdown at most 10x, mutate limits scaled with a cap, linear-time checks by CPU time in turns with three readings; guards.test reruns a gate that fails with no guard applied once and names the failing subtests.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "gates"
+    },
+    {
+      "id": "journal-stopped-task",
+      "title": "Closed in cycle 78 (112c8b3): ennyn journal task <id> --step stopped --reason ends a task that never landed, refused unless the journal reads that its work is not in HEAD (taskWork, or the branch's own reflog for a moved tip; a gone branch refuses); the reader drops a later step after stopped; its worktree and branch may be named again.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "method"
+    },
+    {
+      "id": "journal-audit-76-lows",
+      "title": "Closed in cycle 78 (112c8b3) with journal-stopped-task: the advice for a held name is followable (write the holder stopped, or use another path for an ended one), and the writer's recheck names the real path or branch that broke it, escaped and cut past 400 characters.",
       "status": "done",
       "finished": "2026-12-03",
       "cluster": "method"

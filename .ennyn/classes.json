@@ -231,7 +231,8 @@
         "new: test checks inclusion where it means the whole",
         "new: empty literal leaves its type unknown",
         "new: pin read through an extraction that can come back empty",
-        "new: pin keyed on names misses a derived collector"
+        "new: pin keyed on names misses a derived collector",
+        "new: load allowance on a load-immune measure"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: partial, it holds inside the listed gates only. Named in cycle 5."
     },
@@ -546,7 +547,8 @@
         "new: method text contradicts the rule it sits beside",
         "new: rule handed on in part",
         "new: two rules for one event disagree",
-        "new: localized words in an untranslated line"
+        "new: localized words in an untranslated line",
+        "new: writer-only rule the reader does not hold"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: no gate, it recurred in all four tasks of cycle 15. Named in cycle 14, first seen in cycle 8. Counting cycle 12's two readers of one decision here is this reconstruction's merge."
     },
@@ -862,7 +864,8 @@
         "new: narrower green run overrides wider red",
         "new: first-come naming takes another task branch",
         "new: verdict depends on what last moved main",
-        "new: mount type read as ownership"
+        "new: mount type read as ownership",
+        "new: real stop refused as landed"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate.",
       "gates": [
@@ -1130,7 +1133,8 @@
         "cli-gate-keys-work-tree"
       ],
       "linked": [
-        "new: gate settings read from a place the gated change does not hold"
+        "new: gate settings read from a place the gated change does not hold",
+        "new: env-named write target"
       ],
       "judged": "the orchestrator of cycle 17, reading the rows"
     },
@@ -1262,7 +1266,8 @@
         "new: test harness changes what code under test meets",
         "new: lab escapes its box",
         "new: harness step refused by the new boundary",
-        "new: fence changes what the differential observes"
+        "new: fence changes what the differential observes",
+        "new: retry on state the first try left"
       ],
       "judged": "Named in cycle 24 by the orchestrator, from two review rows: a read recorder's own stat throwing, and a test preload swapping product code's stdin transport."
     },
@@ -1383,7 +1388,8 @@
         "new: remedy text not followable as written",
         "new: failure said without the path it was for",
         "new: failure reason names another cause",
-        "new: remedy text wrong for a case the rule also catches"
+        "new: remedy text wrong for a case the rule also catches",
+        "new: refusal names an absent value"
       ],
       "judged": "Named in cycle 37 by the orchestrator, from a round-one correctness row (a hint joining two config lines into one)."
     },
