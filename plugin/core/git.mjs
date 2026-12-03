@@ -20,7 +20,7 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { isUtf8 } from "node:buffer";
-import { realpathSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
 import { readIfThere } from "./files.mjs";
 import { startsWithMark, wideEncoding, wideLines } from "./encoding.mjs";
 
@@ -1758,6 +1758,125 @@ export function commonDir(cwd) {
   } catch {
     return abs;
   }
+}
+
+/** The most bytes of a worktree's `gitdir` record read. */
+const RECORD_LIMIT = 64 * 1024;
+
+/**
+ * @typedef {{ path: string, head: string | null, branch: string | null, bare: boolean, locked: string | null }} WorktreeEntry
+ *   `path` as git gave it (nameText: a byte that is not UTF-8 is a lone surrogate); `branch`: `refs/heads/<name>`, null
+ *   when detached; `locked`: the reason, "" for a lock with none, null when not locked
+ */
+
+/**
+ * The repository's worktrees as `git worktree list --porcelain` gives them, the main one first, read the same on every
+ * supported git: `-z` where git takes it, and where it does not (git 2.34.1 exits 129, "unknown switch `z'"; 2.39.5
+ * and 2.56.0 take it: `test/worktree-list.test.mjs` "worktree list: every path shape reads the same with -z and without") the form without it, whose text is the same on all
+ * three. That form prints a path raw, a line feed in it too, and none of 2.34.1's list forms quotes one, so a path
+ * holding a line feed reads as two lines, and one can forge a whole entry (`v\n\nworktree /x` lists a worktree
+ * `/x`: `test/worktree-list.test.mjs` "worktree list: a path holding a line feed is read with -z and refused without it"). There the list is refused when the common
+ * git dir's path or any `worktrees/<id>/gitdir` record (the path git prints, as gitrepository-layout describes it)
+ * holds a line feed before the trailing white space git trims, or a record cannot be read; with no line feed the
+ * lines are the entries' own (`test/worktree-list.test.mjs` "worktree list: a path holding a line feed is read with -z and refused without it"). The form
+ * without -z C-quotes a lock reason, which is read back. `z: false` takes that form on any git.
+ * A failing git throws, as git() does.
+ * @param {string} cwd
+ * @param {{ env?: NodeJS.ProcessEnv, z?: boolean }} [opts]
+ * @returns {{ worktrees: WorktreeEntry[] } | { refused: string }}
+ */
+export function worktreeList(cwd, { env = process.env, z = true } = {}) {
+  if (z) {
+    try {
+      return { worktrees: worktreeFields(nameText(gitBytes(["worktree", "list", "--porcelain", "-z"], { cwd, env })), "\0", false) };
+    } catch (e) {
+      if (/** @type {{ status?: number | null }} */ (e).status !== 129) throw e;
+    }
+  }
+  const text = nameText(gitBytes(["worktree", "list", "--porcelain"], { cwd, env }));
+  const worktrees = worktreeFields(text, "\n", true);
+  const fed = lineFeedRecord(cwd, env, worktrees.length);
+  if (fed) return { refused: `git worktree list cannot tell this repository's worktrees apart without -z, which this git does not take: ${fed}` };
+  return { worktrees };
+}
+
+/**
+ * The entries of a porcelain list whose fields end with `end`, a blank field between entries.
+ * @param {string} text @param {string} end @param {boolean} quoted the lock reason is C-quoted (the form without -z)
+ * @returns {WorktreeEntry[]}
+ */
+function worktreeFields(text, end, quoted) {
+  return text.split(end + end).flatMap((block) => {
+    const fields = block.split(end);
+    /** @param {string} k */
+    const field = (k) => {
+      const f = fields.find((x) => x === k || x.startsWith(`${k} `));
+      return f === undefined ? null : f.slice(k.length + 1);
+    };
+    const path = field("worktree");
+    if (path === null) return [];
+    const locked = field("locked");
+    return [{ path, head: field("HEAD"), branch: field("branch"), bare: fields.includes("bare"), locked: quoted && locked !== null ? unquotePath(locked) : locked }];
+  });
+}
+
+/**
+ * Why git's list without -z may not be read line by line: the common git dir's path, or a worktree's `gitdir` record,
+ * holds a line feed, or a record could not be read; null when none does. A record is read as a regular file, through
+ * no link at its own name, by the bytes of its folder's name (an id may hold a byte that is not UTF-8).
+ * @param {string} cwd @param {NodeJS.ProcessEnv} env @param {number} listed the entries the list without -z shows
+ * @returns {string | null}
+ */
+function lineFeedRecord(cwd, env, listed) {
+  // The common dir by git's own bytes, never through text: a byte that is not UTF-8 in it would name another folder.
+  const asked = gitBytes(["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, env });
+  const abs = asked.subarray(0, asked.length && asked[asked.length - 1] === 0x0a ? -1 : asked.length);
+  /** @type {Buffer} */
+  let real = abs;
+  try {
+    real = realpathSync(abs, { encoding: "buffer" });
+  } catch {
+    // the path git gave stands
+  }
+  const shownReal = nameText(real);
+  if (abs.includes(0x0a) || real.includes(0x0a)) return `the repository's own path holds a line feed (${JSON.stringify(shownReal)})`;
+  const dir = Buffer.concat([real, Buffer.from(`${sep}worktrees`)]);
+  /** @type {Buffer[]} */
+  let ids;
+  try {
+    ids = readdirSync(dir, { encoding: "buffer" });
+  } catch (e) {
+    const code = /** @type {NodeJS.ErrnoException} */ (e).code;
+    // No records folder is no linked worktree only while git lists none: otherwise it was not read.
+    if ((code === "ENOENT" || code === "ENOTDIR") && listed <= 1) return null;
+    return `${join(shownReal, "worktrees")} could not be read, while git lists ${listed} worktrees: ${/** @type {Error} */ (e).message}`;
+  }
+  for (const id of ids) {
+    const record = Buffer.concat([dir, Buffer.from(sep), id, Buffer.from(`${sep}gitdir`)]);
+    const shown = `${join(shownReal, "worktrees", nameText(id))}${sep}gitdir`;
+    let fd;
+    try {
+      fd = openSync(record, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
+    } catch (e) {
+      const code = /** @type {NodeJS.ErrnoException} */ (e).code;
+      // No record, or no folder: git lists no worktree for that id either.
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      return `${shown} could not be read: ${/** @type {Error} */ (e).message}`;
+    }
+    try {
+      if (!fstatSync(fd).isFile()) return `${shown} is no regular file`;
+      const bytes = Buffer.alloc(RECORD_LIMIT + 1);
+      let got = 0;
+      for (let n = 1; n > 0 && got < bytes.length; got += n) n = readSync(fd, bytes, got, bytes.length - got, null);
+      if (got > RECORD_LIMIT) return `${shown} is larger than ${RECORD_LIMIT} bytes`;
+      if (bytes.subarray(0, got).toString("latin1").replace(/[ \t\n\v\f\r]+$/, "").includes("\n")) return `the worktree ${JSON.stringify(nameText(id))} has a path holding a line feed (${shown})`;
+    } catch (e) {
+      return `${shown} could not be read: ${/** @type {Error} */ (e).message}`;
+    } finally {
+      closeSync(fd);
+    }
+  }
+  return null;
 }
 
 /**

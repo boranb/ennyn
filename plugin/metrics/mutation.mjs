@@ -37,7 +37,7 @@ import { gone, linkBelow, present, readRegular, removeState, writeState } from "
 import { shown, unshownEscaped } from "../core/i18n.mjs";
 import { tmpdir } from "node:os";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { alive, commonDir, gitRun, resolveStateDir, STOP_LIMIT, stateRoot, stopTree, underGitDir } from "../core/git.mjs";
+import { alive, commonDir, resolveStateDir, STOP_LIMIT, stateRoot, stopTree, underGitDir, worktreeList } from "../core/git.mjs";
 
 /** @typedef {{ id: string, file: string, old: string, new: string }} Mutant */
 /** @typedef {"killed" | "timeout" | "survived" | "invalid" | "unchecked" | "unapplied"} Outcome */
@@ -346,17 +346,18 @@ const NAME_SEARCH_LIMIT = 100_000;
 
 /**
  * The repository's work trees git lists, the main one first (it holds agents' worktrees, .claude/worktrees/ in
- * Claude Code); none when git cannot list them. A bare repository's directory is no work tree.
+ * Claude Code); none when git cannot list them or cannot tell them apart (core/git.mjs worktreeList). A bare
+ * repository's directory is no work tree, and a name holding a byte that is not UTF-8 is one Node cannot open.
  * @param {string} tree
  */
 function workTrees(tree) {
-  const r = gitRun(["worktree", "list", "--porcelain"], { cwd: tree });
-  if (r.error || r.status !== 0) return [];
-  return r.stdout
-    .split("\n\n")
-    .map((block) => block.split("\n"))
-    .filter((lines) => !lines.includes("bare"))
-    .flatMap((lines) => lines.filter((l) => l.startsWith("worktree ")).map((l) => l.slice("worktree ".length)));
+  let list;
+  try {
+    list = worktreeList(tree);
+  } catch {
+    return [];
+  }
+  return "refused" in list ? [] : list.worktrees.filter((w) => !w.bare && !/\p{Cs}/u.test(w.path)).map((w) => w.path);
 }
 
 /**

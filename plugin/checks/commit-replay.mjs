@@ -31,7 +31,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG_PATH } from "../core/config.mjs";
-import { HOOK_READ_ENV, gitBytes, gitRun } from "../core/git.mjs";
+import { HOOK_READ_ENV, gitBytes, gitRun, worktreeList } from "../core/git.mjs";
 
 /** The most commits a landing replays, each a commit-check run of about half a second: a task lands as one commit, or a few. */
 export const REPLAY_MAX = 10;
@@ -50,17 +50,22 @@ const STALE_DIR = /^ennyn-replay-[^/\\]+$/;
  * Removes this module's own worktrees a replay killed before its cleanup left: registered, locked with LOCK_REASON and a
  * process id that is no running process (`kill(pid, 0)` says ESRCH), at a path `<ennyn-replay-*>/wt`. Each goes with
  * `worktree remove` (which also unregisters one whose folder is gone) and its temporary folder; anything else, a live
- * replay's among them, is left. A failure leaves that one for the next replay.
+ * replay's among them, is left. A failure leaves that one for the next replay, and so does a list git cannot tell
+ * apart (core/git.mjs worktreeList).
  * @param {string} cwd @param {NodeJS.ProcessEnv} env
  */
 function sweepStale(cwd, env) {
-  const r = gitRun(["worktree", "list", "--porcelain"], { cwd, env });
-  if (r.error || r.status !== 0) return;
-  for (const block of r.stdout.split("\n\n")) {
-    const lines = block.split("\n");
-    const path = lines.find((l) => l.startsWith("worktree "))?.slice(9);
-    const pid = Number(new RegExp(`^locked ${LOCK_REASON} (\\d+)$`).exec(lines.find((l) => l.startsWith("locked ")) ?? "")?.[1]);
-    if (!path || !pid || basename(path) !== "wt" || !STALE_DIR.test(basename(dirname(path)))) continue;
+  let list;
+  try {
+    list = worktreeList(cwd, { env });
+  } catch {
+    return;
+  }
+  if ("refused" in list) return;
+  for (const { path, locked } of list.worktrees) {
+    const pid = Number(new RegExp(`^${LOCK_REASON} (\\d+)$`).exec(locked ?? "")?.[1]);
+    // A name holding a byte that is not UTF-8 is none this module made (mkdtemp), and Node would pass U+FFFD for it.
+    if (!pid || /\p{Cs}/u.test(path) || basename(path) !== "wt" || !STALE_DIR.test(basename(dirname(path)))) continue;
     try {
       process.kill(pid, 0);
       continue;

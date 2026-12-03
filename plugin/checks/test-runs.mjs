@@ -19,7 +19,7 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { appendBounded, readRegular } from "../core/files.mjs";
-import { commonDir, git, gitMaybe, gitRun, resolveStateDir, stateRoot } from "../core/git.mjs";
+import { commonDir, git, gitMaybe, gitRun, resolveStateDir, stateRoot, worktreeList } from "../core/git.mjs";
 import { matchAny } from "../core/glob.mjs";
 import { REPLAY_MAX, replayCommits } from "./commit-replay.mjs";
 
@@ -498,24 +498,25 @@ export const worktreePath = (cwd, p) => realOrSelf(resolve(cwd, p));
 
 /**
  * The repository's worktrees, the main checkout first: each one's real path (worktreePath), its HEAD and its branch
- * (`refs/heads/<name>`; null when detached), read from `git worktree list` at `cwd`, no git run in those folders.
+ * (`refs/heads/<name>`; null when detached), read from `git worktree list` at `cwd` (core/git.mjs worktreeList), no
+ * git run in those folders. A list git cannot tell apart (a path holding a line feed, on a git without -z) throws a
+ * RangeError saying so.
  * @param {string} cwd
  * @returns {{ path: string, head: string | null, branch: string | null }[]}
  */
 export function worktreeEntries(cwd) {
-  return git(["worktree", "list", "--porcelain", "-z"], { cwd })
-    .split("\0\0")
-    .map((block) => block.split("\0"))
-    .flatMap((fields) => {
-      const path = fields.find((f) => f.startsWith("worktree "))?.slice(9);
-      if (path === undefined) return [];
-      const field = (/** @type {string} */ k) => fields.find((f) => f.startsWith(k))?.slice(k.length) ?? null;
-      return [{ path: realOrSelf(path), head: field("HEAD "), branch: field("branch ") }];
-    });
+  const list = worktreeList(cwd);
+  if ("refused" in list) throw new RangeError(list.refused);
+  return list.worktrees.map((w) => ({ path: realOrSelf(w.path), head: w.head, branch: w.branch }));
 }
 
-/** @param {string} p */
+/**
+ * A path's real path, or the path itself when that cannot be read; a name holding a byte that is not UTF-8 (a lone
+ * surrogate, as nameText gives it) stays as it is, since Node would write U+FFFD for that byte and reach another file.
+ * @param {string} p
+ */
 function realOrSelf(p) {
+  if (/\p{Cs}/u.test(p)) return p;
   try {
     return realpathSync.native(p);
   } catch {

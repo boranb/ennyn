@@ -56,6 +56,8 @@ export const READERS = [
   { module: "plugin/checks/push-mode.mjs", program: "git", harness: "test/cli.test.mjs", test: "cli: push-check reads git config as git push does", kind: "live" },
   { module: "plugin/checks/test-runs.mjs", program: "git", harness: "test/cli.test.mjs", test: "cli: test records a run by HEAD's tree on a clean work tree", kind: "live" },
   { module: "plugin/checks/commit-replay.mjs", program: "git", harness: "test/journal.test.mjs", test: "journal: a landing runs commit-check again on each commit the task brought, whatever skipped the hook", kind: "live" },
+  { module: "plugin/core/git.mjs", program: "git", harness: "test/worktree-list.test.mjs", test: "worktree list: a path holding a line feed is read with -z and refused without it", kind: "live" },
+  { module: "plugin/metrics/mutation.mjs", program: "git", harness: "test/worktree-list.test.mjs", test: "worktree list: every path shape reads the same with -z and without", kind: "live" },
   { module: "plugin/checks/loosening.mjs", program: "git", harness: "test/loosening.test.mjs", test: "loosening hook: git commit -a and git commit <path> are read as what they will commit", kind: "runs" },
   { module: "plugin/core/git.mjs", program: "git", harness: "test/git-oracle.test.mjs", test: LOG_READERS, kind: "live" },
   { module: "plugin/core/git.mjs", program: "git", harness: "test/input-shapes.test.mjs", test: "input shapes: every staged content and name shape is refused, landed, or said to be unchecked", kind: "live" },
@@ -85,11 +87,10 @@ export const GAPS = [
   { module: "plugin/adapters/claude-code/kill-targets.mjs", program: "PowerShell", node: "kill-reader-against-powershell", why: "PowerShell's grammar, measured by reviewers with pwsh 7.4 and 5.1, in no test" },
   { module: "plugin/adapters/claude-code/push-spellings.mjs", program: "PowerShell", node: "push-reader-against-powershell", why: "PowerShell's grammar, measured by reviewers with pwsh 7.4 and 5.1, in no test" },
   { module: "plugin/adapters/claude-code/agent-usage.mjs", program: "Claude Code", node: "agent-usage-against-claude-code", why: "transcripts and the project folder's name are built by hand in the shapes measured, not by a Claude Code run" },
-  { module: "plugin/metrics/mutation.mjs", program: "git", node: "mutation-worktree-porcelain", why: "reads `git worktree list --porcelain` without -z, which git 2.34, the floor, does not have" },
   { module: "plugin/scripts/ennyn.mjs", program: "npm", node: "cli-npm-file-choice", why: "chooses the lock files and the .npmrc npm reads; the npm record holds only checks/deps.mjs's reading" },
 ];
 /** GAPS may only shrink: lower this with each gap closed, never raise it. */
-const GAP_CEILING = 5;
+const GAP_CEILING = 4;
 
 const HOOK_ENTRY = "a hook's entry file: the reading is its module's";
 const OWN = "reads only Ennyn's own formats";
