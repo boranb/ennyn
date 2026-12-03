@@ -22,7 +22,7 @@ import {
   commitStyle,
   scanProject,
 } from "../plugin/setup/scan.mjs";
-import { askReport, checkSetup, pipes, worktreesIgnored } from "../plugin/setup/doctor.mjs";
+import { askReport, checkSetup, pipes, sessionHooks, worktreesIgnored } from "../plugin/setup/doctor.mjs";
 import { shown, t, tShown } from "../plugin/core/i18n.mjs";
 import { ownHome } from "./own-home.mjs";
 import { assertGrowth } from "./timing.mjs";
@@ -1057,6 +1057,39 @@ test("doctor: a valid setup passes and counts ready nodes", async () => {
   const ready = res.items.find((i) => i.key === "doctor.ready");
   assert.deepEqual(ready?.vars, { core: 1, mech: 1 });
   assert.ok(keys(res).includes("unmeasured doctor.fixTooFew"), "too few commits to judge is no verdict");
+});
+
+test("doctor: says whether the Claude Code session it runs in has Ennyn's hooks, and nothing outside one", async () => {
+  // The environments a Bash command gets, seen in a lab in cycle 79 (main agent and subagent alike):
+  // CLAUDECODE=1 always; the pair only when the plugin's SessionStart hook ran.
+  const graph = { nodes: [{ id: "a", status: "planned" }] };
+  const r = setup({ commands: { fastTest: "npm test" } }, graph);
+  const pair = { ENNYN_PLUGIN_DATA: "/lab/cfg/plugins/data/ennyn-ennyn", ENNYN_PLUGIN_ROOT: "/lab/plugin" };
+  const lines = async (/** @type {Record<string, string>} */ env) => (await checkSetup({ cwd: r.dir, env })).items.filter((i) => i.key.startsWith("doctor.sessionHooks"));
+  assert.deepEqual(await lines({}), [], "outside Claude Code: no line");
+  assert.deepEqual(await lines({ ...pair }), [], "the pair alone is no Claude Code session");
+  assert.deepEqual(await lines({ CLAUDECODE: "0", ...pair }), [], "only Claude Code's own value");
+  assert.deepEqual(await lines({ CLAUDECODE: "1", ...pair }), [{ level: "ok", key: "doctor.sessionHooksOn", vars: { root: ["/lab/plugin"] } }]);
+  const off = [{ level: "warn", key: "doctor.sessionHooksOff", vars: {} }];
+  assert.deepEqual(await lines({ CLAUDECODE: "1" }), off, "hooks off or plugin not loaded: no pair");
+  assert.deepEqual(await lines({ CLAUDECODE: "1", ENNYN_PLUGIN_ROOT: "/lab/plugin" }), off, "half the pair");
+  assert.deepEqual(await lines({ CLAUDECODE: "1", ENNYN_PLUGIN_DATA: "lab/data", ENNYN_PLUGIN_ROOT: "/lab/plugin" }), off, "a relative path, as install-hook reads it");
+  assert.equal(sessionHooks({ CLAUDECODE: "1", ...pair }), "on");
+  // After /clear the session has a new id and none of the old one's variables: the hook that names the pair runs on
+  // clear too, or doctor reads off while the hooks still run (lab, cycle 79, round 2).
+  const hooks = JSON.parse(readFileSync(join(dirname(CLI), "..", "hooks", "hooks.json"), "utf8")).hooks.SessionStart;
+  const naming = hooks.filter((/** @type {any} */ g) => g.hooks.some((/** @type {any} */ h) => h.command.includes("plugin-root.mjs")));
+  assert.equal(naming.length, 1);
+  assert.deepEqual(naming[0].matcher.split("|").sort(), ["clear", "resume", "startup"]);
+  // A warning, not a problem: doctor's exit stays 0, and the CLI says it in the config's language.
+  const run = (/** @type {Record<string, string>} */ env) => spawnSync(process.execPath, [CLI, "doctor"], { cwd: r.dir, encoding: "utf8", env: { ...process.env, ...env } });
+  const said = run({ CLAUDECODE: "1" });
+  assert.equal(said.status, 0, said.stdout + said.stderr);
+  assert.match(said.stdout, /^! Ennyn's hooks: off in this Claude Code session \(its commands have no ENNYN_PLUGIN_DATA and ENNYN_PLUGIN_ROOT\): rm, kill and push calls, a subagent's too, run unchecked; /m);
+  assert.match(run({ CLAUDECODE: "1", ...pair }).stdout, /^✓ Ennyn's hooks: on in this Claude Code session \(plugin \/lab\/plugin\)$/m);
+  assert.doesNotMatch(run({}).stdout, /Ennyn's hooks/);
+  const tr = setup({ language: "tr" }, graph);
+  assert.match(spawnSync(process.execPath, [CLI, "doctor"], { cwd: tr.dir, encoding: "utf8", env: { ...process.env, CLAUDECODE: "1" } }).stdout, /^! Ennyn kancaları: bu Claude Code oturumunda kapalı /m);
 });
 
 test("doctor: bad regex, missing id, duplicate id and unknown need fail; nothing ready warns", async () => {

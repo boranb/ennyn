@@ -11,7 +11,7 @@ Write reports in the project's `language`.
 3. [mechanization: node] — class it turns into a gate: [registry id]
 4. [legacy audit: feature, or the security audit `ennyn.mjs audit` did not rule out] — chosen because: [rule]
 **Security:** [threat this cycle meets · measure] or [none, because …]
-**Agent mode:** [doctor's agent mode line: no bypass, as it is, or not claimed; for a session started at the repository's top only]
+**Agent mode:** [doctor's agent mode line: no bypass, as it is, or not claimed; for a session started at the repository's top only] · Ennyn's hooks: [doctor's line: on, or off, so every rm, kill and push call of this session and its agents runs unchecked; not read when doctor gives no line, outside Claude Code; said before any author starts]
 ```
 
 The plan lists at most four graph nodes (a split's step counts as one) and names the longest chain of tasks that must land in order.

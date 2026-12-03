@@ -481,6 +481,8 @@
   "doctor.gitVersionUnknown": "git: no version in \"{text}\"; Ennyn's tests run on git {floor} and later",
   "doctor.configOk": "config: {path}",
   "doctor.configDefault": "config: {path} not found; defaults apply",
+  "doctor.sessionHooksOn": "Ennyn's hooks: on in this Claude Code session (plugin {root})",
+  "doctor.sessionHooksOff": "Ennyn's hooks: off in this Claude Code session (its commands have no ENNYN_PLUGIN_DATA and ENNYN_PLUGIN_ROOT): rm, kill and push calls, a subagent's too, run unchecked; enable the plugin for this folder (claude plugin install ennyn@ennyn --scope local) or start Claude Code with --plugin-dir <plugin>, then open a new session",
   "doctor.configBad": "config: {problems}",
   "doctor.regexBad": "config: {key} is not a valid regular expression ({error})",
   "doctor.graphOk": "work graph: {open} open, {done} done, {declined} declined ({path})",

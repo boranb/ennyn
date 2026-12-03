@@ -581,6 +581,28 @@ function worktreesReport(cwd, add) {
 const OWN_ROOT = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
 
 /**
+ * Whether the Claude Code session doctor runs in has Ennyn's hooks: null outside a Claude Code session (Claude Code
+ * sets CLAUDECODE=1 in every Bash command, a subagent's too); "on" when the plugin's SessionStart hook named the plugin
+ * to the session's commands (the pair sessionOf reads, which a session with the plugin's hooks disabled or the plugin
+ * not loaded never gets, measured in a lab in cycle 79; after /clear too, as the hook's matcher names clear); "off"
+ * else. The pair passes through from a process that launched Claude Code, and stays when hooks are disabled while the
+ * session runs: both then read "on" whatever the session runs now.
+ * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env
+ * @returns {"on" | "off" | null}
+ */
+export function sessionHooks(env) {
+  if (env.CLAUDECODE !== "1") return null;
+  return sessionOf(env) ? "on" : "off";
+}
+
+/** The session's hooks, one line; none outside Claude Code. @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env @param {(level: DoctorItem["level"], key: string, vars?: DoctorItem["vars"]) => void} add */
+function sessionHooksReport(env, add) {
+  const state = sessionHooks(env);
+  if (state === "on") add("ok", "doctor.sessionHooksOn", { root: [String(sessionOf(env)?.root)] });
+  else if (state === "off") add("warn", "doctor.sessionHooksOff", {});
+}
+
+/**
  * @param {{ cwd: string, env?: NodeJS.ProcessEnv, self?: string, managed?: string }} opts `self`: the Ennyn root doctor runs
  *   from (this file's own; a test gives a plugin version of its making); `managed`: the folder Claude Code's managed
  *   settings are read from (this platform's; a test gives one of its making)
@@ -611,6 +633,8 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
   }
   if (config.configPath) add("ok", "doctor.configOk", { path: [config.configPath] });
   else add("warn", "doctor.configDefault", { path: [env.ENNYN_CONFIG || ".ennyn/config.json"] });
+
+  sessionHooksReport(env, add);
 
   // Claude Code keeps a hook's added context to 10,000 characters: a larger budget is held to that.
   if (config.sideCopy.maxInjectBytes > 10000) add("warn", "doctor.injectAboveCap", { n: config.sideCopy.maxInjectBytes });

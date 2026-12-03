@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Claude Code SessionStart hook (matcher "startup|resume"): records the plugin version this session runs
+ * Claude Code SessionStart hook (matcher "startup|resume|clear"; /clear starts a session of a new id whose commands get
+ * none of the old one's variables, so it names them again): records the plugin version this session runs
  * (`${CLAUDE_PLUGIN_ROOT}`) in the plugin's data directory (`${CLAUDE_PLUGIN_DATA}/root`), and names that
  * directory and that version to the session's Bash commands (`ENNYN_PLUGIN_DATA`, `ENNYN_PLUGIN_ROOT`, a line in
  * `$CLAUDE_ENV_FILE`, added once). A commit-msg
