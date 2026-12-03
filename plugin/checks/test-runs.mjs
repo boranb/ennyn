@@ -249,18 +249,32 @@ function branchLog(cwd) {
 }
 
 /**
- * What the task's branch, as the journal recorded it when its worktree was named, brought to HEAD: `work` when its tip
- * is in HEAD and holds work of the task, `none` when it is in HEAD and holds none, `refused` when that cannot be told.
- * The tip holds none when it is in the merge base recorded at the naming (a branch reset onto main, or made at HEAD,
- * holds no commit since), in the HEAD an earlier landing of another task left (a branch reset or rebased onto main
- * after that landing; a landing an older journal wrote with no HEAD is read as main's value at its line's second, from
- * main's reflog), or when the tip came into main by a commit made on it: HEAD's branch's reflog, newest first, holds the
- * tip from some entry on, and the oldest entry of that run is the move that brought it; only a move to commits made
- * elsewhere (MOVE: merge, pull, rebase, fetch, reset; a conflicted merge's commit when the tip came from a later parent)
- * brings a task's work, and a `commit`, `cherry-pick` or any other subject
- * is a commit made on main (a no-commit branch rebased onto a hand-made commit, or reset onto it). What the reflog
- * cannot say (HEAD on no branch, a reflog that does not end at HEAD, whose every entry holds the tip, or with no entry
- * from an older landing's time) is left to the commit graph and said in `unread`, as a move the reflog cannot date is.
+ * What the task's branch, as the journal recorded it when its worktree was named, brought to HEAD: `work` when a value
+ * of it holds work of the task in HEAD, `none` when none does, `refused` when that cannot be told. The one reading of
+ * the landed, closed and stopped steps.
+ *
+ * A value is a commit the branch pointed at. It holds the task's work in HEAD when HEAD holds it and it is in neither
+ * the merge base recorded at the naming (a branch reset onto main, or made at HEAD, holds no commit since) nor the HEAD
+ * an earlier landing of another task left (a landing an older journal wrote with no HEAD is read as main's value at its
+ * line's second, from main's reflog), and it came into main by a move: HEAD's branch's reflog, newest first, holds the
+ * value from some entry on, and the oldest entry of that run is the move that brought it; only a move to commits made
+ * elsewhere (MOVE: merge, pull, rebase, fetch, reset; a conflicted merge's commit when the value came from a later
+ * parent) brings a task's work, and a `commit`, `cherry-pick` or any other subject is a commit made on main (a
+ * no-commit branch rebased onto a hand-made commit, reset onto it, or fast-forwarded to it). What the reflog cannot say
+ * (HEAD on no branch, a reflog that does not end at HEAD, whose every entry holds the value, or with no entry from an
+ * older landing's time) is left to the commit graph, read as work, and said in `unread`.
+ *
+ * The landed step reads the tip, which must be in HEAD. The closed step (tip in HEAD) and the stopped step (tip
+ * anywhere) read every value the branch held from its naming on: the tip, then the branch's own reflog, newest first,
+ * down to the value it held when the worktree was named (`named`; heldSince says how); any value holding work is work
+ * (`was` names it when it is not the tip: the work came into HEAD before the branch moved on). That reflog must reach
+ * the naming and be the same branch's: one empty or unread, one that begins after the naming (a branch deleted or
+ * renamed away and made again under its name, a reflog cut) or past LOG_MAX before it, or one another branch was
+ * renamed or copied onto since, is refused, never read as no work. Limits: reflog times are whole seconds, so a branch
+ * made again within the naming's own second reads as the first; a commit that came into main by a move (another
+ * branch, a pull) and that the task's branch was then brought up to reads as the task's work, so closed and stopped are
+ * refused there.
+ *
  * The branch is read, never the worktree: one removed, re-added detached or reset changes nothing the branch does not
  * show. Asked for the landed step, `commits` are what the moves brought, oldest first: those in HEAD (a merge commit
  * the landing made included) and in none of the recorded base, the earlier landings' HEADs, and the main branch's
@@ -273,12 +287,12 @@ function branchLog(cwd) {
  * and a commit made on main by hand since the base reads as the task's. At most COMMITS_READ are listed, so a caller
  * tells a branch past its ceiling by the count.
  * @param {string} cwd the repository's top
- * @param {{ id: string, worktree: string | null, branch: string | null, base: string | null, landed: { id: string, head: string | null, at: string }[] }} task
- *   as the journal holds it; `landed`: each earlier landing of another task, the HEAD it recorded (null in a line an
- *   older journal wrote) and its line's time
- * @param {"landed" | "closed"} step the step asked, which a refusal names as the next command
- * @returns {{ work: string, head: string, commits: string[], unread?: string } | { none: string } | { refused: string }}
- *   `commits` empty for the closed step, which reads only whether there is work
+ * @param {{ id: string, worktree: string | null, branch: string | null, base: string | null, named: string | null, landed: { id: string, head: string | null, at: string }[] }} task
+ *   as the journal holds it; `named`: when the line that recorded the branch was written; `landed`: each earlier
+ *   landing of another task, the HEAD it recorded (null in a line an older journal wrote) and its line's time
+ * @param {"landed" | "closed" | "stopped"} step the step asked, which a refusal names as the next command
+ * @returns {{ work: string, head: string, commits: string[], unread?: string, was?: string } | { none: string } | { refused: string }}
+ *   `commits` empty for the closed and stopped steps, which read only whether there is work
  */
 export function taskWork(cwd, task, step) {
   const head = gitMaybe(["rev-parse", "--verify", "-q", "HEAD^{commit}"], { cwd, absent: [1] });
@@ -287,7 +301,7 @@ export function taskWork(cwd, task, step) {
   if (!task.branch || !task.base) return { refused: `the journal names ${task.worktree} with no branch (a journal written before branches were recorded): \`ennyn journal task ${task.id} --worktree ${task.worktree}\` names it again, which records its branch (also after the main branch moved), and then \`ennyn journal task ${task.id} --step ${step}\`` };
   const name = task.branch.replace(/^refs\/heads\//, "");
   const tip = gitMaybe(["rev-parse", "--verify", "-q", `${task.branch}^{commit}`], { cwd, absent: [1] });
-  if (!tip) return { refused: `the task's branch ${name} is gone: the journal reads the branch, written before it is deleted` };
+  if (!tip) return { refused: `the task's branch ${name} is gone, so whether its work came into HEAD cannot be read: the branch stays until its task is written landed, closed or stopped` };
   const own = `the task's branch ${name} at ${tip.slice(0, 10)}`;
   /** Whether `a` is in `b`'s history; a commit git cannot read refuses, never reads as no. @param {string} a @param {string} b */
   const holds = (a, b) => {
@@ -296,18 +310,16 @@ export function taskWork(cwd, task, step) {
   };
   const inHead = holds(tip, head);
   if (inHead === null) return { refused: `${own} cannot be read against HEAD ${head.slice(0, 10)}` };
-  if (!inHead) return { refused: `${own} is not in HEAD ${head.slice(0, 10)}: the main branch has not moved to the task` };
-  const since = holds(tip, task.base);
-  if (since === null) return { refused: `${own} cannot be read against the commit it was named on, ${task.base.slice(0, 10)}` };
-  if (since) return { none: `${own} holds no commit since its worktree was named (on ${task.base.slice(0, 10)}): HEAD holds none of the task's work` };
+  if (!inHead && step !== "stopped") return { refused: `${own} is not in HEAD ${head.slice(0, 10)}: the main branch has not moved to the task` };
   /** @type {ReturnType<typeof branchLog> | undefined} */
   let log;
   const readLog = () => (log === undefined ? (log = branchLog(cwd)) : log);
-  // What the main branch's reflog could not say: the landing goes on the commit graph alone there, and says so.
-  /** @type {string | undefined} */
+  /** @type {string | undefined} What the main branch's reflog could not say of an older landing. */
   let unread;
   /** What bounds the task's commits from below: the base, each earlier landing's HEAD, main before the move. */
   const below = [task.base];
+  /** @type {{ id: string, at: string }[]} */
+  const landings = [];
   for (const o of task.landed) {
     let at = o.head;
     if (at === null) {
@@ -318,31 +330,89 @@ export function taskWork(cwd, task, step) {
         continue;
       }
     }
-    const earlier = holds(tip, at);
-    if (earlier === null) return { refused: `${own} cannot be read against task ${o.id}'s landing, ${at.slice(0, 10)}` };
-    if (earlier) return { none: `${own} is in ${at.slice(0, 10)}, which task ${o.id} landed: HEAD holds none of this task's work since; one task lands per move of the main branch` };
+    landings.push({ id: o.id, at });
     below.push(at);
   }
   const read = readLog();
-  const how = `how ${own} came into HEAD ${head.slice(0, 10)} cannot be read from the main branch's reflog`;
   const entries = read?.entries.slice(0, LOG_MAX) ?? [];
-  /** @type {{ hash: string, at: number, subject: string } | null} */
-  let arrival = null;
-  /** @type {string | undefined} */
-  let why = !read ? "HEAD is on no branch" : entries[0]?.hash !== head ? "it does not end at HEAD (none kept, expired, or the branch moved without one)" : undefined;
-  for (const e of why ? [] : entries) {
-    const has = holds(tip, e.hash);
-    if (has === null) {
-      why = `its entry ${e.hash.slice(0, 10)} cannot be read`;
-      break;
+  const blind = !read ? "HEAD is on no branch" : entries[0]?.hash !== head ? "it does not end at HEAD (none kept, expired, or the branch moved without one)" : undefined;
+  /**
+   * What one value in HEAD holds, by the reading above; `why`: what main's reflog could not say of its move.
+   * @param {string} v @returns {{ work: string, why?: string } | { none: string } | { refused: string }}
+   */
+  const valueOf = (v) => {
+    const at = `the task's branch ${name} at ${v.slice(0, 10)}`;
+    const since = holds(v, /** @type {string} */ (task.base));
+    if (since === null) return { refused: `${at} cannot be read against the commit it was named on, ${String(task.base).slice(0, 10)}` };
+    if (since) return { none: `${at} holds no commit since its worktree was named (on ${String(task.base).slice(0, 10)}): HEAD holds none of the task's work` };
+    for (const l of landings) {
+      const earlier = holds(v, l.at);
+      if (earlier === null) return { refused: `${at} cannot be read against task ${l.id}'s landing, ${l.at.slice(0, 10)}` };
+      if (earlier) return { none: `${at} is in ${l.at.slice(0, 10)}, which task ${l.id} landed: HEAD holds none of this task's work since; one task lands per move of the main branch` };
     }
-    if (!has) break;
-    arrival = e;
+    /** @type {{ hash: string, at: number, subject: string } | null} */
+    let arrival = null;
+    let why = blind;
+    for (const e of why ? [] : entries) {
+      const has = holds(v, e.hash);
+      if (has === null) {
+        why = `its entry ${e.hash.slice(0, 10)} cannot be read`;
+        break;
+      }
+      if (!has) break;
+      arrival = e;
+    }
+    if (!why && (!arrival || arrival === entries.at(-1))) why = `every entry read holds ${v === tip ? "the tip" : "it"}, so none shows the move that brought it`;
+    if (why || !arrival) return { work: at, why: `how ${at} came into HEAD ${head.slice(0, 10)} cannot be read from the main branch's reflog: ${why}, so a commit made on it by hand is not told from the task's` };
+    // Only the reflog's verb is said, never the commit subject after it.
+    const verb = arrival.subject.split(":")[0].slice(0, 40) || "no subject";
+    // A merge made by a commit brought the value when it is in one of its later parents and not in its first, which
+    // was main before it.
+    let merged = false;
+    if (MERGED.test(arrival.subject)) {
+      const parents = (gitMaybe(["rev-list", "--parents", "-n", "1", arrival.hash], { cwd, absent: [128] }) ?? "").split(" ").slice(1);
+      const first = parents[0] ? holds(v, parents[0]) : null;
+      const later = parents.slice(1).map((c) => holds(v, c));
+      if (first === null || later.includes(null)) return { refused: `how ${at} came into HEAD ${head.slice(0, 10)} cannot be read from the main branch's reflog: the merge ${arrival.hash.slice(0, 10)} cannot be read` };
+      merged = !first && later.includes(true);
+    }
+    if (!merged && !MOVE.test(arrival.subject)) return { none: `${at} came into ${read?.name} by a commit made on it (${verb}, its reflog): HEAD holds none of the task's work` };
+    return { work: at };
+  };
+  /** @param {{ work: string, why?: string }} r @param {string[]} commits @param {string} [was] */
+  const found = (r, commits, was) => {
+    const said = unread ?? r.why;
+    return { work: r.work, head, commits, ...(said ? { unread: said } : {}), ...(was ? { was } : {}) };
+  };
+  if (step === "landed") {
+    const r = valueOf(tip);
+    if (!("work" in r)) return r;
+    const l = listed(r.why !== undefined);
+    return "refused" in l ? l : found(r, l.commits);
   }
-  if (!why && (!arrival || arrival === entries.at(-1))) why = "every entry read holds the tip, so none shows the move that brought it";
-  /** The task's commits, oldest first, for the landed step (above). @returns {{ commits: string[] } | { refused: string }} */
-  const listed = () => {
-    if (step !== "landed") return { commits: [] };
+  // The closed and stopped steps: the tip in HEAD first, then each value the branch held since its naming.
+  /** @type {{ none: string } | undefined} */
+  let first;
+  if (inHead) {
+    const r = valueOf(tip);
+    if (!("none" in r)) return "work" in r ? found(r, []) : r;
+    first = r;
+  }
+  const values = heldSince(cwd, task.branch, name, task.named);
+  if ("refused" in values) return values;
+  for (const v of values.values) {
+    if (v === tip) continue;
+    const has = holds(v, head);
+    if (has === null) return { refused: `the task's branch ${name} was at ${v.slice(0, 10)}, which cannot be read against HEAD ${head.slice(0, 10)}` };
+    if (!has) continue;
+    const r = valueOf(v);
+    if ("refused" in r) return r;
+    if ("work" in r) return found({ work: `the task's branch ${name} was at ${v.slice(0, 10)}, which HEAD ${head.slice(0, 10)} holds: its work came into HEAD before the tip moved on to ${tip.slice(0, 10)}`, ...(r.why ? { why: r.why } : {}) }, [], v);
+  }
+  return first ?? { none: `no value ${own.replace(/ at [0-9a-f]+$/, "")} held since its worktree was named brought the task's work to HEAD ${head.slice(0, 10)}` };
+
+  /** The task's commits, oldest first, for the landed step (above). @param {boolean} blindTip @returns {{ commits: string[] } | { refused: string }} */
+  function listed(blindTip) {
     // Main's value before the oldest entry that holds task work. Task work is what the task's branch itself pointed
     // at: each value of its own reflog that is in HEAD and in none of the bounds below (every move of the branch into
     // main is to such a value). Main's reflog is read newest first until a value in one of the bounds; the oldest
@@ -352,12 +422,12 @@ export function taskWork(cwd, task, step) {
     // unread, and where main's reflog cannot say the move, base and landings bound alone.
     /** @type {string | undefined} */
     let before;
-    if (!why) {
+    if (!blindTip) {
       const values = (gitMaybe(["reflog", "show", "--format=%H", String(task.branch), "--"], { cwd, absent: [128] }) ?? "").split("\n").filter((c) => /^[0-9a-f]{40,64}$/.test(c)).slice(0, LOG_MAX);
       /** @type {string[]} */
       const work = [];
       for (const v of new Set(values)) {
-        if (holds(v, head) !== true) continue;
+        if (holds(v, /** @type {string} */ (head)) !== true) continue;
         if (below.some((c) => holds(v, c) !== false)) continue;
         work.push(v);
       }
@@ -372,33 +442,85 @@ export function taskWork(cwd, task, step) {
         if (work.some((v) => holds(v, e.hash) === true)) first = i;
       }
       const older = first === -1 ? undefined : entries[first + 1]?.hash;
-      if (older && holds(older, head)) before = older;
+      if (older && holds(older, /** @type {string} */ (head))) before = older;
     }
-    const args = ["rev-list", `--max-count=${COMMITS_READ}`, head, ...[...below, ...(before ? [before] : [])].map((c) => `^${c}`), "--"];
+    const args = ["rev-list", `--max-count=${COMMITS_READ}`, /** @type {string} */ (head), ...[...below, ...(before ? [before] : [])].map((c) => `^${c}`), "--"];
     const r = gitRun(args, { cwd, walk: true });
     if (r.error || r.status !== 0) return { refused: `the commits ${own} brought cannot be listed: ${(r.error?.message ?? r.stderr).trim().split("\n")[0] || `git exit ${r.status}`}` };
     return { commits: r.stdout.split("\n").filter(Boolean).reverse() };
-  };
-  if (why || !arrival) {
-    const l = listed();
-    return "refused" in l ? l : { work: own, head, commits: l.commits, unread: unread ?? `${how}: ${why}, so a commit made on it by hand is not told from the task's` };
   }
-  // Only the reflog's verb is said, never the commit subject after it.
-  const verb = arrival.subject.split(":")[0].slice(0, 40) || "no subject";
-  // A merge made by a commit brought the tip when the tip is in one of its later parents and not in its first, which
-  // was main before it.
-  let merged = false;
-  if (MERGED.test(arrival.subject)) {
-    const parents = (gitMaybe(["rev-list", "--parents", "-n", "1", arrival.hash], { cwd, absent: [128] }) ?? "").split(" ").slice(1);
-    const first = parents[0] ? holds(tip, parents[0]) : null;
-    const later = parents.slice(1).map((c) => holds(tip, c));
-    if (first === null || later.includes(null)) return { refused: `${how}: the merge ${arrival.hash.slice(0, 10)} cannot be read` };
-    merged = !first && later.includes(true);
+}
+
+/** What a refusal that cannot read the branch's history says when no step reads it again. */
+const STUCK = "no step reads it again: the task stays open, and the closing names it (node journal-stuck-unreadable-task)";
+/**
+ * The next step of a refusal whose branch reflog is not the task's own: the reflog goes with a rename, so the branch
+ * renamed away comes back under its name; a deleted branch's reflog is gone.
+ * @param {string} name
+ */
+const backAgain = (name) => `if the task's branch was renamed away, move what is under ${name} now to another name and rename the task's branch back (\`git branch -m ${name} <other name> && git branch -m <its name now> ${name}\`), and write the step again; a deleted branch's reflog is gone, and then ${STUCK}`;
+
+/** A reflog subject that puts another branch's reflog under this name: `git branch -m` or `-c` onto it. */
+const ONTO = /^Branch: (renamed|copied) (\S+) to (\S+)$/;
+
+/**
+ * Each value the task's branch held from its naming on, newest first, by its own reflog: the entries down to the one
+ * just past the oldest entry, in the reflog's order, stamped at or after the naming's second, which holds the value
+ * the branch held then. Refused when the reflog cannot say: empty or unread, beginning after the naming (the branch
+ * made again under its name, or the reflog cut), past LOG_MAX entries before reaching it, or holding, since the
+ * naming, another branch renamed or copied onto this one (not this reflog's own round trip through other names, by
+ * renames only);
+ * the refusal names the next step, or says none reads it again.
+ * @param {string} cwd @param {string} branch `refs/heads/<name>` @param {string} name @param {string | null} named
+ * @returns {{ values: string[] } | { refused: string }}
+ */
+function heldSince(cwd, branch, name, named) {
+  const second = named === null ? NaN : Math.floor(Date.parse(named) / 1000);
+  if (Number.isNaN(second)) return { refused: `the journal holds no time for the naming of the task's branch ${name}, so what the branch held since cannot be read` };
+  let text;
+  try {
+    text = gitMaybe(["reflog", "show", "--date=unix", "--format=%H %gd %gs", branch, "--"], { cwd, absent: [128] }) ?? "";
+  } catch (err) {
+    return { refused: `the reflog of the task's branch ${name} cannot be read (${/** @type {Error} */ (err).message.split("\n")[0]})` };
   }
-  if (!merged && !MOVE.test(arrival.subject)) return { none: `${own} came into ${read?.name} by a commit made on it (${verb}, its reflog): HEAD holds none of the task's work` };
-  const l = listed();
-  if ("refused" in l) return l;
-  return unread ? { work: own, head, commits: l.commits, unread } : { work: own, head, commits: l.commits };
+  /** @type {{ hash: string, at: number, subject: string }[]} */
+  const entries = [];
+  for (const line of text.split("\n")) {
+    const m = /^([0-9a-f]{40,64}) \S*@\{(\d+)\} ?(.*)$/.exec(line);
+    if (m) entries.push({ hash: m[1], at: Number(m[2]), subject: m[3] });
+  }
+  if (!entries.length) return { refused: `the reflog of the task's branch ${name} is empty or unread, so what the branch held since its worktree was named cannot be read; ${STUCK}` };
+  const read = entries.slice(0, LOG_MAX);
+  // The window ends just past the oldest entry, in the reflog's own order, stamped at or after the naming's second
+  // (whole seconds: every entry of that second may be after it): the entry past it holds the value the branch held
+  // then. An entry stamped earlier than its place (a committer date set by hand, a clock stepped back) widens the
+  // window, never cuts it. With none so stamped the branch has not moved since: its newest entry holds that value.
+  let last = -1;
+  for (let i = 0; i < read.length; i++) if (read[i].at >= second) last = i;
+  const end = last === -1 ? 0 : last < read.length - 1 ? last + 1 : read[last].at === second && entries.length <= LOG_MAX ? last : -1;
+  if (end === -1) {
+    if (entries.length > LOG_MAX) return { refused: `the reflog of the task's branch ${name} holds more than ${LOG_MAX} entries since its worktree was named, so what the branch held then cannot be read; ${STUCK}` };
+    return { refused: `the reflog of the task's branch ${name} begins at ${new Date(read[last].at * 1000).toISOString()}, after its worktree was named (${named}): a branch made again under the name, or a reflog cut since, so what the branch held before cannot be read; ${backAgain(name)}` };
+  }
+  // A rename or copy onto the branch brings that other branch's reflog, unless it is a rename and this same reflog
+  // went out from the branch earlier by renames that lead back to it (a round trip through other names). A copy never
+  // closes one: after it the original line goes on under its own name, which this reflog does not follow.
+  const onto = read.slice(0, end).find((e, i) => {
+    const m = ONTO.exec(e.subject);
+    if (m === null || m[3] !== branch || m[2] === branch) return false;
+    if (m[1] !== "renamed") return true;
+    let from = m[2];
+    for (const o of read.slice(i + 1)) {
+      const n = ONTO.exec(o.subject);
+      if (n === null || n[3] !== from) continue;
+      if (n[1] !== "renamed") return true;
+      if (n[2] === branch) return false;
+      from = n[2];
+    }
+    return true;
+  });
+  if (onto) return { refused: `the reflog of the task's branch ${name} says another branch was ${onto.subject.startsWith("Branch: renamed") ? "renamed" : "copied"} onto it at ${new Date(onto.at * 1000).toISOString()}, after its worktree was named, so what the branch held before cannot be read; ${backAgain(name)}` };
+  return { values: [...new Set(read.slice(0, end + 1).map((e) => e.hash))] };
 }
 
 /**

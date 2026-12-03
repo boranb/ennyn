@@ -1092,13 +1092,13 @@ test("journal: a task stopped after its author committed ends stopped with its r
   commit(g);
   git(["merge", "-q", "--ff-only", "g"], { cwd: dir });
   git(["branch", "-m", "g", "g-renamed"], { cwd: dir });
-  refused(["G", "--step", "stopped", "--reason", "x"], /task G is not stopped: the task's branch g is gone, so whether its work came into HEAD cannot be read: the branch stays until its task is written stopped; a task is written stopped only while the journal reads that its work is not in HEAD/);
+  refused(["G", "--step", "stopped", "--reason", "x"], /task G is not stopped: the task's branch g is gone, so whether its work came into HEAD cannot be read: the branch stays until its task is written landed, closed or stopped; a task is written stopped only while the journal reads that its work is not in HEAD/);
   const m = add("m");
   assert.equal(task_("M", "--worktree", m).status, 0);
   commit(m);
   git(["merge", "-q", "--ff-only", "m"], { cwd: dir });
   commit(m);
-  refused(["M", "--step", "stopped", "--reason", "x"], /task M is not stopped: the task's branch m was at [0-9a-f]{10}, which HEAD [0-9a-f]{10} holds: its work came into HEAD before the tip moved on to [0-9a-f]{10}; it is written landed once the branch's tip is in HEAD/);
+  refused(["M", "--step", "stopped", "--reason", "x"], /task M is not stopped: the task's branch m was at [0-9a-f]{10}, which HEAD [0-9a-f]{10} holds: its work came into HEAD before the tip moved on to [0-9a-f]{10}; it is written landed once the branch's tip is back at its work in HEAD/);
   // A branch that moved on with none of its work in HEAD is stopped: its first value is the base it was named on.
   const k = add("k");
   assert.equal(task_("K", "--worktree", k).status, 0);
@@ -1115,7 +1115,7 @@ test("journal: a task stopped after its author committed ends stopped with its r
   const line = (/** @type {Record<string, unknown>} */ o) => appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", ...o })}\n`);
   const o = add("o");
   line({ id: "O", worktree: o });
-  refused(["O", "--step", "stopped", "--reason", "x"], /task O is not stopped: the journal names \S+-o with no branch \(written before branches were recorded\)/);
+  refused(["O", "--step", "stopped", "--reason", "x"], /task O is not stopped: the journal names \S+-o with no branch \(a journal written before branches were recorded\): `ennyn journal task O --worktree \S+-o` names it again, which records its branch \(also after the main branch moved\), and then `ennyn journal task O --step stopped`/);
   const u = add("u");
   line({ id: "U", worktree: u, branch: "refs/heads/u", base: "0".repeat(39) + "1" });
   refused(["U", "--step", "stopped", "--reason", "x"], /task U is not stopped: the task's branch u at [0-9a-f]{10} cannot be read against the commit it was named on/);
@@ -1135,6 +1135,167 @@ test("journal: a task stopped after its author committed ends stopped with its r
   mkdirSync(join(deeper, ".."), { recursive: true });
   symlinkSync(add("longer", deeper), `${dir}-ln2`);
   refused(["Q", "--worktree", `${dir}-ln2`], /has its real path "[^"]+"…"[^"]*g{100}"; nothing/);
+});
+
+test("journal: closed and stopped read every value the branch held since its naming by main's reflog, and refuse a branch reflog that cannot say", LIMIT, () => {
+  // Node journal-task-work-design-decision: one reading for landed, closed and stopped (taskWork). c78-t4-code-r2-01: a
+  // branch brought up to a hand commit on main read that commit as landed work; c78-t4-code-r2-02: a landed branch made
+  // again under its name was written stopped, its old values gone with its reflog.
+  const dir = project({ commands: { wholeTest: "node -e 0" } });
+  assert.equal(cli(dir, "leftovers", "--start").status, 0);
+  git(["branch", "spare"], { cwd: dir });
+  assert.equal(cli(dir, "journal", "start", "--cycle", "9", "--tasks", "G,F,H,C,I,N,U,E,K,Y,Z,R,S").status, 0);
+  const add = (/** @type {string} */ name) => (git(["worktree", "add", "-q", "-b", name, `${dir}-${name}`], { cwd: dir }), realpathSync.native(`${dir}-${name}`));
+  let n = 0;
+  const commit = (/** @type {string} */ wt, msg = "feat: x", env = process.env) => {
+    const f = `${basename(wt)}-${n++}`;
+    writeFileSync(join(wt, f), "x\n");
+    git(["add", f], { cwd: wt });
+    git([...ID, "commit", "-q", "-m", msg], { cwd: wt, env });
+  };
+  /** Git's clock, for the reflog, a few seconds past the naming. */
+  const later = () => ({ ...process.env, GIT_COMMITTER_DATE: `@${Math.floor(Date.now() / 1000) + 5} +0000` });
+  const journal = () => readFileSync(journalOf(dir), "utf8");
+  const task_ = (/** @type {string[]} */ ...args) => cli(dir, "journal", "task", ...args);
+  const refused = (/** @type {string[]} */ args, /** @type {RegExp} */ found) => {
+    const before = journal();
+    const r = task_(...args);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, found);
+    assert.equal(journal(), before, "a refused event writes nothing");
+  };
+  const named = (/** @type {string} */ id, /** @type {string} */ name) => {
+    const wt = add(name);
+    assert.equal(task_(id, "--worktree", wt).status, 0, id);
+    return wt;
+  };
+  // c78-t4-code-r2-01: brought up to a commit made on main by hand, by a fast-forward or a reset, then a commit of its
+  // own, never merged: main's reflog says the hand commit came by a commit made on it, so it is no work of the task.
+  const g = named("G", "g");
+  commit(dir, "chore: by hand");
+  git(["merge", "-q", "--ff-only", "main"], { cwd: g });
+  commit(g);
+  const sg = task_("G", "--step", "stopped", "--reason", "sent back three times");
+  assert.equal(sg.status, 0, sg.stderr);
+  const f = named("F", "f");
+  commit(dir, "chore: by hand again");
+  git(["reset", "-q", "--hard", "main"], { cwd: f });
+  commit(f);
+  const sf = task_("F", "--step", "stopped", "--reason", "sent back three times");
+  assert.equal(sf.status, 0, sf.stderr);
+  // c78-t4-code-r2-02: landed by a move, its branch renamed away (as deleted: a deleted branch's reflog goes with it)
+  // and made again under its name later: what the branch held before cannot be read, so neither ending is written.
+  const h = named("H", "h");
+  const hBase = git(["rev-parse", "HEAD"], { cwd: h });
+  commit(h);
+  git(["merge", "-q", "--ff-only", "h"], { cwd: dir });
+  git(["branch", "-m", "h", "h-old"], { cwd: dir });
+  git(["checkout", "-q", "-b", "h", hBase], { cwd: h, env: later() });
+  commit(h, "feat: again", later());
+  refused(["H", "--step", "stopped", "--reason", "x"], /task H is not stopped: the reflog of the task's branch h begins at \S+, after its worktree was named \(\S+\): a branch made again under the name, or a reflog cut since, so what the branch held before cannot be read; if the task's branch was renamed away, move what is under h now to another name and rename the task's branch back \(`git branch -m h <other name> && git branch -m <its name now> h`\), and write the step again; a deleted branch's reflog is gone, and then no step reads it again: the task stays open, and the closing names it \(node journal-stuck-unreadable-task\); a task is written stopped only while the journal reads that its work is not in HEAD; nothing/);
+  // The step the refusal names is followable: the branch made again goes aside, the task's own comes back, its round
+  // trip through other names is its own reflog, and the work it brought reads as landed.
+  git(["branch", "-m", "h", "h-again"], { cwd: dir });
+  git(["branch", "-m", "h-old", "h-aside"], { cwd: dir });
+  git(["branch", "-m", "h-aside", "h"], { cwd: dir });
+  refused(["H", "--step", "stopped", "--reason", "x"], /task H is not stopped: the task's branch h at [0-9a-f]{10} brought the task's work to HEAD [0-9a-f]{10}: it is landed/);
+  const c = named("C", "c");
+  const cBase = git(["rev-parse", "HEAD"], { cwd: c });
+  commit(c);
+  git(["merge", "-q", "--ff-only", "c"], { cwd: dir });
+  git(["branch", "-m", "c", "c-old"], { cwd: dir });
+  git(["checkout", "-q", "-b", "c", cBase], { cwd: c, env: later() });
+  refused(["C", "--step", "closed", "--reason", "x"], /task C is not closed: the reflog of the task's branch c begins at \S+, after its worktree was named/);
+  // Landed by a move, its branch then reset to where it was named: its own reflog keeps the landed value, so it is
+  // not closed.
+  const i = named("I", "i");
+  const iBase = git(["rev-parse", "HEAD"], { cwd: i });
+  commit(i);
+  git(["merge", "-q", "--ff-only", "i"], { cwd: dir });
+  git(["reset", "-q", "--hard", iBase], { cwd: i });
+  refused(["I", "--step", "closed", "--reason", "x"], /task I is not closed: the task's branch i was at [0-9a-f]{10}, which HEAD [0-9a-f]{10} holds: its work came into HEAD before the tip moved on to [0-9a-f]{10}; it is written landed once the branch's tip is back at its work in HEAD; nothing/);
+  // Another branch renamed onto the task's name after the naming brings that branch's reflog: refused.
+  const nw = named("N", "n");
+  commit(nw);
+  git(["merge", "-q", "--ff-only", "n"], { cwd: dir });
+  git(["branch", "-m", "n", "n-old"], { cwd: dir });
+  git(["branch", "-m", "spare", "n"], { cwd: dir, env: later() });
+  refused(["N", "--step", "stopped", "--reason", "x"], /task N is not stopped: the reflog of the task's branch n says another branch was renamed onto it at \S+, after its worktree was named/);
+  // The stated limit: a commit another branch moved into main, the task's branch brought up to it, reads as the
+  // task's work.
+  const u = named("U", "u");
+  const side = add("side");
+  commit(side, "chore: side");
+  git(["merge", "-q", "--ff-only", "side"], { cwd: dir });
+  git(["merge", "-q", "--ff-only", "main"], { cwd: u });
+  commit(u);
+  refused(["U", "--step", "stopped", "--reason", "x"], /task U is not stopped: the task's branch u was at [0-9a-f]{10}, which HEAD [0-9a-f]{10} holds/);
+  // A branch with no reflog: closed cannot read what it held either.
+  named("E", "e");
+  rmSync(join(dir, ".git", "logs", "refs", "heads", "e"));
+  refused(["E", "--step", "closed", "--reason", "x"], /task E is not closed: the reflog of the task's branch e is empty or unread, so what the branch held since its worktree was named cannot be read/);
+  // Reflog times are whole seconds: every entry of the naming's own second is read, so work moved into main within it
+  // is seen (the naming line is written by hand at the second git's clock gives the branch).
+  // c79-t3-code-r1-01: an entry stamped before the naming (a committer date set by hand, a clock stepped back) widens
+  // the window, never cuts it: work moved into main before it is still read, and naming the task again is refused.
+  const k = named("K", "k");
+  commit(k);
+  git(["merge", "-q", "--ff-only", "k"], { cwd: dir });
+  commit(k, "feat: y", { ...process.env, GIT_COMMITTER_DATE: `@${Math.floor(Date.now() / 1000) - 30} +0000` });
+  commit(k, "feat: z");
+  refused(["K", "--step", "stopped", "--reason", "x"], /task K is not stopped: the task's branch k was at [0-9a-f]{10}, which HEAD [0-9a-f]{10} holds/);
+  // c79-t3-code-r1-02, r2-02: a new name is taken (a mend), but the branch it replaced is still read: the work it
+  // brought to HEAD keeps the task from ending stopped or closed.
+  assert.equal(task_("K", "--worktree", add("k2")).status, 0);
+  refused(["K", "--step", "stopped", "--reason", "x"], /task K is not stopped: the branch k it was named on before \(worktree \S+-k\): the task's branch k was at [0-9a-f]{10}, which HEAD [0-9a-f]{10} holds: its work came into HEAD before the tip moved on to [0-9a-f]{10}; a task whose replaced branch's work is in HEAD ends landed or stays open: say which task that work belongs to; nothing/);
+  refused(["K", "--step", "closed", "--reason", "x"], /task K is not closed: the branch k it was named on before/);
+  // A replaced branch that cannot be read refuses too.
+  git(["branch", "-m", "k", "k-gone"], { cwd: dir });
+  refused(["K", "--step", "stopped", "--reason", "x"], /task K is not stopped: the branch k it was named on before \(worktree \S+-k\): the task's branch k is gone, so whether its work came into HEAD cannot be read: the branch stays until its task is written landed, closed or stopped; a task is written stopped only while the journal reads that its work is not in HEAD, also on each branch it was named on; nothing/);
+  // c79-t3-code-r2-01: a copy never closes a round trip: copied after the naming, the task's work landed on the
+  // original line, which went aside, and the copy renamed back under the name is another line.
+  const y = named("Y", "y");
+  git(["branch", "-c", "y", "y-copy"], { cwd: dir, env: later() });
+  commit(y);
+  git(["merge", "-q", "--ff-only", "y"], { cwd: dir });
+  git(["branch", "-m", "y", "y-old"], { cwd: dir, env: later() });
+  git(["branch", "-m", "y-copy", "y"], { cwd: dir, env: later() });
+  refused(["Y", "--step", "closed", "--reason", "x"], /task Y is not closed: the reflog of the task's branch y says another branch was renamed onto it at \S+, after its worktree was named/);
+  // Nor does a copy back under the name after a rename away: the line goes on under the other name.
+  const z = named("Z", "z");
+  commit(z);
+  git(["branch", "-m", "z", "z-x"], { cwd: dir, env: later() });
+  git(["branch", "-c", "z-x", "z"], { cwd: dir, env: later() });
+  refused(["Z", "--step", "stopped", "--reason", "x"], /task Z is not stopped: the reflog of the task's branch z says another branch was copied onto it at \S+, after its worktree was named/);
+  // A branch renamed through other names and back after its naming keeps its own reflog: never merged, it is stopped.
+  const r = named("R", "r");
+  commit(r);
+  git(["branch", "-m", "r", "r-a"], { cwd: dir, env: later() });
+  git(["branch", "-m", "r-a", "r-b"], { cwd: dir, env: later() });
+  git(["branch", "-m", "r-b", "r"], { cwd: dir, env: later() });
+  const sr = task_("R", "--step", "stopped", "--reason", "sent back three times");
+  assert.equal(sr.status, 0, sr.stderr);
+  const sw = add("s");
+  const second = Number(/@\{(\d+)\}/.exec(git(["reflog", "show", "--date=unix", "--format=%gd", "refs/heads/s", "--"], { cwd: dir }))?.[1]);
+  const same = { ...process.env, GIT_COMMITTER_DATE: `@${second} +0000` };
+  appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date(second * 1000 + 500).toISOString(), ev: "task", id: "S", worktree: sw, branch: "refs/heads/s", base: git(["rev-parse", "HEAD"], { cwd: dir }) })}\n`);
+  commit(sw, "feat: x", same);
+  git(["merge", "-q", "--ff-only", "s"], { cwd: dir });
+  commit(sw, "feat: y", same);
+  refused(["S", "--step", "stopped", "--reason", "x"], /task S is not stopped: the task's branch s was at [0-9a-f]{10}, which HEAD [0-9a-f]{10} holds/);
+  assert.deepEqual(status(dir).tasks.map((/** @type {any} */ x) => x.step), ["stopped", "stopped", "planned", "planned", "planned", "planned", "planned", "planned", "planned", "planned", "planned", "stopped", "planned"]);
+  // c79-t3-code-r2-02: a task named by mistake on another task's worktree is mended to its own, also once that other
+  // task's work is in HEAD; the other task then names its worktree. The mended task still reads the branch it
+  // replaced, so it ends landed or stays open: which task the work belongs to is the orchestrator's to say.
+  const mine = add("mine");
+  const theirs = add("theirs");
+  assert.equal(task_("MA", "--worktree", theirs).status, 0);
+  commit(theirs);
+  git(["merge", "-q", "--ff-only", "theirs"], { cwd: dir });
+  assert.equal(task_("MA", "--worktree", mine).status, 0);
+  assert.equal(task_("MB", "--worktree", theirs).status, 0);
+  refused(["MA", "--step", "closed", "--reason", "x"], /task MA is not closed: the branch theirs it was named on before \(worktree \S+-theirs\): the task's branch theirs at [0-9a-f]{10} brought work to HEAD [0-9a-f]{10}; a task whose replaced branch's work is in HEAD ends landed or stays open/);
+  refused(["MA", "--step", "stopped", "--reason", "x"], /task MA is not stopped: the branch theirs it was named on before/);
 });
 
 test("journal: an older journal's landing with no HEAD recorded holds back a task whose tip it brought, by main's reflog", LIMIT, () => {
@@ -1383,6 +1544,18 @@ test("journal: a landing reads the task's commits as they stand in HEAD, bounded
     const sideLanded = land(side.dir, "T1");
     assert.equal(sideLanded.status, 0, sideLanded.stderr);
   }
+
+  // Where main's reflog cannot say the move (it does not end at HEAD: the ref written with no entry), base and
+  // landings bound alone: a commit made on main by hand since the base reads as the task's.
+  const blind = cycle(1);
+  assert.equal(commit(blind.dir, "h", "NOPE-LITERAL", "by hand without a type", ["--no-verify"]).status, 0);
+  const byHand = git(["rev-parse", "HEAD"], { cwd: blind.dir });
+  assert.equal(commit(blind.wts[0], "t", "t", "feat: task").status, 0);
+  git([...ID, "rebase", "-q", "main"], { cwd: blind.wts[0] });
+  git(["merge", "-q", "--ff-only", "t1"], { cwd: blind.dir });
+  const unlogged = git([...ID, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "chore: no entry"], { cwd: blind.dir });
+  writeFileSync(join(blind.dir, ".git", "refs", "heads", "main"), `${unlogged}\n`);
+  refused(land(blind.dir, "T1"), "T1", byHand, /h:1 adds "NOPE-LITERAL"/);
 
   // Two moves to the task before the landing is written: the first one's commits are read too.
   const twice = cycle(1);
