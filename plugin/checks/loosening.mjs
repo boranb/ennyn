@@ -8,7 +8,7 @@
  *
  * A commit that loosens a gate is refused unless its message carries LOOSENING_LINE naming each key loosened. This
  * is a tripwire and a record, not a boundary: a local hook cannot tell the user from an agent, and whoever can run
- * `git commit --no-verify` (`no-verify-gap`) or set ENNYN_CONFIG with no tracked config skips it. So `ennyn bypass`
+ * `git commit --no-verify` (read again only at a cycle's landing, `commit-replay.mjs`) or set ENNYN_CONFIG with no tracked config skips it. So `ennyn bypass`
  * also reads each commit's config against its parent's, and a key loosened with no line shows there.
  *
  * Direction is read from the two values alone (MOVES); a key whose direction cannot be decided counts as loosening
