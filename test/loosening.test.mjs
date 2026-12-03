@@ -502,15 +502,17 @@ test("a hand run reads the same config and fails on what the hook only says", ()
   const run = hand(r.dir);
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stderr, /adds "SECRETWORD"/);
-  // HEAD's config unread: the hook says so and goes on, a hand run fails.
+  // HEAD's config does not load: no baseline, said, and the commit that repairs it goes on, by hand as in the hook
+  // (commit-check's replay runs it by hand). A HEAD config git cannot give still fails a hand run.
   const b = repo(null);
   b.stage({ [CONFIG]: "{ not json" });
   git([...b.id, "commit", "-q", "--no-verify", "-m", "chore: broken"], { cwd: b.dir });
   b.stage({ [CONFIG]: "{}" });
   put(b.dir, { ".git/MSG": "chore: x\n" });
   assert.equal(hook(b.dir).status, 0);
-  assert.equal(hand(b.dir).status, 1);
-  assert.match(hand(b.dir).stderr, /as HEAD holds it could not be read/);
+  const repair = hand(b.dir);
+  assert.equal(repair.status, 0, repair.stderr);
+  assert.match(repair.stderr, /as HEAD holds it could not be read or does not load/);
   // A git that cannot answer: the hook says so and the gates run on the file as it stands; a hand run fails.
   const f = repo(BAN);
   f.stage({ "src/a.js": "SECRETWORD\n" });

@@ -96,8 +96,20 @@ function repo(commits, { signers = true, mode = "ask" } = {}) {
 }
 const BOTH = { addresses: ["a@x.test", "b@x.test"], signed: true };
 const LINE = /^ {2}([0-9a-f]{12}) (.*)$/gm;
-/** push-check's refusal lines, by short hash. @param {string} out */
-const refusals = (out) => Object.fromEntries([...out.matchAll(LINE)].map((m) => [m[1], m[2]]));
+/**
+ * push-check's commits.* refusal lines, by short hash: the indented lines under its commits.* line (commit-check's
+ * replay names its commits under a line of its own). @param {string} out
+ */
+const refusals = (out) => {
+  let inBlock = false;
+  /** @type {string[]} */
+  const kept = [];
+  for (const line of out.split("\n")) {
+    if (!line.startsWith("  ")) inBlock = line.startsWith("commits.*:");
+    else if (inBlock) kept.push(line);
+  }
+  return Object.fromEntries([...kept.join("\n").matchAll(LINE)].map((m) => [m[1], m[2]]));
+};
 /** What git itself says of a commit's signature here: verify-commit's exit and the principal it names. @param {string} dir @param {string} h */
 function verified(dir, h) {
   const r = gq(dir, ["verify-commit", "-v", h]);
@@ -456,7 +468,9 @@ test("commits: an address the push's own list adds and the upstream's lacks is n
   const plain = { commands: { fastTest: 'exit "$T_EXIT"', wholeTest: 'exit "$T_EXIT"' } };
   const r = repo({ addresses: ["a@x.test"] });
   writeFileSync(join(r.dir, ".ennyn", "config.json"), JSON.stringify({ ...plain, commits: { addresses: ["a@x.test", "b@x.test"] } }));
-  g(r.dir, ["commit", "-q", "-am", "chore: add b"], who("a@x.test", "a@x.test"));
+  // The list's change carries its approval: push-check runs commit-check on each commit again, and an unapproved
+  // loosening would be refused there before the addresses are read.
+  g(r.dir, ["commit", "-q", "-am", "chore: add b", "-m", "User-Approved-Loosening: commits.addresses"], who("a@x.test", "a@x.test"));
   const adds = g(r.dir, ["rev-parse", "HEAD"]);
   const u = r.commit(null, "b@x.test");
   const other = r.commit(null, "c@x.test");
@@ -487,7 +501,7 @@ test("commits: an address the push's own list replaces: the commit by the old on
   const plain = { commands: { fastTest: 'exit "$T_EXIT"', wholeTest: 'exit "$T_EXIT"' } };
   const list = (/** @type {ReturnType<typeof repo>} */ r, /** @type {string[]} */ addresses, /** @type {string} */ by) => {
     writeFileSync(join(r.dir, ".ennyn", "config.json"), JSON.stringify({ ...plain, commits: { addresses } }));
-    g(r.dir, ["commit", "-q", "-am", `chore: list ${addresses.join(" ")}`], who(by, by));
+    g(r.dir, ["commit", "-q", "-am", `chore: list ${addresses.join(" ")}`, "-m", "User-Approved-Loosening: commits.addresses"], who(by, by));
     return g(r.dir, ["rev-parse", "HEAD"]);
   };
   const r = repo({ addresses: ["a@x.test"] });
@@ -546,9 +560,11 @@ test("commits: of HEAD's and the upstream's config only the commits block is rea
     r.tested();
     return cli(r.dir, ["push-check"]);
   };
-  // A key a later version retired or renamed beside the block: the block is read, the commit the push carries passes.
+  // A key a later version retired or renamed beside the block: the block is read, the commit the push carries passes,
+  // and commit-check, run again on it, passes the commit that mends it as the hook does.
   const skew = upstreamHolds(JSON.stringify({ commits: BOTH, commands: cmd, retiredKey: 1 }));
   assert.match(skew.out, /commits\.\*: the 1 commits this push sends hold allowed addresses/);
+  assert.match(skew.out, /commit-check: each of the 1 commits this push sends passes it/);
   assert.equal(skew.code, 3, skew.out);
   // The same, with the rule in it holding: an unsigned commit after it is refused.
   const held = repo(BOTH);

@@ -1,7 +1,7 @@
 /**
  * commit-check run again on commits already made, as the commit-msg hook would have run it on each: the landing's
  * check of the commits a task's branch brought (checks/test-runs.mjs landingRecord, `ennyn journal task <id> --step
- * landed`). A commit can reach a branch with no hook run: `git commit --no-verify` or `-n`, a `core.hooksPath` set for
+ * landed`), and push-check's of the commits a push sends (checks/push-mode.mjs pushVerdict). A commit can reach a branch with no hook run: `git commit --no-verify` or `-n`, a `core.hooksPath` set for
  * one command, and git's own cherry-pick, rebase, am and revert run no commit-msg hook. The reflog says `commit:` for
  * the first three as for a hooked commit, and the hook writes no gate log, so nothing a landing can read tells them
  * apart (git 2.56.0 (not by a test: cycle 77)). So every commit is read again, whatever made it.
@@ -18,15 +18,26 @@
  * is the one the hook reads. Not replayed: what the hook's environment held then (`git -c` settings, `ENNYN_CONFIG`),
  * the text the editor showed before git cleaned it, and a registry's answers as they were (security.deps asks now).
  *
+ * commit-check runs as by hand, not with `--hook`: the same gates on the same staged commit, but the hook lets a commit
+ * through when a read fails (a git call, a config git cannot give), saying so and exiting 0, and a replay that took that
+ * exit would pass a commit no gate read (cycle 78: a failed git call in the check turned a refused commit into a pass).
+ * By hand such a read throws, and the command exits 1, as a refusal does: the CLI writes what it threw into the file
+ * ENNYN_REPLAY_THREW names (scripts/ennyn.mjs noteThrew), a channel the checked commit's names and message cannot
+ * reach, and that file, not the output, tells the two apart. A commit whose own config and parent's both fail to load
+ * ran no gate, so it is unread too (the hook lets it through); the commit that mends the config is read, since by hand,
+ * as in the hook, a parent config that does not load is no baseline, said, and the commit goes on (checks/loosening.mjs
+ * commitConfig), and a commit made again after the mend is read under the mended config.
+ *
  * A commit commit-check refuses (exit 1) is named with its lines; one whose check could not run (a git call that
- * fails, a child killed, out of time, any other exit) is not checked, and refuses as well: nothing here passes unread.
+ * fails, in the replay or in the check, a child killed, out of time, any other exit) is not checked, and refuses as
+ * well: nothing here passes unread.
  * A worktree that cannot be made throws. The temporary worktree is removed before the call returns; it is made locked,
  * its reason naming this process, so a replay killed before that (SIGKILL, a closed terminal) leaves one the next
  * replay removes once that process is gone (sweepStale), and git's own prune never takes a live one.
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,13 +46,34 @@ import { HOOK_READ_ENV, gitBytes, gitRun, worktreeList } from "../core/git.mjs";
 
 /** The most commits a landing replays, each a commit-check run of about half a second: a task lands as one commit, or a few. */
 export const REPLAY_MAX = 10;
+/**
+ * The most commits push-check replays of what a push sends (checks/push-mode.mjs): a closing push sends a cycle's
+ * commits, or several cycles'. The 17 pushes of this repository from 2026-11-23 to 2026-12-03 sent 1 to 30 commits,
+ * and a replay of the 30 took 8.6 s, 286 ms a commit, and 11.3 s on a loaded machine (not by a test: cycle 78); 100 is
+ * over three times that push.
+ */
+export const PUSH_REPLAY_MAX = 100;
 /** How long one commit's check may take, in ms: security.deps may ask a registry. */
 const CHECK_LIMIT = 5 * 60 * 1000;
 /** The lines of a refusal kept for each commit. */
 const LINES_KEPT = 6;
 const CLI = fileURLToPath(new URL("../scripts/ennyn.mjs", import.meta.url));
+/** How the CLI starts the line of an error commit-check threw (scripts/ennyn.mjs main): cut from the line kept. */
+const THREW = "ennyn commit-check: ";
+/** The variable naming the file the CLI writes what a command threw into (scripts/ennyn.mjs noteThrew). */
+export const THREW_ENV = "ENNYN_REPLAY_THREW";
+
+/** What the CLI wrote it threw, `config` (no version of the config loads) or `error`; null when it wrote nothing. @param {string} path */
+function readThrew(path) {
+  try {
+    return readFileSync(path, "utf8").trim() === "config" ? "config" : "error";
+  } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e).code === "ENOENT") return null;
+    return "error";
+  }
+}
 /** What would point a git call or the hook at another repository or index than the replay's. */
-const LEAKY = ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "ENNYN_HOOK_INDEX"];
+const LEAKY = ["ENNYN_REPLAY_THREW", "GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "ENNYN_HOOK_INDEX"];
 
 const LOCK_REASON = "ennyn-replay";
 const STALE_DIR = /^ennyn-replay-[^/\\]+$/;
@@ -78,15 +110,15 @@ function sweepStale(cwd, env) {
 }
 
 /**
- * Each of `commits` checked by commit-check as its hook; `refused`: the ones it refuses, or could not check, with why.
+ * Each of `commits` checked by commit-check as its hook would, failing closed; `refused`: the ones it refuses, or could not check, with why.
  * A worktree that cannot be made or removed throws.
  * @param {string} cwd the repository's top
  * @param {string[]} commits full hashes, oldest first
  * @param {{ env?: NodeJS.ProcessEnv }} [opts] the environment the checks run in (the caller's)
- * @returns {{ checked: number, refused: { commit: string, lines: string[] }[] }}
+ * @returns {{ checked: number, refused: { commit: string, lines: string[], unread?: true }[] }} `unread`: not checked
  */
 export function replayCommits(cwd, commits, { env = process.env } = {}) {
-  /** @type {{ commit: string, lines: string[] }[]} */
+  /** @type {{ commit: string, lines: string[], unread?: true }[]} */
   const refused = [];
   if (!commits.length) return { checked: 0, refused };
   /** @type {NodeJS.ProcessEnv} */
@@ -97,6 +129,8 @@ export function replayCommits(cwd, commits, { env = process.env } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "ennyn-replay-"));
   const wt = join(dir, "wt");
   const msg = join(dir, "message");
+  const threwAt = join(dir, "threw");
+  childEnv[THREW_ENV] = threwAt;
   /** A git call in the replay's worktree (or at `at`); a failure throws with git's first line. @param {string[]} args @param {string} [at] */
   const run = (args, at = wt) => {
     const r = gitRun(args, { cwd: at, env: readEnv });
@@ -112,7 +146,7 @@ export function replayCommits(cwd, commits, { env = process.env } = {}) {
     const mergeHead = resolve(wt, run(["rev-parse", "--git-path", "MERGE_HEAD"]).trim());
     for (const commit of commits) {
       /** @param {string} why */
-      const unread = (why) => refused.push({ commit, lines: [`not checked: ${why}`] });
+      const unread = (why) => refused.push({ commit, lines: [`not checked: ${why}`], unread: true });
       try {
         const [parent, ...later] = run(["rev-list", "--parents", "-n", "1", commit, "--"]).trim().split(" ").slice(1);
         // A merge's later parents in MERGE_HEAD, as git hands them to the hook: the loosening check reads a key the
@@ -135,10 +169,17 @@ export function replayCommits(cwd, commits, { env = process.env } = {}) {
         unread(/** @type {Error} */ (e).message.split("\n")[0]);
         continue;
       }
-      const r = spawnSync(process.execPath, [CLI, "commit-check", "--hook", msg], { cwd: wt, env: childEnv, encoding: "utf8", timeout: CHECK_LIMIT, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024 });
+      rmSync(threwAt, { force: true });
+      const r = spawnSync(process.execPath, [CLI, "commit-check", msg], { cwd: wt, env: childEnv, encoding: "utf8", timeout: CHECK_LIMIT, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024 });
       if (r.status === 0) continue;
       const said = (r.stderr || r.stdout || "").split("\n").map((l) => l.trimEnd()).filter(Boolean);
-      if (r.status === 1) refused.push({ commit, lines: said.slice(0, LINES_KEPT) });
+      // Whether the command threw is read from the file it names (the CLI's error path writes it), never from its output,
+      // which the checked commit's names and message reach. Neither the commit's config nor its parent's loading: the
+      // hook lets it through, but no gate ran on it, so it is unread; a commit made again after the mend is read.
+      const threw = readThrew(threwAt);
+      if (threw === "config") unread(`neither this commit's config nor its parent's loads, so no gate ran on it: make it again after the commit that mends the config (${said.at(-1)?.replace(THREW, "") ?? ""})`);
+      else if (r.status === 1 && threw !== null) unread(said.at(-1)?.replace(THREW, "") || "commit-check threw");
+      else if (r.status === 1) refused.push({ commit, lines: said.slice(0, LINES_KEPT) });
       else unread(r.error ? r.error.message.split("\n")[0] : r.signal ? `commit-check ended by ${r.signal}` : `commit-check exit ${r.status}${said[0] ? `: ${said[0]}` : ""}`);
     }
   } finally {

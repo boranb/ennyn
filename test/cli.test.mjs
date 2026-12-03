@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MISSING_OBJECT, git, gitMaybe, gitVersion, stagedAddedLines, versionAtLeast } from "../plugin/core/git.mjs";
+import { hookVerdict, pushVerdict } from "../plugin/checks/push-mode.mjs";
+import { loadConfig } from "../plugin/core/config.mjs";
 import { TOKENS } from "./secret-shapes.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
@@ -600,7 +602,8 @@ test("cli: push-check prints the verdict's lines it holds when a later step thro
   const said = r.stdout.split("\n").filter(Boolean);
   assert.match(said[0], /^1 commits are waiting to be pushed/);
   assert.match(said[1], /The push needs a green whole run on HEAD's tree [0-9a-f]{12} .*: none is recorded/);
-  assert.equal(said.length, 2, r.stdout);
+  assert.match(said[2], /^commit-check: each of the 1 commits this push sends passes it/);
+  assert.equal(said.length, 3, r.stdout);
   assert.match(r.stderr, /^ennyn push-check: .*index/m, "the error is said, as before");
   assert.doesNotMatch(r.stdout, /push main with a bare git push/);
 });
@@ -735,14 +738,18 @@ test("cli: push-check reads the config's history in a fixed number of git calls,
   const bin = mkdtempSync(join(tmpdir(), "pl-cli-git-"));
   const log = join(bin, "calls");
   const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-  writeFileSync(join(bin, "git"), `#!/bin/sh\necho x >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "git"), `#!/bin/sh\npwd >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
   const calls = (/** @type {number} */ n) => {
     const p = closing();
-    for (let i = 0; i < n; i++) p.commit({ ".ennyn/config.json": JSON.stringify({ push: { mode: "after-closing", warnAtUnpushed: 10 + i } }) }, `chore: threshold ${i}`);
+    // Each raise carries its approval: push-check runs commit-check on every commit again.
+    for (let i = 0; i < n; i++) p.commit({ ".ennyn/config.json": JSON.stringify({ push: { mode: "after-closing", warnAtUnpushed: 10 + i } }) }, `chore: threshold ${i}\n\nUser-Approved-Loosening: push.warnAtUnpushed`);
     writeFileSync(log, "");
     const r = spawnSync(process.execPath, [CLI, "push-check", "--tested", p.head()], { cwd: p.dir, encoding: "utf8", env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    return readFileSync(log, "utf8").split("\n").filter(Boolean).length;
+    // The replay's calls in its own worktree grow with the commits by design: counted apart.
+    const lines = readFileSync(log, "utf8").split("\n").filter(Boolean);
+    assert.ok(lines.some((l) => /ennyn-replay-/.test(l)), "the replay ran");
+    return lines.filter((l) => !/ennyn-replay-/.test(l)).length;
   };
   assert.equal(calls(30), calls(2));
 });
@@ -845,6 +852,118 @@ function recorded(extra = {}) {
   };
   return { ...p, origin, log, ran: () => readFileSync(log, "utf8").trim(), go, tree: () => git(["rev-parse", "HEAD^{tree}"], { cwd: p.dir }).trim().slice(0, 12) };
 }
+
+test("cli: push-check runs commit-check again on each commit the push sends: one no hook read is refused in every mode, and so is a range it cannot read", () => {
+  const forbidden = { review: { forbidden: [{ text: "NOPE-LITERAL", paths: ["**"] }] } };
+  for (const mode of ["ask", "after-closing"]) {
+    const p = recorded({ ...forbidden, push: { mode, codeGlobs: ["**/*.mjs"] } });
+    p.commit({ "notes.txt": "1" }, "c2");
+    assert.equal(p.go(p.dir, ["test", "fast"]).code, 0);
+    const ok = p.go(p.dir, ["push-check"]);
+    assert.equal(ok.code, mode === "ask" ? 3 : 0, ok.stdout);
+    assert.match(ok.stdout, /^commit-check: each of the 1 commits this push sends passes it, run again as the commit-msg hook runs it\.$/m);
+    // The hook replays nothing: it reads push-check's record of a passed replay with the same upstream and HEAD.
+    if (mode === "after-closing") {
+      assert.deepEqual(hookVerdict(p.dir, process.env, { project: p.dir, bare: true }), { ok: true, lines: [] });
+      // The record is for that upstream commit too: the upstream as fetched moves, and the hook asks.
+      const was = git(["rev-parse", "refs/remotes/origin/main"], { cwd: p.dir }).trim();
+      git(["update-ref", "refs/remotes/origin/main", git(["-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", "-p", was, "-m", "elsewhere", `${was}^{tree}`], { cwd: p.dir }).trim()], { cwd: p.dir });
+      const moved = hookVerdict(p.dir, process.env, { project: p.dir, bare: true });
+      assert.equal(moved.ok, false);
+      assert.match(moved.lines.join("\n"), /^commit-check: no passed replay of the 1 commits this push sends is recorded/m);
+      git(["update-ref", "refs/remotes/origin/main", was], { cwd: p.dir });
+    }
+    // A commit no hook read (none is installed here, as --no-verify leaves it) that holds a forbidden text: the tests are
+    // met, and the replay alone refuses the push.
+    p.commit({ "b.txt": "NOPE-LITERAL\n" }, "c3");
+    const bad = git(["rev-parse", "HEAD"], { cwd: p.dir }).trim();
+    assert.equal(p.go(p.dir, ["test", "fast"]).code, 0);
+    const r = p.go(p.dir, ["push-check"]);
+    assert.equal(r.code, 1, r.stdout);
+    assert.match(r.stdout, /needs a green fast run on HEAD's tree .*: met/);
+    assert.match(r.stdout, /^commit-check: 1 of the 2 commits this push sends fail it, run again as the commit-msg hook runs it/m);
+    assert.match(r.stdout, new RegExp(`^  ${bad.slice(0, 12)} b\\.txt:1 adds "NOPE-LITERAL", which review\\.forbidden rule 1 keeps out`, "m"));
+    assert.doesNotMatch(r.stdout, /could not be read again/, "a commit commit-check read and refused is not called unread");
+    assert.equal(p.go(p.dir, ["push-check", "--tested", bad]).code, 1, "--tested does not take it off");
+    if (mode === "after-closing") {
+      // The record holds the replay of the earlier HEAD, and none passed for this one: the hook asks.
+      const hook = hookVerdict(p.dir, process.env, { project: p.dir, bare: true });
+      assert.equal(hook.ok, false);
+      assert.match(hook.lines.join("\n"), new RegExp(`^commit-check: no passed replay of the 2 commits this push sends is recorded for HEAD ${bad.slice(0, 12)} `, "m"));
+    }
+  }
+  // A commit whose check cannot run (here git read-tree fails in the replay's worktree) is said unread, and refused.
+  const unread = recorded();
+  unread.commit({ "notes.txt": "1" }, "c2");
+  assert.equal(unread.go(unread.dir, ["test", "fast"]).code, 0);
+  const bin = mkdtempSync(join(tmpdir(), "pl-cli-git-"));
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase " $* " in *" read-tree "*) echo "fatal: no tree here" >&2; exit 128 ;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const u = spawnSync(process.execPath, [CLI, "push-check"], { cwd: unread.dir, encoding: "utf8", env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  assert.equal(u.status, 1, u.stdout + u.stderr);
+  assert.match(u.stdout, /^commit-check: 1 of the 1 commits this push sends could not be read again with it, so it is not pushed:$/m);
+  assert.match(u.stdout, /^  [0-9a-f]{12} not checked: git read-tree [0-9a-f]+: fatal: no tree here$/m);
+  assert.doesNotMatch(u.stdout, /fail it, run again/, "a commit not checked is not said refused by commit-check");
+  // A read that fails inside commit-check itself, on a commit it refuses: the hook would let the commit through, saying
+  // so with exit 0; the replay runs the check failing closed, so the commit is unread, never passed.
+  const inner = recorded({ review: { forbidden: [{ text: "NOPE-LITERAL", paths: ["**"] }] } });
+  inner.commit({ "b.txt": "NOPE-LITERAL\n" }, "c2");
+  assert.equal(inner.go(inner.dir, ["test", "fast"]).code, 0);
+  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$PWD" in *ennyn-replay-*) case " $* " in *" diff --cached --name-status "*) echo "fatal: no tree here" >&2; exit 128 ;; esac ;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const i = spawnSync(process.execPath, [CLI, "push-check"], { cwd: inner.dir, encoding: "utf8", env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  assert.equal(i.status, 1, i.stdout + i.stderr);
+  assert.match(i.stdout, /^commit-check: 1 of the 1 commits this push sends could not be read again with it, so it is not pushed:$/m);
+  assert.match(i.stdout, /^  [0-9a-f]{12} not checked: .*no tree here/m);
+  // Whether the check threw is read from the file the replay names, not from output: a refused commit whose file name
+  // reads as the CLI's error line stays refused by commit-check.
+  const forge = recorded({ review: { forbidden: [{ text: "NOPE-LITERAL", paths: ["**"] }] } });
+  forge.commit({ "ennyn commit-check: fine": "NOPE-LITERAL\n" }, "c2");
+  const f = forge.go(forge.dir, ["push-check"]);
+  assert.equal(f.code, 1, f.stdout);
+  assert.match(f.stdout, /^commit-check: 1 of the 1 commits this push sends fail it/m);
+  assert.doesNotMatch(f.stdout, /not checked/);
+  // A key this version retired in the pushed config. A commit made over it with its own config unchanged ran no gate
+  // (neither config loads): the hook lets it through, the replay leaves it unread. The commit that mends the config is
+  // read against no baseline and passes, alone or after it.
+  const skew = recorded({ review: { forbidden: [{ text: "NOPE-LITERAL", paths: ["**"] }] } });
+  const cfgPath = join(skew.dir, ".ennyn", "config.json");
+  skew.commit({ ".ennyn/config.json": JSON.stringify({ ...JSON.parse(readFileSync(cfgPath, "utf8")), retiredKey: 1 }) }, "chore: a key from elsewhere");
+  git(["push", "-q"], { cwd: skew.dir });
+  const upstream = git(["rev-parse", "HEAD"], { cwd: skew.dir }).trim();
+  const mended = () => readFileSync(cfgPath, "utf8").replace(',"retiredKey":1', "");
+  skew.commit({ "b.txt": "NOPE-LITERAL\n" }, "chore: under the retired key");
+  const x = git(["rev-parse", "HEAD"], { cwd: skew.dir }).trim();
+  skew.commit({ ".ennyn/config.json": mended() }, "chore: mend");
+  const k = skew.go(skew.dir, ["push-check"]);
+  assert.equal(k.code, 1, k.stdout + k.stderr);
+  assert.match(k.stdout, /^commit-check: 1 of the 2 commits this push sends could not be read again with it, so it is not pushed:$/m);
+  assert.match(k.stdout, new RegExp(`^  ${x.slice(0, 12)} not checked: neither this commit's config nor its parent's loads, so no gate ran on it: make it again after the commit that mends the config`, "m"));
+  assert.doesNotMatch(k.stdout, /passes it/);
+  git(["reset", "-q", "--hard", upstream], { cwd: skew.dir });
+  skew.commit({ ".ennyn/config.json": mended() }, "chore: mend");
+  const alone = skew.go(skew.dir, ["push-check"]);
+  assert.match(alone.stdout, /^commit-check: each of the 1 commits this push sends passes it/m, alone.stdout + alone.stderr);
+  // Past the ceiling none is replayed, and the push is refused; at it each is read.
+  const p = recorded();
+  p.commit({ "notes.txt": "1" }, "c2");
+  p.commit({ "notes.txt": "2" }, "c3");
+  assert.equal(p.go(p.dir, ["test", "fast"]).code, 0);
+  const config = loadConfig({ cwd: p.dir, env: {} });
+  const past = pushVerdict(p.dir, config, { replayMax: 1 });
+  assert.equal(past.exit, 1);
+  assert.deepEqual(past.said.find((s) => "key" in s && s.key.startsWith("push.replay")), { key: "push.replayPast", vars: { n: 2, max: 1 } });
+  const at = pushVerdict(p.dir, config, { replayMax: 2 });
+  assert.equal(at.exit, 3);
+  assert.deepEqual(at.said.find((s) => "key" in s && s.key.startsWith("push.replay")), { key: "push.replayOk", vars: { n: 2 } });
+  // A range that is not what a bare push sends is not read, with no commits.* rule set too; nor is one with no upstream.
+  git(["config", "push.default", "matching"], { cwd: p.dir });
+  const wide = p.go(p.dir, ["push-check"]);
+  assert.equal(wide.code, 1, wide.stdout);
+  assert.match(wide.stdout, /^commit-check is unmeasured on the commits this push sends \(a bare git push may send more than main, or send it elsewhere \(push\.default\): set it to simple\), so it is not pushed\.$/m);
+  const lone = project({});
+  lone.commit({ "a.txt": "1" }, "c1");
+  assert.match(run(lone.dir, "push-check").stdout, /^commit-check is unmeasured on the commits this push sends \(the branch has no upstream\), so it is not pushed\.$/m);
+});
 
 test("cli: test records a run by HEAD's tree on a clean work tree; push-check says what the push needs, met only by a green run on that tree", () => {
   const p = recorded();

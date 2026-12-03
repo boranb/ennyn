@@ -244,18 +244,27 @@ export function pushSendsMore(cwd, branch) {
 }
 
 /**
- * The commits of `<upstream>..HEAD` that break the rule, each with what is wrong, in git log's order; `checked`: how
- * many were read. A shallow clone throws: its history may end before the upstream, and the range would not be what
- * the push sends. A git that fails throws.
- * @param {string} cwd the repository's top @param {Rule} rule @param {string} upstream the full ref pushNeeds read
- * @returns {{ checked: number, refused: Refused[] }}
+ * Throws unless `<upstream>..HEAD` is what a bare push sends: a shallow clone (its history may end before the upstream),
+ * HEAD on no branch, or git config that makes the push send more or elsewhere (pushSendsMore). Read by commitsRefused
+ * and by push-check's replay of the same range (checks/push-mode.mjs). A git that fails throws.
+ * @param {string} cwd the repository's top
  */
-export function commitsRefused(cwd, rule, upstream) {
+export function pushRange(cwd) {
   if (gitMaybe(["rev-parse", "--is-shallow-repository"], { cwd, absent: [] }) === "true") throw new Error("a shallow clone: its history may not reach the upstream");
   const branch = gitMaybe(["symbolic-ref", "-q", "--short", "HEAD"], { cwd, absent: [1] });
   if (!branch) throw new Error("HEAD is on no branch");
   const more = pushSendsMore(cwd, branch);
   if (more) throw new Error(`a bare git push may send more than ${branch}, or send it elsewhere (${more.setting}): ${more.change}`);
+}
+
+/**
+ * The commits of `<upstream>..HEAD` that break the rule, each with what is wrong, in git log's order; `checked`: how
+ * many were read. A range that is not what the push sends throws (pushRange). A git that fails throws.
+ * @param {string} cwd the repository's top @param {Rule} rule @param {string} upstream the full ref pushNeeds read
+ * @returns {{ checked: number, refused: Refused[] }}
+ */
+export function commitsRefused(cwd, rule, upstream) {
+  pushRange(cwd);
   const commits = commitsOf(cwd, `${upstream}..HEAD`, rule.signed);
   const formats = rule.signed ? signatureFormats(cwd, commits.map((c) => c.hash)) : /** @type {Map<string, string[]>} */ (new Map());
   /** @type {Refused[]} */

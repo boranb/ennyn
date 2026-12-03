@@ -17,7 +17,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { mayHold } from "../plugin/adapters/claude-code/config-place.mjs";
 import { pushAliases, pushSpelling } from "../plugin/adapters/claude-code/push-spellings.mjs";
-import { pushVerdict, saidText } from "../plugin/checks/push-mode.mjs";
+import { pushVerdict, recordReplay, saidText } from "../plugin/checks/push-mode.mjs";
 import { recordRun } from "../plugin/checks/test-runs.mjs";
 import { DEFAULTS, loadConfig } from "../plugin/core/config.mjs";
 import { SPELLINGS, readRecord } from "./reference/claude-code.mjs";
@@ -1417,13 +1417,16 @@ test("push hook: a plain push is asked about and every other command passes, pri
 const AFTER = '{ "push": { "mode": "after-closing" } }\n';
 
 /**
- * A green whole run recorded on HEAD's tree, as `ennyn test whole` records one. @param {string} dir @param {number} [exit]
+ * A green whole run recorded on HEAD's tree, as `ennyn test whole` records one, and push-check's record of a passed
+ * replay of what the push sends, which the hook reads in place of one. @param {string} dir @param {number} [exit]
  */
 function recorded(dir, exit = 0) {
   const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).trim();
   const tree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: dir, encoding: "utf8" }).trim();
   const now = new Date().toISOString();
   recordRun(dir, DEFAULTS, { v: 1, kind: "whole", tree, head, exit, start: now, end: now });
+  const upstream = spawnSync("git", ["rev-parse", "--verify", "-q", "@{upstream}^{commit}"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+  if (upstream) recordReplay(dir, DEFAULTS, { upstream, head });
 }
 
 /**

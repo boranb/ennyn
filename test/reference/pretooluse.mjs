@@ -33,6 +33,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { recordReplay } from "../../plugin/checks/push-mode.mjs";
 import { recordRun } from "../../plugin/checks/test-runs.mjs";
 import { DEFAULTS } from "../../plugin/core/config.mjs";
 import { claudeBinary, safePath, versionOf } from "./claude-bin.mjs";
@@ -234,6 +235,9 @@ export async function reading(c, bin) {
         const [head, tree] = execFileSync("git", [...quiet, "rev-parse", "HEAD", "HEAD^{tree}"], { cwd: P, env: git, encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL" }).trim().split("\n");
         const now = new Date().toISOString();
         recordRun(P, DEFAULTS, { v: 1, kind: "whole", tree, head, exit: 0, start: now, end: now });
+        // push-check's record of a passed replay of what the push sends, which the hook reads in place of one.
+        const upstream = execFileSync("git", [...quiet, "rev-parse", `refs/remotes/origin/${branch}`], { cwd: P, env: git, encoding: "utf8", timeout: 60_000, killSignal: "SIGKILL" }).trim();
+        recordReplay(P, DEFAULTS, { upstream, head });
       }
     }
     writeFileSync(join(R, "cfg", ".claude.json"), JSON.stringify({ customApiKeyResponses: { approved: [KEY.slice(-20)], rejected: [] }, hasCompletedOnboarding: true }));

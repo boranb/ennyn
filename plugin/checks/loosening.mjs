@@ -407,7 +407,9 @@ export function commitConfig({ cwd, env = process.env, hook = true }) {
   /** @type {{ cfg?: any, error?: string, unread?: boolean }} */
   const own = now?.staged ? loaded(now.staged, cwd, join(cwd, rel)) : now?.wrongType ? { error: `an object of type ${now.wrongType}` } : now?.unread ? { error: now.unread, unread: now.unread === "notBlob" || now.unread === "unmerged" } : none();
   if (named && rel === CONFIG_PATH && namedRel !== CONFIG_PATH) said.push({ key: "cli.configNamedIgnored", vars: { named, path: rel } });
-  if (!head.cfg) said.push({ key: "cli.configHeadUnread", vars: { path: rel, error: String(head.error) }, fails: true });
+  // A HEAD config git could not give fails a hand run; one that does not load is no baseline, said, and the commit that
+  // repairs it goes on, by hand as in the hook (commit-check's replay runs it by hand).
+  if (!head.cfg) said.push({ key: "cli.configHeadUnread", vars: { path: rel, error: String(head.error) }, fails: Boolean(was?.headUnread) });
   const headExcept = (was?.head ? head.cfg : renamed[0])?.security.secrets.except ?? null;
   if (own.cfg) {
     const other = now?.staged ? workTreeLine(cwd, env, rel, own.cfg) : null;

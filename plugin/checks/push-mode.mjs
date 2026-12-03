@@ -24,16 +24,18 @@
 
 import { join } from "node:path";
 import { CONFIG_PATH, DEFAULTS, loadConfig } from "../core/config.mjs";
-import { HOOK_READ_ENV, git, gitBytes, gitMaybe, headCommit, projectRoot } from "../core/git.mjs";
+import { appendBounded, readRegular } from "../core/files.mjs";
+import { HOOK_READ_ENV, commonDir, git, gitBytes, gitMaybe, headCommit, projectRoot, resolveStateDir, stateRoot } from "../core/git.mjs";
 import { t } from "../core/i18n.mjs";
-import { commitsRefused, pushRule, pushSendsMore } from "./commit-identity.mjs";
+import { commitsRefused, pushRange, pushRule, pushSendsMore } from "./commit-identity.mjs";
+import { PUSH_REPLAY_MAX, replayCommits } from "./commit-replay.mjs";
 import { approvedKeys, configAt, inside, loaded } from "./loosening.mjs";
 import { masked } from "./secrets.mjs";
 import { pushNeeds } from "./test-runs.mjs";
 
 /** @typedef {{ key: string, vars: Record<string, string> }} Line a catalog line */
 /**
- * @typedef {{ key: string, vars: Record<string, string | number | Line> } | { commit: string, why: Line[] }} Said
+ * @typedef {{ key: string, vars: Record<string, string | number | Line> } | { commit: string, why: Line[] } | { commit: string, lines: string[] }} Said
  *   a line of push-check's verdict: a catalog line (a value may be a catalog line of its own), or a commit the commits
  *   rule refuses, by its short hash, with why
  */
@@ -218,19 +220,71 @@ export function closingPush(cwd, env = process.env, { project } = {}) {
 }
 
 /**
+ * The file in the state dir that holds push-check's replays that passed, a JSON line each, `{ v, upstream, head }`: the
+ * state dir lies under the common git dir, so every worktree of the clone writes here, a line each.
+ */
+const REPLAY_FILE = "push-replays.jsonl";
+/** Past this size the record keeps its newer half. */
+const REPLAY_MAX_BYTES = 64 * 1024;
+
+/** @param {string} cwd @param {any} config */
+function replayPath(cwd, config) {
+  if (commonDir(cwd) === null) throw new RangeError("no git repository here");
+  return join(resolveStateDir(cwd, config.paths.stateDir), REPLAY_FILE);
+}
+
+/**
+ * Records that commit-check, replayed, passed every commit of `<upstream>..HEAD` with these two commits at its ends, for
+ * the push hook to read (it replays nothing). A record is a word, as a test record is: any process here can write it.
+ * @param {string} cwd @param {any} config @param {{ upstream: string, head: string }} ends full hashes
+ */
+export function recordReplay(cwd, config, { upstream, head }) {
+  const path = replayPath(cwd, config);
+  appendBounded(stateRoot(cwd, path), path, `${JSON.stringify({ v: 1, upstream, head })}\n`, REPLAY_MAX_BYTES);
+}
+
+/**
+ * Whether the record holds a passed replay with exactly these ends; a file that is not there or cannot be read is
+ * false, and a line that is no such record is passed over.
+ * @param {string} cwd @param {any} config @param {{ upstream: string, head: string }} ends
+ */
+function replayRecorded(cwd, config, { upstream, head }) {
+  let text;
+  try {
+    const path = replayPath(cwd, config);
+    text = readRegular(stateRoot(cwd, path), path, { limit: 2 * REPLAY_MAX_BYTES })?.toString("utf8") ?? "";
+  } catch {
+    return false;
+  }
+  return text.split("\n").some((line) => {
+    try {
+      const o = JSON.parse(line);
+      return o?.v === 1 && o.upstream === upstream && o.head === head;
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
  * The verdict of `ennyn push-check`: what the push needs from the test record and whether it is met (pushNeeds), the
- * commits rule on what it sends (pushRule, commitsRefused), the mode (closingPush), and the exit that sums them. One
- * verdict, which push-check prints and the push hook reads (hookVerdict): exit 0 only where the cycle may push by
- * itself, on a green run the record holds on HEAD's tree with nothing uncommitted, or on `tested`; 3 where the tests
- * are met and the push is asked; 1 for the rest, a commit the rule refuses or a range it cannot read in every mode.
+ * commits rule on what it sends (pushRule, commitsRefused), commit-check run again on each commit it sends
+ * (replayCommits; a replay that passed is recorded, and with `replay` false that record stands in for it), the mode
+ * (closingPush), and the exit that sums them. One verdict, which push-check prints and the push hook reads
+ * (hookVerdict): exit 0 only where the cycle may push by itself, on a green run the record holds on HEAD's tree with
+ * nothing uncommitted, or on `tested`; 3 where the tests are met and the push is asked; 1 for the rest, a commit the
+ * rule or commit-check refuses, a range they cannot read, or (`replay` false) no passed replay recorded for the
+ * upstream and HEAD the push would send, in every mode.
  * @param {string} cwd the repository's top @param {any} config
- * @param {{ tested?: string, fetch?: boolean, env?: NodeJS.ProcessEnv, closing?: ReturnType<typeof closingPush>, said?: Said[] }} [opts]
+ * @param {{ tested?: string, fetch?: boolean, replay?: boolean, replayMax?: number, env?: NodeJS.ProcessEnv, closing?: ReturnType<typeof closingPush>, said?: Said[] }} [opts]
  *   `tested`: the hash the caller names as tested (its word); `fetch`: false reads the upstream as the last fetch left
- *   it; `closing`: closingPush's answer when the caller already took it; `said`: the list the lines go into as they are
+ *   it; `replay`: false runs no commit-check on the commits (the hook: commit-check may ask a registry, and a replay
+ *   takes about 0.3 s a commit) and asks instead for push-check's record of a passed replay with the same ends; `replayMax`: the most commits replayed (PUSH_REPLAY_MAX; a test sets it lower);
+ *   `closing`: closingPush's answer when the caller already took it; `said`: the list the lines go into as they are
  *   said, so a caller still holds them when a later step throws (a git that fails under `git status`)
  * @returns {{ exit: 0 | 1 | 3, branch: string | null, said: Said[] }}
  */
-export function pushVerdict(cwd, config, { tested, fetch = true, env = process.env, closing, said = [] } = {}) {
+export function pushVerdict(cwd, config, { tested, fetch = true, replay = true, replayMax = PUSH_REPLAY_MAX, env = process.env, closing, said = [] } = {}) {
   const say = (/** @type {string} */ key, /** @type {Record<string, string | number | Line>} */ vars = {}) => said.push({ key, vars });
   // What the push needs, from the commits it sends and the record of runs (checks/test-runs.mjs). A git that fails
   // is said: nothing here reads as met.
@@ -291,17 +345,56 @@ export function pushVerdict(cwd, config, { tested, fetch = true, env = process.e
       unread(e);
     }
   }
+  // What the push sends, read again by commit-check as the commit-msg hook runs it (checks/commit-replay.mjs): a commit
+  // made with --no-verify, -n or core.hooksPath, or by a cherry-pick, rebase, am, revert or a pull, ran no hook here. A
+  // commit refused or not checked, a range past PUSH_REPLAY_MAX or one that cannot be read is exit 1 in every mode.
+  let replayOk = false;
+  let replayMissing = false;
+  {
+    try {
+      if ("unmeasured" in needs) throw new Error(needs.unmeasured);
+      pushRange(cwd);
+      const readEnv = { ...env, ...HOOK_READ_ENV };
+      const commits = git(["rev-list", "--reverse", `${needs.upstream}..HEAD`, "--"], { cwd, env: readEnv, walk: true }).split("\n").filter(Boolean);
+      const ends = { upstream: git(["rev-parse", "--verify", `${needs.upstream}^{commit}`], { cwd, env: readEnv }), head: git(["rev-parse", "--verify", "HEAD^{commit}"], { cwd, env: readEnv }) };
+      if (!replay) {
+        // The hook: no replay, push-check's record of one with these ends, which a push by itself needs, as it needs
+        // the test record: said, and no exit 0 without it.
+        replayOk = true;
+        replayMissing = !replayRecorded(cwd, config, ends);
+        if (replayMissing) say("push.replayNotRecorded", { n: commits.length, head: ends.head.slice(0, 12) });
+      } else if (commits.length > replayMax) say("push.replayPast", { n: commits.length, max: replayMax });
+      else {
+        const { checked, refused } = replayCommits(cwd, commits, { env });
+        // Refused by commit-check, then not checked at all (a git call or the check that failed): each said apart.
+        for (const [key, some] of /** @type {const} */ ([["push.replayRefused", false], ["push.replayUnread", true]])) {
+          const these = refused.filter((r) => Boolean(r.unread) === some);
+          if (!these.length) continue;
+          say(key, { n: these.length, total: checked });
+          for (const r of these) said.push({ commit: r.commit.slice(0, 12), lines: r.lines });
+        }
+        if (!refused.length) {
+          say("push.replayOk", { n: checked });
+          recordReplay(cwd, config, ends);
+          replayOk = true;
+        }
+      }
+    } catch (e) {
+      say("push.replayUnmeasured", { why: masked(firstLine(e)) });
+    }
+  }
   // The push itself: by the user's yes, or with after-closing by the cycle, on a commit whose tree the record holds
   // green, or one the caller names as tested, with nothing uncommitted. Either is a word: a record line is a file any
   // process here can write. Under ask neither pushes.
   const push = closing ?? closingPush(cwd, env);
   said.push(...push.said);
   const end = (/** @type {0 | 1 | 3} */ exit) => ({ exit, branch: push.branch, said });
-  if (!identityOk) return end(1);
+  if (!identityOk || !replayOk) return end(1);
   if (!push.ok) return end(tested !== undefined || !ready ? 1 : 3);
   const clean = () => git(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=none"], { cwd }) === "";
   if (!("unmeasured" in needs) && ready && needs.met) {
     if (!clean()) return (say("push.modeDirty"), end(1));
+    if (replayMissing) return end(1);
     return (say("push.modeRecorded", { head: needs.tree.slice(0, 12), branch: String(push.branch) }), end(0));
   }
   if (tested === undefined) return (say("push.modeUntested"), end(1));
@@ -312,6 +405,7 @@ export function pushVerdict(cwd, config, { tested, fetch = true, env = process.e
   const [now, named] = [at("HEAD"), at(tested)];
   if (!now || now !== named) return (say("push.modeMoved", { head: String(now).slice(0, 12), tested: tested.slice(0, 40) }), end(1));
   if (!clean()) return (say("push.modeDirty"), end(1));
+  if (replayMissing) return end(1);
   return (say("push.modeTested", { head: now.slice(0, 12), branch: String(push.branch) }), end(0));
 }
 
@@ -322,6 +416,7 @@ export function pushVerdict(cwd, config, { tested, fetch = true, env = process.e
  */
 export function saidText(said, lang) {
   return said.map((s) => {
+    if ("lines" in s) return `  ${s.commit} ${s.lines.join(" | ")}`;
     if ("commit" in s) return `  ${s.commit} ${s.why.map((w) => t(w.key, w.vars, lang)).join("; ")}`;
     /** @type {Record<string, string | number>} */
     const vars = {};
@@ -333,7 +428,10 @@ export function saidText(said, lang) {
 /**
  * What the push hook reads for a push it leaves under after-closing, in the folder the shell stands in (`cwd`), for the
  * session's folder `project`: closingPush, and for a bare `git push` past it push-check's own verdict (pushVerdict),
- * taken without its fetch, since no hook makes a network call: behind and ahead are read against the last fetch. `ok`:
+ * taken without its fetch, since no hook makes a network call: behind and ahead are read against the last fetch; and
+ * without its replay of commit-check, which may ask a registry and outlasts the hook's time: in its place the record
+ * push-check writes of a replay that passed, for the same upstream commit and HEAD (recordReplay), so the hook lets
+ * no bare push go that push-check would refuse. `ok`:
  * the mode allows the push (for a push that is not bare), or the verdict is exit 0 (for a bare one); `lines`: why not,
  * in `lang`.
  * @param {string} cwd @param {NodeJS.ProcessEnv} env @param {{ project: string, bare: boolean, lang?: string }} opts
@@ -343,6 +441,6 @@ export function hookVerdict(cwd, env, { project, bare, lang = "en" }) {
   const push = closingPush(cwd, env, { project });
   if (!push.ok || !bare) return { ok: push.ok, lines: saidText(push.said, lang) };
   const top = projectRoot(cwd);
-  const verdict = pushVerdict(top, loadConfig({ cwd: top, env }), { fetch: false, env, closing: push });
+  const verdict = pushVerdict(top, loadConfig({ cwd: top, env }), { fetch: false, replay: false, env, closing: push });
   return { ok: verdict.exit === 0, lines: verdict.exit === 0 ? [] : saidText(verdict.said, lang) };
 }

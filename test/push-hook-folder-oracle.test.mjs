@@ -24,6 +24,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { recordReplay } from "../plugin/checks/push-mode.mjs";
 import { recordRun } from "../plugin/checks/test-runs.mjs";
 import { DEFAULTS } from "../plugin/core/config.mjs";
 import { ownHome } from "./own-home.mjs";
@@ -67,10 +68,14 @@ function repo(dir) {
   return recorded(dir);
 }
 
-/** A green whole run recorded on the checkout's HEAD tree, as `ennyn test whole` writes one. @param {string} dir */
+/**
+ * A green whole run recorded on the checkout's HEAD tree, as `ennyn test whole` writes one, and push-check's record of
+ * a passed replay of what the push sends. @param {string} dir
+ */
 function recorded(dir) {
   const now = new Date().toISOString();
   recordRun(dir, DEFAULTS, { v: 1, kind: "whole", tree: g(dir, ["rev-parse", "HEAD^{tree}"]), head: g(dir, ["rev-parse", "HEAD"]), exit: 0, start: now, end: now });
+  recordReplay(dir, DEFAULTS, { upstream: g(dir, ["rev-parse", "@{upstream}^{commit}"]), head: g(dir, ["rev-parse", "HEAD"]) });
   return dir;
 }
 
