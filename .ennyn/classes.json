@@ -1333,7 +1333,8 @@
       "nodes": [],
       "linked": [
         "new: resource taken before the cleanup scope opens",
-        "new: signal before its handler"
+        "new: signal before its handler",
+        "new: killed process leaves its registration"
       ],
       "judged": "Named in cycle 31 by the orchestrator, from rows of the cycle's delete and lock tasks."
     },

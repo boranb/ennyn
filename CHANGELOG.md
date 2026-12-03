@@ -55,6 +55,8 @@
 - Doctor no longer counts a settings file whose `permissions.allow`, `sandbox.network.deniedDomains` or `sandbox.network.strictAllowlist` holds a kind Claude Code rejects: Claude Code skips such a file whole, so the agent mode and the after-closing push host lines now say unmeasured.
 - `ennyn journal task <id> --step landed` reads the task's branch even when no test command is set (before, any task was written landed), and a task event whose branch name or real worktree path the journal cannot hold is refused instead of written and then dropped.
 - The rm hook reads which word a wrapper runs from one table: a runner's own text and arguments (parallel, watch, flock -c, script -c) and an option's value are no longer taken as programs, env -u NAME drops only that name, and env -S or a -u name the shell builds clears every name.
+- `ennyn watch --agent <id>` ends with exit 5 when that subagent's record ends on an API error that is a host fault (a dropped connection, a 5xx, a TLS error) and 6 on any other kind, and `ennyn agents` names the kind; the cycle skill resumes a host fault by message with back-off and keeps a wake due within 30 minutes.
+- `ennyn journal task <id> --step landed` runs commit-check again on each commit the moves to the task brought, merges included, as the commit-msg hook would have, and refuses the landing for a commit that fails (made with `--no-verify`, `-n`, `core.hooksPath`, or by a cherry-pick, rebase, am or revert), for more than 10 commits, or for one it could not check.
 
 ## 0.1.2 (2026-11-28)
 

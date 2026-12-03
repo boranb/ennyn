@@ -417,7 +417,7 @@
       "status": "planned",
       "needs": [],
       "id": "suite-wall-clock-limits",
-      "title": "Fixed wall-clock limits in tests fail npm test on a loaded machine: mutation.test.mjs's timeoutMs 1500/2000 (refused once the baseline passes 1 s: 4 tests failed in npm test at load 26-28, the file alone passed), the < 45 s, < 25 s and < 3000 ms asserts; scale them from a measured baseline; cycle 9 added < 5000 ms reads in test/ci.test.mjs (generous: the readings take under 300 ms at load 5); 2026-10-29: test/setup.test.mjs:1038 (scan linearity, a ratio of wall-clock times) failed in npm test at load 19-29 ('many distinct imports: eight times the text took 32.8 times as long') and passed alone 5 of 5 (3.4 to 3.6 times); on Node 24 in test:linux at load 41-44 it read 24.4 times, together with test/mutation.test.mjs:867 (timeoutMs 1500 under a 1.1 s baseline), the class 4f8a71a fixed at :814 Cycles 55 to 57: a suite was red on a timing test that passed alone in each (test/impact.test.mjs:312, test/setup.test.mjs's linear-time reads, :2539 in cycle 57) and was run again, 23.9 minutes a whole run.",
+      "title": "Fixed wall-clock limits in tests fail npm test on a loaded machine: mutation.test.mjs's timeoutMs 1500/2000 (refused once the baseline passes 1 s: 4 tests failed in npm test at load 26-28, the file alone passed), the < 45 s, < 25 s and < 3000 ms asserts; scale them from a measured baseline; cycle 9 added < 5000 ms reads in test/ci.test.mjs (generous: the readings take under 300 ms at load 5); 2026-10-29: test/setup.test.mjs:1038 (scan linearity, a ratio of wall-clock times) failed in npm test at load 19-29 ('many distinct imports: eight times the text took 32.8 times as long') and passed alone 5 of 5 (3.4 to 3.6 times); on Node 24 in test:linux at load 41-44 it read 24.4 times, together with test/mutation.test.mjs:867 (timeoutMs 1500 under a 1.1 s baseline), the class 4f8a71a fixed at :814 Cycles 55 to 57: a suite was red on a timing test that passed alone in each (test/impact.test.mjs:312, test/setup.test.mjs's linear-time reads, :2539 in cycle 57) and was run again, 23.9 minutes a whole run. (cycles 76-77: a ratio bound is a wall-clock limit too: setup.test.mjs scan audit 41.1x under load, 3.4x alone; and guards.test's baseline of input-shapes \"every staged\" failed once under a 21-minute load; the guards baseline should name the failing subtest and tell a baseline flake from a guard result)",
       "value": "high",
       "cost": "M",
       "cluster": "gates",
@@ -1455,17 +1455,6 @@
       "cost": "S",
       "cluster": "gates",
       "source": "discoverability review, 2026-10-27: ennyn budget output on a repository with one instruction file",
-      "since": 13
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "no-verify-gap",
-      "title": "Commits that skip the commit-msg hook (--no-verify, -c core.hooksPath, cherry-pick, rebase, am; DESIGN.md lists them) reach a push unchecked: push-check runs commit-check on every unpushed commit, and /ennyn:init proposes ask rules for git commit --no-verify and -n (seen again in cycle 76: an author made a local WIP commit with --no-verify and undid it; a task branch commit no hook pass recorded should show at landing, not rest on the author's report)",
-      "value": "high",
-      "cost": "M",
-      "cluster": "gates",
-      "source": "review of agents block-no-verify and tdd-guard docs/enforcement.md, 2026-10-27; related: ci-range-check, hook-amend-base; second-project trial, cycle 1, 2026-10-29, git 2.56.0: revert --no-edit, revert -e, cherry-pick and rebase run neither pre-commit nor commit-msg; merge --no-edit runs commit-msg; cycle 2026-11-01 (17): gate-loosening-guard states the same limit: a tripwire and a record, not a boundary; ennyn bypass lists what passed around it",
       "since": 13
     },
     {
@@ -6411,7 +6400,7 @@
       "cluster": "security",
       "mechanization": false,
       "gate": "beside",
-      "title": "private-text-gate: low findings left, in order. (a) commit-check's other lines (secrets, forbidden, cochange, impact, a failed read) print a staged name whole, so a name holding a listed word is printed beside the private-text line that cuts it (c49-t1-sec-r1-05, older than the gate): every staged name commit-check prints goes through one shower that cuts what security.privateText matches while a rule is on; gate: a hook test in test/private-text.test.mjs where one added name trips the word rule and a sibling gate, and no line of the refusal holds the word. (b) a Windows home directory reached through WSL's drive mount passes the home rule: it is read as a home path, with a test that fails first. (c) the comment and the help of private-text add say stdin keeps a word out of the shell's history, while a pipe from echo or a here-string writes it there and into an agent's transcript (c49-t1-sec-r1-07): the text names a file redirected to stdin or typed lines. (d) DESIGN.md's security.privateText rows gain one sentence: a revert, a cherry-pick and a rebase run no commit-msg hook (the loosening section says so already; point at it), and what the readers pass by, none found in the replayed history or on the tip in cycle 49: a listed word joined in camelCase, a home path with escaped slashes, an attribution spelled with a hyphened verb, with a noun before the colon or with a bracketed note, a source in a list graph.exports does not name. None of these becomes a pattern until a full read finds one in real text (publish-check, closing-private-read): the file is at rung 2, and a shape added for no measured line is how its fix-introduced rows came. (e) the home rule misses homes under /var/home of image-based Linux systems (c50-t4-audit-r0-02; layout from that system's documentation, no machine measured): a test that fails first, and the two-corpus replay, since a pattern changes. (f) a renamed file's old text is judged as new, so git mv of a file already holding a match is refused (c50-t4-audit-r0-03): the moved-lines comparison follows the rename. (g) rung 2, one rung up (cycle 50 convergence; cause: it finds private text by matching shapes in free text, which has no grammar, so what lies outside its patterns passes unsaid): the cycle 50 audit's cells for this gate (19: private, home, maxword, rename) join the verdict corpus as a new gate, with the task that closes (e) and (f); cells are built at run time as the gate's own test builds its inputs. Previous-fix rows in the next task that edits the file mean the brake and private-text-design-decision",
+      "title": "private-text-gate: low findings left, in order. (a) commit-check's other lines (secrets, forbidden, cochange, impact, a failed read) print a staged name whole, so a name holding a listed word is printed beside the private-text line that cuts it (c49-t1-sec-r1-05, older than the gate): every staged name commit-check prints goes through one shower that cuts what security.privateText matches while a rule is on; gate: a hook test in test/private-text.test.mjs where one added name trips the word rule and a sibling gate, and no line of the refusal holds the word. (b) a Windows home directory reached through WSL's drive mount passes the home rule: it is read as a home path, with a test that fails first. (c) the comment and the help of private-text add say stdin keeps a word out of the shell's history, while a pipe from echo or a here-string writes it there and into an agent's transcript (c49-t1-sec-r1-07): the text names a file redirected to stdin or typed lines. (d) DESIGN.md's security.privateText rows gain one sentence: a revert, a cherry-pick and a rebase run no commit-msg hook (the loosening section says so already; point at it), and what the readers pass by, none found in the replayed history or on the tip in cycle 49: a listed word joined in camelCase, a home path with escaped slashes, an attribution spelled with a hyphened verb, with a noun before the colon or with a bracketed note, a source in a list graph.exports does not name. None of these becomes a pattern until a full read finds one in real text (publish-check, closing-private-read): the file is at rung 2, and a shape added for no measured line is how its fix-introduced rows came. (e) the home rule misses homes under /var/home of image-based Linux systems (c50-t4-audit-r0-02; layout from that system's documentation, no machine measured): a test that fails first, and the two-corpus replay, since a pattern changes. (f) a renamed file's old text is judged as new, so git mv of a file already holding a match is refused (c50-t4-audit-r0-03): the moved-lines comparison follows the rename. (g) rung 2, one rung up (cycle 50 convergence; cause: it finds private text by matching shapes in free text, which has no grammar, so what lies outside its patterns passes unsaid): the cycle 50 audit's cells for this gate (19: private, home, maxword, rename) join the verdict corpus as a new gate, with the task that closes (e) and (f); cells are built at run time as the gate's own test builds its inputs. Previous-fix rows in the next task that edits the file mean the brake and private-text-design-decision (security audit 77: \\\\wsl$\\<distro>\\home\\<n> joins (b); /usr/home, /export/home and /Volumes/<disk>/Users join (e))",
       "source": "cycle 2026-11-20 (49) review of private-text-gate, round 1, and the author's proposed node private-text-other-gates-echo; Fable, 2026-11-20; cycle 2026-11-20 (50) security audit; Fable, 2026-11-21"
     },
     {
@@ -8120,7 +8109,7 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-12-02 (74) security-audit-74, evidence gap",
-      "title": "The kill reader does not read systemd-run --user and tmux new -d as runners of the kill text they carry; evidence gap, no habit measured",
+      "title": "The kill reader does not read systemd-run --user and tmux new -d as runners of the kill text they carry; evidence gap, no habit measured (security audit 77: screen -dm, launchctl submit and at pass the kill reader too, and tmux new -d and at pass the rm reader)",
       "status": "planned",
       "needs": [],
       "since": 74
@@ -8181,17 +8170,6 @@
       "needs": [],
       "since": 75,
       "gate": "beside"
-    },
-    {
-      "id": "rm-box-fence-design-decision",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (75) rm-box-write-fence, review",
-      "title": "test/rm-targets.test.mjs is at the fix-loop brake (cycle 75, round 2): decide in one place which mounts and fences count as the box's own, not by patches. Left open: c75-t1-code-r2-01, a kernel file system bound whole from the host under /dev or /sys (-v /dev:/dev, --ipc=host's /dev/shm) reads as the container's own, so the corpus runs there; c75-t1-code-r1-02 (declined), the namespace write check's outside file sits under the /tmp the namespace always hides",
-      "status": "planned",
-      "needs": [],
-      "since": 75
     },
     {
       "id": "rm-box-namespace-why-refused",
@@ -8299,18 +8277,7 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-12-02 (76) rm-reader-program-position-design-decision, author",
-      "title": "measure before deciding: docker run -e NAME/--env-file and sudo -E/--preserve-env=list pass named variables per program, and the KEEPERS option rows (parallel, watch, flock, script, timeout, xargs) against each tool's --help in a node:22 container, so an unlisted option is found by machine; rm-targets.mjs stays a one-decision file, no patches",
-      "status": "planned",
-      "needs": [],
-      "since": 76
-    },
-    {
-      "id": "agent-host-fault-resume",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-02 (76) lesson: the user, 2026-12-02: a request",
-      "title": "an agent ended by a model API connection error (UNABLE_TO_VERIFY_LEAF_SIGNATURE, Unable to connect) is a host fault, not a failed task: the cycle skill resumes the same agent by message with a bounded retry and back-off, keeps one wake source due within about 30 minutes while any agent runs (so an orchestrator turn lost to the same error costs minutes), and ennyn watch/status names a failed agent as failed, not silent. Seen in the origin project: an author and the orchestrator's own turn died on one error and the cycle sat idle until a person typed",
+      "title": "measure before deciding: docker run -e NAME/--env-file and sudo -E/--preserve-env=list pass named variables per program, and the KEEPERS option rows (parallel, watch, flock, script, timeout, xargs) against each tool's --help in a node:22 container, so an unlisted option is found by machine; rm-targets.mjs stays a one-decision file, no patches (security audit 77 evidence gap, same decision: names the shell manages, _, declare/typeset -n, exported OLDPWD or TTY to a new shell, su's USER/SHELL/LOGNAME, are credited as set values; cells in the audit lab)",
       "status": "planned",
       "needs": [],
       "since": 76
@@ -8325,6 +8292,72 @@
       "status": "planned",
       "needs": [],
       "since": 76
+    },
+    {
+      "id": "rm-box-mount-limits-design-decision",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-03 (77) rm-box-fence-design-decision, author and review",
+      "title": "test/rm-targets.test.mjs is at the fix-loop brake: decide in one place, not by patches, the rm box's remaining container ownership limits: the device rule makes the root's device own, so a writable bind of a whole-root file system (podman --rootfs) reads as own (c77-t3-code-r1-01); a host instance bound whole at an engine point (-v /dev/shm, -v /dev/mqueue, -v /dev/pts, -v /proc:/proc with a private PID namespace) reads as own; podman's mount layout is unmeasured",
+      "status": "planned",
+      "needs": [],
+      "since": 77
+    },
+    {
+      "id": "push-check-replays-commits",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (77) no-verify-gap, author lab",
+      "title": "push-check checks only who wrote and signed each unpushed commit (commitsRefused): a commit made on main by hand without the hook, or brought by a pull, reaches the push unread; run the landing's replay (commit-replay.mjs) over <upstream>..HEAD before the push",
+      "status": "planned",
+      "needs": [],
+      "since": 77
+    },
+    {
+      "id": "worktree-list-z-floor",
+      "value": "high",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (77) no-verify-gap, author floor run",
+      "title": "worktreeEntries calls git worktree list --porcelain -z, which git 2.34.1 (the supported floor) refuses, so every ennyn journal --worktree fails on the floor and 10 journal tests fail on the floor image; read the list without -z there (or quote-aware), and run journal.test on the floor",
+      "status": "planned",
+      "needs": [],
+      "since": 77
+    },
+    {
+      "id": "landing-replay-walk-survivors",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-03 (77) no-verify-gap, round 3 mutation",
+      "title": "three mutants of the landing replay's first-move walk survive (keep a reflog value not in HEAD, not stopping at a bound, using older when not in HEAD); each can only read more commits, so it can refuse a real landing for a commit that is not the task's: pin them with cases",
+      "status": "planned",
+      "needs": [],
+      "since": 77
+    },
+    {
+      "id": "watch-agent-finished-end",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-03 (77) agent-host-fault-resume, author",
+      "title": "ennyn watch --agent could also end when the agent's record ends with a normal reply, so a background wait wakes on success too",
+      "status": "planned",
+      "needs": [],
+      "since": 77
+    },
+    {
+      "id": "audit-habit-corpus",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-03 (77) lesson: security audit 77",
+      "title": "the security audit measured habit by counting shapes over the machine's live Claude Code transcripts (counts only, memory skipped); a transcript holds the user's text. The audit brief names the corpus it may read (the kept replay file), not the live transcript folder",
+      "status": "planned",
+      "needs": [],
+      "since": 77
     }
   ],
   "done": [
@@ -9988,6 +10021,27 @@
       "status": "done",
       "finished": "2026-12-02",
       "cluster": "security"
+    },
+    {
+      "id": "agent-host-fault-resume",
+      "title": "Closed in cycle 77 (796d7ee): ennyn watch --agent <id> reads the subagent's own record each check and exits 5 when it ends on an API error that is a host fault (the line's apiErrorIsTransient when present, else only server_error: dropped connections, 5xx, 529, TLS errors) and 6 on any other kind (invalid_request, rate_limit not transient, authentication, billing, model, unknown); ennyn agents names the kind; the cycle skill resumes a host fault by message after background waits of 1, 2 and 4 minutes, sends exit 6 to a fresh start, and keeps each watch's max at 30 minutes or less. Measured on Claude Code 2.1.310 with a stand-in API.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "method"
+    },
+    {
+      "id": "no-verify-gap",
+      "title": "Closed in cycle 77 (2924f67), landing side: ennyn journal task <id> --step landed replays commit-check on each commit the moves to the task brought (rev-list HEAD ^base ^earlier landings ^main before the first move that brought task work, merges included, MERGE_HEAD written for a merge), in a temporary locked no-checkout worktree, at most 10 commits; a failing, unchecked or over-ceiling commit refuses the landing. push-check's side is node push-check-replays-commits.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "gates"
+    },
+    {
+      "id": "rm-box-fence-design-decision",
+      "title": "Closed in cycle 77 (1025f20), decision: a container mount is the rm box's own only when it shows an instance the engine makes fresh for that container (the root, /proc proc, /dev tmpfs, /dev/pts devpts, /dev/shm tmpfs, /dev/mqueue mqueue: ENGINE_MOUNTS), with proc, shm and mqueue own only while the PID or IPC namespace is not the machine's first, or one of the engine's three files; every other writable mount is the host's. --ipc=host, --pid=host, -v /dev:/dev, -v /sys:/sys, --privileged and host binds under /dev are refused; a plain node:22 container runs the box.",
+      "status": "done",
+      "finished": "2026-12-03",
+      "cluster": "method"
     }
   ],
   "declined": [
