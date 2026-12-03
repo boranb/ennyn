@@ -58,8 +58,13 @@ process.env.PWD = start;
 
 const home = mkdtempSync(join(tmpdir(), "en-home-"));
 mkdirSync(join(home, ".config"));
-// The one global setting: a CI checkout owned by another user is marked safe in a config dropped here.
-writeFileSync(join(home, ".gitconfig"), "[safe]\n\tdirectory = *\n");
+// The global settings: a CI checkout owned by another user is marked safe in a config dropped here, and git starts no
+// automatic maintenance. A commit (git 2.56) leaves `git maintenance run --auto --detach` running after it returns
+// (not by a test: cycle 79); it prunes a folder under .git/worktrees/ with no gitdir file and repacks under
+// .git/objects, so a test that makes the one or removes the repository raced it under load (cycles 77-78:
+// side-copy.test, input-shapes.test's ENOTEMPTY). A push's receive-pack starts the same, and on git 2.39 a
+// `git gc --auto` that receive.autoGc alone keeps from starting (not by a test: cycle 79).
+writeFileSync(join(home, ".gitconfig"), "[safe]\n\tdirectory = *\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[receive]\n\tautoGc = false\n");
 // ENNYN_CONFIG too: a developer's override would change which config every CLI test loads. ENNYN_PLUGIN_DATA and
 // Claude Code's plugin variables: a suite run from a plugin session would write the developer's plugin record.
 // CLAUDE_CONFIG_DIR: the block of a project's own hook (hookBlock) reads the developer's record through it.

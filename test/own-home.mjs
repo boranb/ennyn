@@ -43,7 +43,8 @@ export function ownHome(prefix, env = process.env) {
   const root = mkdtempSync(join(tmpdir(), prefix));
   const home = join(root, "home");
   mkdirSync(join(home, ".config"), { recursive: true });
-  writeFileSync(join(home, ".gitconfig"), "[safe]\n\tdirectory = *\n");
+  // As test/hermetic.mjs's: no automatic maintenance left running after a commit, writing in a test's repository.
+  writeFileSync(join(home, ".gitconfig"), "[safe]\n\tdirectory = *\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[receive]\n\tautoGc = false\n");
   Object.assign(env, { HOME: home, XDG_CONFIG_HOME: join(home, ".config"), GIT_CONFIG_GLOBAL: join(home, ".gitconfig") });
   return { root, home };
 }

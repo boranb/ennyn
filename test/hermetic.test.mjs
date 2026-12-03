@@ -17,6 +17,7 @@ import { basename, delimiter, join, dirname, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { hostileHome } from "./hostile.mjs";
 import { TEST_FILE_MARK, takeRefused } from "./hermetic.mjs";
+import { ownHome } from "./own-home.mjs";
 import { wholeArgs } from "./run.mjs";
 import { hookCommitMode } from "../plugin/checks/commit-shape.mjs";
 
@@ -52,7 +53,7 @@ test("hermetic: after the hostile machine, git here reads no config but the repo
   assert.ok(!(process.env.XDG_CONFIG_HOME ?? "").startsWith(join(hostile, "xdg")), "XDG_CONFIG_HOME");
   assert.deepEqual(Object.keys(process.env).filter((k) => k.startsWith("GIT_")).sort(), ["GIT_CEILING_DIRECTORIES", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"]);
   const global = /** @type {string} */ (process.env.GIT_CONFIG_GLOBAL);
-  assert.equal(readFileSync(global, "utf8"), "[safe]\n\tdirectory = *\n");
+  assert.equal(readFileSync(global, "utf8"), "[safe]\n\tdirectory = *\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[receive]\n\tautoGc = false\n");
   assert.equal(process.env.ENNYN_CONFIG, undefined);
   assert.equal(process.env.ENNYN_PLUGIN_DATA, undefined, "a plugin session's data directory: install-hook would write its record");
   assert.deepEqual([process.env.TZ, process.env.LC_ALL], ["Asia/Kolkata", "C"]);
@@ -66,6 +67,29 @@ test("hermetic: after the hostile machine, git here reads no config but the repo
   spawnSync("git", ["init", "-q"], { cwd: dir });
   const fields = spawnSync("git", ["config", "--list", "--show-origin", "-z"], { cwd: dir, encoding: "utf8" }).stdout.split("\0");
   assert.deepEqual([...new Set(fields.filter((f, i) => i % 2 === 0 && f))].sort(), [`file:${global}`, "file:.git/config"].sort());
+});
+
+test("hermetic: a commit or a push here leaves no git maintenance running, in the setup's home and in ownHome's", () => {
+  // A commit and a receive-pack (git 2.56) start `git maintenance run --auto --detach`, which outlives them (not by a
+  // test: cycle 79): under load it pruned a folder a test had just made under .git/worktrees/ and repacked under
+  // .git/objects while a test removed the repository (cycles 77-78). git 2.39's receive-pack starts `git gc --auto`
+  // instead (not by a test: cycle 79). GIT_TRACE names every command git starts.
+  const own = { ...process.env };
+  ownHome("en-herm-own-", own);
+  for (const [where, env] of [["the setup's home", process.env], ["ownHome's", own]]) {
+    const root = mkdtempSync(join(tmpdir(), "en-herm-maint-"));
+    const traced = (/** @type {string[]} */ args, /** @type {string} */ cwd) => {
+      const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd, env: { ...env, GIT_TRACE: "1" }, encoding: "utf8" });
+      assert.equal(r.status, 0, `${where}: git ${args.join(" ")}: ${r.stderr}`);
+      return r.stderr;
+    };
+    traced(["init", "-q", "--bare", "up.git"], root);
+    traced(["init", "-q", "-b", "main", "work"], root);
+    const work = join(root, "work");
+    const started = [traced(["commit", "-q", "--allow-empty", "-m", "x"], work), traced(["push", "-q", join(root, "up.git"), "main"], work)].join("");
+    assert.ok(started.includes("trace: built-in: git commit"), `${where}: GIT_TRACE was read`);
+    assert.deepEqual(started.split("\n").filter((l) => /\b(maintenance|gc) /.test(l) && /run_command|start_command/.test(l)), [], where);
+  }
 });
 
 test("hermetic: a child given its own environment that drops the setup is refused where the test makes it, and remembered", async () => {
