@@ -383,6 +383,7 @@
   "status.startUnread": "The start record: {error}; HEAD and time not measured.",
   "status.task": "  {task} · node {node} · worktree {worktree}",
   "status.taskClosed": "    closed with no commit of its own: {reason}",
+  "status.taskStopped": "    stopped, never landed: {reason}",
   "status.waits": "Waits for the user: {text}",
   "status.release": "Release needs of {id}: {done} of {total} done.",
   "status.releaseUnread": "Release needs of {id}: not measured ({error}).",

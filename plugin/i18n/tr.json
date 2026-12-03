@@ -383,6 +383,7 @@
   "status.startUnread": "Başlangıç kaydı: {error}; HEAD ve süre ölçülmedi.",
   "status.task": "  {task} · düğüm {node} · worktree {worktree}",
   "status.taskClosed": "    kendi commit'i olmadan kapandı: {reason}",
+  "status.taskStopped": "    durduruldu, hiç inmedi: {reason}",
   "status.waits": "Kullanıcıyı bekleyen: {text}",
   "status.release": "{id} sürüm ihtiyaçları: {total} ihtiyaçtan {done} tanesi bitti.",
   "status.releaseUnread": "{id} sürüm ihtiyaçları: ölçülmedi ({error}).",

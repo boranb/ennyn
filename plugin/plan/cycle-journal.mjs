@@ -12,17 +12,20 @@
 
 import { READ_LIMIT, readRegular, readTail, writeState } from "../core/files.mjs";
 import { gitMaybe, repoPath, stateRoot } from "../core/git.mjs";
-import { UNSHOWN } from "../core/i18n.mjs";
+import { UNSHOWN, shown } from "../core/i18n.mjs";
 import { readStart, startPath, treeFile } from "../metrics/leftovers.mjs";
 import { landingRecord, taskWork, worktreeEntries, worktreePath } from "../checks/test-runs.mjs";
 
 /**
- * The steps of a task, in order; the percent counts them, never time. A task ends landed, or closed when it brought no
- * commit of its own (an audit, a measurement): closed counts as done, as landed does.
+ * The steps of a task, in order; the percent counts them, never time. A task ends landed, closed when it brought no
+ * commit of its own (an audit, a measurement), or stopped when it ends without landing its work (the failure count
+ * stopped it): closed and stopped count as ended, as landed does.
  */
-export const STEPS = /** @type {const} */ (["planned", "brief", "author", "review", "landing", "landed", "closed"]);
-/** The steps that end a task: its worktree is not replaced after them, and neither follows the other. */
-const ENDS = ["landed", "closed"];
+export const STEPS = /** @type {const} */ (["planned", "brief", "author", "review", "landing", "landed", "closed", "stopped"]);
+/** The steps that end a task: its worktree is not replaced after them, and none follows another. */
+const ENDS = ["landed", "closed", "stopped"];
+/** The ending steps that name their reason. */
+const REASONED = ["closed", "stopped"];
 
 /** The most bytes of a journal read: a cycle writes a few hundred lines. */
 export const JOURNAL_LIMIT = 1024 * 1024;
@@ -36,13 +39,15 @@ const TEXT_MAX = 300;
 const ROUND_MAX = 9;
 const COMMIT = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;
 const BRANCH = /^refs\/heads\/\S+$/;
+/** The most characters of one value a refusal shows whole; a longer one is shown by its start and end. */
+const VALUE_SHOWN = 400;
 
 /**
  * @typedef {{ node: string | null, worktree: string | null, branch: string | null, base: string | null, head: string | null,
  *   step: typeof STEPS[number], round: number, reason: string | null, landedAt: string | null, at: string }} Task
  *   `branch` and `base`: the worktree's branch and the merge base of its tip and HEAD when the worktree was named (null
  *   in a journal written before they were recorded); `head`: HEAD when the task was written landed; `reason`: why a
- *   closed task brought no commit, while it is closed; `landedAt`: the time of the task's first landed line, which a
+ *   closed task brought no commit, or why a stopped one stopped, while it is so; `landedAt`: the time of the task's first landed line, which a
  *   later event does not move (`at` is the last line's)
  * @typedef {{ cycle: number, at: string, startAt: string, release: string | null, findings: string | null,
  *   order: string[], tasks: Record<string, Task>, waits: string | null, closed: string | null }} JournalState
@@ -79,7 +84,7 @@ export function eventProblem(e) {
     if ((e.branch === undefined) !== (e.base === undefined) || (e.branch !== undefined && (e.worktree === undefined || !text(e.branch) || !BRANCH.test(e.branch) || typeof e.base !== "string" || !COMMIT.test(e.base)))) return "a branch is refs/heads/<name>, beside its worktree and the commit it was named on";
     if (e.head !== undefined && (e.step !== "landed" || typeof e.head !== "string" || !COMMIT.test(e.head))) return "a landing's HEAD is a commit, on the landed step";
     if (e.step !== undefined && !STEPS.includes(e.step)) return `the step is one of ${STEPS.join(", ")}`;
-    if ((e.step === "closed") !== (e.reason !== undefined) || (e.reason !== undefined && !text(e.reason))) return `the closed step, and only it, names its reason: one line of at most ${TEXT_MAX} characters`;
+    if (REASONED.includes(e.step) !== (e.reason !== undefined) || (e.reason !== undefined && !text(e.reason))) return `the closed and stopped steps, and only they, name their reason: one line of at most ${TEXT_MAX} characters`;
     if (e.round !== undefined && !(Number.isInteger(e.round) && e.round >= 0 && e.round <= ROUND_MAX)) return `the round is a number from 0 to ${ROUND_MAX}`;
     return null;
   }
@@ -130,6 +135,12 @@ export function readJournal(top, path) {
         state.tasks[e.id] = { node: null, worktree: null, branch: null, base: null, head: null, step: "planned", round: 0, reason: null, landedAt: null, at: e.at };
       }
       const t = state.tasks[e.id];
+      // A stopped task takes no later step, as the writer refuses: a line that gives it one (an older Ennyn's writer,
+      // which reads no stopped line) is not folded.
+      if (t.step === "stopped" && e.step !== undefined && e.step !== "stopped") {
+        bad++;
+        continue;
+      }
       // Read before this line's step: a line that names a worktree and the landing at once is still taken.
       const open = t.head === null && !ENDS.includes(t.step);
       for (const k of /** @type {const} */ (["node", "step", "round"])) if (e[k] !== undefined) /** @type {any} */ (t)[k] = e[k];
@@ -173,7 +184,9 @@ export function journalAt({ cwd, config, env = process.env }) {
  * journaled before it, HEAD does not hold the work of the branch recorded with it, or its tree holds no green test run
  * from before the move (landingRecord); `landing` says a record not looked for, or a whole run made after the move;
  * nor a task's `closed` step (it names its reason) unless the branch recorded with its worktree brought nothing of its
- * own to HEAD (taskWork); a landed task is not closed, nor a closed one landed.
+ * own to HEAD (taskWork); nor a task's `stopped` step (it names its reason) unless the journal reads that its work is not in HEAD
+ * (notLanded), nor any later step of a stopped task, nor a worktree for one; a task has one ending, landed, closed or stopped. A stopped task's worktree and
+ * branch may be named by another task.
  * @param {{ cwd: string, config: any, event: Record<string, unknown>, env?: NodeJS.ProcessEnv, now?: Date }} opts
  * @returns {{ path: string, state: JournalState, landing?: { unchecked?: string, late?: string, unread?: string } }}
  */
@@ -210,20 +223,24 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
   const t = e.ev === "task" ? state?.tasks[e.id] : undefined;
   const named = t?.worktree ?? null;
   const landed = e.ev === "task" && e.step === "landed";
-  // The step that ends the task, landed or closed: both read the branch named before them, never one named with them.
+  // The step that ends the task, landed, closed or stopped: each reads the branch named before it, never one named with it.
   const ends = e.ev === "task" && ENDS.includes(e.step) ? /** @type {string} */ (e.step) : null;
   if (e.ev === "task") for (const k of ["branch", "base", "head", "replaces"]) delete e[k];
-  if (ends && t && ENDS.includes(t.step) && t.step !== ends) throw new RangeError(`task ${e.id} is not ${ends}: it is ${t.step}${t.reason ? ` (${t.reason})` : ""}; a task ends landed or closed, not both`);
-  if (ends && t?.head && ends === "closed") throw new RangeError(`task ${e.id} is not closed: it is landed on ${t.head.slice(0, 10)}; a task ends landed or closed, not both`);
+  if (ends && t && ENDS.includes(t.step) && t.step !== ends) throw new RangeError(`task ${e.id} is not ${ends}: it is ${t.step}${t.reason ? ` (${t.reason})` : ""}; a task has one ending: landed, closed or stopped`);
+  if (ends && t?.head && ends !== "landed") throw new RangeError(`task ${e.id} is not ${ends}: it is landed on ${t.head.slice(0, 10)}; a task has one ending: landed, closed or stopped`);
+  // A stopped task stays stopped: its worktree and branch may be another task's since (below), and work sent round
+  // again is a new task, which may name them.
+  if (e.ev === "task" && t?.step === "stopped" && e.step !== undefined && e.step !== "stopped") throw new RangeError(`task ${e.id} is stopped${t.reason ? ` (${t.reason})` : ""}: a stopped task takes no later step; work sent round again is a new task, \`ennyn journal task <new id> --worktree <path>\`, which may name the stopped task's worktree and branch`);
   if (e.ev === "task" && e.worktree !== undefined) {
     const said = ends ? `task ${e.id} is not ${ends}` : named === null ? `task ${e.id} is given no worktree` : `task ${e.id} keeps its worktree`;
     const was = named === null ? null : worktreePath(top, named);
+    if (named === null && ends === "stopped") throw new RangeError(`${said}: the journal names no worktree for the task, and the stopped step names none: \`ennyn journal task ${e.id} --step stopped --reason "<why>"\` writes it without one${t && ENDS.includes(t.step) ? "" : ", or the worktree is named first, in an event of its own"}`);
     if (named === null && ends) throw new RangeError(`${said}: the journal names no worktree for the task before its ${ends} step: \`ennyn journal task ${e.id} --worktree <path>\` names it when the worktree is made`);
     const real = worktreePath(top, e.worktree);
     if (named !== null && t?.branch && was === real) delete e.worktree;
     else {
       if (ends) throw new RangeError(`${said}: the journal names ${named} as its worktree${t?.branch ? `, on the branch ${t.branch.slice(11)}` : " with no branch (written before branches were recorded)"}, and the ${ends} event names no other: \`ennyn journal task ${e.id} --worktree <path>\` names it, in an event of its own`);
-      if (t?.head || (t && ENDS.includes(t.step))) throw new RangeError(`${said}: the task is ${t?.head ? "landed" : t?.step} on ${named}; a ${t?.head ? "landed" : t?.step} task's worktree is not replaced`);
+      if (t?.head || (t && ENDS.includes(t.step))) throw new RangeError(`${said}: the task is ${t?.head ? "landed" : t?.step} ${named === null ? "with no worktree" : `on ${named}`}; a ${t?.head ? "landed" : t?.step} task's worktree is ${named === null ? "never named: work sent round again is a new task" : "not replaced"}`);
       const [main, ...linked] = worktreeEntries(top);
       const here = worktreePath(top, ".");
       const own = linked.find((w) => w.path === real);
@@ -232,8 +249,15 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
       const branch = /** @type {string} */ (own?.branch);
       const mine = [main, ...linked].find((w) => w.path === here)?.branch ?? null;
       if (branch === mine) throw new RangeError(`${said}: ${e.worktree} is on ${branch.slice(11)}, the branch this work tree is on, which every landing moves`);
-      const other = state ? state.order.find((o) => o !== e.id && (state.tasks[o].branch === branch || (state.tasks[o].worktree !== null && worktreePath(top, /** @type {string} */ (state.tasks[o].worktree)) === real))) : undefined;
-      if (other !== undefined) throw new RangeError(`${said}: ${e.worktree} is the worktree, or ${branch.slice(11)} the branch, of task ${other} in this journal; each task names its own${state?.tasks[other].head || state?.tasks[other].step === "landed" ? "" : `, and a name given to the wrong task is mended first: \`ennyn journal task ${other} --worktree <its own path>\``}`);
+      // A stopped task holds its names no more: it takes no later step, so its worktree and branch are free to reuse.
+      const other = state ? state.order.find((o) => o !== e.id && state.tasks[o].step !== "stopped" && (state.tasks[o].branch === branch || (state.tasks[o].worktree !== null && worktreePath(top, /** @type {string} */ (state.tasks[o].worktree)) === real))) : undefined;
+      if (other !== undefined) {
+        const held = state?.tasks[other];
+        // Only an open task's name can be mended or freed; a landed or closed task keeps its own.
+        const ended = held?.head ? "landed" : held && ENDS.includes(held.step) ? held.step : null;
+        const advice = ended ? `; a ${ended} task keeps its names: make this task's worktree on another path and branch` : `; a name given to the wrong task is mended first, \`ennyn journal task ${other} --worktree <its own path>\`, and a task that stopped is written so first, \`ennyn journal task ${other} --step stopped --reason "<why>"\`, which frees its names`;
+        throw new RangeError(`${said}: ${e.worktree} is the worktree, or ${branch.slice(11)} the branch, of task ${other} in this journal; each task names its own${advice}`);
+      }
       // The same worktree an older journal named, once main holds its tip: the merge base with the main branch as it
       // was before the move that brought the tip, read from that branch's reflog (newest first).
       let against = "HEAD";
@@ -264,8 +288,11 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
   if (ends === "closed") {
     const res = taskWork(top, work, "closed");
     if ("refused" in res) throw new RangeError(`task ${e.id} is not closed: ${res.refused}; a task is closed only when its branch brought nothing of its own to HEAD`);
-    if ("work" in res) throw new RangeError(`task ${e.id} is not closed: ${res.unread ? `${res.unread}; so ${res.work} reads as bringing` : `${res.work} brought`} the task's work to HEAD ${res.head.slice(0, 10)}: it is landed, \`ennyn journal task ${e.id} --step landed\``);
+    if ("work" in res) throw landedNot(e.id, "closed", res);
   }
+  // A stopped task never landed: written so only while the journal reads that its work is not in HEAD. With no worktree
+  // named there is no work to read.
+  if (ends === "stopped" && named !== null) notLanded(top, env, e.id, /** @type {Task} */ (t), work);
   if (landed) {
     const res = landingRecord(top, config, work);
     if ("refused" in res) throw new RangeError(`task ${e.id} is not landed: ${res.refused}`);
@@ -275,8 +302,15 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
   }
   // The worktree's real path, its branch and base are added after the first look: the line is asked again as the
   // reader will ask it, so no line is written that the fold drops (a branch name or real path past what a line holds).
+  // A refusal there names what the resolving gave, shown as a report line shows a value (quoted and escaped when it
+  // holds a character a line cannot show, cut to its start and end past VALUE_SHOWN).
   const written = eventProblem(e);
-  if (written) throw new RangeError(`${e.ev === "task" ? `task ${e.id}: ` : ""}${written}`);
+  if (written) {
+    const what = [];
+    if (e.ev === "task" && e.worktree !== undefined && !text(e.worktree)) what.push(`its real path ${shown(e.worktree, { name: true, max: VALUE_SHOWN }).text}`);
+    if (e.ev === "task" && typeof e.branch === "string" && (!text(e.branch) || !BRANCH.test(e.branch))) what.push(`its branch ${shown(e.branch.replace(/^refs\/heads\//, ""), { name: true, max: VALUE_SHOWN }).text}`);
+    throw new RangeError(`${e.ev === "task" ? `task ${e.id}: ` : ""}${written}${what.length ? `: the worktree ${shown(String(event.worktree), { name: true, max: VALUE_SHOWN }).text} has ${what.join(" and ")}` : ""}`);
+  }
   const line = JSON.stringify(e) + "\n";
   const root = stateRoot(top, path);
   // A line past the read cap would leave a journal no call can read: refused before it is written. Two writers at
@@ -290,6 +324,56 @@ export function writeEvent({ cwd, config, event, env = process.env, now = new Da
 }
 
 /**
+ * The refusal of an ending other than landed for a task whose work HEAD holds.
+ * @param {string} id @param {string} step @param {{ work: string, head: string, unread?: string }} res
+ */
+const landedNot = (id, step, res) => new RangeError(`task ${id} is not ${step}: ${res.unread ? `${res.unread}; so ${res.work} reads as bringing` : `${res.work} brought`} the task's work to HEAD ${res.head.slice(0, 10)}: it is landed, \`ennyn journal task ${id} --step landed\``);
+
+/** The most values of a task branch's reflog the stopped step reads. */
+const REFLOG_READ = 200;
+
+/**
+ * Throws unless the journal reads that the task's work is not in HEAD, for the stopped step: its branch's tip in HEAD
+ * is read as the landing reads it (taskWork); a tip not in HEAD is read by the branch's own reflog, since the work may
+ * have come into HEAD before the branch moved on: a value HEAD holds that is in neither the recorded base nor an
+ * earlier landing's HEAD is the task's work in HEAD. A branch gone, no branch recorded, an empty reflog or git that does
+ * not answer is no reading, and refuses.
+ * @param {string} top @param {NodeJS.ProcessEnv} env @param {string} id @param {Task} t
+ * @param {{ id: string, worktree: string | null, branch: string | null, base: string | null, landed: { id: string, head: string | null, at: string }[] }} work
+ */
+function notLanded(top, env, id, t, work) {
+  const no = (/** @type {string} */ why) => new RangeError(`task ${id} is not stopped: ${why}; a task is written stopped only while the journal reads that its work is not in HEAD`);
+  if (!t.branch || !t.base) throw no(`the journal names ${t.worktree} with no branch (written before branches were recorded): \`ennyn journal task ${id} --worktree ${t.worktree}\` names it again, which records its branch`);
+  const name = t.branch.slice(11);
+  /** @param {string[]} args @param {number[]} absent */
+  const ask = (args, absent) => {
+    try {
+      return gitMaybe(args, { cwd: top, env, absent });
+    } catch (err) {
+      throw no(`git did not answer for the task's branch ${name} (${/** @type {Error} */ (err).message.split("\n")[0]})`);
+    }
+  };
+  /** @param {string} a @param {string} b */
+  const holds = (a, b) => ask(["merge-base", "--is-ancestor", a, b], [1]) !== null;
+  const tip = ask(["rev-parse", "--verify", "-q", `${t.branch}^{commit}`], [1]);
+  if (!tip) throw no(`the task's branch ${name} is gone, so whether its work came into HEAD cannot be read: the branch stays until its task is written stopped`);
+  const head = ask(["rev-parse", "--verify", "-q", "HEAD^{commit}"], [1]);
+  if (!head) throw no("HEAD names no commit");
+  if (holds(tip, head)) {
+    const res = taskWork(top, work, "closed");
+    if ("refused" in res) throw no(res.refused);
+    if ("work" in res) throw landedNot(id, "stopped", res);
+    return;
+  }
+  const log = (ask(["reflog", "show", "--format=%H", t.branch, "--"], [128]) ?? "").split("\n").filter((c) => COMMIT.test(c));
+  if (!log.length) throw no(`the reflog of the task's branch ${name} is empty or unread, so whether its work came into HEAD before the tip moved on cannot be read`);
+  const bounds = [t.base, ...work.landed.flatMap((l) => (l.head ? [l.head] : []))];
+  for (const value of [...new Set(log)].slice(0, REFLOG_READ)) {
+    if (holds(value, head) && !bounds.some((b) => holds(value, b))) throw no(`the task's branch ${name} was at ${value.slice(0, 10)}, which HEAD ${head.slice(0, 10)} holds: its work came into HEAD before the tip moved on to ${tip.slice(0, 10)}; it is written landed once the branch's tip is in HEAD`);
+  }
+}
+
+/**
  * What `ennyn status` says, counted from files only: the journal, the start record, the release node's needs.
  * @param {{ state: JournalState, start: { head: string, at: string } | null, release: { done: number, total: number } | null, now: Date }} opts
  */
@@ -297,14 +381,15 @@ export function statusOf({ state, start, release, now }) {
   const tasks = state.order.map((t) => ({ id: t, ...state.tasks[t] }));
   const landed = tasks.filter((t) => t.step === "landed").length;
   const closed = tasks.filter((t) => t.step === "closed").length;
-  // A closed task is done, as a landed one is.
+  const stopped = tasks.filter((t) => t.step === "stopped").length;
+  // A closed or stopped task is ended, as a landed one is.
   const last = STEPS.indexOf("landed");
   const percent = tasks.length ? Math.round((100 * tasks.reduce((n, t) => n + Math.min(STEPS.indexOf(t.step), last), 0)) / (tasks.length * last)) : null;
   // The start record must be the one the journal began from: a later `leftovers --start` is another cycle's.
   const begun = start && start.at === state.startAt ? start : null;
   const end = state.closed ? Date.parse(state.closed) : now.getTime();
   const minutes = begun ? Math.max(0, Math.floor((end - Date.parse(begun.at)) / 60000)) : null;
-  return { cycle: state.cycle, open: !state.closed, head: begun?.head ?? null, minutes, planned: tasks.length, landed, closed, percent, tasks, waits: state.waits, release, findings: state.findings };
+  return { cycle: state.cycle, open: !state.closed, head: begun?.head ?? null, minutes, planned: tasks.length, landed, closed, stopped, percent, tasks, waits: state.waits, release, findings: state.findings };
 }
 
 /**
@@ -314,7 +399,7 @@ export function statusOf({ state, start, release, now }) {
 export const taskWord = (t) => `${t.id} ${t.step} r${t.round}`;
 
 /**
- * The tasks not ended (landed or closed), as many as fit in `max` characters, and how many more there are.
+ * The tasks not ended (landed, closed or stopped), as many as fit in `max` characters, and how many more there are.
  * @param {{ id: string, step: string, round: number }[]} tasks @param {number} max
  */
 export const tasksFit = (tasks, max) => wordsFit(tasks.filter((t) => !ENDS.includes(t.step)).map(taskWord), max);

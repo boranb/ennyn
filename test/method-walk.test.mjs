@@ -103,6 +103,7 @@ const SENTENCES = {
   "lost-reviewer": ["Lost or waiting", "A reviewer not run in round 1 is not lost: round 2 starts it fresh on the whole change (finding-schema.md, Rounds); one not run in the last round is lost, and this row decides"],
   "stopped-ends": ["Stopped", "That task ends, the others go on."],
   "stopped-stays": ["Stopped", "It does not land; its branch and files stay."],
+  "stopped-journal": ["Stopped", "The journal writes it `ennyn.mjs journal task <id> --step stopped --reason \"<why>\"`."],
   "stopped-gate": ["Stopped", "Its node gets a `gate`, so the next cycle does not pick it alone."],
   "stopped-report": ["Stopped", "The report gives it a line ([report-formats.md](report-formats.md)) and the handoff names it."],
   "stopped-user": ["Stopped", "Only the user sends it round again"],
@@ -137,7 +138,7 @@ const SENTENCES = {
   "corr-count": ["A correction sent to a fresh agent", "It is not the restart: the count does not move, and the second failure still restarts the task (four of the eight went on to one)."],
 };
 /** Sentences that decide no (state, event) pair: what is written, who reads what, why. */
-const NARRATIVE = ["intro", "restart-reviewers", "landing-same-tree", "landing-record", "landing-repeat", "landing-clean", "landing-delta", "stopped-ends", "stopped-stays", "stopped-gate", "stopped-report", "lost-reviewer", "unnamed", "wait-three", "wait-deadline", "wait-probe", "wait-wake", "wait-due", "lost-host-wait", "wait-never", "wait-quiet", "wait-runner", "esc-reads", "esc-why", "esc-brief", "corr-size", "corr-evidence", "corr-picked", "corr-reads", "corr-place"];
+const NARRATIVE = ["intro", "restart-reviewers", "landing-same-tree", "landing-record", "landing-repeat", "landing-clean", "landing-delta", "stopped-ends", "stopped-stays", "stopped-journal", "stopped-gate", "stopped-report", "lost-reviewer", "unnamed", "wait-three", "wait-deadline", "wait-probe", "wait-wake", "wait-due", "lost-host-wait", "wait-never", "wait-quiet", "wait-runner", "esc-reads", "esc-why", "esc-brief", "corr-size", "corr-evidence", "corr-picked", "corr-reads", "corr-place"];
 
 /** Where a task stands between events. `name` is bold in the prose, `says` a sentence id. */
 const PHASES = /** @type {Record<Phase, { name?: string, says?: string }>} */ ({

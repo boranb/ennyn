@@ -213,7 +213,8 @@ test("journal: a task event is asked again with the worktree's real path and bra
   git(["worktree", "add", "-q", "-b", "zw\u200bb", zw], { cwd: dir });
   const r = cli(dir, "journal", "task", "T1", "--worktree", zw, "--step", "author");
   assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stderr, /task T1: a branch is refs\/heads\/<name>/);
+  // c76-t4-code-r1-01: the refusal names the branch that broke the line, escaped.
+  assert.match(r.stderr, /task T1: a branch is refs\/heads\/<name>, beside its worktree and the commit it was named on: the worktree \S+-zw has its branch "zw\\u200bb"; nothing/);
   // A real path past what a line holds, named by a short link to it.
   const deep = join(`${dir}-${"d".repeat(200)}`, "w".repeat(100));
   mkdirSync(join(deep, ".."), { recursive: true });
@@ -736,7 +737,7 @@ test("journal: a task's branch is recorded when its worktree is named, and its l
   for (const [id, wt] of [["T1", task], ["T2", earlier], ["T5", late], ["T6", held], ["T7", re]]) assert.equal(task_(id, "--worktree", wt, "--step", "author").status, 0, id);
   assert.deepEqual([taskOf("T1").worktree, taskOf("T1").branch, taskOf("T1").base], [task, "refs/heads/task", base]);
   // Another task's worktree (by real path) or its branch (a worktree forced onto it) is not taken.
-  refused(["T3", "--worktree", join(earlier, "..", basename(earlier))], /task T3 is given no worktree: \S+ is the worktree, or earlier the branch, of task T2 in this journal; each task names its own, and a name given to the wrong task is mended first: `ennyn journal task T2 --worktree <its own path>`/);
+  refused(["T3", "--worktree", join(earlier, "..", basename(earlier))], /task T3 is given no worktree: \S+ is the worktree, or earlier the branch, of task T2 in this journal; each task names its own; a name given to the wrong task is mended first, `ennyn journal task T2 --worktree <its own path>`, and a task that stopped is written so first, `ennyn journal task T2 --step stopped --reason "<why>"`, which frees its names/);
   git(["worktree", "add", "-q", "-f", `${dir}-twin`, "earlier"], { cwd: dir });
   refused(["T3", "--worktree", `${dir}-twin`], /\S+-twin is the worktree, or earlier the branch, of task T2/);
   for (const wt of [task, earlier, late, held, re]) commit(wt);
@@ -916,8 +917,8 @@ test("journal: a task with no commit of its own is closed with its reason, and a
 
   // The closed step names its reason, and only it does.
   for (const [args, found] of /** @type {[string[], RegExp][]} */ ([
-    [["A", "--step", "closed"], /the closed step, and only it, names its reason/],
-    [["A", "--step", "review", "--reason", "x"], /the closed step, and only it, names its reason/],
+    [["A", "--step", "closed"], /the closed and stopped steps, and only they, name their reason/],
+    [["A", "--step", "review", "--reason", "x"], /the closed and stopped steps, and only they, name their reason/],
     [["A", "--step", "closed", "--reason", "x".repeat(301)], /one line of at most 300 characters/],
   ])) refused(args, found);
   // A task whose branch holds commits main lacks is not closed: it lands, or stays at its step.
@@ -934,7 +935,7 @@ test("journal: a task with no commit of its own is closed with its reason, and a
   assert.equal(t1.status, 0, t1.stderr);
   assert.doesNotMatch(t1.stdout, /commit graph alone/);
   // A task whose work main holds by a move is landed, not closed.
-  refused(["T1", "--step", "closed", "--reason", "x"], /task T1 is not closed: it is landed; a task ends landed or closed, not both/);
+  refused(["T1", "--step", "closed", "--reason", "x"], /task T1 is not closed: it is landed; a task has one ending: landed, closed or stopped/);
   refused(["T2", "--step", "closed", "--reason", "x"], /task T2 is not closed: the task's branch t2 at [0-9a-f]{10} is not in HEAD/);
   commit(dir, "chore: budget");
   // Moved but not yet written landed: its work is in HEAD by a move, so it is not closed.
@@ -971,7 +972,7 @@ test("journal: a task with no commit of its own is closed with its reason, and a
   refused(["C", "--step", "landed"], /came into main by a commit made on it \(cherry-pick, its reflog\)/);
 
   // Closed and landed end a task: neither follows the other, and a closed task's worktree is not replaced.
-  refused(["A", "--step", "landed"], /task A is not landed: it is closed \(audit: no finding needed a change\); a task ends landed or closed, not both/);
+  refused(["A", "--step", "landed"], /task A is not landed: it is closed \(audit: no finding needed a change\); a task has one ending: landed, closed or stopped/);
   const again = add("again");
   refused(["A", "--worktree", again], /task A keeps its worktree: the task is closed on \S+-a; a closed task's worktree is not replaced/);
   // Nor does the fold take a line that replaces it.
@@ -979,7 +980,7 @@ test("journal: a task with no commit of its own is closed with its reason, and a
   assert.deepEqual([taskOf("A").worktree, taskOf("A").branch], [wt.a, "refs/heads/a"]);
   // A landed task whose step was moved back is still landed: not closed.
   assert.equal(task_("T1", "--step", "review").status, 0);
-  refused(["T1", "--step", "closed", "--reason", "x"], /task T1 is not closed: it is landed on [0-9a-f]{10}; a task ends landed or closed, not both/);
+  refused(["T1", "--step", "closed", "--reason", "x"], /task T1 is not closed: it is landed on [0-9a-f]{10}; a task has one ending: landed, closed or stopped/);
   // (It stays at review: written landed again it would be refused, its tip in the HEAD T2 landed.)
   // Closed again keeps the newest reason.
   assert.equal(task_("A", "--step", "closed", "--reason", "audit: nothing to change").status, 0);
@@ -1008,6 +1009,132 @@ test("journal: a task with no commit of its own is closed with its reason, and a
   const started = task_("T5", "--step", "landed");
   assert.equal(started.status, 0, started.stderr);
   assert.match(started.stdout, /The landing was written on the commit graph alone: how the task's branch t5 at [0-9a-f]{10} came into HEAD [0-9a-f]{10} cannot be read from the main branch's reflog: every entry read holds the tip, so none shows the move that brought it, so a commit made on it by hand is not told from the task's\./);
+});
+
+test("journal: a task stopped after its author committed ends stopped with its reason, frees its names, and the recheck names what broke it", LIMIT, () => {
+  // Nodes journal-stopped-task and journal-audit-76-lows (c76-t4-audit-r0-03, r0-04, c76-t4-code-r1-01): a task the
+  // failure count stopped had no ending (closed refused, its branch not in HEAD), so status, the line and the percent
+  // held it open; the advice on a stopped task's reused name could not be followed; the recheck named no value.
+  const dir = project({ commands: { wholeTest: "node -e 0" } });
+  assert.equal(cli(dir, "leftovers", "--start").status, 0);
+  assert.equal(cli(dir, "journal", "start", "--cycle", "9", "--tasks", "S,N,P,L").status, 0);
+  const add = (/** @type {string} */ name, /** @type {string} */ path = `${dir}-${name}`) => (git(["worktree", "add", "-q", "-b", name, path], { cwd: dir }), realpathSync.native(path));
+  const commit = (/** @type {string} */ wt) => (appendFileSync(join(wt, basename(wt)), "x\n"), git(["add", basename(wt)], { cwd: wt }), git([...ID, "commit", "-q", "-m", "feat: x"], { cwd: wt }));
+  const journal = () => readFileSync(journalOf(dir), "utf8");
+  const task_ = (/** @type {string[]} */ ...args) => cli(dir, "journal", "task", ...args);
+  const refused = (/** @type {string[]} */ args, /** @type {RegExp} */ found) => {
+    const before = journal();
+    const r = task_(...args);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, found);
+    assert.equal(journal(), before, "a refused event writes nothing");
+  };
+  const taskOf = (/** @type {string} */ id) => status(dir).tasks.find((/** @type {any} */ x) => x.id === id);
+  const s = add("s");
+  assert.equal(task_("S", "--worktree", s, "--step", "author").status, 0);
+  commit(s);
+  // Its branch is not in HEAD: closed is refused, and stopped names its reason.
+  refused(["S", "--step", "closed", "--reason", "x"], /task S is not closed: the task's branch s at [0-9a-f]{10} is not in HEAD/);
+  refused(["S", "--step", "stopped"], /the closed and stopped steps, and only they, name their reason/);
+  // Before it is written stopped, another task naming its worktree is told how to free it.
+  refused(["N", "--worktree", s], /task N is given no worktree: \S+-s is the worktree, or s the branch, of task S in this journal; each task names its own; a name given to the wrong task is mended first, `ennyn journal task S --worktree <its own path>`, and a task that stopped is written so first, `ennyn journal task S --step stopped --reason "<why>"`, which frees its names/);
+  assert.equal(task_("S", "--step", "stopped", "--reason", "stopped by the failure count").status, 0);
+  // Ended: the percent counts it as landed is counted, the line and the hook's line leave it out, status says it never landed.
+  const st = status(dir);
+  assert.deepEqual([st.planned, st.landed, st.closed, st.stopped], [4, 0, 0, 1]);
+  assert.equal(st.percent, Math.round((100 * 5) / (4 * 5)));
+  assert.deepEqual([taskOf("S").step, taskOf("S").reason], ["stopped", "stopped by the failure count"]);
+  assert.match(cli(dir, "status").stdout, /\n  S stopped r0 · node — · worktree \S+-s\n    stopped, never landed: stopped by the failure count\n/);
+  assert.match(cli(dir, "status", "--line").stdout, /· N planned r0, P planned r0, L planned r0$/m);
+  assert.doesNotMatch(hook(dir, "compact") ?? "", /\bS stopped\b/);
+  // A stopped task takes no later step and no other ending; stopped again keeps the newest reason.
+  refused(["S", "--step", "review"], /task S is stopped \(stopped by the failure count\): a stopped task takes no later step; work sent round again is a new task/);
+  refused(["S", "--step", "landed"], /task S is not landed: it is stopped \(stopped by the failure count\); a task has one ending: landed, closed or stopped/);
+  refused(["S", "--step", "closed", "--reason", "x"], /task S is not closed: it is stopped/);
+  assert.equal(task_("S", "--step", "stopped", "--reason", "sent back three times").status, 0);
+  assert.equal(taskOf("S").reason, "sent back three times");
+  assert.equal(task_("S", "--round", "2").status, 0);
+  // Its worktree and branch are free: the work sent round again is a new task, which names them.
+  assert.equal(task_("N", "--worktree", s).status, 0);
+  assert.deepEqual([taskOf("N").worktree, taskOf("N").branch, taskOf("S").worktree], [s, "refs/heads/s", s]);
+  // A task stopped before its worktree was named ends stopped too.
+  assert.equal(task_("L", "--step", "stopped", "--reason", "lost before its worktree").status, 0);
+  // c78-t4-code-r1-02, r1-03: it is given no worktree after, and the refusals say so and how to go on.
+  const l = add("l");
+  refused(["L", "--worktree", l], /task L is given no worktree: the task is stopped with no worktree; a stopped task's worktree is never named: work sent round again is a new task/);
+  refused(["L", "--worktree", l, "--step", "stopped", "--reason", "y"], /task L is not stopped: the journal names no worktree for the task, and the stopped step names none: `ennyn journal task L --step stopped --reason "<why>"` writes it without one; nothing/);
+  // c78-t4-code-r1-04: the fold holds the rule too: a later step a line gives a stopped task (an older writer's) is
+  // not folded, and is counted.
+  const bad = status(dir).bad;
+  appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id: "L", step: "review", round: 3 })}\n`);
+  assert.deepEqual([taskOf("L").step, taskOf("L").round, status(dir).bad], ["stopped", 0, bad + 1]);
+  // A task whose work HEAD holds is landed, not stopped.
+  const p = add("p");
+  assert.equal(task_("P", "--worktree", p).status, 0);
+  commit(p);
+  git(["merge", "-q", "--ff-only", "p"], { cwd: dir });
+  refused(["P", "--step", "stopped", "--reason", "x"], /task P is not stopped: the task's branch p at [0-9a-f]{10} brought the task's work to HEAD [0-9a-f]{10}: it is landed, `ennyn journal task P --step landed`/);
+  assert.equal(cli(dir, "test", "whole").status, 0);
+  const landed = task_("P", "--step", "landed");
+  assert.equal(landed.status, 0, landed.stderr);
+  // A landed task, moved back, is not stopped either; a landed or closed task keeps its names, and says how to go on.
+  assert.equal(task_("P", "--step", "review").status, 0);
+  refused(["P", "--step", "stopped", "--reason", "x"], /task P is not stopped: it is landed on [0-9a-f]{10}; a task has one ending: landed, closed or stopped/);
+  refused(["Q", "--worktree", p], /of task P in this journal; each task names its own; a landed task keeps its names: make this task's worktree on another path and branch; nothing/);
+  const a = add("a");
+  assert.equal(task_("A", "--worktree", a).status, 0);
+  assert.equal(task_("A", "--step", "closed", "--reason", "audit").status, 0);
+  refused(["Q", "--worktree", a], /of task A in this journal; each task names its own; a closed task keeps its names: make this task's worktree on another path and branch/);
+  // c78-t4-code-r1-01: work moved into main and the branch then gone (renamed here: as deleted, its name reads no
+  // commit), or moved on by one more commit, is not written stopped, never landed.
+  const g = add("g");
+  assert.equal(task_("G", "--worktree", g).status, 0);
+  commit(g);
+  git(["merge", "-q", "--ff-only", "g"], { cwd: dir });
+  git(["branch", "-m", "g", "g-renamed"], { cwd: dir });
+  refused(["G", "--step", "stopped", "--reason", "x"], /task G is not stopped: the task's branch g is gone, so whether its work came into HEAD cannot be read: the branch stays until its task is written stopped; a task is written stopped only while the journal reads that its work is not in HEAD/);
+  const m = add("m");
+  assert.equal(task_("M", "--worktree", m).status, 0);
+  commit(m);
+  git(["merge", "-q", "--ff-only", "m"], { cwd: dir });
+  commit(m);
+  refused(["M", "--step", "stopped", "--reason", "x"], /task M is not stopped: the task's branch m was at [0-9a-f]{10}, which HEAD [0-9a-f]{10} holds: its work came into HEAD before the tip moved on to [0-9a-f]{10}; it is written landed once the branch's tip is in HEAD/);
+  // A branch that moved on with none of its work in HEAD is stopped: its first value is the base it was named on.
+  const k = add("k");
+  assert.equal(task_("K", "--worktree", k).status, 0);
+  commit(k);
+  commit(k);
+  assert.equal(task_("K", "--step", "stopped", "--reason", "sent back three times").status, 0);
+  // What cannot be read refuses: a branch whose reflog is gone, a name an older journal wrote with no branch, a base
+  // git cannot read (lines written by hand, as an older or broken writer would).
+  const r = add("r");
+  assert.equal(task_("R", "--worktree", r).status, 0);
+  commit(r);
+  rmSync(join(dir, ".git", "logs", "refs", "heads", "r"));
+  refused(["R", "--step", "stopped", "--reason", "x"], /task R is not stopped: the reflog of the task's branch r is empty or unread/);
+  const line = (/** @type {Record<string, unknown>} */ o) => appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", ...o })}\n`);
+  const o = add("o");
+  line({ id: "O", worktree: o });
+  refused(["O", "--step", "stopped", "--reason", "x"], /task O is not stopped: the journal names \S+-o with no branch \(written before branches were recorded\)/);
+  const u = add("u");
+  line({ id: "U", worktree: u, branch: "refs/heads/u", base: "0".repeat(39) + "1" });
+  refused(["U", "--step", "stopped", "--reason", "x"], /task U is not stopped: the task's branch u at [0-9a-f]{10} cannot be read against the commit it was named on/);
+
+  // The recheck names the resolved value that broke the line (a branch: "journal: a task event is asked again ..."): a link
+  // whose real path is past what a line holds.
+  // A real path of 350 characters, whatever the temporary folder's length: past the line's 300, short of VALUE_SHOWN.
+  const pad = 350 - `${dir}-deep/`.length - 1;
+  const deep = join(`${dir}-deep`, "d".repeat(Math.ceil(pad / 2)), "e".repeat(Math.floor(pad / 2)));
+  mkdirSync(join(deep, ".."), { recursive: true });
+  const long = add("long", deep);
+  symlinkSync(long, `${dir}-ln`);
+  refused(["Q", "--worktree", `${dir}-ln`], new RegExp(`task Q: the worktree is a path of at most 300 characters: the worktree \\S+-ln has its real path ${deep.replaceAll("/", "\\/")}; nothing`));
+  assert.equal(deep.length, 350);
+  // Past VALUE_SHOWN the value is shown by its start and end.
+  const deeper = join(`${dir}-deeper`, "f".repeat(200), "f".repeat(200), "g".repeat(200));
+  mkdirSync(join(deeper, ".."), { recursive: true });
+  symlinkSync(add("longer", deeper), `${dir}-ln2`);
+  refused(["Q", "--worktree", `${dir}-ln2`], /has its real path "[^"]+"…"[^"]*g{100}"; nothing/);
 });
 
 test("journal: an older journal's landing with no HEAD recorded holds back a task whose tip it brought, by main's reflog", LIMIT, () => {

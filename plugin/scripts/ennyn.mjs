@@ -106,7 +106,8 @@ Commands:
   journal wait <text> | journal wait --clear | journal close
                                                     write the cycle's state to this work tree's journal in the state dir, one event a call;
                                                     start needs leftovers --start at this HEAD and no open cycle; steps: ${STEPS.join(", ")};
-                                                    closed (a task with no commit of its own) names its --reason
+                                                    closed (a task with no commit of its own) and stopped (one that ends without landing)
+                                                    name their --reason
   status [--line] [--json]                          the cycle as the journal holds it: tasks landed of planned, each task's step and round, percent in
                                                     steps (never time), time since the start, what waits for the user, the release node's needs done
                                                     of total (this loads the work graph as core does: a .mjs graph runs); ids and the waiting text are
@@ -1993,6 +1994,7 @@ const COMMANDS = {
     for (const task of s.tasks) {
       out(tShown("status.task", { task: taskWord(task), node: task.node ?? "—", worktree: task.worktree ?? "—" }, lang));
       if (task.step === "closed" && task.reason) out(tShown("status.taskClosed", { reason: task.reason }, lang));
+      if (task.step === "stopped" && task.reason) out(tShown("status.taskStopped", { reason: task.reason }, lang));
     }
     if (s.waits) out(tShown("status.waits", { text: s.waits }, lang));
     if (release) out(t("status.release", { id: /** @type {string} */ (state.release), done: release.done, total: release.total }, lang));
