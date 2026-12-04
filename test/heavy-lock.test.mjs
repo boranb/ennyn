@@ -11,7 +11,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LOG_MAX, OLD_LOCK_MS, ROOM_DEFAULTS, deadLock, dropRecorded, judgeRoom, processStart, readRoom, roomThresholds, runLocked, statStart } from "../plugin/core/heavy-lock.mjs";
+import { LOG_MAX, LOG_READ_MAX, OLD_LOCK_MS, ROOM_DEFAULTS, STATS_TOP, WHO_MAX, deadLock, dropRecorded, jobKind, judgeRoom, lockStats, processStart, readLockLog, readRoom, roomThresholds, runLocked, statStart, whoOf } from "../plugin/core/heavy-lock.mjs";
+import { git } from "../plugin/core/git.mjs";
+import { journalFile } from "../plugin/plan/cycle-journal.mjs";
 
 const CLI = fileURLToPath(new URL("../plugin/scripts/ennyn.mjs", import.meta.url));
 const LOCKED_SH = fileURLToPath(new URL("__fixtures__/locked.sh", import.meta.url));
@@ -69,10 +71,10 @@ const roomy = () => ({ memory: { value: 50 }, swap: { value: 0 }, load: { value:
 
 /**
  * A process the test starts, with its output gathered and its end awaited.
- * @param {string} program @param {string[]} args @param {{ cwd: string, lock: string }} at
+ * @param {string} program @param {string[]} args @param {{ cwd: string, lock: string, env?: NodeJS.ProcessEnv }} at
  */
-function run(program, args, { cwd, lock }) {
-  const child = spawn(program, args, { cwd, env: { ...process.env, ...ANY_ROOM, ENNYN_LOCK_DIR: lock }, stdio: ["ignore", "pipe", "pipe"] });
+function run(program, args, { cwd, lock, env = {} }) {
+  const child = spawn(program, args, { cwd, env: { ...process.env, ...ANY_ROOM, ENNYN_LOCK_DIR: lock, ...env }, stdio: ["ignore", "pipe", "pipe"] });
   if (child.pid !== undefined) track(child.pid);
   let stdout = "";
   let stderr = "";
@@ -83,7 +85,7 @@ function run(program, args, { cwd, lock }) {
   return { child, ended };
 }
 
-/** `ennyn lock` with these arguments. @param {string[]} args @param {{ cwd: string, lock: string }} at */
+/** `ennyn lock` with these arguments. @param {string[]} args @param {{ cwd: string, lock: string, env?: NodeJS.ProcessEnv }} at */
 const lock = (args, at) => run(process.execPath, [CLI, "lock", ...args], at);
 
 /** A node command that writes `text` to the end of `file`. @param {string} file @param {string} text */
@@ -1144,4 +1146,317 @@ test("lock room: a job past its room limit that finds the lock taken waits its t
   assert.equal(await runLocked({ command: "true", args: [], limitMs: 300, cwd: at.dir, env, say: (s) => said.push(s.key), room }), 0);
   assert.equal(reads, 3);
   assert.deepEqual(said.filter((k) => k.startsWith("lock.room")), ["lock.roomShort", "lock.roomCeiling", "lock.roomAdmitted"]);
+});
+
+test("lock log: each run's line says who asked, from which session, its kind, when it queued, got the lock and ended", async (t) => {
+  const at = box(t);
+  const where = { cwd: at.dir, lock: at.lock };
+  const before = Date.now();
+  // The option, with a session id of Claude Code's shape.
+  let r = await lock(["--who", "c9-t1-author", "--", process.execPath, "--test-timeout=1", "-e", "0"], { ...where, env: { CLAUDE_CODE_SESSION_ID: "0d1e-s_1", ENNYN_LOCK_WHO: "from-env" } }).ended;
+  assert.equal(r.code, 0, r.stderr);
+  // The variable when no option is given; a session id of another shape is not written.
+  r = await lock(["--", "git", "--version"], { ...where, env: { CLAUDE_CODE_SESSION_ID: "no id!", ENNYN_LOCK_WHO: "from-env" } }).ended;
+  assert.equal(r.code, 0, r.stderr);
+  // Neither: no label, no session.
+  // Behind a holder: it got the lock when the holder let go, after it queued.
+  const gate = join(at.dir, "go");
+  const holder = lock(["--", ...holdUntil(gate)], { ...where, env: { ENNYN_LOCK_WHO: "holder" } });
+  await until(() => existsSync(join(at.lock, "suite.lock")), "the holder's lock");
+  const waiter = lock(["--", "sh", "-c", "exit 0", "--test"], { ...where, env: { CLAUDE_CODE_SESSION_ID: "", ENNYN_LOCK_WHO: undefined } });
+  await until(() => tickets(at.lock).length === 1, "the waiter's ticket");
+  await new Promise((done) => setTimeout(done, 400));
+  writeFileSync(gate, "");
+  assert.equal((await holder.ended).code, 0);
+  r = await waiter.ended;
+  assert.equal(r.code, 0, r.stderr);
+  const [first, second, , third] = logLines(at.lock);
+  assert.ok(third.waitedMs >= 400 && Date.parse(third.got) - Date.parse(third.at) >= 400, JSON.stringify(third));
+  assert.equal(first.who, "c9-t1-author");
+  assert.equal(first.session, "0d1e-s_1");
+  assert.equal(first.kind, "other");
+  assert.equal(second.who, "from-env");
+  assert.ok(!("session" in second), JSON.stringify(second));
+  assert.equal(second.kind, "other");
+  assert.ok(!("who" in third) && !("session" in third), JSON.stringify(third));
+  assert.equal(third.kind, "test file");
+  for (const l of [first, second, third]) {
+    const [queued, got, ended] = [Date.parse(l.at), Date.parse(l.got), Date.parse(l.ended)];
+    assert.ok(before <= queued && queued <= got && got <= ended && ended <= Date.now(), JSON.stringify(l));
+    // The wall clock and the monotonic clock agree to within a few ms.
+    assert.ok(Math.abs(got - queued - l.waitedMs) < 50 && Math.abs(ended - got - l.ranMs) < 50, JSON.stringify(l));
+  }
+});
+
+test("lock log: a label that is empty, too long or holds a control character is refused before a ticket is taken", async (t) => {
+  const at = box(t);
+  for (const [args, env] of [[["--who", ""], {}], [["--who", "x".repeat(WHO_MAX + 1)], {}], [["--who", "a\nb"], {}], [["--who", "a\u0085b"], {}], [[], { ENNYN_LOCK_WHO: "a\tb" }], [[], { ENNYN_LOCK_WHO: "" }]]) {
+    const r = await lock([...args, "--", "true"], { cwd: at.dir, lock: at.lock, env }).ended;
+    assert.equal(r.code, 2, `${JSON.stringify([args, env])}: ${r.stderr}`);
+    assert.match(r.stderr, /must be a label of 1 to 80 characters/);
+  }
+  assert.ok(!existsSync(at.lock), "a usage error takes no ticket");
+  assert.equal(whoOf("x".repeat(WHO_MAX), {}), "x".repeat(WHO_MAX));
+  assert.equal(whoOf(undefined, {}), null);
+  assert.equal(whoOf("opt", { ENNYN_LOCK_WHO: "env" }), "opt");
+  assert.equal(whoOf(undefined, { ENNYN_LOCK_WHO: "env" }), "env");
+});
+
+test("lock log: a job's kind, by its command's text: accepted and refused cases", () => {
+  /** @type {[string, string][]} */
+  const CASES = [
+    ["node scripts/ennyn.mjs test whole", "test whole"],
+    ["node /x/plugin/scripts/ennyn.mjs test fast --again", "test fast"],
+    ["sh -c cd wt && node scripts/ennyn.mjs test fast && docker ps", "test fast"],
+    ["ennyn test whole", "test whole"],
+    ["node scripts/ennyn.mjs mutate list.json --command x", "mutation"],
+    ["npx stryker run", "mutation"],
+    ["mutmut run", "mutation"],
+    ["docker run --rm node:22 sh", "container"],
+    ["colima start -p c9 --cpu 2", "container"],
+    ["git commit -q -m x", "commit"],
+    ["git -c user.name=t -C repo commit --amend", "commit"],
+    ["git --no-pager commit", "commit"],
+    ["npm test", "suite"],
+    ["npm run test:short", "suite"],
+    ["python -m pytest -q", "suite"],
+    ["npx vitest run", "suite"],
+    ["cargo test", "suite"],
+    ["go test ./...", "suite"],
+    ["node --test --import ./test/hermetic.mjs test/x.test.mjs", "test file"],
+    ["node --test", "test file"],
+    // Refused: each reads as another kind, or none.
+    ["node scripts/ennyn.mjs test wholesome", "other"],
+    ["node scripts/ennyn.mjs testament", "other"],
+    ["node scripts/ennyn.mjs mutated", "other"],
+    ["git log --grep commit", "other"],
+    ["git commit-tree abc", "other"],
+    ["git status", "other"],
+    ["npm run build", "other"],
+    ["npm testing", "other"],
+    ["node --test-timeout=600000 x.mjs", "other"],
+    ["node test/short.mjs --record", "other"],
+    ["dockerfile-lint x", "other"],
+    ["", "other"],
+  ];
+  for (const [command, kind] of CASES) assert.equal(jobKind(command), kind, command);
+  // A long line of options before no commit reads in linear time.
+  const started = performance.now();
+  assert.equal(jobKind(`git ${"-a b ".repeat(400)}x`), "other");
+  assert.ok(performance.now() - started < 500);
+});
+
+const H = 3_600_000;
+/** A log line as the lock writes it, its times from `start` (ms) and its durations. @param {Record<string, any>} o */
+const line = ({ start, waitedMs = 0, ranMs = 0, cwd = "/p", command = "true", ...rest }) => JSON.stringify({ at: new Date(start).toISOString(), got: new Date(start + waitedMs).toISOString(), ended: new Date(start + waitedMs + ranMs).toISOString(), command, kind: jobKind(command), cwd, waitedMs, ranMs, end: "exit 0", room: "", ...rest });
+
+test("lock log: both files read, a line moved between the reads counted once, a line that is no run counted apart", (t) => {
+  const at = box(t);
+  mkdirSync(at.lock);
+  assert.deepEqual(readLockLog(at.lock), { entries: [], bad: 0 });
+  const T = Date.parse("2026-01-02T00:00:00.000Z");
+  // A line an older lock wrote: no got, ended, kind, who or session.
+  const old = JSON.stringify({ at: new Date(T).toISOString(), command: "node --test x", cwd: "/p", waitedMs: 1000, ranMs: 2000, end: "exit 0", room: "" });
+  const moved = line({ start: T + 10_000, ranMs: 5, who: "w", session: "s" });
+  writeFileSync(join(at.lock, "lock.log.1"), `${old}\n${moved}\n`);
+  writeFileSync(join(at.lock, "lock.log"), `${moved}\n${line({ start: T + 5_000 })}\nnot json\n{"at":"2026-01-02T00:00:00Z"}\n${JSON.stringify({ ...JSON.parse(old), waitedMs: -1 })}\n{"cut short`);
+  const { entries, bad } = readLockLog(at.lock);
+  assert.equal(bad, 4);
+  assert.deepEqual(entries.map((e) => e.start - T), [0, 5_000, 10_000]);
+  assert.deepEqual(entries[0], { start: T, got: T + 1000, ended: T + 3000, waitMs: 1000, holdMs: 2000, command: "node --test x", kind: "test file", cwd: "/p", who: null, session: null, end: "exit 0" });
+  assert.deepEqual([entries[2].who, entries[2].session], ["w", "s"]);
+  // A log that is a link, or one past its bound, is not read: it throws, saying which.
+  rmSync(join(at.lock, "lock.log"));
+  symlinkSync(join(at.lock, "lock.log.1"), join(at.lock, "lock.log"));
+  assert.throws(() => readLockLog(at.lock), /lock\.log could not be read/);
+  rmSync(join(at.lock, "lock.log"));
+  writeFileSync(join(at.lock, "lock.log"), "x".repeat(LOG_READ_MAX + 1));
+  assert.throws(() => readLockLog(at.lock), /EFBIG/);
+  writeFileSync(join(at.lock, "lock.log"), "x".repeat(LOG_READ_MAX));
+  assert.equal(readLockLog(at.lock).bad, 1);
+});
+
+/**
+ * A cycle of 10 hours and two tasks, as a journal names it: its top and a worktree. Its own runs: A from the top
+ * (labelled), B from below the worktree at the window's first instant, C from a lab outside both but in the session A
+ * ran in, I from the top holding nothing; the others': D from another project's session, G from a folder that only
+ * shares the top's prefix. E queued before the window, F at its end: neither is the cycle's or another's.
+ */
+function cycleLog(from = Date.parse("2026-01-02T00:00:00.000Z")) {
+  const to = from + 10 * H;
+  const lines = [
+    line({ start: from + H, cwd: "/r/top", session: "s1", who: "author", waitedMs: 2 * H, ranMs: H, command: "node scripts/ennyn.mjs test fast" }),
+    line({ start: from, cwd: "/r/wt/t1/sub", waitedMs: 0, ranMs: H }),
+    line({ start: from + 2 * H, cwd: "/lab/x", session: "s1", waitedMs: 4 * H, ranMs: 2 * H, command: "node scripts/ennyn.mjs mutate l.json" }),
+    line({ start: from + 3 * H, cwd: "/other", session: "s2", waitedMs: H, ranMs: 3 * H, command: "npm test" }),
+    line({ start: from + 4 * H, cwd: "/r/top-side", waitedMs: 0, ranMs: H / 2 }),
+    line({ start: from + 5 * H, cwd: "/r/top", waitedMs: 0, ranMs: 0 }),
+    line({ start: from - 1, cwd: "/r/top", session: "s3", waitedMs: 0, ranMs: 5 * H }),
+    line({ start: to, cwd: "/r/top", waitedMs: 9 * H, ranMs: 5 * H }),
+  ];
+  return { from, to, own: ["/r/top", "/r/wt/t1/"], lines };
+}
+
+test("lock stats: a cycle's runs by its folders and sessions, the others' apart, summed, ranked, and the tasks at once that keep the lock busy", (t) => {
+  const at = box(t);
+  mkdirSync(at.lock);
+  const c = cycleLog();
+  writeFileSync(join(at.lock, "lock.log"), `${c.lines.join("\n")}\n`);
+  const { entries } = readLockLog(at.lock);
+  const s = lockStats(entries, { from: c.from, to: c.to, own: c.own, tasks: 2 });
+  assert.equal(s.windowMs, 10 * H);
+  assert.equal(s.jobs, 6);
+  assert.deepEqual(s.cycleRuns, { jobs: 4, waitMs: 6 * H, holdMs: 4 * H });
+  assert.deepEqual(s.otherRuns, { jobs: 2, waitMs: H, holdMs: 3.5 * H });
+  assert.equal(s.waitMs, 7 * H);
+  assert.equal(s.holders.length, STATS_TOP);
+  assert.deepEqual(
+    s.holders.map((h) => [h.holdMs / H, h.kind, h.who, h.own]),
+    [
+      [3, "suite", "/other", false],
+      [2, "mutation", "/lab/x", true],
+      // A tie goes to the run queued first.
+      [1, "other", "/r/wt/t1/sub", true],
+      [1, "test fast", "author", true],
+      [0.5, "other", "/r/top-side", false],
+    ],
+  );
+  assert.deepEqual(
+    s.waiters.map((w) => [w.who, w.jobs, w.waitMs / H]),
+    [
+      ["/lab/x", 1, 4],
+      ["author", 1, 2],
+      ["/r/wt/t1/sub", 1, 0],
+      ["/r/top", 1, 0],
+    ],
+  );
+  // A task holds 2 h; its time not waiting is 10 h less 3 h; the others held 35% of the window: 7 x 0.65 / 2 = 2.275.
+  assert.equal(s.parallel, 3);
+  assert.equal(s.unmeasured, null);
+  // Others holding the whole window leave room for one task, never none.
+  const crowded = lockStats([...entries, ...readLines([line({ start: c.from + 6 * H, cwd: "/other", session: "s2", ranMs: 20 * H })])], { from: c.from, to: c.to, own: c.own, tasks: 2 });
+  assert.equal(crowded.parallel, 1);
+  // Waits past the window and others past it too: still one task, never a count from two shortfalls multiplied.
+  const jammed = lockStats(readLines([line({ start: c.from, cwd: "/r/top", waitedMs: 30 * H, ranMs: H }), line({ start: c.from + H, cwd: "/other", ranMs: 20 * H })]), { from: c.from, to: c.to, own: c.own, tasks: 1 });
+  assert.deepEqual([jammed.parallel, jammed.unmeasured], [1, null]);
+  // No others, no waits: the window over a task's hold, 10 / 2.
+  const alone = lockStats(entries.filter((e) => e.cwd !== "/other" && e.cwd !== "/r/top-side"), { from: c.from, to: c.to, own: c.own, tasks: 2 });
+  assert.equal(alone.parallel, 4);
+  // A session that ran nowhere in the cycle's folders brings no run into it: s3 ran before the window only.
+  assert.ok(!lockStats(entries, { from: c.from - 1, to: c.to, own: ["/nowhere"], tasks: 2 }).holders.some((h) => h.own));
+});
+
+/** Entries of the lines given. @param {string[]} lines */
+function readLines(lines) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-lock-lines-")));
+  writeFileSync(join(dir, "lock.log"), `${lines.join("\n")}\n`);
+  return readLockLog(dir).entries;
+}
+
+test("lock stats: unmeasured while the cycle runs, with no task, an empty window or no hold of the cycle's; the whole log with no cycle", () => {
+  const c = cycleLog();
+  const entries = readLines(c.lines);
+  const base = { from: c.from, to: c.to, own: c.own, tasks: 2 };
+  assert.deepEqual([lockStats(entries, { ...base, open: true }).parallel, lockStats(entries, { ...base, open: true }).unmeasured], [null, "open"]);
+  assert.equal(lockStats(entries, { ...base, tasks: 0 }).unmeasured, "tasks");
+  assert.equal(lockStats(entries, { ...base, tasks: null }).unmeasured, "tasks");
+  assert.equal(lockStats(entries, { ...base, tasks: -1 }).unmeasured, "tasks");
+  assert.equal(lockStats(entries, { ...base, to: c.from }).unmeasured, "window");
+  assert.equal(lockStats(entries, { ...base, own: ["/r/top"], from: c.from + 4 * H }).unmeasured, "hold");
+  // No cycle: every run counts, the window from the first queued to the last ended.
+  const whole = lockStats(entries);
+  assert.equal(whole.jobs, 8);
+  assert.equal(whole.cycleRuns.jobs, 8);
+  assert.equal(whole.otherRuns.jobs, 0);
+  assert.equal(whole.from, c.from - 1);
+  assert.equal(whole.to, c.to + 14 * H);
+  assert.equal(whole.unmeasured, "tasks");
+  assert.deepEqual([lockStats([]).windowMs, lockStats([]).from, lockStats([]).to, lockStats([]).jobs], [0, null, null, 0]);
+});
+
+/** A repository with a config, its journal holding `events` (lines the fold reads), its top's real path. @param {import("node:test").TestContext} t @param {Record<string, unknown>[]} events */
+function journaled(t, events) {
+  const at = box(t);
+  const repo = join(at.dir, "repo");
+  mkdirSync(join(repo, ".ennyn"), { recursive: true });
+  git(["init", "-q", "-b", "main"], { cwd: repo });
+  writeFileSync(join(repo, ".ennyn", "config.json"), "{}");
+  const path = journalFile(repo, ".git/ennyn");
+  mkdirSync(join(repo, ".git", "ennyn"), { recursive: true });
+  writeFileSync(path, events.map((e) => `${JSON.stringify({ v: 1, ...e })}\n`).join(""));
+  return { ...at, repo };
+}
+
+test("lock stats: the CLI reads the cycle the work tree's journal holds, its folders and tasks; without one the whole log, saying why", async (t) => {
+  const c = cycleLog();
+  const iso = (/** @type {number} */ ms) => new Date(ms).toISOString();
+  const start = { at: iso(c.from), ev: "start", cycle: 7, release: null, findings: null, tasks: ["T1", "T2"], startAt: iso(c.from) };
+  const at = journaled(t, [start, { at: iso(c.from), ev: "task", id: "T1", worktree: "/r/wt/t1" }, { at: iso(c.to), ev: "close" }]);
+  mkdirSync(at.lock);
+  // The journal's top is the repository's: runs from there are the cycle's, as /r/top is in cycleLog.
+  writeFileSync(join(at.lock, "lock.log"), `${c.lines.map((l) => l.replaceAll('"/r/top"', JSON.stringify(at.repo))).join("\n")}\nnot json\n`);
+  const where = { cwd: at.repo, lock: at.lock };
+  let r = await lock(["--stats", "--json"], where).ended;
+  assert.equal(r.code, 0, r.stderr);
+  const s = JSON.parse(r.stdout);
+  assert.deepEqual([s.cycle, s.open, s.whole, s.bad, s.tasks, s.parallel, s.jobs], [7, false, null, 1, 2, 3, 6]);
+  assert.deepEqual(s.cycleRuns, { jobs: 4, waitMs: 6 * H, holdMs: 4 * H });
+  r = await lock(["--stats"], where).ended;
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^lock: cycle 7 \(closed\), 2026-01-02T00:00Z to 2026-01-02T10:00Z \(10\.0 h\), 2 tasks$/m);
+  assert.match(r.stdout, /^lock: 1 lines in .* are no run and were not counted$/m);
+  assert.match(r.stdout, /^the cycle's runs: 4, waited 6\.0 h, held 4\.0 h; others' runs: 2, waited 1\.0 h, held 3\.5 h$/m);
+  assert.match(r.stdout, /^longest holders: 3\.0 h suite \/other \(other\) · 2\.0 h mutation \/lab\/x · 1\.0 h other \/r\/wt\/t1\/sub · 1\.0 h test fast author/m);
+  assert.match(r.stdout, /^waited most \(runs\): 4\.0 h \/lab\/x \(1\) · 2\.0 h author \(1\)/m);
+  assert.match(r.stdout, /^tasks at once that keep the lock busy: 3 \(a task held it 2\.0 h and waited 3\.0 h; others held 35% of the window\)$/m);
+  // A cycle that still runs: its window ends now, and the count waits for its close.
+  const open = journaled(t, [start]);
+  r = await lock(["--stats"], { cwd: open.repo, lock: at.lock }).ended;
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^lock: cycle 7 \(running\)/m);
+  assert.match(r.stdout, /^tasks at once: unmeasured \(the cycle still runs: read it after its close\)$/m);
+  // No journal: the whole log, and why.
+  const none = journaled(t, []);
+  r = await lock(["--stats", "--json"], { cwd: none.repo, lock: at.lock }).ended;
+  assert.equal(r.code, 0, r.stderr);
+  const w = JSON.parse(r.stdout);
+  assert.deepEqual([w.cycle, w.jobs, w.unmeasured], [null, 8, "tasks"]);
+  assert.match(w.whole, /no cycle journal at /);
+  r = await lock(["--stats"], { cwd: none.repo, lock: at.lock }).ended;
+  assert.match(r.stdout, /^lock: no cycle to read \(no cycle journal at .*\): the whole log, 2026-01-01T23:59Z to 2026-01-03T00:00Z$/m);
+  // Outside a repository: the whole log, saying why.
+  r = await lock(["--stats"], { cwd: at.dir, lock: at.lock }).ended;
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^lock: no cycle to read \(not in a git repository\): the whole log/m);
+  // A task's worktree named before a later one replaced it is still the cycle's.
+  const moved = journaled(t, [start, { at: iso(c.from), ev: "task", id: "T1", worktree: "/r/wt/old", branch: "refs/heads/a", base: "a".repeat(40) }, { at: iso(c.from), ev: "task", id: "T1", worktree: "/r/wt/t1", replaces: "/r/wt/old", branch: "refs/heads/b", base: "b".repeat(40) }, { at: iso(c.to), ev: "close" }]);
+  mkdirSync(moved.lock);
+  writeFileSync(join(moved.lock, "lock.log"), `${line({ start: c.from + H, cwd: "/r/wt/old/x", ranMs: H })}\n`);
+  r = await lock(["--stats", "--json"], { cwd: moved.repo, lock: moved.lock }).ended;
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).cycleRuns, { jobs: 1, waitMs: 0, holdMs: H });
+  // No log: no run.
+  r = await lock(["--stats"], { cwd: none.repo, lock: join(at.dir, "empty") }).ended;
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^no run in this window$/m);
+  assert.ok(!existsSync(join(at.dir, "empty")), "a read writes no folder");
+});
+
+test("lock stats: a log or journal that cannot be read is said, exit 1; --stats takes no command and no run's options", async (t) => {
+  const at = journaled(t, []);
+  mkdirSync(at.lock);
+  symlinkSync(join(at.dir, "elsewhere"), join(at.lock, "lock.log"));
+  let r = await lock(["--stats"], { cwd: at.repo, lock: at.lock }).ended;
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /^lock: the log could not be read: .*lock\.log could not be read/m);
+  rmSync(join(at.lock, "lock.log"));
+  writeFileSync(journalFile(at.repo, ".git/ennyn"), "x".repeat(2 * 1024 * 1024));
+  r = await lock(["--stats"], { cwd: at.repo, lock: at.lock }).ended;
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /^The cycle journal .* could not be read/m);
+  for (const args of [["--stats", "--", "true"], ["--stats", "--limit", "5"], ["--stats", "--who", "x"], ["--stats", "--min-disk", "0"], ["--json", "--", "true"], ["--json"]]) {
+    r = await lock(args, { cwd: at.repo, lock: at.lock }).ended;
+    assert.equal(r.code, 2, `${args.join(" ")}: ${r.stderr}`);
+  }
+  assert.ok(!existsSync(join(at.lock, "queue")), "a usage error takes no ticket");
 });

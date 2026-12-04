@@ -46,7 +46,7 @@ import { instructionBudget, readBudgets, recordBudget, previousBudget, replacedA
 import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJournal, runMutants, summarizeMutants } from "../metrics/mutation.mjs";
 import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs";
 import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
-import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, roomThresholds, runLocked } from "../core/heavy-lock.mjs";
+import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, WHO_MAX, lockDir, lockStats, readLockLog, roomThresholds, runLocked, whoOf } from "../core/heavy-lock.mjs";
 import { READ_LINE_MAX, ALIASES, AGENT_ID, TranscriptError, agentEnd, agentUsage, claudeConfigDir, sessionTranscript, defaultSession, namedFolder, projectFolder, projectsDir } from "../adapters/claude-code/agent-usage.mjs";
 
 export const USAGE = `Usage: ennyn <command> [options]
@@ -136,7 +136,11 @@ Commands:
                                                     gets SIGTERM, then SIGKILL; exit as the command does, ${STOPPED_EXIT} when the limit stopped it.
                                                     The turn waits for room, at most the limit: --min-memory <% free> (${ROOM_DEFAULTS.minMemory}),
                                                     --max-load <per CPU> (${ROOM_DEFAULTS.maxLoad}), --min-disk <GB> (${ROOM_DEFAULTS.minDisk}), or ENNYN_LOCK_MIN_MEMORY,
-                                                    ENNYN_LOCK_MAX_LOAD, ENNYN_LOCK_MIN_DISK; swap is shown, never judged
+                                                    ENNYN_LOCK_MAX_LOAD, ENNYN_LOCK_MIN_DISK; swap is shown, never judged. Each run is logged (lock.log)
+                                                    with --who <label> (else ENNYN_LOCK_WHO, at most ${WHO_MAX} characters), its kind, queue, start and end
+  lock --stats [--json]                             the lock log over the cycle this work tree's journal holds (else the whole log): the cycle's
+                                                    and others' summed wait and hold, the longest holders, who waited most, and how many
+                                                    tasks at once keep the lock busy (unmeasured with no task count or no hold)
   worktrees [--remove] [<path>...]                  the worktrees the cycle marked (a lock whose reason is ennyn:<cycle>), each with whether
                                                     removing it loses nothing, or why not; --remove removes those that pass, checked again first,
                                                     never with --force; paths: only those. Exit 1 when one could not be checked or removed
@@ -320,6 +324,58 @@ function parseArgs(args, { options = [], flags = [], positional = 0 }) {
   }
   if (!help && pos.length > positional) throw new UsageError(`unexpected argument "${pos[positional]}"`);
   return { positional: pos, opts, help };
+}
+
+/**
+ * `ennyn lock --stats`: the lock log read over the cycle this work tree's journal holds (from its start to its close,
+ * or to now while it runs), its own runs told from the others' by the folders the journal names (the top and each
+ * task's worktree) and the Claude Code sessions that ran there; outside a repository or with no journal, the whole log,
+ * saying why. A log or journal that cannot be read is said, exit 1; a git that fails stops the command.
+ * @param {boolean} json
+ */
+function lockStatsShown(json) {
+  const dir = lockDir();
+  let lang = "en";
+  /** @type {{ cycle: number, open: boolean, from: number, to: number, own: string[], tasks: number } | null} */
+  let cycle = null;
+  let why = "";
+  // Outside a repository there is no journal: the whole log. A git that fails stops the command (repoPath throws).
+  const cwd = process.cwd();
+  if (repoPath("--show-toplevel", { cwd }) === null) why = t("lockStats.noRepo", {}, lang);
+  else {
+    const cfg = config(projectDir());
+    lang = cfg.language;
+    const { top, path, state, error } = journalAt({ cwd, config: cfg });
+    if (error) return (err(tShown("status.unread", { path, error }, lang)), 1);
+    if (!state) why = t("lockStats.noJournal", { path }, lang);
+    else {
+      const worktrees = state.order.flatMap((id) => [state.tasks[id].worktree, ...state.tasks[id].formerly.map((f) => f.worktree)]);
+      const from = Date.parse(state.startAt);
+      const to = state.closed ? Date.parse(state.closed) : Date.now();
+      cycle = { cycle: state.cycle, open: !state.closed, from, to, own: [top, ...worktrees.filter((w) => typeof w === "string")], tasks: state.order.length };
+    }
+  }
+  let log;
+  try {
+    log = readLockLog(dir);
+  } catch (e) {
+    return (err(tShown("lockStats.unread", { error: /** @type {Error} */ (e).message }, lang)), 1);
+  }
+  const s = lockStats(log.entries, cycle ? { from: cycle.from, to: cycle.to, own: cycle.own, tasks: cycle.tasks, open: cycle.open } : {});
+  if (json) return (out(jsonShown({ log: dir, cycle: cycle?.cycle ?? null, open: cycle?.open ?? null, whole: cycle ? null : why, bad: log.bad, ...s })), 0);
+  const hours = (/** @type {number} */ ms) => t("lockStats.hours", { n: (ms / 3_600_000).toFixed(1) }, lang);
+  const when = (/** @type {number | null} */ ms) => (ms === null ? "—" : `${new Date(ms).toISOString().slice(0, 16)}Z`);
+  if (cycle) out(tShown("lockStats.cycle", { cycle: cycle.cycle, state: t(cycle.open ? "lockStats.open" : "lockStats.closed", {}, lang), from: when(s.from), to: when(s.to), hours: hours(s.windowMs), tasks: cycle.tasks }, lang));
+  else out(tShown("lockStats.whole", { why, from: when(s.from), to: when(s.to) }, lang));
+  if (log.bad) out(tShown("lockStats.bad", { n: log.bad, dir }, lang));
+  if (!s.jobs) return (out(t("lockStats.none", {}, lang)), 0);
+  out(t("lockStats.sums", { jobs: s.cycleRuns.jobs, wait: hours(s.cycleRuns.waitMs), hold: hours(s.cycleRuns.holdMs), others: s.otherRuns.jobs, otherWait: hours(s.otherRuns.waitMs), otherHold: hours(s.otherRuns.holdMs) }, lang));
+  const other = t("lockStats.other", {}, lang);
+  out(tShown("lockStats.holders", { list: s.holders.map((h) => `${hours(h.holdMs)} ${h.kind} ${h.who}${h.own ? "" : ` ${other}`}`).join(" · ") }, lang));
+  if (s.waiters.length) out(tShown("lockStats.waiters", { list: s.waiters.map((w) => `${hours(w.waitMs)} ${w.who} (${w.jobs})`).join(" · ") }, lang));
+  if (s.parallel !== null) out(t("lockStats.parallel", { n: s.parallel, hold: hours(s.cycleRuns.holdMs / /** @type {number} */ (s.tasks)), wait: hours(s.cycleRuns.waitMs / /** @type {number} */ (s.tasks)), share: percent(Math.min(s.otherRuns.holdMs / s.windowMs, 1), lang) }, lang));
+  else out(t("lockStats.parallelUnmeasured", { why: t(`lockStats.why.${s.unmeasured}`, {}, lang) }, lang));
+  return 0;
 }
 
 /** Repository root when inside one, else the working directory; a git that fails stops the command. */
@@ -2314,8 +2370,13 @@ const COMMANDS = {
 
   async lock(args) {
     const cut = args.indexOf("--");
-    const { opts, help } = parseArgs(cut === -1 ? args : args.slice(0, cut), { options: ["limit", ...Object.values(ROOM_KNOBS).map((k) => k.option)] });
+    const { opts, help } = parseArgs(cut === -1 ? args : args.slice(0, cut), { options: ["limit", "who", ...Object.values(ROOM_KNOBS).map((k) => k.option)], flags: ["stats", "json"] });
     if (help) return (out(USAGE), 0);
+    if (opts.stats) {
+      if (cut !== -1 || Object.keys(opts).some((k) => k !== "stats" && k !== "json")) throw new UsageError("lock --stats takes only --json");
+      return lockStatsShown(Boolean(opts.json));
+    }
+    if (opts.json) throw new UsageError("--json goes with --stats");
     const [command, ...rest] = cut === -1 ? [] : args.slice(cut + 1);
     if (command === undefined || command === "") throw new UsageError("lock takes -- <command> [args...]");
     let minutes = DEFAULT_LIMIT_MIN;
@@ -2325,7 +2386,9 @@ const COMMANDS = {
       if (!(minutes > 0) || minutes > MAX_LIMIT_MIN) throw new UsageError(`--limit must be above 0 and at most ${MAX_LIMIT_MIN}`);
     }
     let room;
+    let who;
     try {
+      who = whoOf(opts.who);
       room = roomThresholds(opts);
     } catch (e) {
       throw new UsageError(/** @type {Error} */ (e).message);
@@ -2339,7 +2402,7 @@ const COMMANDS = {
     }
     const say = (/** @type {import("../core/heavy-lock.mjs").Said} */ s) => err(t(s.key, s.vars ?? {}, lang));
     if (room.set.length) say({ key: "lock.roomSet", vars: { set: room.set.join(", ") } });
-    return runLocked({ command, args: rest, limitMs: Math.round(minutes * 60_000), say, thresholds: room.thresholds });
+    return runLocked({ command, args: rest, limitMs: Math.round(minutes * 60_000), say, thresholds: room.thresholds, who });
   },
 
   worktrees(args) {

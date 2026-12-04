@@ -6,7 +6,7 @@ Write reports in the project's `language`.
 
 ```md
 **Discovery:** oldest: [`core`'s pick, its value and cost; the step written if it said split] · by score: [3-5 of its list, with score and cluster] | mechanization slot: [node or "none ready → third core task"]
-**Tasks:**
+**Tasks:** [at once: N, as `ennyn.mjs lock --stats` gives it]
 1-2. [core tasks: the oldest pick, then one by score] — impact table: [path, for the smallest-change row; the five rows required/not needed + why] — checks: [tests, mutation, reviewers]
 3. [mechanization: node] — class it turns into a gate: [registry id]
 4. [legacy audit: feature, or the security audit `ennyn.mjs audit` did not rule out] — chosen because: [rule]
@@ -14,7 +14,7 @@ Write reports in the project's `language`.
 **Agent mode:** [doctor's agent mode line: no bypass, as it is, or not claimed; for a session started at the repository's top only] · Ennyn's hooks: [doctor's line: on, or off, so every rm, kill and push call of this session and its agents runs unchecked; not read when doctor gives no line, outside Claude Code; said before any author starts]
 ```
 
-The plan lists at most four graph nodes (a split's step counts as one) and names the longest chain of tasks that must land in order.
+The plan lists at most four graph nodes (a split's step counts as one) and names the longest chain of tasks that must land in order. N comes from the machine's lock, read before `journal start` replaces the last cycle's journal: the fewest tasks at once that kept its lock busy, as `ennyn.mjs lock --stats` prints it. No more start together; the rest start as those land. Unmeasured: as many as that cycle ran.
 
 ## End of task
 

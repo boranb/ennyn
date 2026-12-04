@@ -276,6 +276,13 @@ function stageWorkflow(repo) {
   git(["add", ".github/workflows/ci.yml"], { cwd: repo });
 }
 
+/** A lock log of one run, from the copy's top, as the lock writes it. @param {string} repo */
+function lockLog(repo) {
+  mkdirSync(join(repo, ".git", "lock"), { recursive: true });
+  const line = { at: "2026-01-01T00:00:00.000Z", got: "2026-01-01T00:00:01.000Z", ended: "2026-01-01T00:00:03.000Z", command: "npm test", kind: "suite", cwd: repo, waitedMs: 1000, ranMs: 2000, end: "exit 0", room: "" };
+  writeFileSync(join(repo, ".git", "lock", "lock.log"), `${JSON.stringify(line)}\n`);
+}
+
 /** Stages a lock file whose new package runs an install script, which security.deps refuses. @param {string} repo */
 function stageLock(repo) {
   writeFileSync(join(repo, "package-lock.json"), LOCK({ "node_modules/nat": { version: "1.0.0", resolved: `${OSV_ORIGIN}/nat/-/nat-1.0.0.tgz`, integrity: "sha512-x", hasInstallScript: true }, "node_modules/bare2": { version: "1.0.0", integrity: "sha512-x" }, "node_modules/ws2": { resolved: "packages/ws2", link: true } }));
@@ -570,6 +577,9 @@ const CASES = [
   // Thresholds no machine falls short of: a machine short of room would hold every cell to the run's limit. The room is
   // still read, so a read that fails under it is said.
   { args: ["lock", "--min-memory", "0", "--max-load", "1000", "--min-disk", "0", "--", process.execPath, "-e", "0"], writes: true, env: { ENNYN_LOCK_DIR: ".git/lock" } },
+  // The stats read the journal through git and the log the run above wrote: a read that fails there must be said.
+  { args: ["lock", "--stats"], setup: (repo) => lockLog(repo), env: { ENNYN_LOCK_DIR: ".git/lock" } },
+  { args: ["lock", "--stats", "--json"], setup: (repo) => lockLog(repo), env: { ENNYN_LOCK_DIR: ".git/lock" } },
   { args: ["worktrees"], setup: (repo) => worktrees(repo) },
   { args: ["worktrees", "--remove"], writes: true, setup: (repo) => worktrees(repo) },
   // The watch reads git only for the language of its line, and the times under the folder it is named. Those are set in
@@ -1308,8 +1318,9 @@ test("fault matrix control: ENNYN_FAULT_COMMANDS picks the cases it names, every
     return { cases: all.filter((n) => takes(only, n)), unknown };
   };
   for (const value of [undefined, "", " , "]) assert.deepEqual(picked(value), { cases: all, unknown: [] }, JSON.stringify(value));
-  assert.deepEqual(picked(" lock ,hook:plugin-root,lock"), { cases: ["lock", "hook:plugin-root"], unknown: [] });
-  assert.deepEqual(picked("lock,kept,LOCK"), { cases: ["lock"], unknown: ["kept", "LOCK"] });
+  // lock has three cases: a run, and its stats in text and JSON.
+  assert.deepEqual(picked(" lock ,hook:plugin-root,lock"), { cases: ["lock", "lock", "lock", "hook:plugin-root"], unknown: [] });
+  assert.deepEqual(picked("lock,kept,LOCK"), { cases: ["lock", "lock", "lock"], unknown: ["kept", "LOCK"] });
   // The file itself, given a wrong name: it ends at load, naming it and the names there are. Its run names no test, so a
   // file that loaded anyway ends at once, and never starts this test again.
   const env = { ...process.env, ENNYN_FAULT_COMMANDS: "lock,kept" };

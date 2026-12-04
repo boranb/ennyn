@@ -22,8 +22,10 @@
  * limit, SIGKILL `GRACE_MS` later (Windows: its tree by taskkill /T /F). A SIGINT, SIGTERM or SIGHUP to this process
  * goes to the runner, which stops the group the same way.
  *
- * Each run adds one JSON line to `lock.log` in the folder (command, cwd, waited ms, ran ms, its end), written while
- * the lock is held; past LOG_MAX bytes the log moves to `lock.log.1` first, so the two hold at most twice that.
+ * Each run adds one JSON line to `lock.log` in the folder (command, its kind, cwd, who asked and from which Claude Code
+ * session, when it queued, got the lock and ended, waited ms, ran ms, its end), written while the lock is held; past
+ * LOG_MAX bytes the log moves to `lock.log.1` first, so the two hold at most twice that. `ennyn lock --stats` reads both
+ * (readLockLog, lockStats): per cycle, the summed wait, the longest holders and how many tasks keep the lock busy.
  *
  * The head of the queue takes a free lock only when the machine has room (readRoom, judgeRoom): free memory, swap
  * used, the 1-minute load per logical CPU and the free space where the run writes, each against its threshold. While
@@ -35,9 +37,10 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync, statfsSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { constants, cpus as hostCpus, freemem, homedir, loadavg, tmpdir, totalmem } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { readRegular } from "./files.mjs";
 import { alive, stopTree } from "./git.mjs";
 
 /** The limit of a run when none is given, in minutes: a whole suite takes 9 to 20 here, under load up to twice that. */
@@ -517,13 +520,165 @@ function log(dir, entry) {
 }
 
 /**
+ * The kind of job a command is, by its text, the first that matches: a label for the stats, never a reason to hold
+ * or refuse a job. Ennyn's own whole and fast test runs and mutation runs come first, so a shell line that runs one
+ * with something else is named by it.
+ */
+const KINDS = /** @type {const} */ ([
+  ["test whole", /\bennyn(?:\.mjs)?\s+test\s+whole\b/],
+  ["test fast", /\bennyn(?:\.mjs)?\s+test\s+fast\b/],
+  ["mutation", /\bennyn(?:\.mjs)?\s+mutate\b|\bstryker\b|\bmutmut\b/],
+  ["container", /\b(?:docker|podman|colima|limactl)\b/],
+  ["commit", /\bgit\s+(?:-\S+\s+(?:[^\s-]\S*\s+)?)*commit(?![\w-])/],
+  ["suite", /\bnpm\s+(?:run\s+)?test\b|\bpytest\b|\bvitest\b|\bjest\b|\b(?:go|cargo)\s+test\b/],
+  ["test file", /(?:^|\s)--test(?:[\s=]|$)/],
+]);
+
+/** @param {string} command the command's text, as the log keeps it */
+export function jobKind(command) {
+  return KINDS.find(([, re]) => re.test(command))?.[0] ?? "other";
+}
+
+/** The longest label `--who` or ENNYN_LOCK_WHO takes. */
+export const WHO_MAX = 80;
+
+/**
+ * The label a run is logged under: `--who`, else ENNYN_LOCK_WHO, else none. One that is empty, past WHO_MAX or holds a
+ * control character throws: it goes into a line other tools print.
+ * @param {string | true | undefined} given @param {NodeJS.ProcessEnv} [env]
+ */
+export function whoOf(given, env = process.env) {
+  const v = given ?? env.ENNYN_LOCK_WHO;
+  if (v === undefined) return null;
+  if (typeof v !== "string" || v === "" || v.length > WHO_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(v)) throw new Error(`${given === undefined ? "ENNYN_LOCK_WHO" : "--who"} must be a label of 1 to ${WHO_MAX} characters with no control character`);
+  return v;
+}
+
+/** The Claude Code session that runs the lock (Claude Code names it to the processes it starts), or none. @param {NodeJS.ProcessEnv} env */
+function sessionOf(env) {
+  const id = env.CLAUDE_CODE_SESSION_ID;
+  return typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : null;
+}
+
+/** What a log file may hold when read: LOG_MAX and the line that took it past, with room to spare. */
+export const LOG_READ_MAX = LOG_MAX + 64 * 1024;
+
+/**
+ * @typedef {{ start: number, got: number, ended: number, waitMs: number, holdMs: number, command: string, kind: string,
+ *   cwd: string, who: string | null, session: string | null, end: string }} LogEntry
+ *   times in ms since the epoch; a line an older lock wrote (no got, ended or kind) has them from its start and
+ *   durations, its kind from its command
+ */
+
+/** A log line as an entry, or null when it is none (cut short, written by hand, a field missing). @param {string} line @returns {LogEntry | null} */
+function entryOf(line) {
+  /** @type {any} */
+  let e;
+  try {
+    e = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (typeof e !== "object" || e === null) return null;
+  const start = typeof e.at === "string" ? Date.parse(e.at) : NaN;
+  const ms = (/** @type {unknown} */ v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : NaN);
+  const [waitMs, holdMs] = [ms(e.waitedMs), ms(e.ranMs)];
+  if (!Number.isFinite(start) || Number.isNaN(waitMs) || Number.isNaN(holdMs) || typeof e.command !== "string" || typeof e.cwd !== "string") return null;
+  const time = (/** @type {unknown} */ v, /** @type {number} */ d) => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : d);
+  const got = time(e.got, start + waitMs);
+  const str = (/** @type {unknown} */ v) => (typeof v === "string" && v !== "" ? v : null);
+  return { start, got, ended: time(e.ended, got + holdMs), waitMs, holdMs, command: e.command, kind: str(e.kind) ?? jobKind(e.command), cwd: e.cwd, who: str(e.who), session: str(e.session), end: typeof e.end === "string" ? e.end : "" };
+}
+
+/**
+ * The log's runs, oldest first: `lock.log` and then `lock.log.1`, so a move between the two reads gives a line twice
+ * (dropped: the same text) and never none. Each is read only as a regular file below `dir` (a link or a FIFO
+ * throws), at most LOG_READ_MAX bytes; a file not there holds no run. `bad` counts the lines that are no run.
+ * @param {string} dir the lock's folder
+ * @returns {{ entries: LogEntry[], bad: number }}
+ */
+export function readLockLog(dir) {
+  const seen = new Set();
+  /** @type {LogEntry[]} */
+  const entries = [];
+  let bad = 0;
+  for (const name of ["lock.log", "lock.log.1"]) {
+    const bytes = readRegular(dir, join(dir, name), { limit: LOG_READ_MAX });
+    if (bytes === null) continue;
+    for (const line of bytes.toString("utf8").split("\n")) {
+      if (!line || seen.has(line)) continue;
+      seen.add(line);
+      const e = entryOf(line);
+      if (e) entries.push(e);
+      else bad++;
+    }
+  }
+  return { entries: entries.sort((a, b) => a.start - b.start), bad };
+}
+
+/** How many holders and waiters the stats name. */
+export const STATS_TOP = 5;
+
+/**
+ * The runs queued in [from, to), split into the cycle's own and the others': a run whose folder is one of `own` or
+ * below it, or one from a Claude Code session that ran such a run, is the cycle's (its authors, reviewers and labs
+ * share the session); `own` null counts every run as the cycle's. Sums of waits and holds, the longest holders, who
+ * waited most (by label, else folder) and, given the cycle's task count, `parallel`: the fewest tasks at once that
+ * keep the lock busy. A task's time not waiting (the window less its share of the cycle's waits) holds its share of
+ * the cycle's holds; the lock, less the others' share of it, fits that many holds in that time, rounded up. More
+ * tasks at once than that only wait longer, fewer leave the lock idle. Unmeasured, with why, when there is no task
+ * count, no window or no hold of the cycle's, or while the cycle still runs (`open`: its holds and waits are not all in).
+ * @param {LogEntry[]} entries @param {{ from?: number, to?: number, own?: string[] | null, tasks?: number | null, open?: boolean }} [o]
+ */
+export function lockStats(entries, { from = -Infinity, to = Infinity, own = null, tasks = null, open = false } = {}) {
+  const inside = entries.filter((e) => e.start >= from && e.start < to);
+  const under = (/** @type {string} */ cwd) => own === null || own.some((p) => cwd === p || cwd.startsWith(p.endsWith(sep) ? p : p + sep));
+  const sessions = new Set(inside.filter((e) => e.session !== null && under(e.cwd)).map((e) => e.session));
+  const isOwn = (/** @type {LogEntry} */ e) => under(e.cwd) || (e.session !== null && sessions.has(e.session));
+  const sum = (/** @type {LogEntry[]} */ es) => ({ jobs: es.length, waitMs: es.reduce((n, e) => n + e.waitMs, 0), holdMs: es.reduce((n, e) => n + e.holdMs, 0) });
+  const mine = inside.filter(isOwn);
+  const cycleRuns = sum(mine);
+  const otherRuns = sum(inside.filter((e) => !isOwn(e)));
+  const first = Number.isFinite(from) ? from : Math.min(...inside.map((e) => e.start));
+  const last = Number.isFinite(to) ? to : Math.max(...inside.map((e) => e.ended));
+  const windowMs = inside.length || (Number.isFinite(from) && Number.isFinite(to)) ? Math.max(0, last - first) : 0;
+  const holders = [...inside]
+    .sort((a, b) => b.holdMs - a.holdMs)
+    .slice(0, STATS_TOP)
+    .map((e) => ({ at: new Date(e.start).toISOString(), kind: e.kind, who: e.who ?? e.cwd, holdMs: e.holdMs, waitMs: e.waitMs, own: isOwn(e) }));
+  /** @type {Map<string, { who: string, jobs: number, waitMs: number }>} */
+  const byWho = new Map();
+  for (const e of mine) {
+    const key = e.who ?? e.cwd;
+    const w = byWho.get(key) ?? { who: key, jobs: 0, waitMs: 0 };
+    byWho.set(key, { who: key, jobs: w.jobs + 1, waitMs: w.waitMs + e.waitMs });
+  }
+  const waiters = [...byWho.values()].sort((a, b) => b.waitMs - a.waitMs).slice(0, STATS_TOP);
+  /** @type {number | null} */
+  let parallel = null;
+  /** @type {"open" | "tasks" | "window" | "hold" | null} */
+  let unmeasured = null;
+  if (open) unmeasured = "open";
+  else if (!tasks || tasks < 1) unmeasured = "tasks";
+  else if (!(windowMs > 0)) unmeasured = "window";
+  else if (!(cycleRuns.holdMs > 0)) unmeasured = "hold";
+  else {
+    const hold = cycleRuns.holdMs / tasks;
+    const free = windowMs - cycleRuns.waitMs / tasks;
+    const left = 1 - Math.min(otherRuns.holdMs / windowMs, 1);
+    parallel = Math.max(1, Math.ceil((free * left) / hold - 1e-9));
+  }
+  return { from: Number.isFinite(first) ? first : null, to: Number.isFinite(last) ? last : null, windowMs, jobs: inside.length, waitMs: cycleRuns.waitMs + otherRuns.waitMs, cycleRuns, otherRuns, holders, waiters, tasks, parallel, unmeasured };
+}
+
+/**
  * @typedef {{ key: string, vars?: Record<string, string | number> }} Said
- * @param {{ command: string, args: string[], limitMs: number, cwd?: string, env?: NodeJS.ProcessEnv, say?: (s: Said) => void, graceMs?: number, refreshMs?: number, room?: () => Room, thresholds?: Thresholds }} o
+ * @param {{ command: string, args: string[], limitMs: number, cwd?: string, env?: NodeJS.ProcessEnv, say?: (s: Said) => void, graceMs?: number, refreshMs?: number, room?: () => Room, thresholds?: Thresholds, who?: string | null }} o
  *   `room`: the machine's room now (a test gives its own); `thresholds`: what counts as room. The wait for room ends at
- *   `limitMs`, the run's own limit, and the run then starts anyway.
+ *   `limitMs`, the run's own limit, and the run then starts anyway. `who`: a label for the log line (whoOf).
  * @returns {Promise<number>} the run's exit status: its own, 124 stopped at the limit, 128+n ended or interrupted by signal n
  */
-export async function runLocked({ command, args, limitMs, cwd = process.cwd(), env = process.env, say = () => {}, graceMs = GRACE_MS, refreshMs = REFRESH_MS, room = () => readRoom({ dirs: [tmpdir(), cwd] }), thresholds = ROOM_DEFAULTS }) {
+export async function runLocked({ command, args, limitMs, cwd = process.cwd(), env = process.env, say = () => {}, graceMs = GRACE_MS, refreshMs = REFRESH_MS, room = () => readRoom({ dirs: [tmpdir(), cwd] }), thresholds = ROOM_DEFAULTS, who = null }) {
   const dir = lockDir(env);
   const queue = join(dir, "queue");
   const lock = join(dir, "suite.lock");
@@ -644,6 +799,7 @@ export async function runLocked({ command, args, limitMs, cwd = process.cwd(), e
   // The lock is held from here: whatever fails below, the lock is released, if it is still this run's.
   const waitedMs = Math.round(performance.now() - began);
   const start = performance.now();
+  const got = new Date().toISOString();
   /** @type {string | null} which suite.lock this run holds; it moves with each refresh of the mtime */
   let held = null;
   let written = false;
@@ -732,7 +888,8 @@ export async function runLocked({ command, args, limitMs, cwd = process.cwd(), e
     if (end === "stopped") say({ key: "lock.stopped", vars: { minutes: limitMs / 60_000 } });
     try {
       const text = [command, ...args].join(" ");
-      log(dir, { at, command: text.length > COMMAND_MAX ? `${text.slice(0, COMMAND_MAX)}…` : text, cwd, waitedMs, ranMs: Math.round(performance.now() - start), end, ...(left ? { left: "stopped" } : {}), room: admittedOn, ...(shortSince !== null ? { short: shortOn } : {}) });
+      const session = sessionOf(env);
+      log(dir, { at, got, ended: new Date().toISOString(), command: text.length > COMMAND_MAX ? `${text.slice(0, COMMAND_MAX)}…` : text, kind: jobKind(text), cwd, ...(who ? { who } : {}), ...(session ? { session } : {}), waitedMs, ranMs: Math.round(performance.now() - start), end, ...(left ? { left: "stopped" } : {}), room: admittedOn, ...(shortSince !== null ? { short: shortOn } : {}) });
     } catch (e) {
       say({ key: "lock.logFailed", vars: { error: String(/** @type {Error} */ (e).message) } });
     }
