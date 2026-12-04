@@ -19,7 +19,7 @@
  * history had to be rewritten by hand (2026-10-18).
  */
 
-import { accessSync, constants, lstatSync, readFileSync, renameSync, rmSync, writeFileSync, mkdirSync, chmodSync, realpathSync, statSync } from "node:fs";
+import { accessSync, constants, lstatSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, mkdirSync, chmodSync, realpathSync, statSync } from "node:fs";
 import { gone, present, readIfThere } from "../core/files.mjs";
 import { join, resolve, dirname, basename, relative, isAbsolute, delimiter } from "node:path";
 import { git, gitMaybe, repoPath } from "../core/git.mjs";
@@ -71,21 +71,15 @@ const shQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
 /** The variables that name, to the commands of a plugin session, the plugin's data directory and the version the session runs. */
 export const SESSION_DATA = "ENNYN_PLUGIN_DATA";
 export const SESSION_ROOT = "ENNYN_PLUGIN_ROOT";
-/**
- * The session the SessionStart hook named the pair for: its input's `session_id`, which a Bash command of that session
- * sees as CLAUDE_CODE_SESSION_ID (measured on Claude Code 2.1.310 at startup, resume, continue and clear (not by a
- * test: cycle 81)). Empty when the input named none.
- */
-export const SESSION_ID = "ENNYN_PLUGIN_SESSION";
 
 /** A session id as Claude Code gives one (a UUID); anything else is not kept. @param {unknown} id */
 export const sessionId = (id) => (typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : "");
 
 /**
  * The line a SessionStart hook adds to `$CLAUDE_ENV_FILE`, which Claude Code runs before the session's Bash commands.
- * @param {string} data @param {string} root @param {string} session the session's id, or "" (sessionId)
+ * @param {string} data @param {string} root
  */
-export const sessionLine = (data, root, session) => `export ${SESSION_DATA}=${shQuote(data)} ${SESSION_ROOT}=${shQuote(root)} ${SESSION_ID}=${shQuote(session)}\n`;
+export const sessionLine = (data, root) => `export ${SESSION_DATA}=${shQuote(data)} ${SESSION_ROOT}=${shQuote(root)}\n`;
 
 /**
  * The plugin session a command runs in, as its SessionStart hook named it; null outside one (or with a value
@@ -97,6 +91,72 @@ export function sessionOf(env) {
   const data = env[SESSION_DATA];
   const root = env[SESSION_ROOT];
   return data && root && isAbsolute(data) && isAbsolute(root) ? { data, root } : null;
+}
+
+/**
+ * The record of a Claude Code process that ran the plugin's SessionStart hook: `<data>/sessions/<pid>.json`, the pid
+ * Claude Code's CLAUDE_PID. Measured on Claude Code 2.1.310 in a lab (not by a test: cycle 82): CLAUDE_PID is the
+ * claude process, the hook's parent and the same in every Bash command of that process, a subagent's too; a claude
+ * started from a session's Bash has its own, and a settings `env` does not change it. Doctor reads it to say whether
+ * the session that runs it has Ennyn's hooks (doctor.mjs sessionHooks); nothing else reads it.
+ */
+export const SESSIONS = "sessions";
+
+/** A CLAUDE_PID as the record's name takes it: a positive decimal; anything else names none. @param {unknown} pid */
+export const claudePid = (pid) => (typeof pid === "string" && /^[1-9][0-9]{0,9}$/.test(pid) ? pid : "");
+
+/** Whether a process is there to signal: one of another user (EPERM) is. @param {number} pid */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return /** @type {NodeJS.ErrnoException} */ (err)?.code !== "ESRCH";
+  }
+}
+
+/**
+ * Writes the record of Claude Code process `pid` (claudePid's): the session it ran the hook for, the session's
+ * project folder and the plugin root, replacing one an earlier session of that process left (/clear gives a new id),
+ * and drops the records of processes that have ended, so the folder holds at most one per live process. A `sessions`
+ * that is no directory (a link) is refused, as the root record's place is.
+ * @param {string} data @param {string} pid
+ * @param {{ session: string, project: string, root: string }} what
+ */
+export function recordSession(data, pid, what) {
+  const dir = join(data, SESSIONS);
+  mkdirSync(dir, { recursive: true });
+  if (!lstatSync(dir).isDirectory()) throw new RecordError("foreign", `${dir} is no directory; Ennyn writes its session records only into its own`);
+  const path = join(dir, `${pid}.json`);
+  const tmp = `${path}.${process.pid}.tmp`;
+  rmSync(tmp, { force: true });
+  writeFileSync(tmp, `${JSON.stringify({ session: what.session, project: what.project, root: what.root })}\n`, { flag: "wx" });
+  renameSync(tmp, path);
+  for (const name of readdirSync(dir)) {
+    const other = /^([1-9][0-9]{0,9})\.json$/.exec(name)?.[1];
+    if (other !== undefined && other !== pid && !alive(Number(other))) rmSync(join(dir, name), { force: true });
+  }
+}
+
+/**
+ * The record of Claude Code process `pid` in `data`: null when there is none; `record` null when what is there is no
+ * record (no JSON object, an id of another shape, a folder or root that is no absolute path). A read that fails throws.
+ * @param {string} data @param {string} pid claudePid's
+ * @returns {{ path: string, record: { session: string, project: string, root: string } | null } | null}
+ */
+export function readSession(data, pid) {
+  const path = join(data, SESSIONS, `${pid}.json`);
+  const text = readIfThere(path, { limit: 64 * 1024 });
+  if (text === null) return null;
+  /** @type {any} */
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  // A value that is no object (a string, a number, a list) gives none of the three.
+  const { session, project, root } = json ?? {};
+  const kept = sessionId(session) !== "" && [project, root].every((p) => typeof p === "string" && isAbsolute(p));
+  return { path, record: kept ? { session, project, root } : null };
 }
 
 /** A control character, which no path the record names may hold: the record is one line the hook reads. */

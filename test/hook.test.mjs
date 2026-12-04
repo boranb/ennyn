@@ -1053,28 +1053,68 @@ test("hook follows the plugin: the SessionStart hook records through the writer,
   const named = spawnSync("sh", ["-c", '. "$1"; printf "%s|%s" "$ENNYN_PLUGIN_DATA" "$ENNYN_PLUGIN_ROOT"', "sh", envFile], { encoding: "utf8" });
   assert.equal(named.stdout, `${data}|${v1}`);
   assert.equal(readFileSync(envFile, "utf8").split("\n").filter(Boolean).length, 1);
-  // With the session's id from its input (the shape Claude Code 2.1.310 gives (not by a test: cycle 81)), the line names it too,
-  // for doctor to compare with CLAUDE_CODE_SESSION_ID; an id of another shape, or input that is no JSON, names none.
-  let files = 0;
-  const sessionOf = (/** @type {string} */ input) => {
-    const file = join(base, `env-${files++}`);
-    assert.deepEqual(quiet(sessionStart({ ...env, CLAUDE_ENV_FILE: file }, input)), [0, ""]);
-    const read = spawnSync("sh", ["-c", '. "$1"; printf "%s|%s|%s" "$ENNYN_PLUGIN_DATA" "$ENNYN_PLUGIN_ROOT" "${ENNYN_PLUGIN_SESSION-unset}"', "sh", file], { encoding: "utf8", env: { ...process.env, ENNYN_PLUGIN_SESSION: "inherited" } });
-    return read.stdout;
-  };
+  assert.equal(spawnSync("sh", ["-c", '. "$1"; printf "%s" "${ENNYN_PLUGIN_SESSION-unset}"', "sh", envFile], { encoding: "utf8", env: { ...process.env, ENNYN_PLUGIN_SESSION: undefined } }).stdout, "unset", "the line names no session");
+  // The record of the Claude Code process the hook runs in (CLAUDE_PID, its parent, lab cycle 82): the session's id
+  // from its input (the shape Claude Code 2.1.310 gives (not by a test: cycle 81)), the session's folder
+  // (CLAUDE_PROJECT_DIR) and the version. With no id of that shape or no CLAUDE_PID of digits: no record.
   const id = "5066f0ae-c58e-49e8-b59b-6749da71f14c";
-  assert.equal(sessionOf(JSON.stringify({ session_id: id, source: "clear" })), `${data}|${v1}|${id}`);
-  assert.equal(sessionOf(JSON.stringify({ session_id: "a".repeat(128) })), `${data}|${v1}|${"a".repeat(128)}`);
-  assert.equal(sessionOf('{"source":"startup"}'), `${data}|${v1}|`, "no id: named empty, never left to what the shell had");
+  const sessions = join(data, "sessions");
+  const proc = { ...env, CLAUDE_PID: String(process.pid), CLAUDE_PROJECT_DIR: "/lab/p/sub" };
+  const kept = () => (existsSync(sessions) ? readdirSync(sessions).sort() : []);
+  const recordOf = (/** @type {string} */ pid) => JSON.parse(readFileSync(join(sessions, `${pid}.json`), "utf8"));
   for (const odd of ["x' y '", "a\nb", "a b", "", "a".repeat(129), 7, null, ["a"]]) {
-    assert.equal(sessionOf(JSON.stringify({ session_id: odd })), `${data}|${v1}|`, `kept no id from ${JSON.stringify(odd)}`);
+    assert.deepEqual(quiet(sessionStart(proc, JSON.stringify({ session_id: odd }))), [0, ""]);
+    assert.deepEqual(kept(), [], `kept no record for ${JSON.stringify(odd)}`);
   }
-  assert.equal(sessionOf("not json"), `${data}|${v1}|`);
-  // The line quotes the id as it quotes the paths, whatever a caller gives it.
-  const odd = join(base, "env-odd");
-  writeFileSync(odd, hookModule.sessionLine(data, v1, "a b'$HOME"));
-  assert.equal(spawnSync("sh", ["-c", '. "$1"; printf "%s" "$ENNYN_PLUGIN_SESSION"', "sh", odd], { encoding: "utf8" }).stdout, "a b'$HOME");
-  assert.equal(sessionOf("null"), `${data}|${v1}|`);
+  for (const input of ["not json", "null", '{"source":"startup"}']) {
+    assert.deepEqual(quiet(sessionStart(proc, input)), [0, ""]);
+    assert.deepEqual(kept(), [], input);
+  }
+  for (const pid of ["", "0", "-1", "12a", "1".repeat(11), " 12"]) {
+    assert.deepEqual(quiet(sessionStart({ ...proc, CLAUDE_PID: pid }, JSON.stringify({ session_id: id }))), [0, ""]);
+    assert.deepEqual(kept(), [], `no record for CLAUDE_PID ${JSON.stringify(pid)}`);
+  }
+  assert.deepEqual(quiet(sessionStart(proc, JSON.stringify({ session_id: id, source: "startup" }))), [0, ""]);
+  assert.deepEqual(recordOf(String(process.pid)), { session: id, project: "/lab/p/sub", root: v1 });
+  assert.deepEqual(hookModule.readSession(data, String(process.pid)), { path: join(sessions, `${process.pid}.json`), record: { session: id, project: "/lab/p/sub", root: v1 } });
+  // /clear in the same process: a new id over the old one.
+  assert.deepEqual(quiet(sessionStart(proc, JSON.stringify({ session_id: "a".repeat(128), source: "clear" }))), [0, ""]);
+  assert.equal(recordOf(String(process.pid)).session, "a".repeat(128));
+  // Records of processes that have ended go; a live one's (this test's parent, another user's init) and other names stay.
+  const ended = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
+  for (const name of [`${ended}.json`, `${process.ppid}.json`, "1.json", "notes.txt", `${ended}.json.1.tmp`]) writeFileSync(join(sessions, name), "{}\n");
+  assert.deepEqual(quiet(sessionStart(proc, JSON.stringify({ session_id: id }))), [0, ""]);
+  assert.deepEqual(kept(), [`${ended}.json.1.tmp`, "1.json", `${process.ppid}.json`, `${process.pid}.json`, "notes.txt"].sort());
+  // Its own record stays, whatever its process says to a signal (a CLAUDE_PID that has ended, as a test gives one).
+  assert.deepEqual(quiet(sessionStart({ ...proc, CLAUDE_PID: ended }, JSON.stringify({ session_id: id }))), [0, ""]);
+  assert.equal(recordOf(ended).session, id);
+  rmSync(join(sessions, `${ended}.json`));
+  // A sessions folder that is a link: said, nothing written through it; the env line still given.
+  rmSync(sessions, { recursive: true });
+  mkdirSync(join(base, "elsewhere"));
+  symlinkSync(join(base, "elsewhere"), sessions);
+  const linked = sessionStart({ ...proc, CLAUDE_ENV_FILE: join(base, "env-linked") }, JSON.stringify({ session_id: id }));
+  assert.equal(linked.status, 0);
+  assert.match(JSON.parse(linked.stdout).systemMessage, /sessions is no directory; Ennyn writes its session records only into its own/);
+  assert.deepEqual(readdirSync(join(base, "elsewhere")), []);
+  assert.ok(readFileSync(join(base, "env-linked"), "utf8").startsWith("export ENNYN_PLUGIN_DATA="));
+  rmSync(sessions);
+  // What readSession takes as a record: an object with an id of the hook's shape and absolute folder and root.
+  mkdirSync(sessions);
+  const reads = (/** @type {string} */ text) => {
+    writeFileSync(join(sessions, "7.json"), text);
+    const got = hookModule.readSession(data, "7");
+    return got === null ? "none" : got.record;
+  };
+  assert.equal(hookModule.readSession(data, "8"), null, "no file: no record");
+  assert.deepEqual(reads(JSON.stringify({ session: id, project: "/p", root: "/r" })), { session: id, project: "/p", root: "/r" });
+  for (const bad of ["", "not json", "null", "[]", '"x"', JSON.stringify({ session: "a b", project: "/p", root: "/r" }), JSON.stringify({ session: id, project: "p", root: "/r" }), JSON.stringify({ session: id, project: "/p", root: "r" }), JSON.stringify({ session: id, project: "/p" }), JSON.stringify({ session: id, root: "/r" }), JSON.stringify({ project: "/p", root: "/r" })]) {
+    assert.equal(reads(bad), null, bad);
+  }
+  rmSync(sessions, { recursive: true });
+  mkdirSync(join(sessions, "9.json"), { recursive: true });
+  assert.throws(() => hookModule.readSession(data, "9"), /9\.json could not be read/);
+  rmSync(sessions, { recursive: true });
   // A session on a replaced version: no record, nothing said, its variables still given (install-hook there refuses).
   writeFileSync(join(v1, ".orphaned_at"), "1\n");
   const v2 = pluginVersion(base, "2.0.0");

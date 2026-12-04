@@ -11,7 +11,7 @@ Write reports in the project's `language`.
 3. [mechanization: node] — class it turns into a gate: [registry id]
 4. [legacy audit: feature, or the security audit `ennyn.mjs audit` did not rule out] — chosen because: [rule]
 **Security:** [threat this cycle meets · measure] or [none, because …]
-**Agent mode:** [doctor's agent mode line: no bypass, as it is, or not claimed; for a session started at the repository's top only] · Ennyn's hooks: [doctor's line: on, or off (no pair, another session's, or disableAllHooks), so every rm, kill and push call of this session and its agents runs unchecked, or not read (an id or a settings file doctor could not read); not read when doctor gives no line, outside Claude Code; said before any author starts]
+**Agent mode:** [doctor's agent mode line: no bypass, as it is, or not claimed; for a session started at the repository's top only] · Ennyn's hooks: [doctor's line: on, or not seen (no record of the plugin's SessionStart hook for this process and session: a forked session reads so with its hooks on) or off (disableAllHooks), so every rm, kill and push call of this session and its agents runs unchecked, or not read (CLAUDE_PID, the session id, a record or a settings file doctor could not read); not read when doctor gives no line, outside Claude Code; said before any author starts]
 ```
 
 The plan lists at most four graph nodes (a split's step counts as one) and names the longest chain of tasks that must land in order. N comes from the machine's lock, read before `journal start` replaces the last cycle's journal: the fewest tasks at once that kept its lock busy, as `ennyn.mjs lock --stats` prints it. No more start together; the rest start as those land. Unmeasured: as many as that cycle ran.

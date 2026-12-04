@@ -13,13 +13,13 @@ import { loadGraph, readyNodes, readyMechanization, graphProblems, heldNodes, Gr
 import { MAYBE_TEST_COMMAND, MIN_HISTORY, TEST_COMMAND, indexMatches, recentCommits, productionSubjects, projectCommands, projectFiles, remotesByHost } from "./scan.mjs";
 import { askRules, capped, ghApplies, managedDir, outwardCommands, pushRulesIn, readScope, readSettings, scopeFiles, sshUrl, GH_COMMANDS, SETTINGS, SETTINGS_LIMIT } from "./permissions.mjs";
 import { configDir, secretSetup } from "./secret-setup.mjs";
-import { ORPHANED, PLUGIN_RECORD, SESSION_ID, hookStatus, idleReason, npxHook, replacedRoot, sessionOf, versionNote } from "./hook.mjs";
+import { ORPHANED, PLUGIN_RECORD, SESSION_DATA, claudePid, hookStatus, idleReason, npxHook, readSession, replacedRoot, sessionOf, versionNote } from "./hook.mjs";
 import { instructionBudget, readBudgets } from "./budget.mjs";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { present, readRegular } from "../core/files.mjs";
+import { gone, present, readRegular } from "../core/files.mjs";
 import { commonDir, git, gitBytes, repoPath, gitVersion, parseVersion, versionAtLeast, stagedVersions, headCommit, headFile, HOOK_READ_ENV, GIT_FLOOR } from "../core/git.mjs";
 import { ciSet, ciText } from "../checks/ci.mjs";
 import { t, tShown } from "../core/i18n.mjs";
@@ -581,101 +581,136 @@ function worktreesReport(cwd, add) {
 const OWN_ROOT = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
 
 /**
- * Whether a settings file Claude Code applies turns every hook off (`disableAllHooks`), read as the session would
- * merge it: the user's file, the project's `.claude/settings.json` (as the work tree holds it), its
- * `.claude/settings.local.json`, then the managed files (permissions.mjs scopeFiles), each over the one before; the
- * last file that holds the key as a boolean decides. Measured on Claude Code 2.1.310 in a lab (not by a test: cycle 81):
- * `true` in the user's or the project's file keeps a plugin's SessionStart hook from running, a `false` in the local
- * file over it lets it run, and the string `"true"` turns nothing off. The managed files are read as the permission
- * rules are (not measured: a system folder). `off`: the file whose `true` decides; `unread`: every file or value not
- * read (parseSettings's `unread`, a read that failed, a value that is no boolean), never read as leaving hooks on. Not
- * read: a `--settings` file, managed settings from MDM, the registry or the server.
- * @param {{ cwd: string, env: NodeJS.ProcessEnv | Record<string, string | undefined>, managed: string }} where
+ * Whether a settings file the session merges turns every hook off (`disableAllHooks`), read as the session would
+ * merge it: the user's file, the session's project folder's `.claude/settings.json` and `.claude/settings.local.json`,
+ * then the managed files (permissions.mjs scopeFiles), each over the one before; the last file that holds the key as
+ * a boolean decides. Measured on Claude Code 2.1.310 in a lab (not by a test: cycle 81, and cycle 82 for the folder and the live change): `true` in the
+ * user's or the project's file keeps a plugin's SessionStart hook from running, a `false` in the local file over it
+ * lets it run, the string `"true"` turns nothing off; the project files are the folder the session started in
+ * (CLAUDE_PROJECT_DIR; one started in a subfolder reads that subfolder's, not the repository top's), never the one a
+ * command moved to; a `true` written while the session runs stops its hooks within seconds, and removing it starts
+ * them again. A project file is read as it is on disk, through a link too (Claude Code's own read of a link not
+ * measured). The managed files are read as the permission rules are (not measured: a system folder). `off`: the file
+ * whose `true` decides; `unread`: every file or value not read (parseSettings's `unread`, a read that failed, a
+ * value that is no boolean), never read as leaving hooks on. Not read: a `--settings` file, managed settings from
+ * MDM, the registry or the server.
+ * @param {{ project: string, env: NodeJS.ProcessEnv | Record<string, string | undefined>, managed: string }} where
  * @returns {{ off: string | null, unread: string[] }}
  */
-export function hooksSetting({ cwd, env, managed }) {
+export function hooksSetting({ project, env, managed }) {
   /** @type {string[]} */
   const unread = [];
-  /** @type {{ path: string, read: () => ReturnType<typeof readScope> | undefined }[]} */
-  const files = [];
   const { files: scoped, errors } = scopeFiles({ user: configDir(env), managed });
   unread.push(...errors);
   const [user, ...managedFiles] = scoped;
-  files.push({ path: user.path, read: () => readScope(user.path) });
-  for (const path of SETTINGS) files.push({ path, read: () => readSettings(projectFiles(cwd), path) });
-  for (const file of managedFiles) files.push({ path: file.path, read: () => readScope(file.path) });
+  const files = [user.path, ...SETTINGS.map((rel) => join(project, rel)), ...managedFiles.map((m) => m.path)];
   /** @type {string | null} */
   let off = null;
-  for (const file of files) {
-    /** @type {ReturnType<typeof readScope> | undefined} */
+  for (const path of files) {
+    /** @type {ReturnType<typeof readScope>} */
     let read;
     try {
-      read = file.read();
+      read = readScope(path);
     } catch (e) {
-      unread.push(`${file.path}: ${oneLine(e)}`);
+      unread.push(`${path}: ${oneLine(e)}`);
       continue;
     }
     if (read === null) continue;
-    // A project file that leads out of the repository: projectFiles names it, and it is not read.
-    if (read === undefined) {
-      unread.push(file.path);
-      continue;
-    }
     if ("unread" in read) {
       unread.push(read.unread);
       continue;
     }
     const value = read.json.disableAllHooks;
     if (value === undefined) continue;
-    if (typeof value !== "boolean") unread.push(`${file.path} disableAllHooks`);
-    else off = value ? file.path : null;
+    if (typeof value !== "boolean") unread.push(`${path} disableAllHooks`);
+    else off = value ? path : null;
   }
   return { off, unread };
 }
 
 /**
- * Whether the Claude Code session doctor runs in has Ennyn's hooks: null outside a Claude Code session (Claude Code
- * sets CLAUDECODE=1 in every Bash command, a subagent's too). `on` only when the plugin's SessionStart hook named the
- * plugin to the session's commands (the pair sessionOf reads, which a session with the plugin's hooks disabled or the
- * plugin not loaded never gets, measured in a lab in cycle 79) for this very session (its ENNYN_PLUGIN_SESSION is the
- * command's CLAUDE_CODE_SESSION_ID, measured equal in a lab at startup, resume, continue and clear in cycle 81), and no
- * settings file doctor reads turns hooks off (hooksSetting). `off`: no pair; `other`: a pair named for another session,
- * as one passed through from the process that launched Claude Code, or one a settings `env` sets (it cannot set the
- * session's id: Claude Code gives its own, lab, cycle 81); `disabled`: a settings file sets `disableAllHooks`, read now,
- * so one set after the session started counts; `unread`: no session id on either side (a plugin-root of a version that
- * named none), or a settings file not read. A hook that turns hooks off any other way (a `--settings` file, managed
- * settings from MDM) is not seen. A session forked on resume (`--fork-session`) runs no SessionStart hook and reads
- * `off` while its hooks run (lab, cycle 81).
- * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env
- * @param {() => ReturnType<typeof hooksSetting>} setting read only when the session's marker holds
- * @returns {null | { state: "on", root: string } | { state: "off" | "other" } | { state: "disabled", path: string } | { state: "unread", why: string[] }}
+ * The record the plugin's SessionStart hook left for Claude Code process `pid` and session `session` (hook.mjs
+ * recordSession), looked for in the data folder the command names (ENNYN_PLUGIN_DATA) and in every
+ * `<config>/plugins/data/ennyn-*` (the `<plugin>-<marketplace>` layout sessionRoot in hook.mjs reads): a `--continue` runs its
+ * commands with the env file of the session it continues, written by an earlier process or by none (lab, cycle 82).
+ * A record of another session is not this one's. `unread`: a data folder or record that could not be read, or a
+ * record that is none; said only when no record holds.
+ * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env @param {string} pid @param {string} session
+ * @returns {{ found: { session: string, project: string, root: string } | null, unread: string[] }}
  */
-export function sessionHooks(env, setting) {
+export function sessionRecord(env, pid, session) {
+  /** @type {string[]} */
+  const unread = [];
+  /** @type {string[]} */
+  const dirs = [];
+  const named = env[SESSION_DATA];
+  if (named && isAbsolute(named)) dirs.push(named);
+  const all = join(configDir(env), "plugins", "data");
+  try {
+    for (const d of readdirSync(all, { withFileTypes: true })) if (d.isDirectory() && d.name.startsWith("ennyn-")) dirs.push(join(all, d.name));
+  } catch (e) {
+    if (!gone(e)) unread.push(`${all}: ${oneLine(e)}`);
+  }
+  for (const data of new Set(dirs)) {
+    /** @type {ReturnType<typeof readSession>} */
+    let read;
+    try {
+      read = readSession(data, pid);
+    } catch (e) {
+      unread.push(oneLine(e));
+      continue;
+    }
+    if (read === null) continue;
+    if (read.record === null) unread.push(read.path);
+    else if (read.record.session === session) return { found: read.record, unread: [] };
+  }
+  return { found: null, unread };
+}
+
+/**
+ * Whether the Claude Code session doctor runs in has Ennyn's hooks, decided here only: null outside a Claude Code
+ * session (Claude Code sets CLAUDECODE=1 in every Bash command, a subagent's too). `on` only from the record the
+ * plugin's SessionStart hook wrote for the very Claude Code process that runs this command (its CLAUDE_PID) and for
+ * this session (CLAUDE_CODE_SESSION_ID), with no settings file of that session turning hooks off (hooksSetting, its
+ * project folder the record's). The variables the hook names in the session's env file are not read for it: Claude
+ * Code runs the commands of every later process of the session with that file, a nested claude with no plugin
+ * inherits them, and a `--continue` gets the file of an earlier process (lab, cycle 82).
+ * `off`: no such record (the plugin not loaded, hooks off when the process started, a claude started from another
+ * session's commands, or a session forked on resume (`--fork-session`), which runs no SessionStart hook: there it
+ * reads off while its hooks run, and the line says so). `disabled`: a settings file sets `disableAllHooks`, read
+ * now. `unread`: no CLAUDE_PID or CLAUDE_CODE_SESSION_ID, or a record, data folder or settings file not read.
+ * Not seen: a project's own hook (a SessionStart command in its settings) runs code as the user and can write the
+ * record as the plugin's does; a `--settings` file or managed settings from MDM that turn hooks off.
+ * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env
+ * @param {(pid: string, session: string) => ReturnType<typeof sessionRecord>} find
+ * @param {(project: string) => ReturnType<typeof hooksSetting>} setting read only when the record holds
+ * @returns {null | { state: "on", root: string } | { state: "off", pid: string } | { state: "disabled", path: string } | { state: "unread", why: string[] }}
+ */
+export function sessionHooks(env, find, setting) {
   if (env.CLAUDECODE !== "1") return null;
-  const pair = sessionOf(env);
-  if (!pair) return { state: "off" };
-  const named = env[SESSION_ID];
-  const running = env.CLAUDE_CODE_SESSION_ID;
-  if (!named || !running) return { state: "unread", why: [!named ? SESSION_ID : "CLAUDE_CODE_SESSION_ID"] };
-  if (named !== running) return { state: "other" };
-  const { off, unread } = setting();
+  const pid = claudePid(env.CLAUDE_PID);
+  const session = env.CLAUDE_CODE_SESSION_ID;
+  if (!pid || !session) return { state: "unread", why: [...(pid ? [] : ["CLAUDE_PID"]), ...(session ? [] : ["CLAUDE_CODE_SESSION_ID"])] };
+  const { found, unread } = find(pid, session);
+  if (found === null) return unread.length ? { state: "unread", why: unread } : { state: "off", pid };
+  const { off, unread: notRead } = setting(found.project);
   if (off !== null) return { state: "disabled", path: off };
-  if (unread.length) return { state: "unread", why: unread };
-  return { state: "on", root: pair.root };
+  if (notRead.length) return { state: "unread", why: notRead };
+  return { state: "on", root: found.root };
 }
 
 /**
  * The session's hooks, one line; none outside Claude Code.
- * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env @param {() => ReturnType<typeof hooksSetting>} setting
+ * @param {Parameters<typeof sessionHooks>} args
  * @param {(level: DoctorItem["level"], key: string, vars?: DoctorItem["vars"]) => void} add
  */
-function sessionHooksReport(env, setting, add) {
-  const found = sessionHooks(env, setting);
+function sessionHooksReport(args, add) {
+  const found = sessionHooks(...args);
   if (found === null) return;
   if (found.state === "on") add("ok", "doctor.sessionHooksOn", { root: [found.root] });
   else if (found.state === "disabled") add("warn", "doctor.sessionHooksDisabled", { path: [found.path] });
   else if (found.state === "unread") add("unmeasured", "doctor.sessionHooksUnread", { list: capped(found.why) });
-  else add("warn", found.state === "other" ? "doctor.sessionHooksOther" : "doctor.sessionHooksOff", {});
+  else add("warn", "doctor.sessionHooksOff", { pid: found.pid });
 }
 
 /**
@@ -710,7 +745,7 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
   if (config.configPath) add("ok", "doctor.configOk", { path: [config.configPath] });
   else add("warn", "doctor.configDefault", { path: [env.ENNYN_CONFIG || ".ennyn/config.json"] });
 
-  sessionHooksReport(env, () => hooksSetting({ cwd, env, managed: managed ?? managedDir() }), add);
+  sessionHooksReport([env, (pid, session) => sessionRecord(env, pid, session), (project) => hooksSetting({ project, env, managed: managed ?? managedDir() })], add);
 
   // Claude Code keeps a hook's added context to 10,000 characters: a larger budget is held to that.
   if (config.sideCopy.maxInjectBytes > 10000) add("warn", "doctor.injectAboveCap", { n: config.sideCopy.maxInjectBytes });

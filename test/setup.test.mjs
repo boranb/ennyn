@@ -1059,46 +1059,93 @@ test("doctor: a valid setup passes and counts ready nodes", async () => {
   assert.ok(keys(res).includes("unmeasured doctor.fixTooFew"), "too few commits to judge is no verdict");
 });
 
-test("doctor: says whether the Claude Code session it runs in has Ennyn's hooks, and nothing outside one", async () => {
-  // The environments a Bash command gets, seen in a lab in cycle 79 (main agent and subagent alike): CLAUDECODE=1
-  // always; the pair only when the plugin's SessionStart hook ran; and in cycle 81: the hook's input session_id is the
-  // command's CLAUDE_CODE_SESSION_ID at startup, resume, continue and clear.
+test("doctor: says whether the Claude Code session it runs in has Ennyn's hooks, from the record of its own process, and nothing outside one", async () => {
+  // What a lab on Claude Code 2.1.310 saw (not by a test: cycle 82, and cycles 79 and 81 before): CLAUDECODE=1 in every Bash command, a subagent's too;
+  // CLAUDE_PID the claude process, in its hooks and its commands alike, a nested claude's its own; the plugin's
+  // SessionStart hook records that process and session in its data folder (hook.mjs recordSession).
   const graph = { nodes: [{ id: "a", status: "planned" }] };
   const r = setup({ commands: { fastTest: "npm test" } }, graph);
   const lab = mkdtempSync(join(tmpdir(), "en-hooks-"));
   const managed = join(lab, "managed");
+  const cfgDir = join(lab, "cfg");
+  const data = join(cfgDir, "plugins", "data", "ennyn-ennyn");
+  const project = join(lab, "proj");
   const id = "5066f0ae-c58e-49e8-b59b-6749da71f14c";
-  const pair = { ENNYN_PLUGIN_DATA: "/lab/cfg/plugins/data/ennyn-ennyn", ENNYN_PLUGIN_ROOT: "/lab/plugin" };
-  const session = { CLAUDECODE: "1", ...pair, ENNYN_PLUGIN_SESSION: id, CLAUDE_CODE_SESSION_ID: id, CLAUDE_CONFIG_DIR: join(lab, "cfg") };
-  const lines = async (/** @type {Record<string, string>} */ env) => (await checkSetup({ cwd: r.dir, env, managed })).items.filter((i) => i.key.startsWith("doctor.sessionHooks"));
+  const pid = String(process.pid);
+  const session = { CLAUDECODE: "1", CLAUDE_PID: pid, CLAUDE_CODE_SESSION_ID: id, CLAUDE_CONFIG_DIR: cfgDir };
+  /** @param {string} dir @param {string} at @param {unknown} rec */
+  const put = (dir, at, rec) => (mkdirSync(join(dir, "sessions"), { recursive: true }), writeFileSync(join(dir, "sessions", `${at}.json`), typeof rec === "string" ? rec : JSON.stringify(rec)));
+  const mine = { session: id, project, root: "/lab/plugin" };
+  const lines = async (/** @type {Record<string, string | undefined>} */ env) => (await checkSetup({ cwd: r.dir, env: /** @type {NodeJS.ProcessEnv} */ (env), managed })).items.filter((i) => i.key.startsWith("doctor.sessionHooks"));
   assert.deepEqual(await lines({}), [], "outside Claude Code: no line");
-  assert.deepEqual(await lines({ ...pair }), [], "the pair alone is no Claude Code session");
   assert.deepEqual(await lines({ ...session, CLAUDECODE: "0" }), [], "only Claude Code's own value");
-  const on = [{ level: "ok", key: "doctor.sessionHooksOn", vars: { root: ["/lab/plugin"] } }];
-  assert.deepEqual(await lines(session), on);
-  const off = [{ level: "warn", key: "doctor.sessionHooksOff", vars: {} }];
-  assert.deepEqual(await lines({ CLAUDECODE: "1" }), off, "hooks off or plugin not loaded: no pair");
-  assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_DATA: "" }), off, "half the pair");
-  assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_DATA: "lab/data" }), off, "a relative path, as install-hook reads it");
-  // The pair named for another session: passed through from the process that started claude, or set by a settings
-  // env (which cannot set CLAUDE_CODE_SESSION_ID: Claude Code gives its own, lab, cycle 81).
-  const other = [{ level: "warn", key: "doctor.sessionHooksOther", vars: {} }];
-  assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_SESSION: "0d1e-older" }), other);
-  // No id on one side: a plugin-root that named none, or a Claude Code that gives none. Not read, never on.
+  const on = (/** @type {string} */ root = "/lab/plugin") => [{ level: "ok", key: "doctor.sessionHooksOn", vars: { root: [root] } }];
+  const off = [{ level: "warn", key: "doctor.sessionHooksOff", vars: { pid } }];
   const unread = (/** @type {string[]} */ list) => [{ level: "unmeasured", key: "doctor.sessionHooksUnread", vars: { list } }];
-  assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_SESSION: "" }), unread(["ENNYN_PLUGIN_SESSION"]));
-  assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_SESSION: undefined }), unread(["ENNYN_PLUGIN_SESSION"]));
+  assert.deepEqual(await lines(session), off, "no record: the plugin not loaded, hooks off when it started, or a fork");
+  put(data, pid, mine);
+  assert.deepEqual(await lines(session), on());
+  // The variables the env file names are not read for it: with them, without them, or naming another folder.
+  assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_DATA: join(lab, "older"), ENNYN_PLUGIN_ROOT: "/lab/older" }), on(), "a --continue that sources an earlier process's file");
+  // A nested claude, or a later process of the session without the plugin: the parent's record names another pid.
+  assert.deepEqual(await lines({ ...session, CLAUDE_PID: String(process.ppid), ENNYN_PLUGIN_DATA: data, ENNYN_PLUGIN_ROOT: "/lab/plugin" }), [{ ...off[0], vars: { pid: String(process.ppid) } }]);
+  // This process's record of another session (a /clear the hook did not see): not this session's.
+  assert.deepEqual(await lines({ ...session, CLAUDE_CODE_SESSION_ID: "0d1e-older" }), off);
+  // A data folder the command names outside the config folder (a plugin data folder moved) is read too.
+  rmSync(join(data, "sessions"), { recursive: true });
+  const moved = join(lab, "moved-data");
+  put(moved, pid, { ...mine, root: "/lab/moved" });
+  assert.deepEqual(await lines(session), off);
+  assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_DATA: moved }), on("/lab/moved"));
+  // A relative folder is not read, not even one that leads to a record from where doctor runs.
+  put(join(process.cwd(), "moved-rel"), pid, mine);
+  assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_DATA: "moved-rel" }), off, "a relative folder is not read");
+  rmSync(join(process.cwd(), "moved-rel"), { recursive: true });
+  rmSync(moved, { recursive: true });
+  // Only Ennyn's folders under plugins/data are looked in.
+  put(join(cfgDir, "plugins", "data", "other-plugin"), pid, mine);
+  assert.deepEqual(await lines(session), off);
+  put(join(cfgDir, "plugins", "data", "ennyn-inline"), pid, { ...mine, root: "/lab/inline" });
+  assert.deepEqual(await lines(session), on("/lab/inline"));
+  rmSync(join(cfgDir, "plugins", "data"), { recursive: true });
+  put(data, pid, mine);
+  // No CLAUDE_PID of digits, no session id: not read, never on.
+  for (const bad of [undefined, "", "0", "12a", "-1"]) assert.deepEqual(await lines({ ...session, CLAUDE_PID: bad }), unread(["CLAUDE_PID"]), String(bad));
   assert.deepEqual(await lines({ ...session, CLAUDE_CODE_SESSION_ID: "" }), unread(["CLAUDE_CODE_SESSION_ID"]));
+  assert.deepEqual(await lines({ ...session, CLAUDE_PID: undefined, CLAUDE_CODE_SESSION_ID: undefined }), unread(["CLAUDE_PID", "CLAUDE_CODE_SESSION_ID"]));
+  // A record that is none, or one that cannot be read: not read, unless another folder's record holds.
+  put(data, pid, "{ not json");
+  assert.deepEqual(await lines(session), unread([join(data, "sessions", `${pid}.json`)]));
+  put(join(cfgDir, "plugins", "data", "ennyn-inline"), pid, mine);
+  assert.deepEqual(await lines(session), on());
+  rmSync(join(cfgDir, "plugins", "data", "ennyn-inline"), { recursive: true });
+  rmSync(join(data, "sessions"), { recursive: true });
+  mkdirSync(join(data, "sessions", `${pid}.json`), { recursive: true });
+  const dirRead = await lines(session);
+  assert.equal(dirRead[0]?.key, "doctor.sessionHooksUnread", JSON.stringify(dirRead));
+  assert.match(String(dirRead[0].vars.list), /could not be read/);
+  rmSync(join(data, "sessions"), { recursive: true });
+  put(data, pid, mine);
+  // A plugins/data folder that cannot be listed: not read as empty.
+  const listed = join(cfgDir, "plugins", "data");
+  chmodSync(listed, 0o000);
+  try {
+    const shut = await lines(session);
+    if (process.getuid?.() === 0) assert.deepEqual(shut, on());
+    else assert.deepEqual([shut[0]?.key, String(shut[0]?.vars.list).startsWith(`${listed}: `)], ["doctor.sessionHooksUnread", true], JSON.stringify(shut));
+  } finally {
+    chmodSync(listed, 0o755);
+  }
 
-  // disableAllHooks, read now from the files the session merges (user, project, local, managed; the later wins),
-  // so one set after the session started counts (lab, cycle 81: a later file's false over an earlier true runs hooks).
-  const user = join(lab, "cfg", "settings.json");
-  const project = join(r.dir, ".claude", "settings.json");
-  const local = join(r.dir, ".claude", "settings.local.json");
+  // disableAllHooks, read now from the files the session merges: the user's, the record's project folder's (the
+  // folder the session started in, not the one doctor runs in), the managed ones; the later wins.
+  const user = join(cfgDir, "settings.json");
+  const shared = join(project, ".claude", "settings.json");
+  const local = join(project, ".claude", "settings.local.json");
   const base = join(managed, "managed-settings.json");
   const dropIn = join(managed, "managed-settings.d", "10-a.json");
-  for (const d of [dirname(user), dirname(project), dirname(dropIn)]) mkdirSync(d, { recursive: true });
-  const files = { user, project, local, base, dropIn };
+  for (const d of [dirname(user), dirname(shared), dirname(dropIn), join(r.dir, ".claude")]) mkdirSync(d, { recursive: true });
+  const files = { user, shared, local, base, dropIn };
   /** @param {Partial<Record<keyof typeof files, unknown>>} set */
   const holding = async (set) => {
     for (const [k, path] of Object.entries(files)) rmSync(path, { force: true });
@@ -1107,36 +1154,49 @@ test("doctor: says whether the Claude Code session it runs in has Ennyn's hooks,
   };
   const disabled = (/** @type {string} */ path) => [{ level: "warn", key: "doctor.sessionHooksDisabled", vars: { path: [path] } }];
   assert.deepEqual(await holding({ user: { disableAllHooks: true } }), disabled(user));
-  // Audit 80, r0-02: a tracked file's env names the plugin beside disableAllHooks: the setting is read, not the env.
-  assert.deepEqual(await holding({ project: { env: { ...pair, ENNYN_PLUGIN_SESSION: id }, disableAllHooks: true } }), disabled(".claude/settings.json"));
-  assert.deepEqual(await holding({ local: { disableAllHooks: true } }), disabled(".claude/settings.local.json"));
+  assert.deepEqual(await holding({ shared: { disableAllHooks: true } }), disabled(shared));
+  assert.deepEqual(await holding({ local: { disableAllHooks: true } }), disabled(local));
   assert.deepEqual(await holding({ base: { disableAllHooks: true } }), disabled(base));
   assert.deepEqual(await holding({ dropIn: { disableAllHooks: true } }), disabled(dropIn));
-  assert.deepEqual(await holding({ user: { disableAllHooks: true }, local: { disableAllHooks: false } }), on, "the lab's user true, local false");
-  assert.deepEqual(await holding({ project: { disableAllHooks: true }, local: { disableAllHooks: false } }), on, "the lab's project true, local false");
-  assert.deepEqual(await holding({ user: { disableAllHooks: false }, project: { disableAllHooks: true } }), disabled(".claude/settings.json"));
+  assert.deepEqual(await holding({ user: { disableAllHooks: true }, local: { disableAllHooks: false } }), on(), "the lab's user true, local false");
+  assert.deepEqual(await holding({ shared: { disableAllHooks: true }, local: { disableAllHooks: false } }), on(), "the lab's project true, local false");
+  assert.deepEqual(await holding({ user: { disableAllHooks: false }, shared: { disableAllHooks: true } }), disabled(shared));
   assert.deepEqual(await holding({ local: { disableAllHooks: false }, base: { disableAllHooks: true } }), disabled(base));
   assert.deepEqual(await holding({ base: { disableAllHooks: false }, dropIn: { disableAllHooks: true } }), disabled(dropIn));
-  assert.deepEqual(await holding({ project: { disableAllHooks: true }, base: { disableAllHooks: false } }), on);
-  assert.deepEqual(await holding({ user: { disableAllHooks: false }, project: { permissions: { ask: [] } }, local: {} }), on);
-  assert.deepEqual(await holding({ user: { disableAllHooks: true }, project: { permissions: { ask: [] } }, local: {} }), disabled(user), "a later file without the key leaves it");
+  assert.deepEqual(await holding({ shared: { disableAllHooks: true }, base: { disableAllHooks: false } }), on());
+  assert.deepEqual(await holding({ user: { disableAllHooks: false }, shared: { permissions: { ask: [] } }, local: {} }), on());
+  assert.deepEqual(await holding({ user: { disableAllHooks: true }, shared: { permissions: { ask: [] } }, local: {} }), disabled(user), "a later file without the key leaves it");
+  // The folder doctor runs in is not the session's: its settings are not read (lab, cycle 82: a command that moved to
+  // another repository, or doctor run in one, leaves the session's hooks as they are).
+  await holding({});
+  writeFileSync(join(r.dir, ".claude", "settings.json"), JSON.stringify({ disableAllHooks: true }));
+  assert.deepEqual(await lines(session), on());
+  rmSync(join(r.dir, ".claude", "settings.json"));
+  // A session started in a subfolder reads the subfolder's files, not the repository top's (lab, cycle 82).
+  put(data, pid, { ...mine, project: join(project, "sub") });
+  assert.deepEqual(await holding({ shared: { disableAllHooks: true } }), on());
+  mkdirSync(join(project, "sub", ".claude"), { recursive: true });
+  writeFileSync(join(project, "sub", ".claude", "settings.json"), JSON.stringify({ disableAllHooks: true }));
+  assert.deepEqual(await holding({}), disabled(join(project, "sub", ".claude", "settings.json")));
+  rmSync(join(project, "sub"), { recursive: true });
+  put(data, pid, mine);
   // A value that is no boolean (the lab's project "true" ran hooks, but what Claude Code keeps of a file with one is
   // not measured), or a file not read: not read, never on.
-  assert.deepEqual(await holding({ local: { disableAllHooks: "true" } }), unread([".claude/settings.local.json disableAllHooks"]));
+  assert.deepEqual(await holding({ local: { disableAllHooks: "true" } }), unread([`${local} disableAllHooks`]));
   assert.deepEqual(await holding({ user: "{ not json" }), unread([user]));
-  assert.deepEqual(await holding({ user: "{ not json", local: { disableAllHooks: 1 } }), unread([user, ".claude/settings.local.json disableAllHooks"]), "each one named");
-  assert.deepEqual(await holding({ project: { permissions: { ask: "Bash(git push *)" } } }), unread([".claude/settings.json permissions.ask"]));
+  assert.deepEqual(await holding({ user: "{ not json", local: { disableAllHooks: 1 } }), unread([user, `${local} disableAllHooks`]), "each one named");
+  assert.deepEqual(await holding({ shared: { permissions: { ask: "Bash(git push *)" } } }), unread([`${shared} permissions.ask`]));
   // A true read still says off when another file is not read: a warning, never on.
   assert.deepEqual(await holding({ user: { disableAllHooks: true }, base: "[]" }), disabled(user));
-  // A project file behind a link out of the repository is not read (projectFiles), so not read here either.
+  // The project's .claude through a link is read as it is on disk.
   await holding({});
-  rmSync(join(r.dir, ".claude"), { recursive: true });
+  rmSync(join(project, ".claude"), { recursive: true });
   mkdirSync(join(lab, "elsewhere"));
-  writeFileSync(join(lab, "elsewhere", "settings.json"), JSON.stringify({ disableAllHooks: false }));
-  symlinkSync(join(lab, "elsewhere"), join(r.dir, ".claude"));
-  assert.deepEqual(await lines(session), unread([".claude/settings.json"]));
-  rmSync(join(r.dir, ".claude"));
-  mkdirSync(join(r.dir, ".claude"));
+  writeFileSync(join(lab, "elsewhere", "settings.json"), JSON.stringify({ disableAllHooks: true }));
+  symlinkSync(join(lab, "elsewhere"), join(project, ".claude"));
+  assert.deepEqual(await lines(session), disabled(shared));
+  rmSync(join(project, ".claude"));
+  mkdirSync(join(project, ".claude"));
   // A read that fails is said with its file.
   await holding({});
   mkdirSync(user);
@@ -1155,31 +1215,43 @@ test("doctor: says whether the Claude Code session it runs in has Ennyn's hooks,
   } finally {
     chmodSync(join(managed, "managed-settings.d"), 0o755);
   }
-  // The settings are read only for this session's own marker: another session's is said as it is.
+  // The settings are read only when the record holds: without one, a file not read changes nothing.
   await holding({ user: "{ not json" });
-  assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_SESSION: "0d1e-older" }), other);
+  assert.deepEqual(await lines({ ...session, CLAUDE_CODE_SESSION_ID: "0d1e-older" }), off);
   await holding({});
 
-  const state = (/** @type {Record<string, string | undefined>} */ env) => sessionHooks(env, () => ({ off: null, unread: [] }))?.state;
-  assert.equal(state(session), "on");
-  assert.equal(state({ ...pair }), undefined);
-  // After /clear the session has a new id and none of the old one's variables: the hook that names the pair runs on
-  // clear too, or doctor reads off while the hooks still run (lab, cycle 79, round 2).
+  // The decision alone: the record is looked for with this command's pid and id, the settings with its folder.
+  /** @type {string[]} */
+  const asked = [];
+  const state = (/** @type {Record<string, string | undefined>} */ env, /** @type {any} */ found = mine, /** @type {string[]} */ notRead = []) =>
+    sessionHooks(
+      env,
+      (p, s) => (asked.push(`find ${p} ${s}`), { found, unread: notRead }),
+      (folder) => (asked.push(`setting ${folder}`), { off: null, unread: [] }),
+    );
+  assert.deepEqual(state(session), { state: "on", root: "/lab/plugin" });
+  assert.deepEqual(asked.splice(0), [`find ${pid} ${id}`, `setting ${project}`]);
+  assert.deepEqual(state(session, null), { state: "off", pid });
+  assert.deepEqual(state(session, null, ["x"]), { state: "unread", why: ["x"] });
+  assert.deepEqual(asked.splice(0), [`find ${pid} ${id}`, `find ${pid} ${id}`], "no settings read without a record");
+  assert.equal(state({ CLAUDE_PID: pid, CLAUDE_CODE_SESSION_ID: id }), null);
+  assert.deepEqual(asked, []);
+  // After /clear the session has a new id and none of the old one's variables: the hook that records runs on clear
+  // too, or doctor reads off while the hooks still run (lab, cycle 79, round 2).
   const hooks = JSON.parse(readFileSync(join(dirname(CLI), "..", "hooks", "hooks.json"), "utf8")).hooks.SessionStart;
   const naming = hooks.filter((/** @type {any} */ g) => g.hooks.some((/** @type {any} */ h) => h.command.includes("plugin-root.mjs")));
   assert.equal(naming.length, 1);
   assert.deepEqual(naming[0].matcher.split("|").sort(), ["clear", "resume", "startup"]);
   // A warning, not a problem: doctor's exit stays 0, and the CLI says it in the config's language. (On is checked
   // above with a managed folder of the test's own: the CLI reads this machine's.)
-  const run = (/** @type {Record<string, string>} */ env) => spawnSync(process.execPath, [CLI, "doctor"], { cwd: r.dir, encoding: "utf8", env: { ...process.env, ...env } });
-  const said = run({ CLAUDECODE: "1" });
+  const run = (/** @type {Record<string, string | undefined>} */ env) => spawnSync(process.execPath, [CLI, "doctor"], { cwd: r.dir, encoding: "utf8", env: { ...process.env, ...env } });
+  const said = run({ ...session, CLAUDE_PID: "4242" });
   assert.equal(said.status, 0, said.stdout + said.stderr);
-  assert.match(said.stdout, /^! Ennyn's hooks: off in this Claude Code session \(its commands have no ENNYN_PLUGIN_DATA and ENNYN_PLUGIN_ROOT\): rm, kill and push calls, a subagent's too, run unchecked; /m);
-  assert.match(run({ ...session, ENNYN_PLUGIN_SESSION: "0d1e-older" }).stdout, /^! Ennyn's hooks: not seen in this Claude Code session \(its ENNYN_PLUGIN_SESSION names another session than CLAUDE_CODE_SESSION_ID/m);
-  assert.match(run({ ...session, ENNYN_PLUGIN_SESSION: "" }).stdout, /^\? Ennyn's hooks: unmeasured in this Claude Code session: ENNYN_PLUGIN_SESSION not read, so whether its hooks run is not judged$/m);
-  assert.doesNotMatch(run({}).stdout, /Ennyn's hooks/);
+  assert.match(said.stdout, /^! Ennyn's hooks: not seen in this Claude Code session \(the plugin's SessionStart hook left no record for this Claude Code process, CLAUDE_PID 4242, and this session\): rm, kill and push calls, a subagent's too, may run unchecked; .* A session forked on resume \(--fork-session\) runs no SessionStart hook and reads so while its hooks run$/m);
+  assert.match(run({ ...session, CLAUDE_PID: undefined }).stdout, /^\? Ennyn's hooks: unmeasured in this Claude Code session: CLAUDE_PID not read, so whether its hooks run is not judged$/m);
+  assert.doesNotMatch(run({ CLAUDECODE: undefined }).stdout, /Ennyn's hooks/);
   const tr = setup({ language: "tr" }, graph);
-  assert.match(spawnSync(process.execPath, [CLI, "doctor"], { cwd: tr.dir, encoding: "utf8", env: { ...process.env, CLAUDECODE: "1" } }).stdout, /^! Ennyn kancaları: bu Claude Code oturumunda kapalı /m);
+  assert.match(spawnSync(process.execPath, [CLI, "doctor"], { cwd: tr.dir, encoding: "utf8", env: { ...process.env, ...session, CLAUDE_PID: "4242" } }).stdout, /^! Ennyn kancaları: bu Claude Code oturumunda görülmedi \(eklentinin SessionStart kancası bu Claude Code süreci, CLAUDE_PID 4242, ve bu oturum için kayıt bırakmadı\)/m);
 });
 
 test("doctor: bad regex, missing id, duplicate id and unknown need fail; nothing ready warns", async () => {
