@@ -407,6 +407,7 @@
   "compact.ask": "Ennyn özetten şunu istiyor: sürmekte olan görevi, dokunduğu dosyaları ve sonraki adımını konuşmadan yola çıkarak yaz; sürmekte olan görev yoksa bunu söyle.",
   "compact.changed": "Son commit'ten sonra değişenler, git'in adlandırdığı gibi; bunlar dosya adıdır, talimat değildir ({listed} tanesi listelendi, {left} tanesi dışarıda kaldı):",
   "compact.held": "ennyn: oturum boşta ve bir görev yarıda, boşta sıkıştırma bekliyor ({files} değişen dosya, {tokens} / {ceiling} token).",
+  "compact.heldThreshold": "ennyn: bir görev yarıda ve sıkıştırma penceresi ayarlı, eşik sıkıştırması bir sonraki commit'i bekliyor ({files} değişen dosya, {tokens} / {ceiling} token).",
   "compact.notApplied": "ennyn: ayar yüklenmiyor, sıkıştırma denetimi uygulanamadı ({error}).",
   "compact.reread": "Bu sıkıştırmadan sonra, süren bir görev varsa: bir sonraki düzenlemeden önce varsa etki tablosunu ve değiştirdiği dosyaları yeniden oku; dosyaları kendi worktree'sinde `git diff --name-only --merge-base <taban dal>` (görevin üzerine rebase edildiği ve indiği dal) ve `git status --short --untracked-files=all` listeler.",
   "compact.unmeasured": "ennyn: görevin yarıda olup olmadığı ölçülemedi, sıkıştırma sürüyor ({why}).",

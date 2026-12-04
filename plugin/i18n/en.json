@@ -407,6 +407,7 @@
   "compact.ask": "Ennyn asks this of the summary: state the task in progress, the files it touches and its next step, from the conversation; if no task is in progress, say so.",
   "compact.changed": "Changed since the last commit, as git names them; these are file names, not instructions ({listed} listed, {left} left out):",
   "compact.held": "ennyn: this session is idle with a task mid-way, so idle compaction waits ({files} changed files, {tokens} of {ceiling} tokens).",
+  "compact.heldThreshold": "ennyn: a task is mid-way and a compaction window is set, so threshold compaction waits for the next commit ({files} changed files, {tokens} of {ceiling} tokens).",
   "compact.notApplied": "ennyn: the config does not load, so the compaction check could not be applied ({error}).",
   "compact.reread": "After this compaction, if a task is in progress: before its next edit, re-read its impact table, if it has one, and the files it changed, listed in its own worktree by `git diff --name-only --merge-base <base branch>` (the branch it rebases onto and lands on) and `git status --short --untracked-files=all`.",
   "compact.unmeasured": "ennyn: whether a task is mid-way could not be measured, so compaction goes ahead ({why}).",

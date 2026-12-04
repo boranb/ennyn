@@ -384,6 +384,229 @@
       },
       "failure": null,
       "mainTranscriptNamed": true
+    },
+    "window-setting-hold-goes-on": {
+      "ended": "completed",
+      "isError": false,
+      "hookRuns": 1,
+      "summaries": 0,
+      "marked": [],
+      "compacted": false,
+      "input": [
+        "custom_instructions",
+        "cwd",
+        "hook_event_name",
+        "prompt_id",
+        "session_id",
+        "transcript_path",
+        "trigger"
+      ],
+      "trigger": "auto",
+      "unansweredAtHook": false,
+      "promptIsTheTurns": true,
+      "replyShape": {
+        "usage": [
+          "cache_creation_input_tokens",
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "model": "string",
+        "timestamp": "string",
+        "sidechain": false
+      },
+      "failure": null,
+      "mainTranscriptNamed": true
+    },
+    "window-setting-in-user-settings": {
+      "ended": "completed",
+      "isError": false,
+      "hookRuns": 1,
+      "summaries": 0,
+      "marked": [],
+      "compacted": false,
+      "input": [
+        "custom_instructions",
+        "cwd",
+        "hook_event_name",
+        "prompt_id",
+        "session_id",
+        "transcript_path",
+        "trigger"
+      ],
+      "trigger": "auto",
+      "unansweredAtHook": false,
+      "promptIsTheTurns": true,
+      "replyShape": {
+        "usage": [
+          "cache_creation_input_tokens",
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "model": "string",
+        "timestamp": "string",
+        "sidechain": false
+      },
+      "failure": null,
+      "mainTranscriptNamed": true
+    },
+    "window-setting-held-to-960k": {
+      "ended": "completed",
+      "isError": false,
+      "hookRuns": 7,
+      "summaries": 0,
+      "marked": [],
+      "compacted": false,
+      "input": [
+        "custom_instructions",
+        "cwd",
+        "hook_event_name",
+        "prompt_id",
+        "session_id",
+        "transcript_path",
+        "trigger"
+      ],
+      "trigger": "auto",
+      "unansweredAtHook": false,
+      "promptIsTheTurns": true,
+      "replyShape": {
+        "usage": [
+          "cache_creation_input_tokens",
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "model": "string",
+        "timestamp": "string",
+        "sidechain": false
+      },
+      "failure": null,
+      "mainTranscriptNamed": true
+    },
+    "window-setting-held-once-then-passed": {
+      "ended": "completed",
+      "isError": false,
+      "hookRuns": 4,
+      "summaries": 3,
+      "marked": [
+        "summary",
+        "summary",
+        "summary"
+      ],
+      "compacted": true,
+      "input": [
+        "custom_instructions",
+        "cwd",
+        "hook_event_name",
+        "prompt_id",
+        "session_id",
+        "transcript_path",
+        "trigger"
+      ],
+      "trigger": "auto",
+      "unansweredAtHook": false,
+      "promptIsTheTurns": true,
+      "replyShape": {
+        "usage": [
+          "cache_creation_input_tokens",
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "model": "string",
+        "timestamp": "string",
+        "sidechain": false
+      },
+      "failure": null,
+      "mainTranscriptNamed": true
+    },
+    "window-setting-block-past-the-hard-limit": {
+      "ended": "blocking_limit",
+      "isError": true,
+      "hookRuns": 1,
+      "summaries": 0,
+      "marked": [],
+      "compacted": false,
+      "input": [
+        "custom_instructions",
+        "cwd",
+        "hook_event_name",
+        "prompt_id",
+        "session_id",
+        "transcript_path",
+        "trigger"
+      ],
+      "trigger": "auto",
+      "unansweredAtHook": false,
+      "promptIsTheTurns": true,
+      "replyShape": {
+        "usage": [
+          "cache_creation_input_tokens",
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "model": "string",
+        "timestamp": "string",
+        "sidechain": false
+      },
+      "failure": {
+        "model": "<synthetic>",
+        "error": "invalid_request",
+        "text": "Prompt is too long"
+      },
+      "mainTranscriptNamed": true
+    },
+    "window-setting-held-to-the-limit-then-passed": {
+      "ended": "completed",
+      "isError": false,
+      "hookRuns": 5,
+      "summaries": 1,
+      "marked": [
+        "summary"
+      ],
+      "compacted": true,
+      "input": [
+        "custom_instructions",
+        "cwd",
+        "hook_event_name",
+        "prompt_id",
+        "session_id",
+        "transcript_path",
+        "trigger"
+      ],
+      "trigger": "auto",
+      "unansweredAtHook": false,
+      "promptIsTheTurns": true,
+      "replyShape": {
+        "usage": [
+          "cache_creation_input_tokens",
+          "cache_read_input_tokens",
+          "input_tokens",
+          "output_tokens"
+        ],
+        "model": "string",
+        "timestamp": "string",
+        "sidechain": false
+      },
+      "failure": null,
+      "mainTranscriptNamed": true
+    },
+    "no-window-at-90k": {
+      "ended": "completed",
+      "isError": false,
+      "hookRuns": 0,
+      "summaries": 0,
+      "marked": [],
+      "compacted": false,
+      "input": [],
+      "trigger": null,
+      "unansweredAtHook": null,
+      "promptIsTheTurns": null,
+      "replyShape": null,
+      "failure": null,
+      "mainTranscriptNamed": null
     }
   }
 }

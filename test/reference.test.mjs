@@ -155,6 +155,18 @@ test("reference: the PreCompact record holds what the compaction hook stands on"
   is("block-past-the-hard-limit-at-1m", { ended: "blocking_limit", isError: true, summaries: 0, failure: { model: "<synthetic>", error: "invalid_request", text: "Prompt is too long" } });
   is("block-on-a-413", { ended: "prompt_too_long", isError: true, unansweredAtHook: true });
   is("pass-on-a-413", { ended: "completed", isError: false, compacted: true, unansweredAtHook: true });
+  // A configured window (modelSettings.<model>.autoCompactWindow, from project or user settings) moves threshold
+  // compaction far below a 1M model's hard limit; with none, 90K asks nothing. A hold there lets the turn go on, the
+  // hook is asked again before every later request, and a pass after holds compacts, even past the hard limit, which
+  // stays the model's whatever the window: a hold there ends the turn. The threshold rule of
+  // adapters/claude-code/compact-boundary.mjs stands on these.
+  is("no-window-at-90k", { ...holds, hookRuns: 0 });
+  is("window-setting-hold-goes-on", { ...holds, hookRuns: 1 });
+  is("window-setting-in-user-settings", { ...holds, hookRuns: 1 });
+  is("window-setting-held-to-960k", { ...holds, hookRuns: 7 });
+  is("window-setting-held-once-then-passed", { ended: "completed", isError: false, hookRuns: 4, summaries: 3, compacted: true });
+  is("window-setting-held-to-the-limit-then-passed", { ended: "completed", isError: false, hookRuns: 5, summaries: 1, compacted: true });
+  is("window-setting-block-past-the-hard-limit", { ended: "blocking_limit", isError: true, hookRuns: 1, summaries: 0 });
   // A hook that fails or is killed lets the compaction through.
   is("exit-1-lets-it-through", { summaries: 1, compacted: true });
   is("timeout-lets-it-through", { summaries: 1, compacted: true });

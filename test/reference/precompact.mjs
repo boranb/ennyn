@@ -40,15 +40,20 @@ const HOOKS = {
   json: 'echo \'{"decision":"block","reason":"held"}\'',
   fail: "exit 1",
   hang: "sleep 30; exit 2",
+  // Hold their first call, or first four, and let every later one run: a hold that passes later in the same turn.
+  holdOnce: `[ "$(ls "$o" | grep -c '^stdin\\.')" -le 1 ] && { echo held >&2; exit 2; }; echo ${MARK}`,
+  holdFour: `[ "$(ls "$o" | grep -c '^stdin\\.')" -le 4 ] && { echo held >&2; exit 2; }; echo ${MARK}`,
 };
 
 /** The opus model, whose window is 1M, unless a cell names another. */
 const MODEL = "claude-opus-5-5";
 const WINDOW_100K = { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "100000" };
+/** The same window as a user sets it: the setting, per model. */
+const SET_100K = { modelSettings: { [MODEL]: { autoCompactWindow: 100000 } } };
 
 /**
  * @typedef {{ i: number, summary: boolean, sub: boolean, json: any, reply: (content: object[], tokens: number, stop?: string) => void, refuse: () => void }} Turn
- * @typedef {{ hook: keyof typeof HOOKS, env?: Record<string, string>, timeout?: number, turns: (t: Turn) => void, varies?: string[] }} Cell
+ * @typedef {{ hook: keyof typeof HOOKS, env?: Record<string, string>, project?: object, user?: object, timeout?: number, turns: (t: Turn) => void, varies?: string[] }} Cell
  */
 
 /** @param {number} i */
@@ -68,6 +73,18 @@ const refused = (tokens) => ({ i, summary, reply, refuse }) => {
   if (i < 8) return reply(bash(i), i === 7 ? tokens : 1000, "tool_use");
   if (i === 8) return refuse();
   return reply(text("done"), 2000);
+};
+
+/**
+ * Tool rounds whose context climbs from 90K, by default to 960K, under the hard limit of a 1M model, then text. With a
+ * 100K window every request from the second on is past the threshold.
+ * @param {number[]} [steps] each round's context
+ * @returns {Cell["turns"]}
+ */
+const climb = (steps = [1000, 90000, 200000, 400000, 600000, 800000, 900000, 960000]) => ({ i, summary, reply }) => {
+  if (summary) return reply(text(SUMMARY), 500);
+  if (i < steps.length) return reply(bash(i), steps[i], "tool_use");
+  return reply(text("done"), steps[steps.length - 1] + 500);
 };
 
 /** A subagent that reaches compaction while the main thread sits at 1000 tokens. @returns {Cell["turns"]} */
@@ -95,6 +112,16 @@ export const CELLS = {
   "pass-on-a-413": () => ({ hook: "print", turns: refused(150000) }),
   // Whether the stream shows the subagent's boundary before the run ends differs between runs.
   "a-subagent-compacts": () => ({ hook: "print", env: WINDOW_100K, turns: inSubagent(), varies: ["compacted"] }),
+  // modelSettings.<model>.autoCompactWindow: threshold compaction far below a 1M model's hard limit, held.
+  "window-setting-hold-goes-on": () => ({ hook: "block", project: SET_100K, turns: reach(90000) }),
+  "window-setting-in-user-settings": () => ({ hook: "block", user: SET_100K, turns: reach(90000) }),
+  "window-setting-held-to-960k": () => ({ hook: "block", project: SET_100K, turns: climb() }),
+  "window-setting-held-once-then-passed": () => ({ hook: "holdOnce", project: SET_100K, turns: climb([1000, 90000, 400000, 800000, 980000]) }),
+  "window-setting-block-past-the-hard-limit": () => ({ hook: "block", project: SET_100K, turns: reach(980000) }),
+  // Held at 90K, 400K, 800K and 960K, let run at 980K, past the hard limit (977K).
+  "window-setting-held-to-the-limit-then-passed": () => ({ hook: "holdFour", project: SET_100K, turns: climb([1000, 90000, 400000, 800000, 960000, 980000]) }),
+  // The same 90K with no window set: under the 1M model's own threshold, no compaction is asked.
+  "no-window-at-90k": () => ({ hook: "block", turns: reach(90000) }),
 };
 
 /**
@@ -185,9 +212,10 @@ export async function reading(c, bin) {
     execFileSync("git", [...quiet, "init", "-q"], { cwd: P, env: git });
     execFileSync("git", [...quiet, "commit", "-qm", "cell", "--allow-empty", "--no-verify"], { cwd: P, env: git });
     // The hook keeps its input and, past the transcript's write interval, the transcript as it was at that moment.
-    const keep = `n=$$; cat > "${OUT}/stdin.$n"; sleep 0.4; t=$(sed -n 's/.*"transcript_path":"\\([^"]*\\)".*/\\1/p' "${OUT}/stdin.$n"); cp "$t" "${OUT}/lines.$n"`;
+    const keep = `o="${OUT}"; n=$$; cat > "${OUT}/stdin.$n"; sleep 0.4; t=$(sed -n 's/.*"transcript_path":"\\([^"]*\\)".*/\\1/p' "${OUT}/stdin.$n"); cp "$t" "${OUT}/lines.$n"`;
     writeFileSync(join(R, "hook.sh"), `#!/bin/sh\n${keep}\n${HOOKS[c.hook]}\n`, { mode: 0o755 });
-    writeFileSync(join(P, ".claude", "settings.json"), JSON.stringify({ hooks: { PreCompact: [{ hooks: [{ type: "command", command: `sh ${join(R, "hook.sh")}`, ...(c.timeout ? { timeout: c.timeout } : {}) }] }] } }));
+    writeFileSync(join(P, ".claude", "settings.json"), JSON.stringify({ ...c.project, hooks: { PreCompact: [{ hooks: [{ type: "command", command: `sh ${join(R, "hook.sh")}`, ...(c.timeout ? { timeout: c.timeout } : {}) }] }] } }));
+    if (c.user) writeFileSync(join(R, "cfg", "settings.json"), JSON.stringify(c.user));
     writeFileSync(join(R, "cfg", ".claude.json"), JSON.stringify({ customApiKeyResponses: { approved: [KEY.slice(-20)], rejected: [] }, hasCompletedOnboarding: true }));
     const server = await standIn(c.turns);
     const env = {

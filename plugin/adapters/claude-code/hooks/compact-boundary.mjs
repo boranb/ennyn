@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
- * Claude Code PreCompact hook: idle compaction waits while a task is mid-way, below a ceiling; every other compaction
- * goes ahead as it would with no hook. ../compact-boundary.mjs has the rule and why it is shaped so.
+ * Claude Code PreCompact hook: idle compaction, and threshold compaction under a configured auto-compact window, wait
+ * while a task is mid-way, below a ceiling; every other compaction goes ahead as it would with no hook.
+ * ../compact-boundary.mjs has the rule and why it is shaped so. The window is read from the settings of the folder the
+ * session started in and of the Claude Code config folder (CLAUDE_CONFIG_DIR, else ~/.claude).
  *
  * Exit 2 holds a compaction; every other path ends 0 and lets it run. No config (../project.mjs), or
  * `compaction.defer: false`: the hook is off, past the one git call that finds the config it asks nothing, and nothing
@@ -16,11 +18,12 @@
  * and the log stay the project's, where the session started.
  */
 
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { appendBounded } from "../../../core/files.mjs";
 import { resolveStateDir, stateRoot } from "../../../core/git.mjs";
 import { shown, t } from "../../../core/i18n.mjs";
-import { SETTLE_MS, gitDirOf, judge, real, subagentBusy, summaryRequest, tailFacts, transcriptTail, treeFacts, within } from "../compact-boundary.mjs";
+import { SETTLE_MS, configuredWindow, gitDirOf, judge, real, subagentBusy, summaryRequest, tailFacts, transcriptTail, treeFacts, within } from "../compact-boundary.mjs";
 import { hookProjectDir, projectConfig } from "../project.mjs";
 
 /** The log's ceiling, in bytes; past it the older half goes. */
@@ -53,6 +56,7 @@ function logLine(v, trigger, session, now) {
     ceiling: v.ceiling,
     changed: v.changed === null ? null : v.changed.length,
     edit: v.edit,
+    configured: v.configured,
   })}\n`;
 }
 
@@ -112,10 +116,11 @@ async function main() {
       return text === null ? null : tailFacts(text, top === null ? [cwd] : [top, cwd]);
     },
     subagents: () => subagentBusy(input.transcript_path, now),
+    window: (model) => configuredWindow(model, { projectDir: started, configDir: process.env.CLAUDE_CONFIG_DIR || join(process.env.HOME || homedir(), ".claude"), env: process.env }),
   });
   if (verdict.reason !== "other-tree") log(started, projectDir, config.paths.stateDir, logLine(verdict, input.trigger, input.session_id, now));
   if (verdict.block) {
-    process.stderr.write(`${t("compact.held", { files: verdict.changed?.length ?? 0, tokens: verdict.tokens ?? 0, ceiling: verdict.ceiling ?? 0 }, "en")}\n`);
+    process.stderr.write(`${t(verdict.configured === null ? "compact.held" : "compact.heldThreshold", { files: verdict.changed?.length ?? 0, tokens: verdict.tokens ?? 0, ceiling: verdict.ceiling ?? 0 }, "en")}\n`);
     process.exitCode = 2;
     return;
   }

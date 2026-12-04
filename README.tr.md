@@ -167,7 +167,7 @@ Tüm ayarlar tek bir dosyada durur: `/ennyn:init`'in sizin için yazdığı `.en
 | `conversation.style` | Agent'ın sizinle nasıl konuştuğu: `focused` ya da `terse` (varsayılan `normal`). Sayılar, path'ler ve uyarılar hiçbir zaman kısaltılmaz. |
 | `commitMsg.language`, `commitMsg.style` | Commit metninin dili; `terse` gövdeyi yapılandırılmış satırlarla sınırlar. |
 | `push.mode` | Kapanıştaki push'a kimin evet dediği: `ask` (siz, varsayılan) ya da `after-closing`. |
-| `compaction.defer` | Boşta compaction'ın, görev yarımken bekleyip beklemeyeceği (varsayılan açık). |
+| `compaction.defer` | Görev yarımken compaction'ın bekleyip beklemeyeceği (varsayılan açık): boşta compaction, `autoCompactWindow` ayarladıysan eşik compaction'ı da, bir sonraki commit'e kadar. |
 | `review.agents` | Döngünün kullandığı reviewer agent'lar; boşsa Ennyn'in üçü. |
 
 Hiçbir ayar bir kapıyı kapatmaz. Anahtarların tam listesi [DESIGN.md](DESIGN.md) dosyasında (İngilizce).

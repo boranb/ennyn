@@ -2,7 +2,8 @@
  * The PreCompact hook (adapters/claude-code/hooks/compact-boundary.mjs), as Claude Code runs it, on temporary projects
  * and synthetic transcripts. The lines have the shape Claude Code 2.1.310 writes: `test/reference/precompact.json` records
  * that shape, and what Claude Code does with an exit 2 and with stdout. The corpus holds what must be held and what
- * must pass: the hold is for idle compaction of a mid-way task alone, and every case of "cannot be measured" passes.
+ * must pass: the hold is for idle compaction of a mid-way task, and threshold compaction of one under a configured
+ * window, and every case of "cannot be measured" passes.
  */
 
 import { test } from "node:test";
@@ -12,7 +13,7 @@ import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, rea
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GIT_CALLS, GIT_MS, HEADROOM, IDLE_GAP_MS, MODEL_WINDOWS, SETTLE_MS, SUBAGENT_ENTRIES, TAIL_BYTES, TREE_PATHS, judge, listed, subagentBusy, summaryRequest, tailFacts, within } from "../plugin/adapters/claude-code/compact-boundary.mjs";
+import { GIT_CALLS, GIT_MS, HEADROOM, IDLE_GAP_MS, MODEL_WINDOWS, PENDING_CHARS, SETTLE_MS, SUBAGENT_ENTRIES, TAIL_BYTES, TREE_PATHS, WINDOW_RANGE, configuredWindow, judge, listed, subagentBusy, summaryRequest, tailFacts, within } from "../plugin/adapters/claude-code/compact-boundary.mjs";
 import { appendBounded, readTail, writeState } from "../plugin/core/files.mjs";
 import { loadConfig } from "../plugin/core/config.mjs";
 
@@ -765,7 +766,7 @@ test("compaction: repeated blocks each measure again and log; the log stays boun
   for (let i = 0; i < 5; i++) held(hook(p, mid), `run ${i}`);
   const lines = readFileSync(logPath(p), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   assert.equal(lines.length, 5);
-  assert.deepEqual(Object.keys(lines[0]), ["at", "session", "verdict", "reason", "mark", "trigger", "quiet", "tokens", "window", "ceiling", "changed", "edit"]);
+  assert.deepEqual(Object.keys(lines[0]), ["at", "session", "verdict", "reason", "mark", "trigger", "quiet", "tokens", "window", "ceiling", "changed", "edit", "configured"]);
   assert.deepEqual([lines[0].session, lines[0].verdict, lines[0].trigger, lines[0].edit, lines[0].changed, lines[0].tokens, lines[0].window], ["s1", "block", "auto", true, 0, 301000, 1_000_000]);
   assert.ok(lines[0].quiet >= IDLE / 1000 && lines[0].quiet < IDLE / 1000 + 600, `${lines[0].quiet}`);
   assert.ok(!readFileSync(logPath(p), "utf8").includes("src/a.js"), "no name in the log");
@@ -1450,4 +1451,189 @@ test("compaction: what a Stop hook leaves after the turn's last reply is bookkee
   assert.equal(hook(p, null).log.mark, "user", "and it does not take the place of the first");
   assert.equal(hook(p, mid).log.mark, null);
   assert.equal(hook(p, [...mid, line("cost-state"), reply(302000)]).log.mark, null, "the next reply clears it");
+});
+
+// ------------------------------------------------------------------- threshold under a configured window --
+
+/** A tool's result as Claude Code 2.1.310 writes it, with the permission decision it carries (not by a test: cycle 86), in bypass mode. @param {number} [ago] @param {object} [decision] */
+const toolResult = (ago = 500, decision = { decision: "accept", source: "config", reasonType: "mode" }) =>
+  JSON.stringify({ parentUuid: "p", isSidechain: false, promptId: "x", type: "user", message: { role: "user", content: [{ tool_use_id: "t", type: "tool_result", content: "ok", is_error: false }] }, uuid: "u", timestamp: stamp(ago), ...(decision === null ? {} : { permissionDecision: decision }), sessionId: "s1" });
+/** A turn at work, as threshold compaction finds it: a reply that called a tool, its result, a reminder. @param {number} [tokens] @param {string} [model] */
+const working = (tokens = 90_000, model = ONE_M) => [reply(tokens, { ago: 1000, model, tools: [call("Bash", "x")], stop: "tool_use" }), toolResult(), line("attachment", 400, { attachment: { type: "total_tokens_reminder" } }), line("last-prompt")];
+/** A file of settings. @param {string} path @param {unknown} value */
+function settings(path, value) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, typeof value === "string" ? value : JSON.stringify(value));
+}
+const per = (/** @type {unknown} */ w, model = ONE_M) => ({ modelSettings: { [model]: { autoCompactWindow: w } } });
+
+/**
+ * A project whose session has a window set in its committed settings (null: none), and a Claude Code config folder of
+ * its own.
+ * @param {unknown} [shared]
+ */
+function windowed(shared = per(100_000)) {
+  const p = project();
+  const cfg = join(p.box, "cfg");
+  mkdirSync(cfg);
+  if (shared !== null) {
+    settings(join(p.dir, ".claude", "settings.json"), shared);
+    run(p.dir, ["add", "."]);
+    run(p.dir, ["commit", "-q", "-m", "settings"]);
+  }
+  return { ...p, cfg, env: { CLAUDE_CONFIG_DIR: cfg } };
+}
+
+test("compaction threshold corpus: under a configured window, held while the tree has a change, let through at the commit and near the limit", () => {
+  const p = windowed();
+  passes(hook(p, working(), { env: p.env }), "boundary", "a clean tree");
+  fileAged(p.dir, "src/a.js", "2\n", 30);
+  const r = hook(p, working(), { env: p.env });
+  held(r, "a changed file, the main thread past a tool result");
+  assert.deepEqual([r.log.configured, r.log.window, r.log.ceiling, r.log.tokens, r.log.changed], [100_000, 1_000_000, 900_000, 90_000, 1]);
+  assert.match(r.stderr, /threshold compaction waits for the next commit/);
+  held(hook(p, [...working(), userLine(100)], { env: p.env }), "a prompt");
+  held(hook(p, working(899_000), { env: p.env }), "just under the ceiling");
+  // A large round of tool results after the last reply: the request about to go out is past the ceiling (cycle 86, T1
+  // round 2: 895K and twelve results of 29K characters ended the turn when held).
+  const big = working(895_000);
+  big.splice(2, 0, ...Array.from({ length: 12 }, () => toolResult().replace('"content":"ok"', `"content":"${"x".repeat(29_000)}"`)));
+  passes(hook(p, big, { env: p.env }), "ceiling", "twelve large results after a reply at 895K");
+  passes(hook(p, working(900_000), { env: p.env }), "ceiling", "at the model's window less the headroom");
+  passes(hook(p, working(150_000, SMALL), { env: p.env }), "recent", "a model with no window set for it");
+  settings(join(p.dir, ".claude", "settings.json"), per(100_000, SMALL));
+  passes(hook(p, working(150_000, SMALL), { env: p.env }), "model-unknown", "a window set for a model the table does not hold");
+  settings(join(p.dir, ".claude", "settings.json"), per(100_000));
+  // What is no threshold compaction of the main thread passes, as with no window.
+  for (const [after, mark, name] of [
+    [line("api-request", 100), "api-request", "a request with no reply yet: a 413"],
+    [reply(95_000, { ago: 100, tools: [call("Agent", "x")], stop: "tool_use" }), "reply", "a reply whose tool has no result yet: a subagent at work"],
+    [toolResult(100, { decision: "deny", source: "classifier", reasonType: "classifier" }), "denied", "a tool result the permission check refused"],
+    [toolResult(100, {}), "denied", "a decision with no verdict"],
+    [line("system", 100, { subtype: "api_error" }), "system/api_error", "a retry"],
+    ["{ not json", "other", "a line that does not parse"],
+  ]) {
+    const got = hook(p, [...working(), after], { env: p.env });
+    passes(got, "in-flight", name);
+    assert.equal(got.log.mark, mark, name);
+  }
+  held(hook(p, [...working().slice(0, 1), toolResult(100, null)], { env: p.env }), "a tool result with no decision on it");
+  held(hook(p, [...working(), line("attachment", 50, { attachment: { type: "queued_command" } }), line("queue-operation", 50)], { env: p.env }), "attachments and bookkeeping after it");
+  held(hook(p, [...working(), PROMPT.replace('"isSidechain":false', '"isSidechain":true')], { env: p.env }), "a sidechain's line after it");
+  // A subagent written within the gap: its compaction runs this hook with the main thread's input.
+  const folder = join(p.sessions, "s1", "subagents");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "agent-a.jsonl"), "{}\n");
+  passes(hook(p, working(), { env: p.env }), "subagent", "a subagent at work");
+  rmSync(folder, { recursive: true });
+  // The commit is the boundary: what it holds is no change.
+  run(p.dir, ["add", "."]);
+  const now = `${Math.floor(Date.now() / 1000)} +0000`;
+  run(p.dir, ["commit", "-q", "-m", "done"], { GIT_COMMITTER_DATE: now, GIT_AUTHOR_DATE: now });
+  passes(hook(p, working(), { env: p.env }), "boundary", "after the commit");
+  // /compact stays a pass.
+  fileAged(p.dir, "src/a.js", "3\n", 0);
+  passes(hook(p, working(), { env: p.env, trigger: "manual" }), "manual");
+});
+
+test("compaction threshold: the window is read as Claude Code 2.1.310 picks it; auto or none is the idle rule alone, what cannot be read passes", () => {
+  const p = windowed(null);
+  fileAged(p.dir, "src/a.js", "2\n", 30);
+  const local = join(p.dir, ".claude", "settings.local.json");
+  const shared = join(p.dir, ".claude", "settings.json");
+  const user = join(p.cfg, "settings.json");
+  const reads = (/** @type {Record<string, string>} */ env = {}) => hook(p, working(), { env: { ...p.env, ...env } });
+  passes(reads(), "recent", "no settings");
+  settings(user, per(100_000));
+  held(reads(), "user settings");
+  settings(shared, per("auto"));
+  passes(reads(), "recent", "project auto over a user window");
+  settings(local, { autoCompactWindow: 200_000 });
+  assert.equal(reads().log.configured, 200_000, "local's top-level over project");
+  settings(local, { autoCompactWindow: 200_000, ...per("auto") });
+  passes(reads(), "recent", "a model's own entry over the same file's top-level");
+  settings(local, { ...per(300_000, "claude-other-1") });
+  passes(reads(), "recent", "another model's entry: the next file decides");
+  settings(local, { modelSettings: { [`${ONE_M}[1m]`]: { autoCompactWindow: 400_000 } } });
+  assert.equal(reads().log.configured, 400_000, "the [1m] spelling");
+  rmSync(shared);
+  settings(local, { permissions: { allow: [] } });
+  held(reads(), "a file that names no window: the next file decides");
+  rmSync(local);
+  // The variable comes first.
+  assert.equal(reads({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "150000" }).log.configured, 150_000);
+  passes(reads({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "auto" }), "recent", "the variable's auto");
+  assert.equal(reads({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "" }).log.configured, 100_000, "an empty variable is none");
+  // A window this hook cannot read passes, and says so.
+  for (const [env, value, name] of [
+    [{ CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200k" }, undefined, "a size with a suffix"],
+    [{}, per(WINDOW_RANGE[0] - 1), "under the range"],
+    [{}, per(WINDOW_RANGE[1] + 1), "over the range"],
+    [{}, per(150_000.5), "not whole"],
+    [{}, per("150000"), "a string"],
+    [{}, "{ not json", "a file that does not parse"],
+  ]) {
+    if (value !== undefined) settings(user, value);
+    const got = reads(env);
+    passes(got, "window", name);
+    assert.match(got.stderr, /could not be measured/, name);
+  }
+  settings(user, per(WINDOW_RANGE[0]));
+  held(reads(), "the range's floor");
+  settings(user, per(WINDOW_RANGE[1]));
+  held(reads(), "the range's top");
+  if (process.getuid?.() !== 0) {
+    chmodSync(user, 0o000);
+    passes(reads(), "window", "a settings file that cannot be read");
+    chmodSync(user, 0o600);
+  }
+  // CLAUDE_CONFIG_DIR unset: the home folder's.
+  const home = join(p.box, "home");
+  settings(join(home, ".claude", "settings.json"), per(120_000));
+  assert.equal(hook(p, working(), { env: { CLAUDE_CONFIG_DIR: "", HOME: home } }).log.configured, 120_000);
+  assert.deepEqual(configuredWindow(ONE_M, { projectDir: join(p.box, "none"), configDir: join(p.box, "none"), env: {} }), null);
+});
+
+test("compaction judge: the threshold path, in its order", () => {
+  const at = 2_000_000_000_000;
+  const facts = { last: at, ended: false, mark: "user", prompt: "y", tokens: 90_000, model: ONE_M, edit: null, next: "tool-result", pending: 0 };
+  const tree = { top: "/p", commit: 1000, changed: ["x"] };
+  const base = { trigger: "auto", prompt: "x", now: at + 1000, tree: () => tree, tail: () => facts, subagents: () => false, window: () => 100_000 };
+  const unused = (/** @type {string} */ name) => () => assert.fail(`${name} was asked`);
+  const v = judge(base);
+  assert.deepEqual([v.block, v.reason, v.configured, v.ceiling], [true, "mid-task", 100_000, 900_000], "the idle rule's own checks are not asked");
+  assert.equal(judge({ ...base, window: () => null, subagents: unused("subagents") }).reason, "recent");
+  assert.equal(judge({ ...base, window: undefined, subagents: unused("subagents") }).reason, "recent", "no window reader: today's rule");
+  assert.equal(judge({ ...base, tail: () => ({ ...facts, model: null }), window: unused("window") }).reason, "recent");
+  const said = judge({ ...base, window: () => { throw new Error("bad"); }, subagents: unused("subagents") });
+  assert.deepEqual([said.reason, said.why], ["window", "bad"]);
+  for (const next of ["reply", "denied", "api-request", null]) {
+    const got = judge({ ...base, tail: () => ({ ...facts, next }), subagents: unused("subagents") });
+    assert.deepEqual([got.reason, got.mark], ["in-flight", next], String(next));
+  }
+  assert.equal(judge({ ...base, tail: () => ({ ...facts, next: "prompt" }) }).block, true);
+  assert.equal(judge({ ...base, subagents: () => true }).reason, "subagent");
+  assert.equal(judge({ ...base, tail: () => ({ ...facts, tokens: null }) }).reason, "no-usage");
+  assert.equal(judge({ ...base, tail: () => ({ ...facts, tokens: 900_000 }) }).reason, "ceiling");
+  // What the next request adds counts on the threshold path: two characters a token.
+  assert.equal(judge({ ...base, tail: () => ({ ...facts, tokens: 895_000, pending: 2 * 4_999 }) }).block, true, "just under with what is pending");
+  assert.equal(judge({ ...base, tail: () => ({ ...facts, tokens: 895_000, pending: 2 * 5_000 }) }).reason, "ceiling", "at it with what is pending");
+  assert.equal(PENDING_CHARS, 2);
+  assert.equal(judge({ ...base, tree: () => ({ ...tree, changed: [] }) }).reason, "boundary");
+  assert.equal(judge({ ...base, tree: () => { throw new Error("git"); } }).reason, "git");
+  // Past the gap the idle rule decides, and the window is not asked.
+  assert.equal(judge({ ...base, now: at + IDLE_GAP_MS, window: unused("window") }).reason, "turn-open");
+});
+
+test("compaction transcript reading: what comes after the main thread's last line", () => {
+  const roots = ["/p"];
+  const next = (/** @type {string[]} */ lines) => tailFacts(`${lines.join("\n")}\n`, roots).next;
+  assert.equal(next(working()), "tool-result");
+  assert.equal(next([...working(), userLine(10)]), "prompt");
+  assert.equal(next([...working(), JSON.stringify({ isSidechain: false, type: "user", message: { role: "user", content: [{ type: "text", text: "go" }] } })]), "prompt");
+  assert.equal(next([...working(), reply(90_000, { ago: 10 })]), "reply");
+  assert.equal(next([...working(), toolResult(10, { decision: "ask" })]), "denied");
+  assert.equal(next([...working(), line("cost-state")]), "cost-state");
+  assert.equal(tailFacts(`${working().join("\n")}\n{"type":"us`, roots).next, "other");
+  assert.equal(next([line("attachment", 1, { attachment: { type: "x" } })]), null);
 });

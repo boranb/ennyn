@@ -1,14 +1,27 @@
 /**
- * Whether automatic compaction may run now, for the PreCompact hook (hooks/compact-boundary.mjs). The hook holds one
- * kind of compaction: idle compaction of a session whose task is mid-way. A summary taken in the middle of a task
- * loses what the task was doing, and a session nobody is using needs no compaction yet. Everything else passes.
+ * Whether automatic compaction may run now, for the PreCompact hook (hooks/compact-boundary.mjs). The hook holds two
+ * kinds of compaction of a session whose task is mid-way: idle compaction, and threshold compaction under a window the
+ * user configured. A summary taken in the middle of a task loses what the task was doing. Everything else passes.
  *
- * Why only that. In Claude Code 2.1.310 a hold of idle compaction removes that compaction and nothing else: the next
+ * Why only those. In Claude Code 2.1.310 a hold of idle compaction removes that compaction and nothing else: the next
  * prompt goes out with the whole conversation, as it would with idle compaction off (`test/reference/precompact.json`,
- * and the lab in DESIGN.md). A hold anywhere else can cost the session: at or past the hard limit it ends the turn, on
- * a 413 it ends the turn, on the auto-mode classifier's request nothing asks again, and a subagent's compaction runs
- * this hook with the main thread's input. So threshold, 413, classifier, subagent and `/compact` compaction run as they
- * do with no hook, and everything here that cannot be measured is a pass.
+ * and the lab in DESIGN.md). A hold elsewhere can cost the session: at or past the hard limit it ends the turn, on a 413
+ * it ends the turn, on the auto-mode classifier's request nothing asks again, and a subagent's compaction runs this hook
+ * with the main thread's input. So 413, classifier, subagent and `/compact` compaction run as they do with no hook,
+ * threshold compaction too unless a window is configured, and everything here that cannot be measured is a pass.
+ *
+ * Threshold compaction under a configured window. `modelSettings.<model>.autoCompactWindow` (user, project or local
+ * settings) or `CLAUDE_CODE_AUTO_COMPACT_WINDOW` moves threshold compaction down to as little as 100K on a 1M model,
+ * where it can fall mid-edit. On Claude Code 2.1.310 (stand-in model, the `window-setting-*` cells of
+ * `test/reference/precompact.json`) a hold there lets the turn go on, the hook is asked again before every later
+ * request (seven holds from 90K to 960K, the turn completed), and a pass after holds compacts and the turn completes,
+ * even at 980K, past the hard limit. The hard limit is the model's whatever the window (1M less 23K): a hold at 980K
+ * ends the turn. So this rule holds threshold compaction while the tree has an uncommitted change, lets it run at the
+ * commit boundary, and always lets it run from the model's window less HEADROOM, as the idle rule does. It holds only
+ * the main thread's compaction after a prompt or a tool result Claude Code let run: a request with no reply yet (a 413),
+ * a tool result the permission check refused (the classifier's path, not measured), a reply with no result after it
+ * (a subagent at work) and any subagent transcript written within the gap pass. Whether a later turn asks again is not
+ * measured; a later request is.
  *
  * How idle compaction is told from the rest. The input does not say which path called the hook. Idle compaction fires
  * from a timer armed at the end of a turn. Every other path runs right after something was written to a transcript: a
@@ -23,7 +36,7 @@
  */
 
 import { isAbsolute, join, relative, resolve, sep, basename, dirname } from "node:path";
-import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { gone, readTail } from "../../core/files.mjs";
 import { HOOK_READ_ENV, gitError, gitRun } from "../../core/git.mjs";
 import { asciiJson, t } from "../../core/i18n.mjs";
@@ -37,8 +50,14 @@ import { asciiJson, t } from "../../core/i18n.mjs";
  */
 export const MODEL_WINDOWS = new Map(["claude-haiku-5-5", "claude-sonnet-5", "claude-sonnet-5-5", "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5", "claude-fable-5", "claude-fable-5-1", "claude-mythos-5", "claude-mythos-5-1"].map((id) => /** @type {[string, number]} */ ([id, 1_000_000])));
 
-/** What a held session keeps between its last reply's context and the end of its window. */
+/** What a held session keeps between its last reply's context and the end of its model's window. */
 export const HEADROOM = 100_000;
+
+/**
+ * Characters a token is taken for when the threshold rule counts what the next request adds. Two over-counts: text
+ * runs near four a token, and the transcript's JSON adds its own fields, so a hold ends sooner, never later.
+ */
+export const PENDING_CHARS = 2;
 
 /**
  * How long the session's transcripts must have been quiet. Idle compaction fires at a fraction of the prompt cache's
@@ -71,6 +90,9 @@ export const TREE_PATHS = 100_000;
 /** The most names given to the summary, and each name's length. */
 const MAX_NAMES = 20;
 const MAX_NAME = 120;
+
+/** A configured window's range in Claude Code 2.1.310's settings schema (not by a test: cycle 86). */
+export const WINDOW_RANGE = /** @type {const} */ ([100_000, 1_000_000]);
 
 /** The tools that change a file. */
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
@@ -122,13 +144,16 @@ const inside = (roots, path) => {
  * still being written, counts as a mark: nothing about it is known.
  * @param {string} text the transcript's end
  * @param {string[]} roots the tree's top, and the session's folder as spelled: a transcript may hold either
- * @returns {{ last: number | null, ended: boolean, mark: string | null, prompt: string | null, tokens: number | null, model: string | null, edit: number | null }}
+ * @returns {{ last: number | null, ended: boolean, mark: string | null, prompt: string | null, tokens: number | null, model: string | null, edit: number | null, next: string | null, pending: number }}
  *   `last`: the time of the newest line that has one, ms; `ended`: the last reply ended its turn; `mark`: the kind of
  *   the first line after it that is not bookkeeping; `prompt`: the prompt id of the last user line; `tokens`, `model`:
- *   the last reply's context and model; `edit`: the time of the last Edit or Write in the tree, ms
+ *   the last reply's context and model; `edit`: the time of the last Edit or Write in the tree, ms; `next`: what the
+ *   main thread's last line that is no attachment and no bookkeeping is: `prompt`, `tool-result` (every permission
+ *   decision on it an accept), `denied` (one that is not), `reply`, or its kind; `pending`: the characters of the main
+ *   thread's lines after its last reply, what the next request adds to that reply's context
  */
 export function tailFacts(text, roots) {
-  const out = { last: /** @type {number | null} */ (null), ended: false, mark: /** @type {string | null} */ (null), prompt: /** @type {string | null} */ (null), tokens: /** @type {number | null} */ (null), model: /** @type {string | null} */ (null), edit: /** @type {number | null} */ (null) };
+  const out = { last: /** @type {number | null} */ (null), ended: false, mark: /** @type {string | null} */ (null), prompt: /** @type {string | null} */ (null), tokens: /** @type {number | null} */ (null), model: /** @type {string | null} */ (null), edit: /** @type {number | null} */ (null), next: /** @type {string | null} */ (null), pending: 0 };
   const lines = text.split("\n");
   const unfinished = lines.pop() !== "";
   for (const line of lines) {
@@ -142,21 +167,85 @@ export function tailFacts(text, roots) {
     const at = typeof o?.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
     if (!Number.isNaN(at)) out.last = Math.max(out.last ?? at, at);
     if (o?.isSidechain === true) continue;
+    out.pending += line.length;
+    if (o?.type !== "attachment" && !BOOKKEEPING.has(kindOf(o))) out.next = nextOf(o);
     if (o?.type === "user" && typeof o.promptId === "string") out.prompt = o.promptId;
     if (o?.type !== "assistant") {
       if (!BOOKKEEPING.has(kindOf(o))) out.mark ??= kindShown(kindOf(o));
       continue;
     }
     const real = o.isApiErrorMessage !== true && typeof o.message?.model === "string" && o.message.model !== "<synthetic>";
-    Object.assign(out, { ended: real && o.message.stop_reason === "end_turn", mark: null, tokens: real ? contextTokens(o.message.usage) : null, model: real ? o.message.model : null });
+    Object.assign(out, { pending: 0, ended: real && o.message.stop_reason === "end_turn", mark: null, tokens: real ? contextTokens(o.message.usage) : null, model: real ? o.message.model : null });
     const blocks = Array.isArray(o.message?.content) ? o.message.content : [];
     for (const b of blocks) {
       if (b?.type !== "tool_use" || !EDIT_TOOLS.has(b.name) || Number.isNaN(at)) continue;
       if (inside(roots, b.input?.file_path ?? b.input?.notebook_path)) out.edit = Math.max(out.edit ?? at, at);
     }
   }
-  if (unfinished) out.mark ??= "other";
+  if (unfinished) {
+    out.mark ??= "other";
+    out.next = "other";
+  }
   return out;
+}
+
+/**
+ * What a main-thread line says comes next, for the threshold rule. A user line whose content holds no tool result is a
+ * prompt. A tool result counts only when every permission decision it carries is an accept: Claude Code writes one on
+ * each (2.1.310, `{decision, source, reasonType}` (not by a test: cycle 86)), and one that is not names the
+ * classifier's or a rule's refusal.
+ * @param {any} o a transcript line
+ */
+function nextOf(o) {
+  if (o?.type === "assistant") return "reply";
+  if (o?.type !== "user") return kindShown(kindOf(o));
+  const content = o.message?.content;
+  if (!Array.isArray(content) || !content.some((b) => b?.type === "tool_result")) return "prompt";
+  return o.permissionDecision === undefined || o.permissionDecision?.decision === "accept" ? "tool-result" : "denied";
+}
+
+/** A window as a setting or the variable gives it: `auto`, a whole number in range, or a throw. @param {unknown} v @param {string} where */
+function windowValue(v, where) {
+  if (v === "auto") return "auto";
+  if (typeof v === "number" && Number.isSafeInteger(v) && v >= WINDOW_RANGE[0] && v <= WINDOW_RANGE[1]) return v;
+  throw new Error(`${where} holds a window this hook does not read`);
+}
+
+/**
+ * The auto-compact window configured for `model`, as Claude Code 2.1.310 picks it (not by a test: cycle 86): `CLAUDE_CODE_AUTO_COMPACT_WINDOW`
+ * first; else the settings files from the highest (local, project, user), the first that names one wins, its
+ * `modelSettings.<model>.autoCompactWindow` before its top-level `autoCompactWindow` (`bPr` in the binary). A key is
+ * the model's id, or the id with `[1m]`; other spellings Claude Code also takes (dated, Bedrock, Vertex) are not read,
+ * and read as nothing set. Managed and `--settings` files are not read either. `auto` and nothing set are `null`:
+ * the idle rule alone. A file that is there and cannot be read or parsed, or a value out of range or of another shape,
+ * throws: what cannot be judged passes.
+ * @param {string} model @param {{ projectDir: string, configDir: string, env: NodeJS.ProcessEnv }} where
+ * @returns {number | null}
+ */
+export function configuredWindow(model, { projectDir, configDir, env }) {
+  const fromEnv = env.CLAUDE_CODE_AUTO_COMPACT_WINDOW;
+  if (fromEnv !== undefined && fromEnv !== "") {
+    const v = windowValue(/^\d+$/.test(fromEnv) ? Number(fromEnv) : fromEnv, "CLAUDE_CODE_AUTO_COMPACT_WINDOW");
+    return v === "auto" ? null : v;
+  }
+  const keys = [model, `${model}[1m]`];
+  for (const file of [join(projectDir, ".claude", "settings.local.json"), join(projectDir, ".claude", "settings.json"), join(configDir, "settings.json")]) {
+    let text;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch (e) {
+      if (gone(e)) continue;
+      throw e;
+    }
+    const settings = JSON.parse(text);
+    const per = settings?.modelSettings;
+    const key = per !== null && typeof per === "object" ? keys.find((k) => Object.hasOwn(per, k) && per[k]?.autoCompactWindow !== undefined) : undefined;
+    const v = key !== undefined ? per[key].autoCompactWindow : settings?.autoCompactWindow;
+    if (v === undefined) continue;
+    const got = windowValue(v, file);
+    return got === "auto" ? null : got;
+  }
+  return null;
 }
 
 /** A moment in ms and a commit's time in seconds: the moment is later only in a later second. @param {number} ms @param {number} seconds */
@@ -328,14 +417,17 @@ const said = (err) => String(/** @type {Error} */ (err)?.message ?? err).split("
  * the one answer that needs them all. `tree` is run first, whatever the verdict: `changed` not null means the tree was
  * read and the summary is given its names, and a tree that is not the session's ends it here. `tail` and `subagents`
  * run only when the answer needs them, and one that throws has measured nothing.
- * @param {{ trigger: unknown, prompt: unknown, now: number, tree: () => ReturnType<typeof treeFacts>, tail: (top: string | null) => ReturnType<typeof tailFacts> | null, subagents: () => boolean }} m
- * @returns {{ block: boolean, reason: string, why?: string, mark: string | null, quiet: number | null, tokens: number | null, window: number | null, ceiling: number | null, edit: boolean | null, changed: string[] | null }}
- *   `why`: what could not be measured, when that is the reason; `mark`: what `since-reply` saw; `quiet`: seconds since
- *   the transcript's newest line
+ * A compaction in a session in use is threshold compaction (or 413, classifier, subagent): with a window configured for
+ * the last reply's model (`window`), it goes on to the same tree rule as idle compaction when the main thread's last line
+ * is a prompt or an accepted tool result; else it passes `recent`, as with no window.
+ * @param {{ trigger: unknown, prompt: unknown, now: number, tree: () => ReturnType<typeof treeFacts>, tail: (top: string | null) => ReturnType<typeof tailFacts> | null, subagents: () => boolean, window?: (model: string) => number | null }} m
+ * @returns {{ block: boolean, reason: string, why?: string, mark: string | null, quiet: number | null, tokens: number | null, window: number | null, ceiling: number | null, edit: boolean | null, changed: string[] | null, configured: number | null }}
+ *   `why`: what could not be measured, when that is the reason; `mark`: what `since-reply` or `in-flight` saw;
+ *   `quiet`: seconds since the transcript's newest line; `configured`: the window the threshold rule read
  */
-export function judge({ trigger, prompt, now, tree, tail, subagents }) {
+export function judge({ trigger, prompt, now, tree, tail, subagents, window: configured = () => null }) {
   /** @type {ReturnType<typeof judge>} */
-  const out = { block: false, reason: "", mark: null, quiet: null, tokens: null, window: null, ceiling: null, edit: null, changed: null };
+  const out = { block: false, reason: "", mark: null, quiet: null, tokens: null, window: null, ceiling: null, edit: null, changed: null, configured: null };
   /** @param {string} reason @param {string} [why] */
   const pass = (reason, why) => Object.assign(out, { reason, ...(why === undefined ? {} : { why }) });
   /** @type {ReturnType<typeof treeFacts> | null} */
@@ -360,10 +452,20 @@ export function judge({ trigger, prompt, now, tree, tail, subagents }) {
   if (facts === null) return pass("transcript", "no transcript");
   if (facts.last === null) return pass("no-time", "no line with a time in the transcript's end");
   out.quiet = Math.floor((now - facts.last) / 1000);
-  if (now - facts.last < IDLE_GAP_MS) return pass("recent");
-  if (!facts.ended) return pass("turn-open");
-  if (facts.mark !== null) return Object.assign(pass("since-reply"), { mark: facts.mark });
-  if (facts.prompt === null || facts.prompt !== prompt) return pass("other-prompt");
+  if (now - facts.last < IDLE_GAP_MS) {
+    if (facts.model === null) return pass("recent");
+    try {
+      out.configured = configured(facts.model);
+    } catch (err) {
+      return pass("window", said(err));
+    }
+    if (out.configured === null) return pass("recent");
+    if (facts.next !== "prompt" && facts.next !== "tool-result") return Object.assign(pass("in-flight"), { mark: facts.next });
+  } else {
+    if (!facts.ended) return pass("turn-open");
+    if (facts.mark !== null) return Object.assign(pass("since-reply"), { mark: facts.mark });
+    if (facts.prompt === null || facts.prompt !== prompt) return pass("other-prompt");
+  }
   try {
     if (subagents()) return pass("subagent");
   } catch (err) {
@@ -376,6 +478,10 @@ export function judge({ trigger, prompt, now, tree, tail, subagents }) {
   out.window = window;
   out.ceiling = window - HEADROOM;
   if (facts.tokens >= out.ceiling) return pass("ceiling");
+  // Threshold compaction is asked with the next request already built: the tool results after the last reply are in
+  // it. Their characters, at PENDING_CHARS a token, count toward the ceiling, so a large round of results never meets
+  // a hold past the hard limit (cycle 86, T1 round 2: 895K and twelve 29K-character results ended the turn held).
+  if (out.configured !== null && facts.tokens + Math.ceil(facts.pending / PENDING_CHARS) >= out.ceiling) return pass("ceiling");
   if (read === null) return pass(unread?.reason ?? "git", said(unread));
   out.edit = facts.edit !== null && later(facts.edit, read.commit);
   if (out.edit || read.changed.length > 0) return Object.assign(out, { block: true, reason: "mid-task" });

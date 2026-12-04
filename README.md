@@ -167,7 +167,7 @@ The work graph is a JSON file (or an ES module; the commands that read it import
 | `conversation.style` | How the agent talks to you: `focused` or `terse` (`normal` is the default). Numbers, paths and warnings are never cut. |
 | `commitMsg.language`, `commitMsg.style` | Language of commit text, and `terse` to keep the body to structured lines. |
 | `push.mode` | Who says yes to the closing's push: `ask` (you, the default) or `after-closing`. |
-| `compaction.defer` | Whether idle compaction waits while a task is half done (default on). |
+| `compaction.defer` | Whether compaction waits while a task is half done (default on): idle compaction, and also threshold compaction when you set an `autoCompactWindow`, until the next commit. |
 | `review.agents` | The reviewer agents a cycle uses; empty means Ennyn's three. |
 
 No setting turns a gate off. The full list of keys is in [DESIGN.md](DESIGN.md).
