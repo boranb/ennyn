@@ -452,7 +452,7 @@ export function taskWork(cwd, task, step) {
 }
 
 /** What a refusal that cannot read the branch's history says when no step reads it again. */
-const STUCK = "no step reads it again: the task stays open, and the closing names it (node journal-stuck-unreadable-task)";
+const STUCK = "no step reads it again: the task ends stopped, with `--unread`";
 /**
  * The next step of a refusal whose branch reflog is not the task's own: the reflog goes with a rename, so the branch
  * renamed away comes back under its name; a deleted branch's reflog is gone.

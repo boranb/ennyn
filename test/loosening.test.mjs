@@ -7,7 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { git, stagedVersions } from "../plugin/core/git.mjs";
 import { ConfigError, DEFAULTS, STRING_LISTS, configFrom, loadConfig } from "../plugin/core/config.mjs";
-import { FOLDED, LOOSENING_LINE, approvedKeys, gateKeyKind, loaded, loosenedKeys, sameValue } from "../plugin/checks/loosening.mjs";
+import { FOLDED, LOOSENING_LINE, approvedKeys, gateKeyKind, inside, loaded, loosenedKeys, sameValue } from "../plugin/checks/loosening.mjs";
 import { addressFold } from "../plugin/checks/commit-identity.mjs";
 import { installHook } from "../plugin/setup/hook.mjs";
 import { TOKENS } from "./secret-shapes.mjs";
@@ -427,6 +427,53 @@ test("loosening hook: a config HEAD holds that does not load is no baseline, sai
   const repaired = l.commit("chore: repair");
   assert.equal(repaired.status, 0, repaired.stderr);
   assert.match(repaired.stderr, /as HEAD holds it could not be read or does not load \(symlink\)/);
+});
+
+test("ENNYN_CONFIG spelled through a linked folder is the repository's config: its loosening is refused, and inside() compares real paths", () => {
+  // Node loosening-inside-real-path: a name through a link (macOS /var for /private/var) read as outside, so the
+  // config named was used as it stands and what the commit loosened in it went unchecked.
+  const r = repo(null);
+  r.stage({ "conf.json": JSON.stringify(BAN) });
+  git([...r.id, "commit", "-q", "--no-verify", "-m", "chore: conf"], { cwd: r.dir });
+  const box = realpathSync(mkdtempSync(join(tmpdir(), "en-ls-link-")));
+  symlinkSync(r.dir, join(box, "ln"));
+  r.stage({ "conf.json": "{}", "src/a.js": "SECRETWORD\n" });
+  const linked = r.commit("feat: x", [], { ENNYN_CONFIG: join(box, "ln", "conf.json") });
+  assert.equal(linked.status, 1, linked.stderr);
+  assert.match(linked.stderr, /This commit loosens review\.forbidden,/);
+  // c85-t2-code-r1-01: a relative spelling loadConfig joins as text, through a link to a folder outside, is still the
+  // repository's conf.json, and its loosening is still refused.
+  mkdirSync(join(box, "away", "in"), { recursive: true });
+  symlinkSync(join(box, "away", "in"), join(r.dir, "lnk"));
+  const dotted = r.commit("feat: x", [], { ENNYN_CONFIG: "lnk/../conf.json" });
+  assert.equal(dotted.status, 1, dotted.stderr);
+  assert.match(dotted.stderr, /This commit loosens review\.forbidden,/);
+  const approved = r.commit(`feat: x\n\n${LINE} review.forbidden\n`, [], { ENNYN_CONFIG: join(box, "ln", "conf.json") });
+  assert.equal(approved.status, 0, approved.stderr);
+  // The reading itself: both sides real, the folders a name passes through resolved as the kernel walks them, a folder
+  // not there by its nearest ancestor, the last part kept as written, any other failure outside.
+  put(box, { "elsewhere.json": "{}" });
+  symlinkSync(join(box, "elsewhere.json"), join(r.dir, "cfg-link.json"));
+  mkdirSync(join(box, "far", "deep"), { recursive: true });
+  symlinkSync(join(box, "far", "deep"), join(r.dir, "out"));
+  for (const [cwd, name, want] of [
+    [r.dir, join(box, "ln", "conf.json"), "conf.json"],
+    [join(box, "ln"), join(r.dir, "conf.json"), "conf.json"],
+    [join(box, "ln"), "sub/conf.json", "sub/conf.json"],
+    [r.dir, join(box, "ln", "gone", "deeper", "c.json"), "gone/deeper/c.json"],
+    [r.dir, join(box, "ln", "..", "ln", "conf.json"), "conf.json"],
+    [r.dir, "cfg-link.json", "cfg-link.json"],
+    [r.dir, join(box, "elsewhere.json"), null],
+    [r.dir, join(box, "ln"), null],
+    [r.dir, "src/..", null],
+    [r.dir, "base.txt/sub/c.json", null],
+    [join(r.dir, "base.txt", "sub"), "conf.json", null],
+    [join(r.dir, "base.txt", "sub"), join(r.dir, "conf.json"), null],
+    // c85-t2-code-r1-01: a relative name is judged as loadConfig opens it, joined as text, never by the kernel's walk.
+    [r.dir, "out/../conf.json", "conf.json"],
+    [r.dir, "base.txt/../conf.json", "conf.json"],
+    [r.dir, "conf.json/.", "conf.json"],
+  ]) assert.equal(inside(/** @type {string} */ (cwd), /** @type {string} */ (name)), want, `${cwd} ${name}`);
 });
 
 test("one reading: ENNYN_CONFIG sets no gate where a config is tracked; where none is, it is used and said; a moved config is read from the index", () => {

@@ -401,6 +401,7 @@
   "status.task": "  {task} · düğüm {node} · worktree {worktree}",
   "status.taskClosed": "    kendi commit'i olmadan kapandı: {reason}",
   "status.taskStopped": "    durduruldu, hiç inmedi: {reason}",
+  "status.taskStoppedUnread": "    durduruldu, işinin HEAD'e girip girmediği okunamadı (günlük dalını okuyamadı): {reason}",
   "status.waits": "Kullanıcıyı bekleyen: {text}",
   "status.release": "{id} sürüm ihtiyaçları: {total} ihtiyaçtan {done} tanesi bitti.",
   "status.releaseUnread": "{id} sürüm ihtiyaçları: ölçülmedi ({error}).",

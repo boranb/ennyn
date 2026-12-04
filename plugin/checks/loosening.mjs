@@ -17,7 +17,8 @@
  * rule's own fold leaves them, so a rewrite the rule reads the same is no move.
  */
 
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CONFIG_PATH, ConfigError, DEFAULTS, configFrom, loadConfig } from "../core/config.mjs";
 import { blobAt, machineFault, newParents, repoPath, stagedNames, stagedVersions, stagedVersionsEach } from "../core/git.mjs";
 import { t } from "../core/i18n.mjs";
@@ -257,10 +258,47 @@ export function configAt(cwd, rev, namedRel) {
   return { rel: null, cfg: configFrom(null, { cwd, configPath: join(cwd, CONFIG_PATH) }) };
 }
 
-/** The path inside the repository a name leads to, as git spells it; null outside. @param {string} cwd @param {string} name */
+/**
+ * The path inside the repository a name leads to, as git spells it; null outside. Both are compared as real paths, so
+ * a name spelled through a linked folder (macOS /var for /private/var) is still inside. The path judged is the one
+ * loadConfig opens: a relative name joined to `cwd` as text (`link/..` and `file/..` drop there), an absolute one as
+ * written, whose folders are resolved as the kernel walks them (`link/..` too), a folder not there yet by its nearest existing
+ * ancestor, and its last part is kept as written (git tracks a link, never what it points at). A path that cannot be
+ * resolved for another reason (no permission, a file in a folder's place, a loop) is outside: the config is then not
+ * taken as the repository's.
+ * @param {string} cwd @param {string} name
+ */
 export function inside(cwd, name) {
-  const rel = relative(cwd, resolve(cwd, name));
+  const top = realOf(cwd);
+  // The path loadConfig opens (core/config.mjs): a relative name joined as text, an absolute one as it is, so this
+  // reading and the read never disagree.
+  const given = isAbsolute(name) ? name : join(cwd, name);
+  const last = basename(given);
+  const whole = last === "" || last === "." || last === "..";
+  const folder = realOf(whole ? given : dirname(given));
+  if (top === null || folder === null) return null;
+  const rel = relative(top, whole ? folder : join(folder, last));
   return rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? null : rel.split(sep).join("/");
+}
+
+/**
+ * The real path of `p`, a part not there by its nearest existing ancestor's with the rest appended; null when a part
+ * cannot be resolved for another reason.
+ * @param {string} p
+ */
+function realOf(p) {
+  /** @type {string[]} */
+  const rest = [];
+  for (let cur = p; ; ) {
+    try {
+      return join(realpathSync.native(cur), ...rest);
+    } catch (e) {
+      const up = dirname(cur);
+      if (/** @type {NodeJS.ErrnoException} */ (e).code !== "ENOENT" || up === cur) return null;
+      rest.unshift(basename(cur));
+      cur = up;
+    }
+  }
 }
 
 /** @typedef {{ key: string, vars: Record<string, string>, fails?: boolean }} Said a line to print; `fails`: what could not be read, which fails a hand run */

@@ -107,12 +107,12 @@ Commands:
                                                     cycle begins, one record per work tree; after it, untracked files that appeared and changes not committed
                                                     (staged, intent to add, changed), each part found, clean or unmeasured; it removes nothing; exit 1 unless both are clean
   journal start --cycle N [--release <node>] [--findings <path>] [--tasks <id>,<id>]
-  journal task <id> [--node <node>] [--worktree <path>] [--step <step>] [--round N] [--reason <text>]
+  journal task <id> [--node <node>] [--worktree <path>] [--step <step>] [--round N] [--reason <text>] [--unread]
   journal wait <text> | journal wait --clear | journal close
                                                     write the cycle's state to this work tree's journal in the state dir, one event a call;
                                                     start needs leftovers --start at this HEAD and no open cycle; steps: ${STEPS.join(", ")};
                                                     closed (a task with no commit of its own) and stopped (one that ends without landing)
-                                                    name their --reason
+                                                    name their --reason; stopped --unread: the journal cannot read the task's branch
   status [--line] [--json]                          the cycle as the journal holds it: tasks landed of planned, each task's step and round, percent in
                                                     steps (never time), time since the start, what waits for the user, the release node's needs done
                                                     of total (this loads the work graph as core does: a .mjs graph runs); ids and the waiting text are
@@ -2033,11 +2033,12 @@ const COMMANDS = {
       const tasks = strOpt(opts.tasks);
       event = { ev: "start", cycle: intOpt(opts.cycle, "cycle"), release: strOpt(opts.release), findings: strOpt(opts.findings), tasks: tasks ? tasks.split(",") : [] };
     } else if (verb === "task") {
-      const { positional, opts } = parseArgs(rest, { positional: 1, options: ["node", "worktree", "step", "round", "reason"] });
+      const { positional, opts } = parseArgs(rest, { positional: 1, options: ["node", "worktree", "step", "round", "reason"], flags: ["unread"] });
       if (!positional[0]) throw new UsageError("journal task needs a task id");
       event = { ev: "task", id: positional[0] };
       for (const k of ["node", "worktree", "step", "reason"]) if (opts[k] !== undefined) event[k] = strOpt(opts[k]) ?? "";
       if (opts.round !== undefined) event.round = intOpt(opts.round, "round");
+      if (opts.unread) event.unread = true;
     } else if (verb === "wait") {
       const { positional, opts } = parseArgs(rest, { positional: 1, flags: ["clear"] });
       if (Boolean(opts.clear) === Boolean(positional[0])) throw new UsageError("journal wait takes the text that waits for the user, or --clear");
@@ -2120,7 +2121,7 @@ const COMMANDS = {
     for (const task of s.tasks) {
       out(tShown("status.task", { task: taskWord(task), node: task.node ?? "—", worktree: task.worktree ?? "—" }, lang));
       if (task.step === "closed" && task.reason) out(tShown("status.taskClosed", { reason: task.reason }, lang));
-      if (task.step === "stopped" && task.reason) out(tShown("status.taskStopped", { reason: task.reason }, lang));
+      if (task.step === "stopped" && task.reason) out(tShown(task.unread ? "status.taskStoppedUnread" : "status.taskStopped", { reason: task.reason }, lang));
     }
     if (s.waits) out(tShown("status.waits", { text: s.waits }, lang));
     if (release) out(t("status.release", { id: /** @type {string} */ (state.release), done: release.done, total: release.total }, lang));

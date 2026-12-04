@@ -1192,7 +1192,7 @@ test("journal: closed and stopped read every value the branch held since its nam
   git(["branch", "-m", "h", "h-old"], { cwd: dir });
   git(["checkout", "-q", "-b", "h", hBase], { cwd: h, env: later() });
   commit(h, "feat: again", later());
-  refused(["H", "--step", "stopped", "--reason", "x"], /task H is not stopped: the reflog of the task's branch h begins at \S+, after its worktree was named \(\S+\): a branch made again under the name, or a reflog cut since, so what the branch held before cannot be read; if the task's branch was renamed away, move what is under h now to another name and rename the task's branch back \(`git branch -m h <other name> && git branch -m <its name now> h`\), and write the step again; a deleted branch's reflog is gone, and then no step reads it again: the task stays open, and the closing names it \(node journal-stuck-unreadable-task\); a task is written stopped only while the journal reads that its work is not in HEAD; nothing/);
+  refused(["H", "--step", "stopped", "--reason", "x"], /task H is not stopped: the reflog of the task's branch h begins at \S+, after its worktree was named \(\S+\): a branch made again under the name, or a reflog cut since, so what the branch held before cannot be read; if the task's branch was renamed away, move what is under h now to another name and rename the task's branch back \(`git branch -m h <other name> && git branch -m <its name now> h`\), and write the step again; a deleted branch's reflog is gone, and then no step reads it again: the task ends stopped, with `--unread`; a task is written stopped only while the journal reads that its work is not in HEAD; `--unread` writes it stopped all the same, saying the journal could not read its branch; nothing/);
   // The step the refusal names is followable: the branch made again goes aside, the task's own comes back, its round
   // trip through other names is its own reflog, and the work it brought reads as landed.
   git(["branch", "-m", "h", "h-again"], { cwd: dir });
@@ -1251,7 +1251,7 @@ test("journal: closed and stopped read every value the branch held since its nam
   refused(["K", "--step", "closed", "--reason", "x"], /task K is not closed: the branch k it was named on before/);
   // A replaced branch that cannot be read refuses too.
   git(["branch", "-m", "k", "k-gone"], { cwd: dir });
-  refused(["K", "--step", "stopped", "--reason", "x"], /task K is not stopped: the branch k it was named on before \(worktree \S+-k\): the task's branch k is gone, so whether its work came into HEAD cannot be read: the branch stays until its task is written landed, closed or stopped; a task is written stopped only while the journal reads that its work is not in HEAD, also on each branch it was named on; nothing/);
+  refused(["K", "--step", "stopped", "--reason", "x"], /task K is not stopped: the branch k it was named on before \(worktree \S+-k\): the task's branch k is gone, so whether its work came into HEAD cannot be read: the branch stays until its task is written landed, closed or stopped; a task is written stopped only while the journal reads that its work is not in HEAD, also on each branch it was named on; `--unread` writes it stopped all the same, saying the journal could not read its branch; nothing/);
   // c79-t3-code-r2-01: a copy never closes a round trip: copied after the naming, the task's work landed on the
   // original line, which went aside, and the copy renamed back under the name is another line.
   const y = named("Y", "y");
@@ -1296,6 +1296,111 @@ test("journal: closed and stopped read every value the branch held since its nam
   assert.equal(task_("MB", "--worktree", theirs).status, 0);
   refused(["MA", "--step", "closed", "--reason", "x"], /task MA is not closed: the branch theirs it was named on before \(worktree \S+-theirs\): the task's branch theirs at [0-9a-f]{10} brought work to HEAD [0-9a-f]{10}; a task whose replaced branch's work is in HEAD ends landed or stays open/);
   refused(["MA", "--step", "stopped", "--reason", "x"], /task MA is not stopped: the branch theirs it was named on before/);
+});
+
+test("journal: stopped --unread ends a task whose branch cannot be read, only then, and status says its work was not read", LIMIT, () => {
+  // Node journal-stuck-unreadable-task: a branch deleted, made again or with its reflog cut refuses every ending as
+  // "cannot be read"; --unread is the way out, never over work the journal reads in HEAD.
+  const dir = project();
+  assert.equal(cli(dir, "leftovers", "--start").status, 0);
+  assert.equal(cli(dir, "journal", "start", "--cycle", "9", "--tasks", "G,H,W,X,N,O,F,Z").status, 0);
+  const add = (/** @type {string} */ name) => (git(["worktree", "add", "-q", "-b", name, `${dir}-${name}`], { cwd: dir }), realpathSync.native(`${dir}-${name}`));
+  let n = 0;
+  const commit = (/** @type {string} */ wt) => {
+    const f = `${basename(wt)}-${n++}`;
+    writeFileSync(join(wt, f), "x\n");
+    git(["add", f], { cwd: wt });
+    git([...ID, "commit", "-q", "-m", "feat: x"], { cwd: wt });
+  };
+  const journal = () => readFileSync(journalOf(dir), "utf8");
+  const task_ = (/** @type {string[]} */ ...args) => cli(dir, "journal", "task", ...args);
+  const refused = (/** @type {string[]} */ args, /** @type {RegExp} */ found) => {
+    const before = journal();
+    const r = task_(...args);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, found);
+    assert.equal(journal(), before, "a refused event writes nothing");
+  };
+  const ok = (/** @type {string[]} */ ...args) => {
+    const r = task_(...args);
+    assert.equal(r.status, 0, r.stderr);
+  };
+  const taskOf = (/** @type {string} */ id) => status(dir).tasks.find((/** @type {any} */ x) => x.id === id);
+  /** A task named on its own worktree, a commit made there, then the worktree and its branch gone. */
+  const gone = (/** @type {string} */ id, /** @type {string} */ name) => {
+    const wt = add(name);
+    ok(id, "--worktree", wt);
+    commit(wt);
+    git(["worktree", "remove", "--force", wt], { cwd: dir });
+    git(["branch", "-q", "-D", name], { cwd: dir });
+  };
+  // A branch deleted: every ending is refused, and the stopped refusal names the way out.
+  gone("G", "g");
+  refused(["G", "--step", "landed"], /task G is not landed: the task's branch g is gone, so whether its work came into HEAD cannot be read/);
+  refused(["G", "--step", "closed", "--reason", "x"], /task G is not closed: the task's branch g is gone/);
+  refused(["G", "--step", "stopped", "--reason", "x"], /task G is not stopped: the task's branch g is gone, so whether its work came into HEAD cannot be read: the branch stays until its task is written landed, closed or stopped; a task is written stopped only while the journal reads that its work is not in HEAD; `--unread` writes it stopped all the same, saying the journal could not read its branch; nothing/);
+  ok("G", "--step", "stopped", "--reason", "branch deleted by hand", "--unread");
+  assert.deepEqual([taskOf("G").step, taskOf("G").unread, taskOf("G").reason], ["stopped", true, "branch deleted by hand"]);
+  const st = status(dir);
+  assert.deepEqual([st.stopped, st.percent], [1, Math.round((100 * 5) / (8 * 5))]);
+  const text = cli(dir, "status").stdout;
+  assert.match(text, /\n  G stopped r0 · node — · worktree \S+-g\n    stopped, whether its work came into HEAD unread \(the journal could not read its branch\): branch deleted by hand\n/);
+  assert.doesNotMatch(text, /never landed: branch deleted/);
+  assert.doesNotMatch(cli(dir, "status", "--line").stdout, /\bG stopped\b/);
+  // Stopped again without the flag reads the branch again, and it is still gone: refused; the flag keeps it written so.
+  refused(["G", "--step", "stopped", "--reason", "y"], /task G is not stopped: the task's branch g is gone/);
+  // A branch made again under its name after the naming (its reflog begins later): taken too.
+  const h = add("h");
+  ok("H", "--worktree", h);
+  commit(h);
+  git(["worktree", "remove", "--force", h], { cwd: dir });
+  git(["branch", "-q", "-D", "h"], { cwd: dir });
+  git(["branch", "h"], { cwd: dir, env: { ...process.env, GIT_COMMITTER_DATE: `@${Math.floor(Date.now() / 1000) + 5} +0000` } });
+  refused(["H", "--step", "stopped", "--reason", "x"], /task H is not stopped: the reflog of the task's branch h begins at \S+, after its worktree was named/);
+  ok("H", "--step", "stopped", "--reason", "made again", "--unread");
+  assert.equal(taskOf("H").unread, true);
+  // Work the journal reads in HEAD refuses still: landed, never stopped.
+  const w = add("w");
+  ok("W", "--worktree", w);
+  commit(w);
+  git(["merge", "-q", "--ff-only", "w"], { cwd: dir });
+  refused(["W", "--step", "stopped", "--reason", "x", "--unread"], /task W is not stopped: the task's branch w at [0-9a-f]{10} brought the task's work to HEAD [0-9a-f]{10}: it is landed/);
+  // So does work a branch it was named on before brought, beside a current branch gone.
+  const x = add("x");
+  ok("X", "--worktree", x);
+  commit(x);
+  git(["merge", "-q", "--ff-only", "x"], { cwd: dir });
+  const x2 = add("x2");
+  ok("X", "--worktree", x2);
+  git(["worktree", "remove", "--force", x2], { cwd: dir });
+  git(["branch", "-q", "-D", "x2"], { cwd: dir });
+  refused(["X", "--step", "stopped", "--reason", "x", "--unread"], /task X is not stopped: the branch x it was named on before \(worktree \S+-x\): the task's branch x at [0-9a-f]{10} brought work to HEAD [0-9a-f]{10}; a task whose replaced branch's work is in HEAD ends landed or stays open/);
+  // A branch it was named on before that cannot be read, beside one read with no work: taken.
+  gone("F", "f");
+  const f2 = add("f2");
+  ok("F", "--worktree", f2);
+  refused(["F", "--step", "stopped", "--reason", "x"], /task F is not stopped: the branch f it was named on before \(worktree \S+-f\): the task's branch f is gone/);
+  ok("F", "--step", "stopped", "--reason", "old branch lost", "--unread");
+  assert.equal(taskOf("F").unread, true);
+  // A branch the journal reads, with no work in HEAD: the flag is refused, the plain step is written.
+  const nw = add("n");
+  ok("N", "--worktree", nw);
+  commit(nw);
+  refused(["N", "--step", "stopped", "--reason", "x", "--unread"], /task N is not stopped --unread: the journal reads its branch \(no value the task's branch n held since its worktree was named brought the task's work to HEAD [0-9a-f]{10}\): write the stopped step without --unread; nothing/);
+  ok("N", "--step", "stopped", "--reason", "sent back");
+  assert.equal(taskOf("N").unread, false);
+  assert.match(cli(dir, "status").stdout, /stopped, never landed: sent back/);
+  // No worktree named: nothing to read. No branch recorded (a line an older writer wrote): naming it again reads it.
+  refused(["Z", "--step", "stopped", "--reason", "x", "--unread"], /task Z is not stopped --unread: the journal names no worktree for the task, so there is no branch to read: write the stopped step without --unread/);
+  const o = add("o");
+  appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id: "O", worktree: o })}\n`);
+  refused(["O", "--step", "stopped", "--reason", "x", "--unread"], /task O is not stopped --unread: the journal names \S+-o with no branch \(a journal written before branches were recorded\), which naming it again reads: `ennyn journal task O --worktree \S+-o`/);
+  // The flag goes with the stopped step alone, and the fold takes no other value.
+  refused(["Z", "--step", "closed", "--reason", "x", "--unread"], /--unread goes with the stopped step alone/);
+  refused(["Z", "--unread"], /--unread goes with the stopped step alone/);
+  const bad = status(dir).bad;
+  appendFileSync(journalOf(dir), `${JSON.stringify({ v: 1, at: new Date().toISOString(), ev: "task", id: "Z", step: "stopped", reason: "x", unread: "yes" })}\n`);
+  assert.deepEqual([taskOf("Z").step, status(dir).bad], ["planned", bad + 1]);
 });
 
 test("journal: an older journal's landing with no HEAD recorded holds back a task whose tip it brought, by main's reflog", LIMIT, () => {
