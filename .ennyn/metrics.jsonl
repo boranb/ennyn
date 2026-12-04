@@ -82,3 +82,4 @@
 {"kind":"budget","date":"2026-12-03","commit":"7c63ffb64d0648e15f10a0bfa918602ad87ac51b","always":3258,"onDemand":0,"repeatedLines":0}
 {"kind":"budget","date":"2026-12-04","commit":"a1553323b43bb1b42f79260fde62144510ae255b","always":3258,"onDemand":0,"repeatedLines":0}
 {"kind":"budget","date":"2026-12-04","commit":"24c33d8cce3323a5fe10961445e7c8c1dfef166a","always":3258,"onDemand":0,"repeatedLines":0,"securityAudit":true,"covers":["5dbf11cf5f131b23","86f9a91d74741c36"]}
+{"kind":"budget","date":"2026-12-04","commit":"c6ec2c17ed911ba3cbc4296b61e3d628455512e0","always":3258,"onDemand":0,"repeatedLines":0}

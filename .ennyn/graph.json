@@ -8380,17 +8380,6 @@
       "since": 79
     },
     {
-      "id": "session-hooks-marker-per-session",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-04 (79) cycle-sessions-run-hooks, author and review",
-      "title": "doctor's hooks line reads on from an ENNYN_PLUGIN_* pair inherited from the launching environment, and still on after disableAllHooks is set mid-session (c79-t1-code-r1-02); tie the marker to the session id and read disableAllHooks from the settings doctor already reads",
-      "status": "planned",
-      "needs": [],
-      "since": 79
-    },
-    {
       "id": "pretooluse-env-pair-cell",
       "value": "low",
       "cost": "S",
@@ -8424,23 +8413,12 @@
       "since": 79
     },
     {
-      "id": "lock-stats-lows-80",
-      "value": "low",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "cycle 2026-12-04 (80) lock-queue-sizing, review",
-      "title": "lock-queue-sizing low findings left (cycle 80): c80-t2-code-r1-01, jobKind classifies the uncut command with a regex whose cost grows with the square of its length while the lock is held (a 210 KB argv held it 7.9 s); classify the cut text. c80-t2-code-r1-02, readLockLog's comment says a rotation between its two reads loses nothing, but the rename drops the old half; retry when lock.log's inode changed",
-      "status": "planned",
-      "needs": [],
-      "since": 80
-    },
-    {
       "id": "security-audit-80-lows",
       "value": "low",
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-12-04 (80) security audit 80",
-      "title": "Security audit of cycle 80: low findings left: r0-01, noteThrew writes to whatever ENNYN_REPLAY_THREW names for any command that throws, following a link (a tracked settings env can set it; covered by claude-config-in-diff); r0-02, a tracked settings env can set both ENNYN_PLUGIN_* beside disableAllHooks so doctor says hooks on while none runs; r0-03, push-check replays a fork's commits under their own config, so registries a commit names are contacted at push-check time, which SECURITY.md does not say",
+      "title": "Security audit of cycle 80: low findings left: r0-01, noteThrew writes to whatever ENNYN_REPLAY_THREW names for any command that throws, following a link (a tracked settings env can set it; covered by claude-config-in-diff); r0-03, push-check replays a fork's commits under their own config, so registries a commit names are contacted at push-check time, which SECURITY.md does not say (r0-02 closed in cycle 81, c6ec2c1)",
       "status": "planned",
       "needs": [],
       "since": 80,
@@ -8458,15 +8436,26 @@
       "since": 80
     },
     {
-      "id": "lock-who-in-briefs",
+      "id": "lock-log-read-two-step",
       "value": "low",
       "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-04 (80) lock-queue-sizing, author and review",
-      "title": "task briefs pass --who <task-role> on every ennyn lock call, and batch scripts (sh batch.sh) carry a --kind, so lock --stats names who held the lock (45% of runs read as other)",
+      "cluster": "gates",
+      "source": "cycle 2026-12-04 (81) lock-stats-lows-80, review",
+      "title": "readLockLog's retry misses the new line when log()'s rename and append fall on either side of it (one move, not two, as the comment says); read again until two reads agree, bounded, or state it (c81-t2-code-r1-01); logId compares a plain-number inode where the other identity checks use bigint",
       "status": "planned",
       "needs": [],
-      "since": 80
+      "since": 81
+    },
+    {
+      "id": "session-hooks-design-decision",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-04 (81) session-hooks-marker-per-session, author and review",
+      "title": "plugin/setup/doctor.mjs is at the fix-loop brake (stand-in-for-the-fact, cycles 79-81): decide in one place, not by patches, what tells doctor a session's Ennyn hooks run, and state the limits. Left open: a nested claude resuming or continuing the same session without the plugin inherits the marker and id and reads on (CLAUDE_PID differs per process; c81-t1-code-r1-01); disableAllHooks is read from the repository doctor runs in, not the session's start folder (c81-t1-code-r1-02); a session forked on resume runs no SessionStart hook and reads off while hooks run (c81-t1-author-r0-01); a project's tracked SessionStart hook can write the pair and marker (c81-t1-author-r0-02)",
+      "status": "planned",
+      "needs": [],
+      "since": 81
     }
   ],
   "done": [
@@ -10235,6 +10224,27 @@
       "status": "done",
       "finished": "2026-12-04",
       "cluster": "cycle"
+    },
+    {
+      "id": "session-hooks-marker-per-session",
+      "title": "Closed in cycle 81 (c6ec2c1): plugin-root names the session id it ran for (ENNYN_PLUGIN_SESSION, from its stdin, checked and quoted); doctor says on only when that id equals CLAUDE_CODE_SESSION_ID and no settings file (user, project, local, managed; the last boolean decides) sets disableAllHooks; another session's marker, a disable, or anything unread is said as such. Measured on Claude Code 2.1.310 for startup, resume, continue and clear.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "method"
+    },
+    {
+      "id": "lock-stats-lows-80",
+      "title": "Closed in cycle 81 (07ff4ba): jobKind reads the 2000 characters the log keeps (a 210 KB argv no longer holds the lock 8 s), ranMs and ended are taken as the command ends, and readLockLog reads both files again once when lock.log's identity changed between its reads.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "gates"
+    },
+    {
+      "id": "lock-who-in-briefs",
+      "title": "Closed in cycle 81 (07ff4ba): task-brief.md asks every lock call for --who <task>-<role>, and ennyn lock takes --kind <word>, checked like --who, for scripts that run several jobs.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "method"
     }
   ],
   "declined": [

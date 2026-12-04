@@ -1296,7 +1296,8 @@
         "new: check then act on a file without a recheck",
         "new: check then act without recheck after move aside",
         "new: release frees a lock it no longer holds",
-        "new: signal sent to a process id no longer known to be ours"
+        "new: signal sent to a process id no longer known to be ours",
+        "new: two-step writer seen half done by a bounded retry"
       ],
       "judged": "Named in cycle 31 by the orchestrator, from rows of the cycle's delete and lock tasks. Three tasks (lock release, hook removal, kept-folder prune) in one cycle."
     },

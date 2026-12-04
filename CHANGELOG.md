@@ -65,6 +65,8 @@
 - Fixed: `ennyn journal task --step stopped|closed` reads every value the task's branch held, and every branch the task was named on, so landed work cannot be written stopped or closed, and a branch brought up to a hand commit on main can be stopped.
 - Tests: git's automatic maintenance is off in the test environment, so a commit no longer leaves a background repack or worktree prune racing a test's temporary repository.
 - `ennyn lock` logs each job's kind, label (`--who` / `ENNYN_LOCK_WHO`), Claude Code session, and when it got the lock and ended; `ennyn lock --stats` sums the waits and holds of the last cycle, names the longest holders and says how many tasks at once kept the lock busy, and the cycle plan takes that number.
+- doctor says Ennyn's hooks are on only when this session's own hook named the plugin and no settings file sets disableAllHooks: a plugin variable passed in from outside or from a settings env, or disableAllHooks set mid-session, no longer reads as on, and a settings file doctor cannot read is said as unmeasured.
+- `ennyn lock`: `--kind <word>` names a script's job in the log; a job's kind is read on the 2000 characters the log keeps (a long argv no longer holds the lock for seconds), its run time is taken as it ends, and `--stats` reads the log again when it moved between its two reads.
 
 ## 0.1.2 (2026-11-28)
 
