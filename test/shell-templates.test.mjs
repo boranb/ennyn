@@ -86,8 +86,10 @@ function hookTexts(seg) {
     ["hookScript by path", hookScript(`${p}/scripts/ennyn.mjs`)],
     ["hookScript by record", hookScript("/opt/en/scripts/ennyn.mjs", `${p}/data`)],
     // One value hostile at a time: two of them can pair their quotes and parse.
-    ["sessionLine, the data directory", sessionLine(`${p}/data`, "/opt/en/cache/m/en/1.0.0")],
-    ["sessionLine, the root", sessionLine("/opt/en/data", `${p}/cache/m/en/1.0.0`)],
+    ["sessionLine, the data directory", sessionLine(`${p}/data`, "/opt/en/cache/m/en/1.0.0", "0d1e")],
+    ["sessionLine, the root", sessionLine("/opt/en/data", `${p}/cache/m/en/1.0.0`, "0d1e")],
+    // The hook keeps only an id of letters, digits, `_` and `-`; the line quotes any all the same.
+    ["sessionLine, the session", sessionLine("/opt/en/data", "/opt/en/cache/m/en/1.0.0", seg)],
     ...IDS.map((id) => /** @type {[string, string]} */ ([`hookBlock ${id}`, hookBlock(`${p}/${id}`)])),
     // The block quotes its id all the same: one install-hook refuses (BLOCK_ID) still parses.
     ["hookBlock, the value as its id", hookBlock(`${p}/${seg}`)],
@@ -423,7 +425,7 @@ test("shell templates: what a person pastes, or mutate runs, hands each value to
         [v.cli, "install-hook", "--plugin-data", v.pluginData],
       ]);
       same(`hookLine, ${what}`, `set -- MSG\n${hookLine(`${p}/scripts/ennyn.mjs`)}`, [[`${p}/scripts/ennyn.mjs`, "commit-check", "--hook", "MSG"]]);
-      same(`sessionLine, ${what}`, `${sessionLine(`${p}/d`, `${p}/r`)}show "$ENNYN_PLUGIN_DATA" "$ENNYN_PLUGIN_ROOT"`, [[`${p}/d`, `${p}/r`]]);
+      same(`sessionLine, ${what}`, `${sessionLine(`${p}/d`, `${p}/r`, seg)}show "$ENNYN_PLUGIN_DATA" "$ENNYN_PLUGIN_ROOT" "$ENNYN_PLUGIN_SESSION"`, [[`${p}/d`, `${p}/r`, seg]]);
       same(`chmod, ${what}`, chmodIn(seg), [["+x", hookPaths.get(seg) ?? ""]]);
       same(`scan's mutation command, ${what}`, scanTexts(seg)[0][1], [["run", seg]]);
     }

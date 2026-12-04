@@ -71,12 +71,21 @@ const shQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
 /** The variables that name, to the commands of a plugin session, the plugin's data directory and the version the session runs. */
 export const SESSION_DATA = "ENNYN_PLUGIN_DATA";
 export const SESSION_ROOT = "ENNYN_PLUGIN_ROOT";
+/**
+ * The session the SessionStart hook named the pair for: its input's `session_id`, which a Bash command of that session
+ * sees as CLAUDE_CODE_SESSION_ID (measured on Claude Code 2.1.310 at startup, resume, continue and clear (not by a
+ * test: cycle 81)). Empty when the input named none.
+ */
+export const SESSION_ID = "ENNYN_PLUGIN_SESSION";
+
+/** A session id as Claude Code gives one (a UUID); anything else is not kept. @param {unknown} id */
+export const sessionId = (id) => (typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id) ? id : "");
 
 /**
  * The line a SessionStart hook adds to `$CLAUDE_ENV_FILE`, which Claude Code runs before the session's Bash commands.
- * @param {string} data @param {string} root
+ * @param {string} data @param {string} root @param {string} session the session's id, or "" (sessionId)
  */
-export const sessionLine = (data, root) => `export ${SESSION_DATA}=${shQuote(data)} ${SESSION_ROOT}=${shQuote(root)}\n`;
+export const sessionLine = (data, root, session) => `export ${SESSION_DATA}=${shQuote(data)} ${SESSION_ROOT}=${shQuote(root)} ${SESSION_ID}=${shQuote(session)}\n`;
 
 /**
  * The plugin session a command runs in, as its SessionStart hook named it; null outside one (or with a value

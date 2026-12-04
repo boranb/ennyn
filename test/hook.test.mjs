@@ -705,7 +705,7 @@ const doctorRepo = () => {
 const sessionEnv = (data, root) => ({ ENNYN_PLUGIN_DATA: data, ENNYN_PLUGIN_ROOT: root });
 
 /** The SessionStart hook as Claude Code runs a plugin hook: its paths in the environment, the input on stdin. @param {Record<string, string>} env */
-const sessionStart = (env) => spawnSync(process.execPath, [PLUGIN_ROOT_HOOK], { input: '{"source":"startup"}', env: { ...process.env, ...env }, encoding: "utf8" });
+const sessionStart = (env, input = '{"source":"startup"}') => spawnSync(process.execPath, [PLUGIN_ROOT_HOOK], { input, env: { ...process.env, ...env }, encoding: "utf8" });
 
 /** install-hook as a command, in a plugin session when `env` names one. @param {string} dir @param {Record<string, string>} env @param {string[]} args */
 const installCli = (dir, env, ...args) => spawnSync(process.execPath, [CLI, "install-hook", ...args], { cwd: dir, env: { ...process.env, ...env }, encoding: "utf8" });
@@ -1053,6 +1053,28 @@ test("hook follows the plugin: the SessionStart hook records through the writer,
   const named = spawnSync("sh", ["-c", '. "$1"; printf "%s|%s" "$ENNYN_PLUGIN_DATA" "$ENNYN_PLUGIN_ROOT"', "sh", envFile], { encoding: "utf8" });
   assert.equal(named.stdout, `${data}|${v1}`);
   assert.equal(readFileSync(envFile, "utf8").split("\n").filter(Boolean).length, 1);
+  // With the session's id from its input (the shape Claude Code 2.1.310 gives (not by a test: cycle 81)), the line names it too,
+  // for doctor to compare with CLAUDE_CODE_SESSION_ID; an id of another shape, or input that is no JSON, names none.
+  let files = 0;
+  const sessionOf = (/** @type {string} */ input) => {
+    const file = join(base, `env-${files++}`);
+    assert.deepEqual(quiet(sessionStart({ ...env, CLAUDE_ENV_FILE: file }, input)), [0, ""]);
+    const read = spawnSync("sh", ["-c", '. "$1"; printf "%s|%s|%s" "$ENNYN_PLUGIN_DATA" "$ENNYN_PLUGIN_ROOT" "${ENNYN_PLUGIN_SESSION-unset}"', "sh", file], { encoding: "utf8", env: { ...process.env, ENNYN_PLUGIN_SESSION: "inherited" } });
+    return read.stdout;
+  };
+  const id = "5066f0ae-c58e-49e8-b59b-6749da71f14c";
+  assert.equal(sessionOf(JSON.stringify({ session_id: id, source: "clear" })), `${data}|${v1}|${id}`);
+  assert.equal(sessionOf(JSON.stringify({ session_id: "a".repeat(128) })), `${data}|${v1}|${"a".repeat(128)}`);
+  assert.equal(sessionOf('{"source":"startup"}'), `${data}|${v1}|`, "no id: named empty, never left to what the shell had");
+  for (const odd of ["x' y '", "a\nb", "a b", "", "a".repeat(129), 7, null, ["a"]]) {
+    assert.equal(sessionOf(JSON.stringify({ session_id: odd })), `${data}|${v1}|`, `kept no id from ${JSON.stringify(odd)}`);
+  }
+  assert.equal(sessionOf("not json"), `${data}|${v1}|`);
+  // The line quotes the id as it quotes the paths, whatever a caller gives it.
+  const odd = join(base, "env-odd");
+  writeFileSync(odd, hookModule.sessionLine(data, v1, "a b'$HOME"));
+  assert.equal(spawnSync("sh", ["-c", '. "$1"; printf "%s" "$ENNYN_PLUGIN_SESSION"', "sh", odd], { encoding: "utf8" }).stdout, "a b'$HOME");
+  assert.equal(sessionOf("null"), `${data}|${v1}|`);
   // A session on a replaced version: no record, nothing said, its variables still given (install-hook there refuses).
   writeFileSync(join(v1, ".orphaned_at"), "1\n");
   const v2 = pluginVersion(base, "2.0.0");

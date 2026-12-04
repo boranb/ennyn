@@ -4,7 +4,8 @@
  * none of the old one's variables, so it names them again): records the plugin version this session runs
  * (`${CLAUDE_PLUGIN_ROOT}`) in the plugin's data directory (`${CLAUDE_PLUGIN_DATA}/root`), and names that
  * directory and that version to the session's Bash commands (`ENNYN_PLUGIN_DATA`, `ENNYN_PLUGIN_ROOT`, a line in
- * `$CLAUDE_ENV_FILE`, added once). A commit-msg
+ * `$CLAUDE_ENV_FILE`, added once), with the id of the session it ran for (`ENNYN_PLUGIN_SESSION`, its input's
+ * `session_id`), which doctor compares with the command's CLAUDE_CODE_SESSION_ID. A commit-msg
  * hook installed from the plugin reads the record, so it follows plugin updates: `${CLAUDE_PLUGIN_ROOT}` is
  * one directory per version, and Claude Code deletes a replaced one 14 days after an update
  * (code.claude.com/docs/en/plugins/loading). install-hook and doctor, run from the plugin as any advice says,
@@ -19,7 +20,7 @@ import { appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { readIfThere } from "../../../core/files.mjs";
 import { shown, t } from "../../../core/i18n.mjs";
-import { RecordError, recordPluginRoot, sessionLine } from "../../../setup/hook.mjs";
+import { RecordError, recordPluginRoot, sessionId, sessionLine } from "../../../setup/hook.mjs";
 
 /** @returns {Promise<string>} */
 async function readStdin() {
@@ -33,8 +34,14 @@ async function readStdin() {
 const said = (err) => shown(String(/** @type {Error} */ (err)?.message ?? err).trim().replace(/\s*\n\s*/g, "; ")).text;
 
 async function main() {
-  // The input says nothing this hook needs; read to its end, as Claude Code writes it whole.
-  await readStdin();
+  // Read to its end, as Claude Code writes it whole; the one value kept is the session's id.
+  const input = await readStdin();
+  /** @type {unknown} */
+  let parsed = null;
+  try {
+    parsed = JSON.parse(input);
+  } catch {}
+  const session = sessionId(/** @type {any} */ (parsed)?.session_id);
   const root = process.env.CLAUDE_PLUGIN_ROOT;
   const data = process.env.CLAUDE_PLUGIN_DATA;
   // Not run by Claude Code as a plugin hook, or a version that gives no data directory: nothing to record.
@@ -48,10 +55,11 @@ async function main() {
   }
   const envFile = process.env.CLAUDE_ENV_FILE;
   // Only a shell Claude Code runs gets the file (not a PowerShell hook): without it, install-hook needs --plugin-data.
-  // The variables name the version this session runs, as given: install-hook compares it with its own copy.
+  // The variables name the version this session runs, as given: install-hook compares it with its own copy. A resume
+  // gives the same id and the same line; a /clear a new id, in the new session's own file.
   if (envFile) {
     try {
-      const line = sessionLine(data, resolve(root));
+      const line = sessionLine(data, resolve(root), session);
       if (!(readIfThere(envFile) ?? "").split("\n").includes(line.trimEnd())) appendFileSync(envFile, line);
     } catch (err) {
       errors.push(said(err));
