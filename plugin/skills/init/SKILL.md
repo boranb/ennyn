@@ -42,6 +42,7 @@ Write only the keys that differ from the defaults (`DEFAULTS` in `${CLAUDE_PLUGI
 - `metrics.testRe`: `tests.proposal`, when the user confirmed it.
 - `commands.fastTest`: question 3's fast test, or `{ "none": "<why>" }`.
 - `review.impactRequiredGlobs`: the agreed globs. `review.agents`: the reviewers chosen in question 6.
+- `planner.goal`: the id of the first milestone's node ([graph.md](graph.md), Goal); the core picks then come from its needs.
 - `sideCopy.roots`: only when `pathScopedRules > 0` and the user keeps plain copies outside git worktrees. Ask where.
 
 ## 4. Build the starting graph

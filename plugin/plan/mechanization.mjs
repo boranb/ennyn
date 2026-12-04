@@ -556,3 +556,73 @@ export function pickOldest(graph, config) {
   }
   return null;
 }
+
+/**
+ * The goal (planner.goal) in a graph: the node it names (by its id as a string, so a module's number id is found),
+ * its open needs (needsOf, those no done node has, in their listed order) and which of them carry a closed gate. A goal
+ * the picks cannot serve is a `problem`: no node has the id (`missing`), it is done (`done`) or declined (`declined`),
+ * or none of its needs is open (`noNeeds`). `allGated`: every open need carries a gate, so no pick reaches one.
+ * `served`: the open nodes it needs at any depth (goalScope of its open needs), what the core picks serve under it and
+ * what convergence and the budget record count; 0 for a goal done or with no open need.
+ * @param {Graph} graph
+ * @param {any} config
+ * @param {string} id
+ * @returns {{ problem: "missing" | "done" | "declined" | "noNeeds" | null, node: GraphNode | null, open: unknown[], gated: unknown[], allGated: boolean, served: number }}
+ */
+export function goalOf(graph, config, id) {
+  const f = config.graph.fields;
+  const { openGateValue } = config.graph;
+  const done = doneIds(graph, config);
+  const named = (/** @type {GraphNode} */ n) => String(n[f.id]) === id;
+  const none = { node: null, open: [], gated: [], allGated: false, served: 0 };
+  if ((graph.declined ?? []).some(named)) return { problem: "declined", ...none };
+  if (graph.done.some(named) || graph.open.some((n) => named(n) && done.has(n[f.id]))) return { problem: "done", ...none };
+  const node = graph.open.find(named) ?? null;
+  if (node === null) return { problem: "missing", ...none };
+  const open = needsOf(node, config).filter((need) => !done.has(need));
+  if (!open.length) return { problem: "noNeeds", ...none, node };
+  const byId = new Map(graph.open.map((n) => [n[f.id], n]));
+  const gated = open.filter((need) => {
+    const gate = byId.get(need)?.[f.gate];
+    return gate !== undefined && gate !== openGateValue;
+  });
+  return { problem: null, node, open, gated, allGated: gated.length === open.length, served: goalScope(graph, config, open).size };
+}
+
+/**
+ * The open nodes the roots are and need, at any depth (a goal's need that waits on another node still serves the
+ * goal), walked with a queue of its own; done and declined ones are no part of it.
+ * @param {Graph} graph
+ * @param {any} config
+ * @param {unknown[]} roots node ids
+ * @returns {Set<GraphNode>}
+ */
+export function goalScope(graph, config, roots) {
+  const f = config.graph.fields;
+  const done = doneIds(graph, config);
+  const declined = declinedIds(graph, config);
+  const byId = new Map(graph.open.filter((n) => !done.has(n[f.id]) && !declined.has(n[f.id])).map((n) => [n[f.id], n]));
+  /** @type {Set<GraphNode>} */
+  const scope = new Set();
+  const queue = [...roots];
+  for (let i = 0; i < queue.length; i++) {
+    const node = byId.get(queue[i]);
+    if (node === undefined || scope.has(node)) continue;
+    scope.add(node);
+    queue.push(...needsOf(node, config));
+  }
+  return scope;
+}
+
+/**
+ * The graph as the core slots see it under a goal: the open list cut to the scope (goalScope) and the nodes that carry
+ * the done status (so a need they meet stays met); done and declined lists as they are.
+ * @param {Graph} graph
+ * @param {any} config
+ * @param {Set<GraphNode>} scope
+ * @returns {Graph}
+ */
+export function goalView(graph, config, scope) {
+  const f = config.graph.fields;
+  return { ...graph, open: graph.open.filter((n) => scope.has(n) || n[f.status] === config.graph.doneStatus) };
+}

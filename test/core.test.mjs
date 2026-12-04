@@ -85,7 +85,7 @@ test("config: a key lean-audit removed is an unknown key, said by name, with the
   ];
   for (const [override, key] of gone) assert.throws(() => load(override), (e) => e instanceof ConfigError && e.problems.length === 1 && e.problems[0] === `unknown key "${key}"`, key);
   assert.throws(() => load({ language: "xx", planner: { mechanizationSlots: 1 } }), (e) => e instanceof ConfigError && e.problems.length === 2, "said beside the rest");
-  assert.deepEqual(Object.keys(DEFAULTS.planner), ["splitAbove"]);
+  assert.deepEqual(Object.keys(DEFAULTS.planner), ["splitAbove", "goal"]);
 });
 
 test("config audit: a byte order mark before the JSON is no parse error", () => {

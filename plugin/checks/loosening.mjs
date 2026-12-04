@@ -130,6 +130,7 @@ const NO_GATE = new Set([
   "graph.openGateValue",
   "graph.doneStatus",
   "planner.splitAbove",
+  "planner.goal",
   "commitMsg.language",
   "commitMsg.fixType",
   "review.agents",

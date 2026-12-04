@@ -150,7 +150,7 @@ export function instructionBudget(cwd, files) {
 /**
  * One a cycle: `securityAudit` marks a cycle whose audit slot was the security audit, and `covers` lists the keys of
  * the records it covers (plan/audit.mjs counts the cycles no mark covers).
- * @typedef {{ kind: "budget", date: string, commit: string, always: number, onDemand: number, repeatedLines: number, replaces?: string, securityAudit?: true, covers?: string[] }} BudgetRecord
+ * @typedef {{ kind: "budget", date: string, commit: string, always: number, onDemand: number, repeatedLines: number, replaces?: string, securityAudit?: true, covers?: string[], goal?: { id: string, open: number } }} BudgetRecord
  */
 
 /** A key as a mark lists it, and as a record names the one it replaces: the first 16 hex digits of the line's SHA-256. */
@@ -271,7 +271,8 @@ export function replacedAt(current, commit) {
  * @param {string} cwd project directory
  * @param {string} metricsLog `paths.metricsLog`
  * @param {{ always: number, onDemand: number, repeatedLines: number }} budget
- * @param {{ date: string, commit: string, covers?: string[] }} at `covers`: given for a mark, the keys it covers
+ * @param {{ date: string, commit: string, covers?: string[], goal?: { id: string, open: number } }} at `covers`: given for a mark, the keys it
+ *   covers; `goal`: planner.goal and its open needs at this closing, which convergence reads at the next ones
  * @returns {{ path: string, entry: BudgetRecord, replaced: boolean, replacedDate?: string, replacedEntry?: any }}
  *   `replacedDate` and `replacedEntry`: the record replaced
  */
@@ -290,6 +291,7 @@ export function recordBudget(cwd, metricsLog, budget, at) {
   const entry = { kind: "budget", date: at.date, commit: at.commit, always: budget.always, onDemand: budget.onDemand, repeatedLines: budget.repeatedLines };
   if (was) entry.replaces = was.key;
   if (at.covers) Object.assign(entry, { securityAudit: true, covers: at.covers });
+  if (at.goal) entry.goal = at.goal;
   // Read and appended to only as a regular file: a link inside the repository, a FIFO or a device is refused. A last
   // line cut short (a write that was killed) stays a line of its own: glued onto it, the record would never be read;
   // an append that fails is cut off again, as this process alone writes the log (writeState's `sole`).

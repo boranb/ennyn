@@ -33,13 +33,13 @@ import { bypassUses, rangeLoosened, rangeMarkerUses } from "../metrics/bypass.mj
 import { leftovers, readStart, recordStart, startPath } from "../metrics/leftovers.mjs";
 import { STEPS, journalAt, statusOf, tasksFit, taskWord, writeEvent } from "../plan/cycle-journal.mjs";
 import { gateLogPath, readAttempts, recordAttempt, summarizeAttempts, KINDS } from "../metrics/gate-log.mjs";
-import { byAge, costWeight, doneIds, graphProblems, heldNodes, loadGraph, needsOf, pickMechanization, pickOldest, readyMechanization, readyNodes, scoreNode, splitAt, splitFirst, GraphError } from "../plan/mechanization.mjs";
+import { byAge, costWeight, doneIds, goalOf, goalScope, goalView, graphProblems, heldNodes, loadGraph, needsOf, pickMechanization, pickOldest, readyMechanization, readyNodes, scoreNode, splitAt, splitFirst, GraphError } from "../plan/mechanization.mjs";
 import { LINK_RULE, SUBMODULE_RULE, auditAnswer, cycleRecords, markCovers, readLog, securityDue, sensitivePaths } from "../plan/audit.mjs";
 import { scanProject, MIN_HISTORY } from "../setup/scan.mjs";
 import { cannotFail, checkSetup, pipes, processSession } from "../setup/doctor.mjs";
 import { capped, ghApplies } from "../setup/permissions.mjs";
 import { PROBLEMS_SHOWN, checkProofs, loadClasses, registryLine, stateCounts } from "../metrics/classes.mjs";
-import { CYCLE_MAX, appendClose, brakePatches, closeRows, complete, cycleReport, ledgerLine, loadLedger, recentRecurrence, reportLines } from "../metrics/findings.mjs";
+import { CYCLE_MAX, GOAL_CLOSINGS, appendClose, brakePatches, closeRows, complete, cycleReport, goalTrend, ledgerLine, loadLedger, recentRecurrence, reportLines } from "../metrics/findings.mjs";
 import { checkQuotes, commitOf, readReport, reportOf } from "../metrics/quotes.mjs";
 import { RecordError, installHook, sessionOf } from "../setup/hook.mjs";
 import { recordWrite, uninstall, writtenPath } from "../setup/uninstall.mjs";
@@ -60,6 +60,7 @@ Commands:
   uninstall-hook [--plugin-data <dir>]              remove the commit-msg hook install-hook wrote, if unchanged since, and the state dir; say what to take
                                                     out of a hook Ennyn did not write, and list what stays (config, graph, handoff, logs, ask rules)
   budget [--json] [--record [--security-audit]]     instruction text loaded every session / by path, rule lines repeated across files; --record appends to paths.metricsLog, --security-audit marks the cycle's security audit
+                                                    --record with planner.goal set: the open nodes the goal needs, at any depth, go into the record
   commit-check [--hook] <message-file>              check commit message shape (commit-msg hook; --hook: a config that does not load warns instead of failing)
   commit-check --range <base>..<head>               each commit head holds and base does not, oldest first, run through commit-check again as the hook
                                                     would have (commits made elsewhere: a pull request), each commit that loosens a gate listed with
@@ -79,6 +80,8 @@ Commands:
                                                     within --days N (the window after each commit, not the range; default ${REWORK_DAYS})
   core [--json]                                     the core slots' picks: the oldest node of the highest value (or the ready need it waits on), and the best ready by value/cost;
                                                     each node a clarification marker holds is named on stderr, and --json carries them as held: [{ id, question }]
+                                                    planner.goal set: only the goal's open needs, what they need, and nodes a 🔴/🟠 finding made; it prints
+                                                    "off goal: N", says when every open need carries a gate, and refuses (exit 1) a goal it cannot serve
   core --value <v> [--json]                         every open node of that value (graph.fields.value), ready or not, flagged or not, oldest first: what a closing reads to decline
   mechanization [--json]                            best ready mechanization node; held ones as core says; --json: { node, score, count, cycles, held }, node null when none
   classes [--json]                                  the defect class registry: each class's id, state and sentence, its problems, whether each gate's commit is there and each entry that claims a gate has one standing; exit 1 unless all hold
@@ -87,6 +90,8 @@ Commands:
                                                     says, then what it could not place and why; --cycle: the cycle's number in the handoff, required; --from: the HEAD noted
                                                     when the cycle began; under it the recurrence ladder over cycle N and the two before; exit 1
                                                     when it could not read or place something, or a file at the fix-loop brake got a new patch node
+                                                    planner.goal set: the open nodes it needs at any depth at the start, now and at the last closings (budget --record writes
+                                                    them); exit 1 when two closings in a row show no drop (a goal reached never), or when they cannot be counted now
   findings close --cycle N [--commit <task>=<hash>[,...]] [--dry-run] <rows file>...
                                                     the closing's append: each kept rows file of cycle N, checked whole with the ledger's own
                                                     validator before anything is written, then appended to paths.findings as LF lines;
@@ -471,6 +476,62 @@ async function pickable(cwd, cfg) {
   for (const p of problems) err(`${p.level === "fail" ? "✗" : "!"} ${tShown(p.key, p.vars, cfg.language)}`);
   if (problems.some((p) => p.level === "fail")) return (err(t("mechanization.refused", {}, cfg.language)), null);
   return graph;
+}
+
+/**
+ * The core slots' graph under planner.goal (plan/mechanization.mjs goalOf): the goal's open needs and what they need,
+ * and the open nodes a 🔴/🟠 finding (a ledger row of critical or high severity whose outcome is `node:<id>`) made,
+ * exempt from the goal. `json`: the goal's id, its open needs, the gated ones, whether all are, the exempt open nodes
+ * and how many open core nodes (not done, declined or flagged; the goal itself aside) the goal leaves out. A goal the
+ * picks cannot serve, or a ledger that cannot say which nodes are exempt, is said on stderr: false, nothing picked.
+ * @param {import("../plan/mechanization.mjs").Graph} graph @param {any} cfg @param {string} cwd
+ */
+function goalPicks(graph, cfg, cwd) {
+  const f = cfg.graph.fields;
+  const lang = cfg.language;
+  const id = /** @type {string} */ (cfg.planner.goal);
+  const goal = goalOf(graph, cfg, id);
+  if (goal.problem !== null) return (err(`✗ ${tShown(`goal.${goal.problem}`, { id }, lang)}`), err(t("goal.refused", {}, lang)), false);
+  /** @type {unknown[]} */
+  let marked = [];
+  /** @type {ReturnType<typeof loadLedger>} */
+  let led;
+  try {
+    led = loadLedger({ cwd, config: cfg });
+  } catch (e) {
+    return (err(`✗ ${tShown("findings.unread", { error: String(/** @type {Error} */ (e).message).trim().split("\n")[0] }, lang)}`), err(t("goal.exemptUnmeasured", {}, lang)), false);
+  }
+  if (!led.there) err(`! ${tShown("goal.noLedger", { path: [led.path] }, lang)}`);
+  else if (led.refusedCount) {
+    const line = ledgerLine(led);
+    return (err(`✗ ${tShown(line.key, line.vars, lang)}`), err(t("goal.exemptUnmeasured", {}, lang)), false);
+  } else marked = led.rows.filter((r) => (r.severity === "critical" || r.severity === "high") && typeof r.outcome === "string" && r.outcome.startsWith("node:")).map((r) => String(r.outcome).slice("node:".length));
+  const exempt = goalScope(graph, cfg, marked);
+  const scope = goalScope(graph, cfg, [...goal.open, ...marked]);
+  const declined = new Set((graph.declined ?? []).map((n) => n[f.id]));
+  const offGoal = graph.open.filter((n) => n[f.status] !== cfg.graph.doneStatus && !declined.has(n[f.id]) && n[f.mechanization] !== true && n !== goal.node && !scope.has(n)).length;
+  const exemptIds = graph.open.filter((n) => marked.includes(n[f.id]) && exempt.has(n)).map((n) => n[f.id]);
+  return { view: goalView(graph, cfg, scope), json: { id, open: goal.open, gated: goal.gated, allGated: goal.allGated, exempt: exemptIds, offGoal } };
+}
+
+/**
+ * Convergence's lines on planner.goal (metrics/findings.mjs goalTrend): the open nodes it needs at any depth at the
+ * cycle's start and now,
+ * a count that could not be made with why, the past closings' counts and the verdict on them. None when no goal is set.
+ * @param {import("../metrics/findings.mjs").GoalTrend | null} goal @param {string} lang
+ * @returns {string[]}
+ */
+function goalLines(goal, lang) {
+  if (goal === null) return [];
+  const { id } = goal;
+  const value = (/** @type {number | null} */ n, /** @type {import("../metrics/findings.mjs").Reason | null} */ why) =>
+    n !== null ? String(n) : t("goal.unmeasured", { why: why ? t(`goal.why.${why.key}`, why.vars ?? {}, lang) : "?" }, lang);
+  const lines = [tShown("goal.trend", { id, start: value(goal.start, goal.startWhy), now: value(goal.now, goal.nowWhy) }, lang)];
+  if (goal.done) lines.push(tShown("goal.doneNow", { id }, lang));
+  if (goal.closings.length) lines.push(tShown("goal.closings", { id, list: goal.closings.join(", ") }, lang));
+  if (goal.stalled) lines.push(tShown("goal.stalled", { id }, lang));
+  else if (goal.stalled === null && goal.now !== null) lines.push(tShown("goal.tooFew", { id, n: goal.closings.length, of: GOAL_CLOSINGS }, lang));
+  return lines;
 }
 
 /**
@@ -1166,7 +1227,7 @@ const COMMANDS = {
     return left ? 1 : 0;
   },
 
-  budget(args) {
+  async budget(args) {
     const { opts, help } = parseArgs(args, { flags: ["json", "record", "security-audit"] });
     if (help) return (out(USAGE), 0);
     if (opts["security-audit"] && !opts.record) throw new UsageError("--security-audit marks a record: give it with --record");
@@ -1195,7 +1256,21 @@ const COMMANDS = {
     const previous = previousBudget(log.records, head);
     const d = new Date();
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    const recorded = opts.record ? recordBudget(cwd, cfg.paths.metricsLog, b, { date: today, commit: head, covers }) : null;
+    // The open nodes planner.goal needs at any depth (what core serves), recorded with the closing for convergence's next runs; a count that cannot be made is said.
+    /** @type {{ id: string, open: number } | undefined} */
+    let goal;
+    let goalWhy = "";
+    if (opts.record && cfg.planner.goal !== null) {
+      try {
+        const found = goalOf(await loadGraph({ cwd, config: cfg }), cfg, cfg.planner.goal);
+        if (found.problem === "missing" || found.problem === "declined") goalWhy = t(`goal.${found.problem}`, { id: cfg.planner.goal }, cfg.language);
+        else goal = { id: cfg.planner.goal, open: found.served };
+      } catch (e) {
+        goalWhy = oneLineOf(e);
+      }
+    }
+    const recorded = opts.record ? recordBudget(cwd, cfg.paths.metricsLog, b, { date: today, commit: head, covers, goal }) : null;
+    if (goalWhy) err(tShown("budget.goalUnread", { id: String(cfg.planner.goal), error: goalWhy }, cfg.language));
     const why = before?.reason === "off" ? t("budget.markOff", {}, cfg.language) : t("budget.markSince", { since: before?.since ?? 0, every: before?.every ?? 0 }, cfg.language);
     // A refused mark still records the cycle: the record is what counts it.
     if (refused) err(t("budget.markRefused", { why }, cfg.language));
@@ -1222,6 +1297,7 @@ const COMMANDS = {
     if (was && was.securityAudit === true && !recorded?.entry.securityAudit) out(t("budget.replacedMark", { n: Array.isArray(was.covers) ? was.covers.length : 0 }, lang));
     else if (was && (recorded?.replacedDate !== today || (was.securityAudit === true) !== Boolean(recorded?.entry.securityAudit))) out(t("budget.replacedNote", { date: recorded?.replacedDate || "?" }, lang));
     if (recorded?.entry.securityAudit) out(t("budget.securityAudit", {}, lang));
+    if (recorded?.entry.goal) out(tShown("budget.goal", { id: recorded.entry.goal.id, n: recorded.entry.goal.open }, lang));
     return refused ? 1 : 0;
   },
 
@@ -2161,16 +2237,29 @@ const COMMANDS = {
       for (const n of open) out(tShown(n[f.cluster] === undefined ? "core.valueItem" : "core.valueItemCluster", { id: String(n[f.id]), cost: String(n[f.cost] ?? "?"), cluster: String(n[f.cluster]) }, lang));
       return 0;
     }
-    const held = sayHeld(graph, cfg, false);
-    const pick = pickOldest(graph, cfg);
+    // A goal (planner.goal) cuts the graph to its open needs, what they need, and the nodes exempt from it.
+    const goal = cfg.planner.goal === null ? null : goalPicks(graph, cfg, cwd);
+    if (goal === false) return 1;
+    const view = goal === null ? graph : goal.view;
+    const held = sayHeld(view, cfg, false);
+    const pick = pickOldest(view, cfg);
     const split = pick !== null && splitFirst(pick.node, cfg);
     // The other slot: the rest of the ready core nodes by value/cost, the first few and every one that ties with the last.
-    const rest = readyNodes(graph, cfg).filter((n) => n[f.mechanization] !== true && n !== pick?.node);
+    const rest = readyNodes(view, cfg).filter((n) => n[f.mechanization] !== true && n !== pick?.node);
     const shown = rest.slice(0, CORE_LIST);
     const last = shown.length ? scoreNode(shown[shown.length - 1], cfg) : null;
     while (shown.length < Math.min(CORE_LIST_MAX, rest.length) && scoreNode(rest[shown.length], cfg) === last) shown.push(rest[shown.length]);
     const more = rest.length - shown.length;
-    if (opts.json) return (out(jsonShown({ oldest: pick && { node: pick.node, of: pick.oldest, split }, byScore: shown.map((node) => ({ score: scoreNode(node, cfg), node })), more, held })), 0);
+    const json = { oldest: pick && { node: pick.node, of: pick.oldest, split }, byScore: shown.map((node) => ({ score: scoreNode(node, cfg), node })), more, held };
+    if (opts.json) return (out(jsonShown(goal === null ? json : { ...json, goal: goal.json })), 0);
+    if (goal !== null) {
+      const { id, gated, exempt, offGoal } = goal.json;
+      if (goal.json.allGated) out(tShown("goal.allGated", { id, list: gated.map(String) }, lang));
+      if (exempt.length) out(tShown("goal.exempt", { list: exempt.map(String) }, lang));
+      out(t("goal.off", { n: offGoal }, lang));
+      // Every need gated and nothing exempt ready: the line above says why nothing is picked.
+      if (!pick && goal.json.allGated) return 0;
+    }
     if (!pick) return (out(t("core.none", {}, lang)), 0);
     const about = (/** @type {Record<string, unknown>} */ n) => ({ id: String(n[f.id]), value: String(n[f.value] ?? "?"), cost: String(n[f.cost] ?? "?") });
     const of = about(pick.oldest);
@@ -2696,9 +2785,14 @@ const COMMANDS = {
     const ledger = positional[0] === undefined ? undefined : resolve(process.cwd(), positional[0]);
     const report = cycleReport({ cwd, config: cfg, ledger, from, cycle });
     await brakePatches({ cwd, config: cfg, from, report });
-    out(opts.json ? jsonShown(report) : reportLines(report, cfg).join("\n"));
+    // The open nodes planner.goal needs at any depth at the start, now and at the past closings; nothing is read when no goal is set.
+    const goal = cfg.planner.goal === null ? null : await goalTrend({ cwd, config: cfg, from, head: headCommit(cwd) });
+    out(opts.json ? jsonShown(goal === null ? report : { ...report, goal }) : [...reportLines(report, cfg), ...goalLines(goal, cfg.language)].join("\n"));
     const ladder = report.ladder;
-    if (complete(report) && !ladder?.patches.length && !ladder?.unmeasured) return 0;
+    const goalBad = goal !== null && (goal.nowWhy !== null || goal.stalled === true);
+    if (goal?.nowWhy) err(t("goal.unmeasuredExit", {}, cfg.language));
+    else if (goal?.stalled) err(t("goal.stalledExit", {}, cfg.language));
+    if (complete(report) && !ladder?.patches.length && !ladder?.unmeasured) return goalBad ? 1 : 0;
     if (!complete(report)) err(t("findings.unmeasured", {}, cfg.language));
     if (ladder?.patches.length) err(t("findings.ladder.patched", {}, cfg.language));
     else if (ladder?.unmeasured) err(t("findings.ladder.unmeasuredExit", {}, cfg.language));

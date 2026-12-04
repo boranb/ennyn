@@ -46,8 +46,9 @@ export const DEFAULTS = Object.freeze({
     doneStatus: "done",
   },
   // A core pick whose cost weighs more than this is split first (core says so); null: the middle of the cost words'
-  // weights (plan/mechanization.mjs). Set it when costs are numbers such as hours.
-  planner: { splitAbove: null },
+  // weights (plan/mechanization.mjs). Set it when costs are numbers such as hours. `goal`: the id of one graph node
+  // whose open needs the core slots pick from (null: the whole graph); convergence counts them at each closing.
+  planner: { splitAbove: null, goal: null },
   // The command the cycle runs as its fast test, from the project's top; null: unset (doctor fails when the project
   // declares no test command either). A project with no tests says why: { "none": "<why>" }. `wholeTest`: the whole
   // test command, which `ennyn test whole` runs and records for push-check (checks/test-runs.mjs); null: unset.
@@ -240,6 +241,7 @@ const NULLABLE = new Map([
   ["impact.referenceCommand", ["string"]],
   ["impact.ceilingRegistry", ["string"]],
   ["planner.splitAbove", ["number"]],
+  ["planner.goal", ["string"]],
   ["commands.fastTest", ["string", "object"]],
   ["commands.wholeTest", ["string"]],
 ]);
@@ -504,6 +506,8 @@ export function configFrom(text, { cwd, configPath, override }) {
   if (badAddresses.length) problems.push(`"commits.addresses" entries must be addresses such as a@example.test (letters, digits and . _ % + = - around one @, the local part ending in bracketed words at most): ${badAddresses.map((a) => JSON.stringify(a)).join(", ")}`);
   const split = /** @type {any} */ (cfg).planner.splitAbove;
   if (split !== null && !(Number.isFinite(split) && split > 0)) problems.push(`"planner.splitAbove" must be a number above 0, or null`);
+  const goal = /** @type {any} */ (cfg).planner.goal;
+  if (goal !== null && goal.trim() === "") problems.push(`"planner.goal" must be a graph node's id, or null`);
   const every = /** @type {any} */ (cfg).security.everyCycles;
   if (!(Number.isInteger(every) && every >= 0 && every <= 100)) problems.push(`"security.everyCycles" must be a whole number from 0 to 100`);
   const ci = /** @type {any} */ (cfg).security.ci;

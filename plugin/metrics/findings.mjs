@@ -58,7 +58,8 @@ import { privateFields, readLiterals, ruleWords, textRules } from "../checks/pri
 import { cycleStart } from "./bypass.mjs";
 import { HASH, classProblems, currentClass, isId, isObject, loadClasses, plain, quoted } from "./classes.mjs";
 import { formatConvergence } from "./convergence.mjs";
-import { loadGraph } from "../plan/mechanization.mjs";
+import { goalOf, loadGraph } from "../plan/mechanization.mjs";
+import { readBudgets } from "../setup/budget.mjs";
 
 /** The highest cycle: a date for a cycle's number is refused, and with it a typo of a few digits. */
 export const CYCLE_MAX = 9999;
@@ -838,6 +839,82 @@ export async function brakePatches({ cwd, config, from, report }) {
       if (rows.length || path) ladder.patches.push({ node: id, file, rows, path });
     }
   }
+}
+
+/**
+ * @typedef {{ id: string, start: number | null, startWhy: Reason | null, now: number | null, nowWhy: Reason | null, done: boolean, closings: number[], stalled: boolean | null }} GoalTrend
+ *   `start` and `now`: the open nodes the goal needs at any depth (plan/mechanization.mjs goalOf `served`, what the core
+ *   picks serve) in the graph at the cycle's start and in
+ *   the work tree, each null with its reason; `done`: the goal is done now (its count 0). `closings`: the counts the
+ *   budget records of past closings hold for this goal (setup/budget.mjs, `goal: { id, open }`), oldest first, the
+ *   record at HEAD aside (this closing's own, written at its step 6). `stalled`: no drop at this closing (now against
+ *   the last record) nor at the one before (the last record against the one before it), and the goal not reached (now
+ *   above 0: a done goal counts 0); null with fewer than two records or no count now.
+ */
+
+/** How many past closings `stalled` reads. */
+export const GOAL_CLOSINGS = 2;
+
+/**
+ * planner.goal's open needs over the closings, for convergence: null when no goal is set. A goal that is no node now,
+ * or is declined, or a graph that cannot be read now, is `nowWhy` (the command exits 1 on it); the start is read as
+ * brakePatches reads it, a .json graph only (a module read at the start would run code from history), and what cannot
+ * be read there is `startWhy`, which no verdict reads.
+ * @param {{ cwd: string, config: any, from?: string, head: string | null }} opts
+ * @returns {Promise<GoalTrend | null>}
+ */
+export async function goalTrend({ cwd, config, from, head }) {
+  const id = config.planner.goal;
+  if (id === null) return null;
+  /** @type {GoalTrend} */
+  const trend = { id, start: null, startWhy: null, now: null, nowWhy: null, done: false, closings: [], stalled: null };
+  /** @param {import("../plan/mechanization.mjs").Graph} graph @returns {number | Reason} */
+  const count = (graph) => {
+    const goal = goalOf(graph, config, id);
+    if (goal.problem === "missing" || goal.problem === "declined") return { key: `goal${goal.problem === "missing" ? "Missing" : "Declined"}`, vars: { id } };
+    return goal.served;
+  };
+  try {
+    const now = await loadGraph({ cwd, config });
+    const n = count(now);
+    if (typeof n === "number") trend.now = n;
+    else trend.nowWhy = n;
+    trend.done = goalOf(now, config, id).problem === "done";
+  } catch (e) {
+    trend.nowWhy = { key: "graphUnread", vars: { error: oneLine(e) } };
+  }
+  const env = { ...process.env, ...HOOK_READ_ENV };
+  const start = startOf(cwd, from, env);
+  const path = relative(cwd, resolve(cwd, config.paths.graph)).split(sep).join("/");
+  if (start.hash === null) trend.startWhy = start.why ?? { key: "notNoted" };
+  else if (extname(path) !== ".json") trend.startWhy = { key: "graphModule", vars: { path } };
+  else {
+    try {
+      const { exports: lists } = config.graph;
+      if (git(["ls-tree", "--full-tree", "--name-only", start.hash, "--", path], { cwd, env }) === "") trend.startWhy = { key: "goalMissing", vars: { id } };
+      else {
+        const data = JSON.parse(gitBytes(["cat-file", "blob", `${start.hash}:${path}`], { cwd, env }).toString("utf8").replace(/^\uFEFF/, ""));
+        const list = (/** @type {string} */ name) => {
+          const v = data?.[name] ?? [];
+          if (!Array.isArray(v) || v.some((n) => n === null || typeof n !== "object")) throw new Error(`the graph at the start: "${name}" is not a list of nodes`);
+          return v;
+        };
+        const n = count({ open: list(lists.open), done: list(lists.done), declined: list(lists.declined) });
+        if (typeof n === "number") trend.start = n;
+        else trend.startWhy = n;
+      }
+    } catch (e) {
+      trend.startWhy = { key: "graphUnread", vars: { error: oneLine(e) } };
+    }
+  }
+  const log = readBudgets(resolve(cwd, config.paths.metricsLog), cwd);
+  trend.closings = log.records.flatMap((r) => (r.commit !== head && r.goal?.id === id && Number.isSafeInteger(r.goal?.open) && Number(r.goal?.open) >= 0 ? [Number(r.goal?.open)] : [])).slice(-GOAL_CLOSINGS);
+  if (trend.now !== null && trend.closings.length === GOAL_CLOSINGS) {
+    const [before, last] = trend.closings;
+    // A goal reached is no stall, whatever came before: a done goal counts 0 too (goalOf).
+    trend.stalled = trend.now > 0 && last >= before && trend.now >= last;
+  }
+  return trend;
 }
 
 /** @returns {import("./convergence.mjs").Convergence} */
