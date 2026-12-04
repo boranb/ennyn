@@ -4,7 +4,8 @@
 # metered Actions minutes, and the same script runs before a release (.claude/CLAUDE.md). Started by hand it
 # runs anyway. Once the repository is public, every push and pull request runs it, at no cost.
 # Each action is named by its full commit SHA (a tag can be moved to other code), the token only reads,
-# checkout leaves no credential in .git/config, and npm ci runs no install script.
+# checkout leaves no credential in .git/config, and npm ci runs no install script. On a pull request a third job runs
+# commit-check again on each commit it brings, with the base's own CLI.
 name: test
 
 on:
@@ -39,3 +40,24 @@ jobs:
           node-version: "22"
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
+
+  commits:
+    # Each commit a pull request brings ran no commit-msg hook here: commit-check runs again on each of them, as the
+    # hook would have. The checkout is GitHub's test merge of the pull request (its first parent the base, its second
+    # the pull request's head), with the whole history; the check is the base's own CLI, so a pull request's code does
+    # not judge its own commits. GitHub runs the workflow text of the test merge: a pull request that changes this file
+    # runs its own version of this job, so its result says nothing until a person has read the workflow's diff.
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+      - run: |
+          merge=$(git rev-parse HEAD)
+          git checkout -q --detach "$merge^1"
+          node scripts/ennyn.mjs commit-check --range "$merge^1..$merge^2"

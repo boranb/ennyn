@@ -431,6 +431,10 @@ const CASES = [
   { args: ["budget", "--record"], writes: true },
   { args: ["commit-check", ".git/MSG"] },
   { args: ["commit-check", "--hook", ".git/MSG"] },
+  // A range made elsewhere, each commit run through commit-check again in a worktree of its own: a read that fails there
+  // or in the range is no pass. The replay adds and removes a linked worktree under .git: in a copy, never the template
+  // other cells copy from (a copy that met the folder going away ended the file with SIGABRT, cycle 82).
+  { args: ["commit-check", "--range", "HEAD~1..HEAD"], writes: true },
   // commit.cleanup=verbatim keeps the # lines: the body is too long. Read as unset, the message would pass.
   { args: ["commit-check", "--hook", ".git/LONG"], setup: (repo) => git(["config", "commit.cleanup", "verbatim"], { cwd: repo }) },
   // The index a hook is given stages a guarded path; the main index does not.

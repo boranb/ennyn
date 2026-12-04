@@ -42,7 +42,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG_PATH } from "../core/config.mjs";
-import { HOOK_READ_ENV, gitBytes, gitRun, worktreeList } from "../core/git.mjs";
+import { HOOK_READ_ENV, git, gitBytes, gitMaybe, gitRun, worktreeList } from "../core/git.mjs";
 
 /** The most commits a landing replays, each a commit-check run of about half a second: a task lands as one commit, or a few. */
 export const REPLAY_MAX = 10;
@@ -190,4 +190,32 @@ export function replayCommits(cwd, commits, { env = process.env } = {}) {
     }
   }
   return { checked: commits.length, refused };
+}
+
+/**
+ * `ennyn commit-check --range <base>..<head>`: each commit of the range, the ones `head` holds and `base` does not, read
+ * again by replayCommits, oldest first: commits made on another machine (a pull request, a fork) never ran the hook
+ * here. Read as the hook reads objects (HOOK_READ_ENV: no replace ref, graft or lazy fetch). A merge of the base into
+ * the branch is one of them and is read whole against its first parent, as the hook reads it, so a line the base brings
+ * and today's check refuses refuses the merge too (lab, cycle 82). The ceiling is push-check's, PUSH_REPLAY_MAX: a
+ * pull request is a push made elsewhere; past it none is read (`past`), and the caller refuses.
+ * Throws a RangeError for an end that names no commit and for a shallow clone, whose history can stop before a
+ * commit of the range so that it is never listed; a git that fails throws.
+ * @param {string} cwd the repository's top
+ * @param {string} base @param {string} head revisions, as given
+ * @param {{ env?: NodeJS.ProcessEnv, max?: number }} [opts] `max`: the most commits replayed (a test sets it lower)
+ * @returns {{ base: string, head: string, commits: string[], past: boolean, refused: { commit: string, lines: string[], unread?: true }[] }}
+ *   `base`, `head`: full hashes; `commits`: the range, oldest first; `refused`: as replayCommits gives it, empty when `past`
+ */
+export function replayRange(cwd, base, head, { env = process.env, max = PUSH_REPLAY_MAX } = {}) {
+  const readEnv = { ...env, ...HOOK_READ_ENV };
+  if (git(["rev-parse", "--is-shallow-repository"], { cwd, env: readEnv }) === "true") throw new RangeError("a shallow clone: its history may stop before a commit of the range, which would never be read");
+  const [from, to] = [base, head].map((rev) => {
+    const full = gitMaybe(["rev-parse", "--verify", "-q", `${rev}^{commit}`], { cwd, env: readEnv, absent: [1] });
+    if (!full) throw new RangeError(`"${rev}" names no commit in this repository`);
+    return full;
+  });
+  const commits = git(["rev-list", "--reverse", `${from}..${to}`, "--"], { cwd, env: readEnv, walk: true }).split("\n").filter(Boolean);
+  if (commits.length > max) return { base: from, head: to, commits, past: true, refused: [] };
+  return { base: from, head: to, commits, past: false, refused: replayCommits(cwd, commits, { env }).refused };
 }

@@ -7,6 +7,7 @@ import { delimiter, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MISSING_OBJECT, git, gitMaybe, gitVersion, stagedAddedLines, versionAtLeast } from "../plugin/core/git.mjs";
 import { hookVerdict, pushVerdict } from "../plugin/checks/push-mode.mjs";
+import { PUSH_REPLAY_MAX, replayRange } from "../plugin/checks/commit-replay.mjs";
 import { loadConfig } from "../plugin/core/config.mjs";
 import { TOKENS } from "./secret-shapes.mjs";
 
@@ -963,6 +964,96 @@ test("cli: push-check runs commit-check again on each commit the push sends: one
   const lone = project({});
   lone.commit({ "a.txt": "1" }, "c1");
   assert.match(run(lone.dir, "push-check").stdout, /^commit-check is unmeasured on the commits this push sends \(the branch has no upstream\), so it is not pushed\.$/m);
+});
+
+test("cli: commit-check --range runs commit-check again on each commit of a range made elsewhere, oldest first, and fails closed", () => {
+  const ID = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+  const p = project({ commitMsg: { types: ["feat", "chore", "fix"] }, review: { forbidden: [{ text: "NOPE-LITERAL", paths: ["**"] }] } });
+  p.commit({ "a.txt": "1" }, "chore: base");
+  const at = (/** @type {string} */ rev) => git(["rev-parse", rev], { cwd: p.dir }).trim();
+  const short = (/** @type {string} */ rev) => at(rev).slice(0, 12);
+  // A branch that passes, a base that moves on, and a merge of the base into the branch: the base's own commits are
+  // not the range's, and the merge, read against its first parent as the hook reads it, passes.
+  git(["switch", "-q", "-c", "pr"], { cwd: p.dir });
+  p.commit({ "b.txt": "1" }, "feat: one");
+  git(["switch", "-q", "main"], { cwd: p.dir });
+  p.commit({ "m.txt": "1" }, "no type on the base");
+  git(["switch", "-q", "pr"], { cwd: p.dir });
+  git([...ID, "merge", "-q", "--no-ff", "-m", "Merge branch 'main' into pr", "main"], { cwd: p.dir });
+  const ok = run(p.dir, "commit-check", "--range", "main..pr");
+  assert.equal(ok.code, 0, ok.stdout + ok.stderr);
+  assert.equal(ok.stdout, `  ${short("pr~1")} passes\n  ${short("pr")} passes\ncommit-check: each of the 2 commits of ${short("main")}..${short("pr")} passes it, run again as the commit-msg hook runs it.\n`);
+  // A commit no hook read that holds a forbidden text, one whose config does not load, and one over it with its own
+  // config unchanged (neither its config nor its parent's loads: no gate ran on it): each named, oldest first; exit 1.
+  p.commit({ "c.txt": "NOPE-LITERAL\n" }, "feat: two");
+  p.commit({ ".ennyn/config.json": "{ not json" }, "feat: three");
+  p.commit({ "d.txt": "1" }, "feat: four");
+  // Run from the base, as CI runs it: the work tree's config gives the language, and the branch's does not load.
+  git(["switch", "-q", "main"], { cwd: p.dir });
+  const bad = run(p.dir, "commit-check", "--range", "main..pr");
+  assert.equal(bad.code, 1, bad.stdout + bad.stderr);
+  const lines = bad.stdout.split("\n");
+  assert.deepEqual(lines.slice(0, 2), [`  ${short("pr~4")} passes`, `  ${short("pr~3")} passes`]);
+  assert.match(lines[2], new RegExp(`^  ${short("pr~2")} c\\.txt:1 adds "NOPE-LITERAL", which review\\.forbidden rule 1 keeps out`));
+  assert.match(lines[3], new RegExp(`^  ${short("pr~1")} \\.ennyn/config\\.json as this commit holds it does not load`));
+  assert.match(lines[4], new RegExp(`^  ${short("pr")} not checked: neither this commit's config nor its parent's loads, so no gate ran on it`));
+  const range = `${short("main")}..${short("pr")}`;
+  assert.deepEqual(lines.slice(5), [
+    `commit-check: 2 of the 5 commits of ${range} fail it, run again as the commit-msg hook runs it. Make them again through the hook, or ask the user.`,
+    `commit-check: 1 of the 5 commits of ${range} could not be read again with it, so they are not checked.`,
+    "",
+  ]);
+  // A check that cannot run (git read-tree fails in the replay's worktree) is not checked, never passed.
+  const bin = mkdtempSync(join(tmpdir(), "pl-cli-git-"));
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase " $* " in *" read-tree "*) echo "fatal: no tree here" >&2; exit 128 ;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const u = spawnSync(process.execPath, [CLI, "commit-check", "--range", "pr~3..pr~2"], { cwd: p.dir, encoding: "utf8", env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  assert.equal(u.status, 1, u.stdout + u.stderr);
+  assert.equal(u.stdout, `  ${short("pr~2")} not checked: git read-tree ${at("pr~2")}: fatal: no tree here\ncommit-check: 1 of the 1 commits of ${short("pr~3")}..${short("pr~2")} could not be read again with it, so they are not checked.\n`);
+  // Nothing in the range: said, exit 0. An end that names no commit is no empty range: exit 1.
+  const none = run(p.dir, "commit-check", "--range", "pr..main");
+  assert.equal(none.code, 0, none.stdout + none.stderr);
+  assert.equal(none.stdout, `commit-check: ${short("pr")}..${short("main")} holds no commit: nothing to check.\n`);
+  const missing = run(p.dir, "commit-check", "--range", "main..no-such-branch");
+  assert.equal(missing.code, 1);
+  assert.equal(missing.stdout, "");
+  assert.match(missing.stderr, /^ennyn commit-check: "no-such-branch" names no commit in this repository$/m);
+  // A range other than two named ends, or with a message file or --hook, is a usage error: nothing is read.
+  for (const args of [["--range", "main...pr"], ["--range", "..pr"], ["--range", "main.."], ["--range", "-x..pr"], ["--range", "main"], ["--range", "a..b..c"], ["--range", "main..pr", ".git/MSG"], ["--hook", "--range", "main..pr"]]) {
+    const r = run(p.dir, "commit-check", ...args);
+    assert.equal(r.code, 2, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+    assert.equal(r.stdout, "");
+    assert.match(r.stderr, /^(commit-check --range takes no message file and no --hook|--range takes <base>\.\.<head>, both ends named)$/m);
+  }
+  // A shallow clone: its history may stop before a commit of the range, so none is read.
+  const shallow = mkdtempSync(join(tmpdir(), "pl-cli-shallow-"));
+  git(["clone", "-q", "--depth", "2", "--no-local", "--branch", "main", p.dir, shallow], { cwd: p.dir });
+  const s = run(shallow, "commit-check", "--range", "HEAD~1..HEAD");
+  assert.equal(s.code, 1, s.stdout + s.stderr);
+  assert.match(s.stderr, /^ennyn commit-check: a shallow clone: its history may stop before a commit of the range, which would never be read$/m);
+  // The range is read as the hook reads objects: a replace ref that gives a commit another parent does not drop the
+  // commit before it from the range.
+  const kept = git([...ID, "commit-tree", "-p", at("main"), "-m", "chore: clean", `${at("main")}^{tree}`], { cwd: p.dir }).trim();
+  writeFileSync(join(p.dir, "x.txt"), "NOPE-LITERAL\n");
+  git(["add", "x.txt"], { cwd: p.dir });
+  const dirty = git([...ID, "commit-tree", "-p", at("main"), "-m", "chore: dirty", git(["write-tree"], { cwd: p.dir }).trim()], { cwd: p.dir }).trim();
+  git(["rm", "-q", "--cached", "x.txt"], { cwd: p.dir });
+  const clean = git([...ID, "commit-tree", "-p", dirty, "-m", "chore: clean", `${at("main")}^{tree}`], { cwd: p.dir }).trim();
+  git(["replace", clean, kept], { cwd: p.dir });
+  const replaced = run(p.dir, "commit-check", "--range", `main..${clean}`);
+  assert.equal(replaced.code, 1, replaced.stdout + replaced.stderr);
+  assert.match(replaced.stdout, new RegExp(`^  ${dirty.slice(0, 12)} x\\.txt:1 adds "NOPE-LITERAL"`, "m"));
+  git(["replace", "-d", clean], { cwd: p.dir });
+  // Past the ceiling none is replayed and the range is refused; at it each is read.
+  assert.deepEqual(replayRange(p.dir, "pr~3", "pr~1", { max: 1 }), { base: at("pr~3"), head: at("pr~1"), commits: [at("pr~2"), at("pr~1")], past: true, refused: [] });
+  const atMax = replayRange(p.dir, "pr~3", "pr~1", { max: 2 });
+  assert.equal(atMax.past, false);
+  assert.deepEqual(atMax.refused.map((r) => r.commit), [at("pr~2"), at("pr~1")]);
+  let tip = at("main");
+  for (let i = 0; i <= PUSH_REPLAY_MAX; i++) tip = git([...ID, "commit-tree", "-p", tip, "-m", `chore: ${i}`, `${tip}^{tree}`], { cwd: p.dir }).trim();
+  const past = run(p.dir, "commit-check", "--range", `main..${tip}`);
+  assert.equal(past.code, 1, past.stdout + past.stderr);
+  assert.equal(past.stdout, `commit-check: ${short("main")}..${tip.slice(0, 12)} holds ${PUSH_REPLAY_MAX + 1} commits, past the ${PUSH_REPLAY_MAX} it runs commit-check on again, so none is read: ask the user.\n`);
 });
 
 test("cli: test records a run by HEAD's tree on a clean work tree; push-check says what the push needs, met only by a green run on that tree", () => {

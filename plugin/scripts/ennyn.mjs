@@ -22,6 +22,7 @@ import { READ_LIMIT, readBytesIfThere, readIfThere, readRegular, writeState } fr
 import { SecretScanner, masked, secretsOff } from "../checks/secrets.mjs";
 import { ConfigPicked, ConfigUnread, LOOSENING_LINE, commitConfig, looseningErrors } from "../checks/loosening.mjs";
 import { pushVerdict, saidText } from "../checks/push-mode.mjs";
+import { PUSH_REPLAY_MAX, replayRange } from "../checks/commit-replay.mjs";
 import { addressFold, commitRule } from "../checks/commit-identity.mjs";
 import { API, apiBase, isAddress, isLogin, noreplyLogin, setupCommands, signersPath, signersText, signingKeys, writeSigners } from "../setup/clone-setup.mjs";
 import { cleanTree, lastRun, readRuns, recordRun, runBase, unsettled, within } from "../checks/test-runs.mjs";
@@ -60,6 +61,8 @@ Commands:
                                                     out of a hook Ennyn did not write, and list what stays (config, graph, handoff, logs, ask rules)
   budget [--json] [--record [--security-audit]]     instruction text loaded every session / by path, rule lines repeated across files; --record appends to paths.metricsLog, --security-audit marks the cycle's security audit
   commit-check [--hook] <message-file>              check commit message shape (commit-msg hook; --hook: a config that does not load warns instead of failing)
+  commit-check --range <base>..<head>               each commit head holds and base does not, oldest first, run through commit-check again as the hook
+                                                    would have (commits made elsewhere: a pull request); exit 1 when one fails or could not be checked
   private-text add [--exact]                        add the words on stdin, one a line, to this clone's private list (hashed, in the state dir): commit-check
                                                     refuses them in added lines, added names and the message; a word matches in any case unless --exact
   deps [--json]                                     known advisories (OSV), install scripts and unlisted sources of the lock files; exit 1 unless all measured clean
@@ -386,6 +389,36 @@ function projectDir() {
 
 /** @param {string} cwd */
 const config = (cwd) => loadConfig({ cwd });
+
+/**
+ * `commit-check --range <base>..<head>`: each commit of the range run through commit-check again, as the commit-msg hook
+ * would have run it (checks/commit-replay.mjs replayRange), each named with its result, oldest first. Exit 1 when a
+ * commit fails, could not be checked, or the range is past the ceiling; a range that cannot be read throws (exit 1).
+ * @param {string} range
+ */
+function rangeCheck(range) {
+  // Two dots, two ends: a symmetric `...` range or a missing end would read another set of commits than the one named,
+  // and an end that starts with a dash would reach git as an option.
+  const ends = range.split("..");
+  if (ends.length !== 2 || ends.some((e) => !e || e.startsWith("-") || e.startsWith("."))) throw new UsageError("--range takes <base>..<head>, both ends named");
+  const cwd = projectDir();
+  const lang = config(cwd).language;
+  const res = replayRange(cwd, ends[0], ends[1]);
+  const vars = { range: `${res.base.slice(0, 12)}..${res.head.slice(0, 12)}`, total: res.commits.length };
+  if (res.past) return (out(t("range.past", { ...vars, max: PUSH_REPLAY_MAX }, lang)), 1);
+  if (!res.commits.length) return (out(t("range.none", vars, lang)), 0);
+  const by = new Map(res.refused.map((r) => [r.commit, r]));
+  for (const c of res.commits) {
+    const r = by.get(c);
+    out(`  ${c.slice(0, 12)} ${r ? r.lines.join(" | ") : t("range.passes", {}, lang)}`);
+  }
+  const failed = res.refused.filter((r) => !r.unread).length;
+  const unread = res.refused.length - failed;
+  if (failed) out(t("range.refused", { ...vars, n: failed }, lang));
+  if (unread) out(t("range.unread", { ...vars, n: unread }, lang));
+  if (!res.refused.length) out(t("range.ok", vars, lang));
+  return res.refused.length ? 1 : 0;
+}
 
 /**
  * The work graph to pick from, its problems said on stderr; null when one is a fail. What doctor fails on,
@@ -1219,8 +1252,12 @@ const COMMANDS = {
   },
 
   async "commit-check"(args) {
-    const { positional, opts, help } = parseArgs(args, { positional: 1, flags: ["hook"] });
+    const { positional, opts, help } = parseArgs(args, { positional: 1, flags: ["hook"], options: ["range"] });
     if (help) return (out(USAGE), 0);
+    if (opts.range !== undefined) {
+      if (opts.hook || positional[0]) throw new UsageError("commit-check --range takes no message file and no --hook");
+      return rangeCheck(String(opts.range));
+    }
     if (!positional[0]) throw new UsageError("commit-check needs a message file");
     // Every git call the check makes reads objects as they are, and fetches none a partial clone lacks.
     Object.assign(process.env, HOOK_READ_ENV, opts.hook ? HOOK_INDEX_ENV : {});
