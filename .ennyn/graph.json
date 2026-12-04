@@ -913,17 +913,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "ci-range-check",
-      "value": "high",
-      "cost": "M",
-      "cluster": "security",
-      "title": "Commits made on another machine (a pull request) never pass the commit-msg gates: commit-check --range base..head runs the same checks over a range, and CI runs it on pull_request",
-      "source": "cycle 2026-10-25 (11), security audit (path table rows ci, deps, secrets, commit-shape)",
-      "since": 11
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "doctor-security-off",
       "value": "medium",
       "cost": "S",
@@ -8447,15 +8436,26 @@
       "since": 81
     },
     {
-      "id": "session-hooks-design-decision",
+      "id": "session-record-design-decision",
       "value": "medium",
       "cost": "S",
       "cluster": "method",
-      "source": "cycle 2026-12-04 (81) session-hooks-marker-per-session, author and review",
-      "title": "plugin/setup/doctor.mjs is at the fix-loop brake (stand-in-for-the-fact, cycles 79-81): decide in one place, not by patches, what tells doctor a session's Ennyn hooks run, and state the limits. Left open: a nested claude resuming or continuing the same session without the plugin inherits the marker and id and reads on (CLAUDE_PID differs per process; c81-t1-code-r1-01); disableAllHooks is read from the repository doctor runs in, not the session's start folder (c81-t1-code-r1-02); a session forked on resume runs no SessionStart hook and reads off while hooks run (c81-t1-author-r0-01); a project's tracked SessionStart hook can write the pair and marker (c81-t1-author-r0-02)",
+      "source": "cycle 2026-12-04 (82) session-hooks-design-decision, review and author",
+      "title": "plugin/setup/doctor.mjs is at the fix-loop brake: decide in one place the session record's remaining limits: a reused pid with the same session id reads on from a stale record, a limit the impact table names but no user-facing text does, and in a container with a kept config folder pids repeat (c82-t1-code-r1-01); dropping dead records reads this machine's pid namespace, so a config folder shared with a container or another machine loses the other side's live records and doctor says not seen there (c82-t1-code-r1-02); install-hook and doctor's hook-version line still read ENNYN_PLUGIN_ROOT from the env file, which a nested claude or --continue carries stale",
       "status": "planned",
       "needs": [],
-      "since": 81
+      "since": 82
+    },
+    {
+      "id": "range-check-lows-82",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-04 (82) ci-range-check, review and author",
+      "title": "ci-range-check low findings left (cycle 82): c82-t2-code-r1-02, a pull request that loosens a gate with its own approval line and then uses it passes commit-check --range with only a green line; list the loosened keys in the range output as bypass does. Author proposals: ci-range-identity (run the commits.* rules over the pull request range too) and range-check-bootstrap (the job runs the base's CLI, so a pull request adding a range option fails until it is on the base)",
+      "status": "planned",
+      "needs": [],
+      "since": 82
     }
   ],
   "done": [
@@ -10245,6 +10245,20 @@
       "status": "done",
       "finished": "2026-12-04",
       "cluster": "method"
+    },
+    {
+      "id": "session-hooks-design-decision",
+      "title": "Closed in cycle 82 (7826d34), decision: doctor says Ennyn's hooks are on only from <plugin data>/sessions/<CLAUDE_PID>.json, written by the plugin's SessionStart hook for its own claude process (session id, project folder, plugin root), taken only for doctor's own CLAUDE_PID and matching CLAUDE_CODE_SESSION_ID, with disableAllHooks read from the user file, that project folder and the managed files; the env file decides nothing (a nested claude, --resume or --continue carried it stale). Limits: a forked session reads not seen and the line says so; a project's own SessionStart hook can write the record; --settings and MDM settings are not read.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "method"
+    },
+    {
+      "id": "ci-range-check",
+      "title": "Closed in cycle 82 (04e89b3): ennyn commit-check --range <base>..<head> replays commit-check on each commit of a range made elsewhere (replayRange over replayCommits: fail-closed, at most 100, shallow refused); the CI job commits runs it on pull_request with the base's own CLI over the test merge ^1..^2, read-only, never pull_request_target, and the workflow and SECURITY.md state that a pull request changing a workflow runs its own version of the job.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "security"
     }
   ],
   "declined": [

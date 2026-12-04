@@ -705,7 +705,8 @@
         "new: evidence understated",
         "new: measured place set narrower than its consumer",
         "new: version claim without its measurement marker",
-        "new: safety boundary assumed from another hazard"
+        "new: safety boundary assumed from another hazard",
+        "new: unstated limit"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. The gate landed this cycle and has shown nothing yet.",
       "nodes": [

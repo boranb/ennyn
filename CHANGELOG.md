@@ -67,6 +67,8 @@
 - `ennyn lock` logs each job's kind, label (`--who` / `ENNYN_LOCK_WHO`), Claude Code session, and when it got the lock and ended; `ennyn lock --stats` sums the waits and holds of the last cycle, names the longest holders and says how many tasks at once kept the lock busy, and the cycle plan takes that number.
 - doctor says Ennyn's hooks are on only when this session's own hook named the plugin and no settings file sets disableAllHooks: a plugin variable passed in from outside or from a settings env, or disableAllHooks set mid-session, no longer reads as on, and a settings file doctor cannot read is said as unmeasured.
 - `ennyn lock`: `--kind <word>` names a script's job in the log; a job's kind is read on the 2000 characters the log keeps (a long argv no longer holds the lock for seconds), its run time is taken as it ends, and `--stats` reads the log again when it moved between its two reads.
+- doctor says Ennyn's hooks are on only from the record the plugin's SessionStart hook writes for the Claude Code process it runs in, and reads disableAllHooks from the folder the session started in: a nested claude, or a session resumed or continued without the plugin, no longer reads on; a session forked on resume reads not seen, and the line says so.
+- `commit-check --range <base>..<head>` runs commit-check again on each commit of a range made on another machine, as the commit-msg hook would have, and exits 1 when one fails or cannot be checked; the CI workflow runs it on every pull request with the base's own CLI.
 
 ## 0.1.2 (2026-11-28)
 
