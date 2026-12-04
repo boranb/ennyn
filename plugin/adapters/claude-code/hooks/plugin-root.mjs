@@ -5,9 +5,10 @@
  * (`${CLAUDE_PLUGIN_ROOT}`) in the plugin's data directory (`${CLAUDE_PLUGIN_DATA}/root`), and names that
  * directory and that version to the session's Bash commands (`ENNYN_PLUGIN_DATA`, `ENNYN_PLUGIN_ROOT`, a line in
  * `$CLAUDE_ENV_FILE`, added once), and records, for the Claude Code process it runs in (`$CLAUDE_PID`), the session it
- * ran for (its input's `session_id`), the session's project folder (`$CLAUDE_PROJECT_DIR`) and the version, in
- * `${CLAUDE_PLUGIN_DATA}/sessions/<pid>.json` (setup/hook.mjs recordSession), which doctor reads to say whether
- * the session that runs it has Ennyn's hooks. A commit-msg
+ * ran for (its input's `session_id`), the session's project folder (`$CLAUDE_PROJECT_DIR`), the version and the
+ * process's start, in `${CLAUDE_PLUGIN_DATA}/sessions/<space>-<pid>.json` (setup/hook.mjs recordSession), which doctor
+ * reads to say whether the session that runs it has Ennyn's hooks, and doctor and install-hook to know the version
+ * it runs. A commit-msg
  * hook installed from the plugin reads the record, so it follows plugin updates: `${CLAUDE_PLUGIN_ROOT}` is
  * one directory per version, and Claude Code deletes a replaced one 14 days after an update
  * (code.claude.com/docs/en/plugins/loading). install-hook and doctor, run from the plugin as any advice says,

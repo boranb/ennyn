@@ -19,10 +19,14 @@
  * history had to be rewritten by hand (2026-10-18).
  */
 
-import { accessSync, constants, lstatSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, mkdirSync, chmodSync, realpathSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { accessSync, constants, lstatSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, writeFileSync, mkdirSync, chmodSync, realpathSync, statSync } from "node:fs";
+import { hostname } from "node:os";
 import { gone, present, readIfThere } from "../core/files.mjs";
 import { join, resolve, dirname, basename, relative, isAbsolute, delimiter } from "node:path";
 import { git, gitMaybe, repoPath } from "../core/git.mjs";
+import { processStart } from "../core/heavy-lock.mjs";
 
 export const HOOK_MARKER = "# ennyn commit-msg hook";
 
@@ -94,58 +98,111 @@ export function sessionOf(env) {
 }
 
 /**
- * The record of a Claude Code process that ran the plugin's SessionStart hook: `<data>/sessions/<pid>.json`, the pid
- * Claude Code's CLAUDE_PID. Measured on Claude Code 2.1.310 in a lab (not by a test: cycle 82): CLAUDE_PID is the
- * claude process, the hook's parent and the same in every Bash command of that process, a subagent's too; a claude
- * started from a session's Bash has its own, and a settings `env` does not change it. Doctor reads it to say whether
- * the session that runs it has Ennyn's hooks (doctor.mjs sessionHooks); nothing else reads it.
+ * The record of a Claude Code process that ran the plugin's SessionStart hook: `<data>/sessions/<space>-<pid>.json`,
+ * the pid Claude Code's CLAUDE_PID, the space the pid space it runs in (pidSpace). Measured on Claude Code 2.1.310 in a
+ * lab (not by a test: cycle 82): CLAUDE_PID is the claude process, the hook's parent and the same in every Bash command
+ * of that process, a subagent's too; a claude started from a session's Bash has its own, and a settings `env` does
+ * not change it. A pid alone names no process: one that has ended leaves its record, and a later process may get its
+ * pid (a container started again gives its processes the same pids, lab cycle 83), so the record holds the process's
+ * start (heavy-lock.mjs processStart). Doctor reads it to say whether the session that runs it has Ennyn's hooks, and
+ * which plugin version that session runs (doctor.mjs sessionRecord).
  */
 export const SESSIONS = "sessions";
 
 /** A CLAUDE_PID as the record's name takes it: a positive decimal; anything else names none. @param {unknown} pid */
 export const claudePid = (pid) => (typeof pid === "string" && /^[1-9][0-9]{0,9}$/.test(pid) ? pid : "");
 
-/** Whether a process is there to signal: one of another user (EPERM) is. @param {number} pid */
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return /** @type {NodeJS.ErrnoException} */ (err)?.code !== "ESRCH";
-  }
-}
+/** A record of another pid space is dropped once it has not been written for this long. */
+export const FOREIGN_MS = 30 * 24 * 60 * 60_000;
 
 /**
- * Writes the record of Claude Code process `pid` (claudePid's): the session it ran the hook for, the session's
- * project folder and the plugin root, replacing one an earlier session of that process left (/clear gives a new id),
- * and drops the records of processes that have ended, so the folder holds at most one per live process. A `sessions`
- * that is no directory (a link) is refused, as the root record's place is.
+ * The pid space this process runs in, as 16 hex digits of a sha256: where a pid names one process. One config folder
+ * may be shared by machines, containers and boots, each with pids of its own. Linux: the boot id and the pid namespace
+ * (`/proc/self/ns/pid`; measured in a node:22 container, lab cycle 83: two containers that ran one after the other had
+ * the same namespace inode, so the record's start tells them apart); macOS: the boot session
+ * (`sysctl -n kern.bootsessionuuid`, measured on macOS 27.2 (not by a test: cycle 83)); elsewhere the platform and host name (not measured). One that
+ * cannot be read throws.
+ * @param {string} [platform] @returns {string}
+ */
+export function pidSpace(platform = process.platform) {
+  let text;
+  if (platform === "linux") text = `${readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim()} ${readlinkSync("/proc/self/ns/pid")}`;
+  else if (platform === "darwin") {
+    const out = spawnSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], { encoding: "utf8", timeout: 5_000, killSignal: "SIGKILL" });
+    text = out.status === 0 ? out.stdout.trim() : "";
+    if (!text) throw new Error(`the boot session could not be read: sysctl ${out.error ? out.error.message : `exit ${out.status}`}`);
+  } else text = hostname();
+  return createHash("sha256").update(`${platform}\n${text}`).digest("hex").slice(0, 16);
+}
+
+/** The name of process `pid`'s record in pid space `space`. @param {string} pid @param {string} space */
+export const sessionFile = (pid, space) => `${space}-${pid}.json`;
+
+/** A record's name: its space and pid; null for any other name. @param {string} name */
+const recordName = (name) => /^([0-9a-f]{16})-([1-9][0-9]{0,9})\.json$/.exec(name);
+
+/**
+ * Writes the record of Claude Code process `pid` (claudePid's) in this pid space: the session it ran the hook for,
+ * the session's project folder, the plugin root and the process's start, replacing one an earlier session of that
+ * process left (/clear gives a new id). It drops the records of this pid space whose process is gone or is another
+ * one now (another start; one whose start cannot be read stays), and a record of another space (another machine, a
+ * container, an earlier boot) only once it has not been written for FOREIGN_MS: this machine's processes say nothing
+ * about another space's, and a folder shared with it would lose that side's live records (lab, cycle 83). A
+ * `sessions` that is no directory (a link) is refused, as the root record's place is. A start or space that cannot
+ * be read throws, and nothing is written.
  * @param {string} data @param {string} pid
  * @param {{ session: string, project: string, root: string }} what
+ * @param {{ space?: string, startOf?: (pid: number) => string | null, now?: number }} [seams] a test gives a space
  */
-export function recordSession(data, pid, what) {
+export function recordSession(data, pid, what, { space = pidSpace(), startOf = processStart, now = Date.now() } = {}) {
+  const start = startOf(Number(pid));
+  if (start === null) throw new Error(`process ${pid} (CLAUDE_PID) is not running, so no session record names it`);
   const dir = join(data, SESSIONS);
   mkdirSync(dir, { recursive: true });
   if (!lstatSync(dir).isDirectory()) throw new RecordError("foreign", `${dir} is no directory; Ennyn writes its session records only into its own`);
-  const path = join(dir, `${pid}.json`);
+  const path = join(dir, sessionFile(pid, space));
   const tmp = `${path}.${process.pid}.tmp`;
   rmSync(tmp, { force: true });
-  writeFileSync(tmp, `${JSON.stringify({ session: what.session, project: what.project, root: what.root })}\n`, { flag: "wx" });
+  writeFileSync(tmp, `${JSON.stringify({ session: what.session, project: what.project, root: what.root, start })}\n`, { flag: "wx" });
   renameSync(tmp, path);
   for (const name of readdirSync(dir)) {
-    const other = /^([1-9][0-9]{0,9})\.json$/.exec(name)?.[1];
-    if (other !== undefined && other !== pid && !alive(Number(other))) rmSync(join(dir, name), { force: true });
+    const m = recordName(name);
+    if (m === null || name === sessionFile(pid, space)) continue;
+    try {
+      if (m[1] === space ? !sameProcess(join(dir, name), Number(m[2]), startOf) : now - lstatSync(join(dir, name)).mtimeMs > FOREIGN_MS) rmSync(join(dir, name), { force: true });
+    } catch {}
   }
 }
 
 /**
- * The record of Claude Code process `pid` in `data`: null when there is none; `record` null when what is there is no
- * record (no JSON object, an id of another shape, a folder or root that is no absolute path). A read that fails throws.
- * @param {string} data @param {string} pid claudePid's
- * @returns {{ path: string, record: { session: string, project: string, root: string } | null } | null}
+ * Whether the record at `path` names process `pid` as it runs now: true when its start cannot be read (kept). A record
+ * that is none, or whose start is another, names no process of this space.
+ * @param {string} path @param {number} pid @param {(pid: number) => string | null} startOf
  */
-export function readSession(data, pid) {
-  const path = join(data, SESSIONS, `${pid}.json`);
+function sameProcess(path, pid, startOf) {
+  /** @type {unknown} */
+  let start;
+  try {
+    start = JSON.parse(readFileSync(path, "utf8"))?.start;
+  } catch {
+    return false;
+  }
+  try {
+    return typeof start === "string" && startOf(pid) === start;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The record of Claude Code process `pid` of pid space `space` in `data`: null when there is none; `record` null when
+ * what is there is no record (no JSON object, an id of another shape, a folder or root that is no absolute path, a
+ * start that is no string). A read that fails throws.
+ * @param {string} data @param {string} pid claudePid's @param {string} space pidSpace's
+ * @returns {{ path: string, record: { session: string, project: string, root: string, start: string } | null } | null}
+ */
+export function readSession(data, pid, space) {
+  const path = join(data, SESSIONS, sessionFile(pid, space));
   const text = readIfThere(path, { limit: 64 * 1024 });
   if (text === null) return null;
   /** @type {any} */
@@ -153,10 +210,10 @@ export function readSession(data, pid) {
   try {
     json = JSON.parse(text);
   } catch {}
-  // A value that is no object (a string, a number, a list) gives none of the three.
-  const { session, project, root } = json ?? {};
-  const kept = sessionId(session) !== "" && [project, root].every((p) => typeof p === "string" && isAbsolute(p));
-  return { path, record: kept ? { session, project, root } : null };
+  // A value that is no object (a string, a number, a list) gives none of the four.
+  const { session, project, root, start } = json ?? {};
+  const kept = sessionId(session) !== "" && [project, root].every((p) => typeof p === "string" && isAbsolute(p)) && typeof start === "string";
+  return { path, record: kept ? { session, project, root, start } : null };
 }
 
 /** A control character, which no path the record names may hold: the record is one line the hook reads. */

@@ -22,7 +22,9 @@ import {
   commitStyle,
   scanProject,
 } from "../plugin/setup/scan.mjs";
-import { askReport, checkSetup, pipes, sessionHooks, worktreesIgnored } from "../plugin/setup/doctor.mjs";
+import { askReport, checkSetup, pipes, processSession, sessionHooks, sessionRecord, worktreesIgnored } from "../plugin/setup/doctor.mjs";
+import { pidSpace, sessionFile } from "../plugin/setup/hook.mjs";
+import { processStart } from "../plugin/core/heavy-lock.mjs";
 import { shown, t, tShown } from "../plugin/core/i18n.mjs";
 import { ownHome } from "./own-home.mjs";
 import { assertGrowth } from "./timing.mjs";
@@ -1073,9 +1075,10 @@ test("doctor: says whether the Claude Code session it runs in has Ennyn's hooks,
   const id = "5066f0ae-c58e-49e8-b59b-6749da71f14c";
   const pid = String(process.pid);
   const session = { CLAUDECODE: "1", CLAUDE_PID: pid, CLAUDE_CODE_SESSION_ID: id, CLAUDE_CONFIG_DIR: cfgDir };
-  /** @param {string} dir @param {string} at @param {unknown} rec */
-  const put = (dir, at, rec) => (mkdirSync(join(dir, "sessions"), { recursive: true }), writeFileSync(join(dir, "sessions", `${at}.json`), typeof rec === "string" ? rec : JSON.stringify(rec)));
-  const mine = { session: id, project, root: "/lab/plugin" };
+  const space = pidSpace();
+  /** @param {string} dir @param {string} at @param {unknown} rec @param {string} [where] */
+  const put = (dir, at, rec, where = space) => (mkdirSync(join(dir, "sessions"), { recursive: true }), writeFileSync(join(dir, "sessions", sessionFile(at, where)), typeof rec === "string" ? rec : JSON.stringify(rec)));
+  const mine = { session: id, project, root: "/lab/plugin", start: /** @type {string} */ (processStart(process.pid)) };
   const lines = async (/** @type {Record<string, string | undefined>} */ env) => (await checkSetup({ cwd: r.dir, env: /** @type {NodeJS.ProcessEnv} */ (env), managed })).items.filter((i) => i.key.startsWith("doctor.sessionHooks"));
   assert.deepEqual(await lines({}), [], "outside Claude Code: no line");
   assert.deepEqual(await lines({ ...session, CLAUDECODE: "0" }), [], "only Claude Code's own value");
@@ -1085,6 +1088,47 @@ test("doctor: says whether the Claude Code session it runs in has Ennyn's hooks,
   assert.deepEqual(await lines(session), off, "no record: the plugin not loaded, hooks off when it started, or a fork");
   put(data, pid, mine);
   assert.deepEqual(await lines(session), on());
+  // A record an ended process left under a pid this one got (a resume without the plugin, a container started again:
+  // lab, cycle 83): another start, not this process's. Nor is a record of another pid space under this pid.
+  put(data, pid, { ...mine, start: `${mine.start}0` });
+  assert.deepEqual(await lines(session), off, "a reused pid");
+  rmSync(join(data, "sessions"), { recursive: true });
+  put(data, pid, mine, "0123456789abcdef");
+  assert.deepEqual(await lines(session), off, "another pid space");
+  rmSync(join(data, "sessions"), { recursive: true });
+  put(data, pid, mine);
+  // This process's start or pid space not read: not read, never on; a CLAUDE_PID that names no running process: off.
+  const failing = () => {
+    throw new Error("ps failed");
+  };
+  assert.deepEqual(sessionRecord(session, pid, id, { startOf: failing }), { found: null, unread: [`CLAUDE_PID ${pid}: ps failed`] });
+  assert.deepEqual(sessionRecord(session, pid, id, { space: failing }), { found: null, unread: [`CLAUDE_PID ${pid}: ps failed`] });
+  // A CLAUDE_PID this command cannot see is not read as gone (Claude Code's sandbox on Linux gives commands a pid
+  // namespace of their own: review lab, cycle 83), not even with a record with no start in it (Windows reads none).
+  const unseen = [`CLAUDE_PID ${pid}: no such process seen from this command (a sandbox that gives commands a pid namespace of their own, or a CLAUDE_PID from elsewhere)`];
+  assert.deepEqual(sessionRecord(session, pid, id, { startOf: () => null }), { found: null, unread: unseen });
+  put(data, pid, { ...mine, start: "" });
+  assert.deepEqual(sessionRecord(session, pid, id, { startOf: () => null }), { found: null, unread: unseen });
+  // In Claude Code's sandbox (SANDBOX_RUNTIME=1; on macOS its seatbelt refuses sysctl and ps) the line names it.
+  const box = "Claude Code's sandbox keeps this command from reading it: ";
+  assert.deepEqual(sessionRecord({ ...session, SANDBOX_RUNTIME: "1" }, pid, id, { space: failing }), { found: null, unread: [`CLAUDE_PID ${pid}: ${box}ps failed`] });
+  assert.deepEqual(sessionRecord({ ...session, SANDBOX_RUNTIME: "1" }, pid, id, { startOf: () => null }), { found: null, unread: [unseen[0].replace(": no such", `: ${box}no such`)] });
+  assert.deepEqual(sessionRecord(session, pid, id, { startOf: () => "" }).found?.root, "/lab/plugin", "Windows: the pid alone");
+  put(data, pid, mine);
+  assert.deepEqual(sessionRecord(session, pid, id), { found: { data, session: id, project, root: "/lab/plugin" }, unread: [] });
+  // The plugin session install-hook and the hook-version line read: in a Claude Code process, its own record's folder
+  // and version, never the env file's pair (lab, cycle 83: a --continue on a newer version got the older one there);
+  // with no record of its own (a nested claude, a fork, a reused pid), none. Elsewhere the pair, as before.
+  const pair = { ENNYN_PLUGIN_DATA: join(lab, "older"), ENNYN_PLUGIN_ROOT: "/lab/older" };
+  assert.deepEqual(processSession(session), { data, root: "/lab/plugin" });
+  assert.deepEqual(processSession({ ...session, ...pair }), { data, root: "/lab/plugin" });
+  assert.equal(processSession({ ...session, ...pair, CLAUDE_PID: String(process.ppid) }), null, "a nested claude");
+  assert.equal(processSession({ ...session, ...pair, CLAUDE_CODE_SESSION_ID: undefined }), null);
+  assert.deepEqual(processSession({ ...session, ...pair }, () => ({ found: null, unread: ["x"] })), { data: join(lab, "older"), root: "/lab/older" }, "a record not judged (a sandbox): the pair, not no session");
+  assert.deepEqual(processSession(pair), { data: join(lab, "older"), root: "/lab/older" }, "outside Claude Code");
+  assert.deepEqual(processSession({ ...session, ...pair, CLAUDE_PID: undefined }), { data: join(lab, "older"), root: "/lab/older" }, "no CLAUDE_PID");
+  assert.deepEqual(processSession({ ...session, ...pair, CLAUDECODE: "0" }), { data: join(lab, "older"), root: "/lab/older" });
+  assert.equal(processSession({}), null);
   // The variables the env file names are not read for it: with them, without them, or naming another folder.
   assert.deepEqual(await lines({ ...session, ENNYN_PLUGIN_DATA: join(lab, "older"), ENNYN_PLUGIN_ROOT: "/lab/older" }), on(), "a --continue that sources an earlier process's file");
   // A nested claude, or a later process of the session without the plugin: the parent's record names another pid.
@@ -1115,12 +1159,12 @@ test("doctor: says whether the Claude Code session it runs in has Ennyn's hooks,
   assert.deepEqual(await lines({ ...session, CLAUDE_PID: undefined, CLAUDE_CODE_SESSION_ID: undefined }), unread(["CLAUDE_PID", "CLAUDE_CODE_SESSION_ID"]));
   // A record that is none, or one that cannot be read: not read, unless another folder's record holds.
   put(data, pid, "{ not json");
-  assert.deepEqual(await lines(session), unread([join(data, "sessions", `${pid}.json`)]));
+  assert.deepEqual(await lines(session), unread([join(data, "sessions", sessionFile(pid, space))]));
   put(join(cfgDir, "plugins", "data", "ennyn-inline"), pid, mine);
   assert.deepEqual(await lines(session), on());
   rmSync(join(cfgDir, "plugins", "data", "ennyn-inline"), { recursive: true });
   rmSync(join(data, "sessions"), { recursive: true });
-  mkdirSync(join(data, "sessions", `${pid}.json`), { recursive: true });
+  mkdirSync(join(data, "sessions", sessionFile(pid, space)), { recursive: true });
   const dirRead = await lines(session);
   assert.equal(dirRead[0]?.key, "doctor.sessionHooksUnread", JSON.stringify(dirRead));
   assert.match(String(dirRead[0].vars.list), /could not be read/);
@@ -1245,13 +1289,13 @@ test("doctor: says whether the Claude Code session it runs in has Ennyn's hooks,
   // A warning, not a problem: doctor's exit stays 0, and the CLI says it in the config's language. (On is checked
   // above with a managed folder of the test's own: the CLI reads this machine's.)
   const run = (/** @type {Record<string, string | undefined>} */ env) => spawnSync(process.execPath, [CLI, "doctor"], { cwd: r.dir, encoding: "utf8", env: { ...process.env, ...env } });
-  const said = run({ ...session, CLAUDE_PID: "4242" });
+  const said = run({ ...session, CLAUDE_PID: String(process.ppid) });
   assert.equal(said.status, 0, said.stdout + said.stderr);
-  assert.match(said.stdout, /^! Ennyn's hooks: not seen in this Claude Code session \(the plugin's SessionStart hook left no record for this Claude Code process, CLAUDE_PID 4242, and this session\): rm, kill and push calls, a subagent's too, may run unchecked; .* A session forked on resume \(--fork-session\) runs no SessionStart hook and reads so while its hooks run$/m);
+  assert.match(said.stdout, /^! Ennyn's hooks: not seen in this Claude Code session \(the plugin's SessionStart hook left no record for this Claude Code process, CLAUDE_PID \d+, and this session\): rm, kill and push calls, a subagent's too, may run unchecked; .* A session forked on resume \(--fork-session\) runs no SessionStart hook and reads so while its hooks run$/m);
   assert.match(run({ ...session, CLAUDE_PID: undefined }).stdout, /^\? Ennyn's hooks: unmeasured in this Claude Code session: CLAUDE_PID not read, so whether its hooks run is not judged$/m);
   assert.doesNotMatch(run({ CLAUDECODE: undefined }).stdout, /Ennyn's hooks/);
   const tr = setup({ language: "tr" }, graph);
-  assert.match(spawnSync(process.execPath, [CLI, "doctor"], { cwd: tr.dir, encoding: "utf8", env: { ...process.env, ...session, CLAUDE_PID: "4242" } }).stdout, /^! Ennyn kancaları: bu Claude Code oturumunda görülmedi \(eklentinin SessionStart kancası bu Claude Code süreci, CLAUDE_PID 4242, ve bu oturum için kayıt bırakmadı\)/m);
+  assert.match(spawnSync(process.execPath, [CLI, "doctor"], { cwd: tr.dir, encoding: "utf8", env: { ...process.env, ...session, CLAUDE_PID: String(process.ppid) } }).stdout, /^! Ennyn kancaları: bu Claude Code oturumunda görülmedi \(eklentinin SessionStart kancası bu Claude Code süreci, CLAUDE_PID \d+, ve bu oturum için kayıt bırakmadı\)/m);
 });
 
 test("doctor: bad regex, missing id, duplicate id and unknown need fail; nothing ready warns", async () => {

@@ -337,6 +337,7 @@ const ALLOWED = [
   { file: "plugin/setup/permissions.mjs", kind: "word", key: "git push", count: 2, why: "an ask rule's command, proposed for the settings file and looked up in the settings files" },
   { file: "plugin/setup/uninstall.mjs", kind: "word", key: "git push", count: 1, why: "an ask rule's command init proposes, listed for removal" },
   { file: "plugin/core/heavy-lock.mjs", kind: "program", key: "command", count: 1, why: "runText: its one caller runs /usr/sbin/sysctl to read free memory" },
+  { file: "plugin/setup/hook.mjs", kind: "program", key: '"/usr/sbin/sysctl"', count: 1, why: "pidSpace: reads the boot session's id (kern.bootsessionuuid) on macOS" },
   { file: "plugin/impact/reference-run.mjs", kind: "program", key: "program", count: 1, why: "the program impact.referenceCommand names, the project's own" },
   { file: "plugin/metrics/mutation.mjs", kind: "program", key: "command", count: 1, why: "the test command given to ennyn mutate, the project's own" },
   { file: "plugin/scripts/ennyn.mjs", kind: "program", key: "command", count: 1, why: "commands.fastTest or commands.wholeTest for ennyn test, the project's own" },

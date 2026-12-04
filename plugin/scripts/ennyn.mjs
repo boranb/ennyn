@@ -36,7 +36,7 @@ import { gateLogPath, readAttempts, recordAttempt, summarizeAttempts, KINDS } fr
 import { byAge, costWeight, doneIds, graphProblems, heldNodes, loadGraph, needsOf, pickMechanization, pickOldest, readyMechanization, readyNodes, scoreNode, splitAt, splitFirst, GraphError } from "../plan/mechanization.mjs";
 import { LINK_RULE, SUBMODULE_RULE, auditAnswer, cycleRecords, markCovers, readLog, securityDue, sensitivePaths } from "../plan/audit.mjs";
 import { scanProject, MIN_HISTORY } from "../setup/scan.mjs";
-import { cannotFail, checkSetup, pipes } from "../setup/doctor.mjs";
+import { cannotFail, checkSetup, pipes, processSession } from "../setup/doctor.mjs";
 import { capped, ghApplies } from "../setup/permissions.mjs";
 import { PROBLEMS_SHOWN, checkProofs, loadClasses, registryLine, stateCounts } from "../metrics/classes.mjs";
 import { CYCLE_MAX, appendClose, brakePatches, closeRows, complete, cycleReport, ledgerLine, loadLedger, recentRecurrence, reportLines } from "../metrics/findings.mjs";
@@ -1066,8 +1066,9 @@ const COMMANDS = {
     const cfg = config(cwd);
     let res;
     try {
-      // A plugin session names its data directory and its version to its commands (adapters/claude-code/hooks/plugin-root.mjs).
-      res = installHook({ cwd, cliPath: fileURLToPath(import.meta.url), pluginData, session: sessionOf(process.env) });
+      // The plugin session this runs in: in Claude Code, the one its own process's record names, not the env file's
+      // variables, which a --continue or a nested claude carries from another process (doctor.mjs processSession).
+      res = installHook({ cwd, cliPath: fileURLToPath(import.meta.url), pluginData, session: processSession(process.env) });
     } catch (e) {
       if (!(e instanceof RecordError)) throw e;
       err(t("hook.notRecorded", { error: e.message }, cfg.language));

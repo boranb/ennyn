@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, realpathSync, statSync, existsSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, lstatSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, realpathSync, statSync, existsSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { git } from "../plugin/core/git.mjs";
+import { processStart } from "../plugin/core/heavy-lock.mjs";
 import * as hookModule from "../plugin/setup/hook.mjs";
 import { BLOCK_MARKER, HOOK_MARKER, hookBlock, hookLine as printedLine, hookScript, hookStatus, idleReason, installHook, namesCheck, printedCheck } from "../plugin/setup/hook.mjs";
 import { ownHome } from "./own-home.mjs";
@@ -1056,12 +1057,17 @@ test("hook follows the plugin: the SessionStart hook records through the writer,
   assert.equal(spawnSync("sh", ["-c", '. "$1"; printf "%s" "${ENNYN_PLUGIN_SESSION-unset}"', "sh", envFile], { encoding: "utf8", env: { ...process.env, ENNYN_PLUGIN_SESSION: undefined } }).stdout, "unset", "the line names no session");
   // The record of the Claude Code process the hook runs in (CLAUDE_PID, its parent, lab cycle 82): the session's id
   // from its input (the shape Claude Code 2.1.310 gives (not by a test: cycle 81)), the session's folder
-  // (CLAUDE_PROJECT_DIR) and the version. With no id of that shape or no CLAUDE_PID of digits: no record.
+  // (CLAUDE_PROJECT_DIR), the version and the process's start, named by the pid space and the pid. With no id of that
+  // shape or no CLAUDE_PID of digits: no record.
   const id = "5066f0ae-c58e-49e8-b59b-6749da71f14c";
   const sessions = join(data, "sessions");
+  const space = hookModule.pidSpace();
+  assert.match(space, /^[0-9a-f]{16}$/);
+  assert.equal(hookModule.pidSpace(), space, "the same space on every read");
+  const own = hookModule.sessionFile(String(process.pid), space);
   const proc = { ...env, CLAUDE_PID: String(process.pid), CLAUDE_PROJECT_DIR: "/lab/p/sub" };
   const kept = () => (existsSync(sessions) ? readdirSync(sessions).sort() : []);
-  const recordOf = (/** @type {string} */ pid) => JSON.parse(readFileSync(join(sessions, `${pid}.json`), "utf8"));
+  const recordOf = (/** @type {string} */ name) => JSON.parse(readFileSync(join(sessions, name), "utf8"));
   for (const odd of ["x' y '", "a\nb", "a b", "", "a".repeat(129), 7, null, ["a"]]) {
     assert.deepEqual(quiet(sessionStart(proc, JSON.stringify({ session_id: odd }))), [0, ""]);
     assert.deepEqual(kept(), [], `kept no record for ${JSON.stringify(odd)}`);
@@ -1074,21 +1080,66 @@ test("hook follows the plugin: the SessionStart hook records through the writer,
     assert.deepEqual(quiet(sessionStart({ ...proc, CLAUDE_PID: pid }, JSON.stringify({ session_id: id }))), [0, ""]);
     assert.deepEqual(kept(), [], `no record for CLAUDE_PID ${JSON.stringify(pid)}`);
   }
+  const start = processStart(process.pid);
+  assert.equal(typeof start, "string");
   assert.deepEqual(quiet(sessionStart(proc, JSON.stringify({ session_id: id, source: "startup" }))), [0, ""]);
-  assert.deepEqual(recordOf(String(process.pid)), { session: id, project: "/lab/p/sub", root: v1 });
-  assert.deepEqual(hookModule.readSession(data, String(process.pid)), { path: join(sessions, `${process.pid}.json`), record: { session: id, project: "/lab/p/sub", root: v1 } });
+  assert.deepEqual(kept(), [own]);
+  assert.deepEqual(recordOf(own), { session: id, project: "/lab/p/sub", root: v1, start });
+  assert.deepEqual(hookModule.readSession(data, String(process.pid), space), { path: join(sessions, own), record: { session: id, project: "/lab/p/sub", root: v1, start } });
+  assert.equal(hookModule.readSession(data, String(process.pid), "0123456789abcdef"), null, "another space's name is not read");
   // /clear in the same process: a new id over the old one.
   assert.deepEqual(quiet(sessionStart(proc, JSON.stringify({ session_id: "a".repeat(128), source: "clear" }))), [0, ""]);
-  assert.equal(recordOf(String(process.pid)).session, "a".repeat(128));
-  // Records of processes that have ended go; a live one's (this test's parent, another user's init) and other names stay.
+  assert.equal(recordOf(own).session, "a".repeat(128));
+  // This space's records go when their process has ended or is another one now (another start: a pid given again,
+  // as a container started again gives, lab cycle 83) or they are no record; a live one's with its start stays.
+  // Another space's (another machine or container sharing the folder, an earlier boot) are not judged by this
+  // machine's processes: they go only once not written for 30 days. Other names stay.
   const ended = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
-  for (const name of [`${ended}.json`, `${process.ppid}.json`, "1.json", "notes.txt", `${ended}.json.1.tmp`]) writeFileSync(join(sessions, name), "{}\n");
+  const other = "0123456789abcdef";
+  const parent = { session: id, project: "/p", root: "/r", start: processStart(process.ppid) };
+  const files = {
+    gone: [hookModule.sessionFile(ended, space), { ...parent, start: "1" }],
+    reused: [hookModule.sessionFile(String(process.ppid), space), { ...parent, start: `${parent.start}0` }],
+    noStart: [hookModule.sessionFile("1", space), { session: id, project: "/p", root: "/r" }],
+    notRecord: [hookModule.sessionFile("2", space), "{ not json"],
+    foreignRecent: [hookModule.sessionFile(ended, other), { ...parent, start: "1" }],
+    foreignOld: [hookModule.sessionFile("3", other), { ...parent, start: "1" }],
+    foreignJustInside: [hookModule.sessionFile("4", "fedcba9876543210"), { ...parent, start: "1" }],
+  };
+  for (const [name, rec] of Object.values(files)) writeFileSync(join(sessions, name), typeof rec === "string" ? rec : JSON.stringify(rec));
+  const day = 24 * 60 * 60;
+  const now = Date.now() / 1000;
+  utimesSync(join(sessions, files.foreignOld[0]), now - 31 * day, now - 31 * day);
+  utimesSync(join(sessions, files.foreignJustInside[0]), now - 29 * day, now - 29 * day);
+  const parentFile = hookModule.sessionFile(String(process.ppid), space);
+  for (const name of [`${ended}.json`, "notes.txt", `${own}.1.tmp`]) writeFileSync(join(sessions, name), "{}\n");
   assert.deepEqual(quiet(sessionStart(proc, JSON.stringify({ session_id: id }))), [0, ""]);
-  assert.deepEqual(kept(), [`${ended}.json.1.tmp`, "1.json", `${process.ppid}.json`, `${process.pid}.json`, "notes.txt"].sort());
-  // Its own record stays, whatever its process says to a signal (a CLAUDE_PID that has ended, as a test gives one).
-  assert.deepEqual(quiet(sessionStart({ ...proc, CLAUDE_PID: ended }, JSON.stringify({ session_id: id }))), [0, ""]);
-  assert.equal(recordOf(ended).session, id);
-  rmSync(join(sessions, `${ended}.json`));
+  assert.deepEqual(kept(), [own, files.foreignRecent[0], files.foreignJustInside[0], `${ended}.json`, "notes.txt", `${own}.1.tmp`].sort());
+  // The parent's record with its own start stays.
+  writeFileSync(join(sessions, parentFile), JSON.stringify(parent));
+  assert.deepEqual(quiet(sessionStart(proc, JSON.stringify({ session_id: id }))), [0, ""]);
+  assert.ok(kept().includes(parentFile), "a live process of this space keeps its record");
+  for (const name of kept()) if (name !== own) rmSync(join(sessions, name));
+  // The drop alone: a start that cannot be read keeps the record; the 30 days are counted from now.
+  writeFileSync(join(sessions, hookModule.sessionFile("5", space)), JSON.stringify({ ...parent, start: "x" }));
+  writeFileSync(join(sessions, hookModule.sessionFile("6", other)), JSON.stringify(parent));
+  const failing = (/** @type {number} */ pid) => {
+    if (pid === 5) throw new Error("ps failed");
+    return processStart(pid);
+  };
+  hookModule.recordSession(data, String(process.pid), { session: id, project: "/p", root: v1 }, { space, startOf: failing, now: Date.now() + hookModule.FOREIGN_MS - 60_000 });
+  assert.deepEqual(kept(), [own, hookModule.sessionFile("5", space), hookModule.sessionFile("6", other)].sort());
+  hookModule.recordSession(data, String(process.pid), { session: id, project: "/p", root: v1 }, { space, startOf: failing, now: Date.now() + hookModule.FOREIGN_MS + 60_000 });
+  assert.deepEqual(kept(), [own, hookModule.sessionFile("5", space)].sort());
+  rmSync(join(sessions, hookModule.sessionFile("5", space)));
+  // A CLAUDE_PID that names no running process, or a start that cannot be read: no record, said.
+  rmSync(join(sessions, own));
+  const notRunning = sessionStart({ ...proc, CLAUDE_PID: ended, CLAUDE_ENV_FILE: join(base, "env-ended") }, JSON.stringify({ session_id: id }));
+  assert.equal(notRunning.status, 0);
+  assert.match(JSON.parse(notRunning.stdout).systemMessage, new RegExp(`process ${ended} \\(CLAUDE_PID\\) is not running, so no session record names it`));
+  assert.deepEqual(kept(), []);
+  assert.throws(() => hookModule.recordSession(data, "7", { session: id, project: "/p", root: v1 }, { space, startOf: () => { throw new Error("ps failed"); } }), /ps failed/);
+  assert.deepEqual(kept(), []);
   // A sessions folder that is a link: said, nothing written through it; the env line still given.
   rmSync(sessions, { recursive: true });
   mkdirSync(join(base, "elsewhere"));
@@ -1099,21 +1150,22 @@ test("hook follows the plugin: the SessionStart hook records through the writer,
   assert.deepEqual(readdirSync(join(base, "elsewhere")), []);
   assert.ok(readFileSync(join(base, "env-linked"), "utf8").startsWith("export ENNYN_PLUGIN_DATA="));
   rmSync(sessions);
-  // What readSession takes as a record: an object with an id of the hook's shape and absolute folder and root.
+  // What readSession takes as a record: an object with an id of the hook's shape, absolute folder and root, a start.
   mkdirSync(sessions);
   const reads = (/** @type {string} */ text) => {
-    writeFileSync(join(sessions, "7.json"), text);
-    const got = hookModule.readSession(data, "7");
+    writeFileSync(join(sessions, hookModule.sessionFile("7", space)), text);
+    const got = hookModule.readSession(data, "7", space);
     return got === null ? "none" : got.record;
   };
-  assert.equal(hookModule.readSession(data, "8"), null, "no file: no record");
-  assert.deepEqual(reads(JSON.stringify({ session: id, project: "/p", root: "/r" })), { session: id, project: "/p", root: "/r" });
-  for (const bad of ["", "not json", "null", "[]", '"x"', JSON.stringify({ session: "a b", project: "/p", root: "/r" }), JSON.stringify({ session: id, project: "p", root: "/r" }), JSON.stringify({ session: id, project: "/p", root: "r" }), JSON.stringify({ session: id, project: "/p" }), JSON.stringify({ session: id, root: "/r" }), JSON.stringify({ project: "/p", root: "/r" })]) {
+  assert.equal(hookModule.readSession(data, "8", space), null, "no file: no record");
+  assert.deepEqual(reads(JSON.stringify({ session: id, project: "/p", root: "/r", start: "9" })), { session: id, project: "/p", root: "/r", start: "9" });
+  assert.deepEqual(reads(JSON.stringify({ session: id, project: "/p", root: "/r", start: "" })), { session: id, project: "/p", root: "/r", start: "" }, "Windows reads no start: an empty one");
+  for (const bad of ["", "not json", "null", "[]", '"x"', JSON.stringify({ session: "a b", project: "/p", root: "/r", start: "9" }), JSON.stringify({ session: id, project: "p", root: "/r", start: "9" }), JSON.stringify({ session: id, project: "/p", root: "r", start: "9" }), JSON.stringify({ session: id, project: "/p", start: "9" }), JSON.stringify({ session: id, root: "/r", start: "9" }), JSON.stringify({ project: "/p", root: "/r", start: "9" }), JSON.stringify({ session: id, project: "/p", root: "/r" }), JSON.stringify({ session: id, project: "/p", root: "/r", start: 9 })]) {
     assert.equal(reads(bad), null, bad);
   }
   rmSync(sessions, { recursive: true });
-  mkdirSync(join(sessions, "9.json"), { recursive: true });
-  assert.throws(() => hookModule.readSession(data, "9"), /9\.json could not be read/);
+  mkdirSync(join(sessions, hookModule.sessionFile("9", space)), { recursive: true });
+  assert.throws(() => hookModule.readSession(data, "9", space), new RegExp(`${space}-9\\.json could not be read`));
   rmSync(sessions, { recursive: true });
   // A session on a replaced version: no record, nothing said, its variables still given (install-hook there refuses).
   writeFileSync(join(v1, ".orphaned_at"), "1\n");
@@ -1237,6 +1289,25 @@ test("hook follows the plugin (review round two): in a session whose record name
   assert.equal(hookModule.sessionOf({ ENNYN_PLUGIN_DATA: "data", ENNYN_PLUGIN_ROOT: SELF }), null);
   assert.equal(hookModule.sessionOf({ ENNYN_PLUGIN_DATA: data, ENNYN_PLUGIN_ROOT: "." }), null);
   assert.deepEqual(hookModule.sessionOf(env), { data, root: SELF });
+  // In a Claude Code process the session is the one its own record names, not the env file's pair (lab, cycle 83): a
+  // --continue on a newer version (this checkout) whose commands got the older one's pair is no other version, and
+  // install-hook there records this version; a process with no record of its own (a nested claude without the plugin,
+  // given its parent's pair) is no plugin session, and install-hook writes nothing over a record it cannot run.
+  const proc = { CLAUDECODE: "1", CLAUDE_PID: String(process.pid), CLAUDE_CODE_SESSION_ID: "5066f0ae-c58e-49e8-b59b-6749da71f14c", CLAUDE_CONFIG_DIR: join(base, "cfg") };
+  const continued = doctorRepo();
+  hookModule.recordPluginRoot(data, SELF);
+  installHook({ cwd: continued, cliPath: CLI, pluginData: data });
+  hookModule.recordSession(data, proc.CLAUDE_PID, { session: proc.CLAUDE_CODE_SESSION_ID, project: continued, root: SELF });
+  assert.deepEqual(await hookKeys(continued, { ...proc, ...sessionEnv(data, old) }), ["doctor.hookOk"]);
+  assert.deepEqual(await hookKeys(continued, sessionEnv(data, old)), ["doctor.hookOtherVersion"], "outside Claude Code, the pair as before");
+  writeFileSync(join(data, "root"), `${join(base, "gone")}\n`);
+  const nested = installCli(continued, { ...proc, CLAUDE_PID: String(process.ppid), ...sessionEnv(data, SELF) });
+  assert.equal(nested.status, 1, nested.stdout + nested.stderr);
+  assert.match(nested.stdout, /follows the plugin through the record in .*Nothing was written/);
+  assert.equal(record(data), `${join(base, "gone")}\n`);
+  const own = installCli(continued, { ...proc, ...sessionEnv(data, old) });
+  assert.equal(own.status, 0, own.stdout + own.stderr);
+  assert.equal(record(data), `${SELF}\n`);
 });
 
 test("hook follows the plugin (review round two): outside a session, install-hook never turns a hook that follows the plugin into a pinned one", async () => {

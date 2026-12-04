@@ -13,7 +13,8 @@ import { loadGraph, readyNodes, readyMechanization, graphProblems, heldNodes, Gr
 import { MAYBE_TEST_COMMAND, MIN_HISTORY, TEST_COMMAND, indexMatches, recentCommits, productionSubjects, projectCommands, projectFiles, remotesByHost } from "./scan.mjs";
 import { askRules, capped, ghApplies, managedDir, outwardCommands, pushRulesIn, readScope, readSettings, scopeFiles, sshUrl, GH_COMMANDS, SETTINGS, SETTINGS_LIMIT } from "./permissions.mjs";
 import { configDir, secretSetup } from "./secret-setup.mjs";
-import { ORPHANED, PLUGIN_RECORD, SESSION_DATA, claudePid, hookStatus, idleReason, npxHook, readSession, replacedRoot, sessionOf, versionNote } from "./hook.mjs";
+import { ORPHANED, PLUGIN_RECORD, SESSION_DATA, claudePid, hookStatus, idleReason, npxHook, pidSpace, readSession, replacedRoot, sessionOf, versionNote } from "./hook.mjs";
+import { processStart } from "../core/heavy-lock.mjs";
 import { instructionBudget, readBudgets } from "./budget.mjs";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -633,12 +634,30 @@ export function hooksSetting({ project, env, managed }) {
  * recordSession), looked for in the data folder the command names (ENNYN_PLUGIN_DATA) and in every
  * `<config>/plugins/data/ennyn-*` (the `<plugin>-<marketplace>` layout sessionRoot in hook.mjs reads): a `--continue` runs its
  * commands with the env file of the session it continues, written by an earlier process or by none (lab, cycle 82).
- * A record of another session is not this one's. `unread`: a data folder or record that could not be read, or a
- * record that is none; said only when no record holds.
+ * It is this process's only under this pid space's name and with this process's start: a record an ended process left
+ * under a pid a later one got (lab, cycle 83: a resume without the plugin, a container started again) is not. A record
+ * of another session is not this one's. `unread`: this process's start or pid space that could not be read, a
+ * CLAUDE_PID that names no process this command sees (a pid namespace of its own: Claude Code's sandbox on Linux), a
+ * data folder or a record that could not be read, or a record that is none; said only when no record holds. In Claude
+ * Code's sandbox (SANDBOX_RUNTIME=1) the line names it.
  * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env @param {string} pid @param {string} session
- * @returns {{ found: { session: string, project: string, root: string } | null, unread: string[] }}
+ * @param {{ space?: () => string, startOf?: (pid: number) => string | null }} [seams] a test gives a space
+ * @returns {{ found: { data: string, session: string, project: string, root: string } | null, unread: string[] }}
  */
-export function sessionRecord(env, pid, session) {
+export function sessionRecord(env, pid, session, { space = pidSpace, startOf = processStart } = {}) {
+  /** @type {string} */
+  let at;
+  /** @type {string | null} */
+  let start;
+  try {
+    at = space();
+    start = startOf(Number(pid));
+  } catch (e) {
+    return { found: null, unread: [`CLAUDE_PID ${pid}: ${sandboxNote(env)}${oneLine(e)}`] };
+  }
+  // No such process seen from here: on Linux Claude Code's sandbox runs commands in a pid namespace of their own, where
+  // the claude process is not there to see (review lab, cycle 83); never read as gone, so never as off.
+  if (start === null) return { found: null, unread: [`CLAUDE_PID ${pid}: ${sandboxNote(env)}no such process seen from this command (a sandbox that gives commands a pid namespace of their own, or a CLAUDE_PID from elsewhere)`] };
   /** @type {string[]} */
   const unread = [];
   /** @type {string[]} */
@@ -655,16 +674,45 @@ export function sessionRecord(env, pid, session) {
     /** @type {ReturnType<typeof readSession>} */
     let read;
     try {
-      read = readSession(data, pid);
+      read = readSession(data, pid, at);
     } catch (e) {
       unread.push(oneLine(e));
       continue;
     }
     if (read === null) continue;
     if (read.record === null) unread.push(read.path);
-    else if (read.record.session === session) return { found: read.record, unread: [] };
+    else if (read.record.session === session && read.record.start === start) return { found: { data, session, project: read.record.project, root: read.record.root }, unread: [] };
   }
   return { found: null, unread };
+}
+
+/**
+ * Said before what a command could not read when it runs in Claude Code's sandbox (SANDBOX_RUNTIME=1 in its commands;
+ * measured on macOS, Claude Code 2.1.310 (not by a test: cycle 83): the seatbelt refuses /usr/sbin/sysctl and /bin/ps).
+ * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env
+ */
+const sandboxNote = (env) => (env.SANDBOX_RUNTIME === "1" ? "Claude Code's sandbox keeps this command from reading it: " : "");
+
+/**
+ * The plugin session a command runs in, for install-hook and doctor's hook-version line: in a Claude Code process
+ * that names itself (CLAUDECODE=1 and a CLAUDE_PID of digits), the one its own record names (sessionRecord: the
+ * folder the record is in, the version it ran), or none; the variables the env file names are not read there, since
+ * a `--continue` gets an earlier process's (lab, cycle 83: a session continued on a newer version named the older one)
+ * and a nested claude its parent's. Elsewhere (no CLAUDE_PID), and where its record cannot be judged (sessionRecord's
+ * `unread`: a sandbox, a file not read), the variables as hook.mjs sessionOf reads them.
+ * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env
+ * @param {(pid: string, session: string) => ReturnType<typeof sessionRecord>} [find]
+ * @returns {{ data: string, root: string } | null}
+ */
+export function processSession(env, find = (pid, session) => sessionRecord(env, pid, session)) {
+  const pid = claudePid(env.CLAUDE_PID);
+  if (env.CLAUDECODE !== "1" || !pid) return sessionOf(env);
+  const session = env.CLAUDE_CODE_SESSION_ID;
+  if (!session) return null;
+  const { found, unread } = find(pid, session);
+  // A record that could not be judged (a sandbox, a file not read): the variables, as before the record, not "no session".
+  if (found === null) return unread.length ? sessionOf(env) : null;
+  return { data: found.data, root: found.root };
 }
 
 /**
@@ -676,9 +724,11 @@ export function sessionRecord(env, pid, session) {
  * Code runs the commands of every later process of the session with that file, a nested claude with no plugin
  * inherits them, and a `--continue` gets the file of an earlier process (lab, cycle 82).
  * `off`: no such record (the plugin not loaded, hooks off when the process started, a claude started from another
- * session's commands, or a session forked on resume (`--fork-session`), which runs no SessionStart hook: there it
- * reads off while its hooks run, and the line says so). `disabled`: a settings file sets `disableAllHooks`, read
- * now. `unread`: no CLAUDE_PID or CLAUDE_CODE_SESSION_ID, or a record, data folder or settings file not read.
+ * session's commands, a record an ended process left under this pid, or a session forked on resume
+ * (`--fork-session`), which runs no SessionStart hook: there it reads off while its hooks run, and the line says so).
+ * `disabled`: a settings file sets `disableAllHooks`, read now. `unread`: no CLAUDE_PID or CLAUDE_CODE_SESSION_ID,
+ * this process's start or pid space not read, a CLAUDE_PID this command cannot see (Claude Code's sandbox), or a
+ * record, data folder or settings file not read.
  * Not seen: a project's own hook (a SessionStart command in its settings) runs code as the user and can write the
  * record as the plugin's does; a `--settings` file or managed settings from MDM that turn hooks off.
  * @param {NodeJS.ProcessEnv | Record<string, string | undefined>} env
@@ -745,7 +795,16 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
   if (config.configPath) add("ok", "doctor.configOk", { path: [config.configPath] });
   else add("warn", "doctor.configDefault", { path: [env.ENNYN_CONFIG || ".ennyn/config.json"] });
 
-  sessionHooksReport([env, (pid, session) => sessionRecord(env, pid, session), (project) => hooksSetting({ project, env, managed: managed ?? managedDir() })], add);
+  // One look for this process's record: the hooks line and the hook-version line read it.
+  /** @type {Map<string, ReturnType<typeof sessionRecord>>} */
+  const looked = new Map();
+  /** @param {string} pid @param {string} session */
+  const find = (pid, session) => {
+    const key = `${pid} ${session}`;
+    if (!looked.has(key)) looked.set(key, sessionRecord(env, pid, session));
+    return /** @type {ReturnType<typeof sessionRecord>} */ (looked.get(key));
+  };
+  sessionHooksReport([env, find, (project) => hooksSetting({ project, env, managed: managed ?? managedDir() })], add);
 
   // Claude Code keeps a hook's added context to 10,000 characters: a larger budget is held to that.
   if (config.sideCopy.maxInjectBytes > 10000) add("warn", "doctor.injectAboveCap", { n: config.sideCopy.maxInjectBytes });
@@ -841,13 +900,15 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
     /** @type {ReturnType<typeof versionNote>} */
     let version = null;
     let selfReplaced = false;
+    /** @type {ReturnType<typeof processSession>} */
+    let own = null;
     try {
       hook = hookStatus(cwd, env);
       if (hook.state === "ennyn" || hook.state === "wired") idle = idleReason(hook);
       if (hook.state === "ennyn" && idle === null) replaced = replacedRoot(hook);
       // Run from a version Claude Code has replaced (an old session): its view of "this session's version" is stale.
       selfReplaced = present(join(self, ORPHANED));
-      if (hook.state === "ennyn" && idle === null && replaced === null && !selfReplaced) version = versionNote(hook, sessionOf(env));
+      if (hook.state === "ennyn" && idle === null && replaced === null && !selfReplaced) version = versionNote(hook, (own = processSession(env, find)));
     } catch (e) {
       // One check that cannot be made is said on its own line; the rest of the report stands.
       hook = null;
@@ -880,7 +941,7 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
       else if (replaced !== null) add("warn", "doctor.hookReplaced", { path: [hook.path], root: [replaced] });
       else if (selfReplaced && hook.state === "ennyn") add("warn", "doctor.hookSelfReplaced", { path: [hook.path], own: [self] });
       else if (version === "pinned") add("warn", "doctor.hookPinned", { path: [hook.path], cli: [String(hook.cli)] });
-      else if (version === "other") add("warn", "doctor.hookOtherVersion", { path: [hook.path], root: [String(hook.recorded)], own: [String(sessionOf(env)?.root)] });
+      else if (version === "other") add("warn", "doctor.hookOtherVersion", { path: [hook.path], root: [String(hook.recorded)], own: [String(own?.root)] });
       else add("ok", "doctor.hookOk", { path: [hook.path] });
     } else if (hook.hooksPath) add("warn", "doctor.hookPath", { dir: [hook.hooksPath] });
     else if (hook.state === "other") add("warn", "doctor.hookOther", { path: [hook.path] });
