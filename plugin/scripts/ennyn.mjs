@@ -24,12 +24,12 @@ import { ConfigPicked, ConfigUnread, LOOSENING_LINE, commitConfig, looseningErro
 import { pushVerdict, saidText } from "../checks/push-mode.mjs";
 import { PUSH_REPLAY_MAX, THREW_ENV, replayRange, replayThrewFile } from "../checks/commit-replay.mjs";
 import { addressFold, commitRule, rangeRefused, rangeRule } from "../checks/commit-identity.mjs";
-import { API, apiBase, isAddress, isLogin, noreplyLogin, setupCommands, signersPath, signersText, signingKeys, writeSigners } from "../setup/clone-setup.mjs";
+import { API, apiBase, apiToken, isAddress, isLogin, noreplyLogin, setupCommands, signersPath, signersText, signingKeys, writeSigners } from "../setup/clone-setup.mjs";
 import { cleanTree, lastRun, readRuns, recordRun, runBase, unsettled, within } from "../checks/test-runs.mjs";
 import { buildImpactTable, formatImpactTable } from "../impact/table.mjs";
 import { FILE_LIMIT, FLOOR, SHOWN, SiblingsError, featureText, findSiblings } from "../impact/siblings.mjs";
 import { REWORK_DAYS, reworkRate } from "../metrics/szz.mjs";
-import { bypassUses, rangeLoosened } from "../metrics/bypass.mjs";
+import { bypassUses, rangeLoosened, rangeMarkerUses } from "../metrics/bypass.mjs";
 import { leftovers, readStart, recordStart, startPath } from "../metrics/leftovers.mjs";
 import { STEPS, journalAt, statusOf, tasksFit, taskWord, writeEvent } from "../plan/cycle-journal.mjs";
 import { gateLogPath, readAttempts, recordAttempt, summarizeAttempts, KINDS } from "../metrics/gate-log.mjs";
@@ -63,8 +63,9 @@ Commands:
   commit-check [--hook] <message-file>              check commit message shape (commit-msg hook; --hook: a config that does not load warns instead of failing)
   commit-check --range <base>..<head>               each commit head holds and base does not, oldest first, run through commit-check again as the hook
                                                     would have (commits made elsewhere: a pull request), each commit that loosens a gate listed with
-                                                    its approval lines, as bypass lists them, and the commits.* rule held on each; exit 1 when one
-                                                    fails, could not be checked or breaks the commits.* rule
+                                                    its approval lines and each that used the bypass marker with its reason, as bypass lists them,
+                                                    and the commits.* rule held on each; exit 1 when one fails, could not be checked or breaks the
+                                                    commits.* rule
   private-text add [--exact]                        add the words on stdin, one a line, to this clone's private list (hashed, in the state dir): commit-check
                                                     refuses them in added lines, added names and the message; a word matches in any case unless --exact
   deps [--json]                                     known advisories (OSV), install scripts and unlisted sources of the lock files; exit 1 unless all measured clean
@@ -130,7 +131,9 @@ Commands:
                                                     signing, user.email, the allowed-signers file, the commit-msg hook) as commands to run; it runs
                                                     none. With commits.signed, build the allowed-signers file in the state dir from the SSH signing
                                                     keys GitHub lists for --login (else the login a GitHub noreply address in commits.addresses names),
-                                                    each for --address (else the list's only address); exit 1 when it could not, the file unchanged
+                                                    each for --address (else the list's only address); exit 1 when it could not, the file unchanged;
+                                                    ENNYN_GITHUB_TOKEN: a read-only token sent to api.github.com alone (60 reads an hour without one)
+  clone-setup --signers-path                        print where the allowed-signers file goes (paths.stateDir) and nothing else
   test fast|whole [--again]                         run commands.fastTest or commands.wholeTest from the top and record its result by HEAD's tree when the
                                                     work tree is clean before and after; a green run already recorded on the tree is not run again
                                                     (--again: run it); exit as the command does; an unmerged path, or a rebase, am, merge,
@@ -397,7 +400,8 @@ const config = (cwd) => loadConfig({ cwd });
  * would have run it (checks/commit-replay.mjs replayRange), each named with its result, oldest first. Then each commit
  * that loosens a gate key, with its approval lines, as `ennyn bypass` lists them (metrics/bypass.mjs rangeLoosened):
  * the hook passes such a commit on its own line, so a pull request that loosens a gate and then uses it is green, and
- * this is where a maintainer sees it; it changes no exit. Then the commits.* rule (addresses, SSH signatures) on each
+ * this is where a maintainer sees it; it changes no exit. Then each commit the commit-shape bypass marker let through,
+ * with its reason, each commit read under the config it was checked under (rangeMarkerUses), for the same reason and with no exit either. Then the commits.* rule (addresses, SSH signatures) on each
  * commit, as push-check holds a push to it (checks/commit-identity.mjs rangeRule, rangeRefused). Exit 1 when a commit
  * fails, could not be checked, breaks the commits.* rule, or the range is past the ceiling; a range that cannot be
  * read throws (exit 1).
@@ -438,6 +442,11 @@ function rangeCheck(range) {
     for (const line of l.lines) out(tShown("bypass.looseLine", { line }, lang));
     if (l.unapproved.length) out(tShown("bypass.looseMissing", { keys: l.unapproved.join(", ") }, lang));
   }
+  // The bypass marker's uses, as bypass lists them: the replay passes a commit the marker lets through.
+  const marked = rangeMarkerUses({ cwd, base: res.base, head: res.head });
+  for (const u of marked.unread) out(tShown("range.markerUnread", { hash: u.hash.slice(0, 12), path: u.path, error: u.error }, lang));
+  if (marked.uses.length) out(tShown("range.marked", { ...vars, n: marked.uses.length, marker: marked.markers.join(", ") }, lang));
+  for (const u of [...marked.uses].reverse()) out(tShown("range.markedItem", { hash: u.hash.slice(0, 12), subject: u.subject, reason: u.reason || t("bypass.noReason", {}, lang) }, lang));
   const rule = rangeRule(cwd, cfg, res.base, res.head);
   let broken = 0;
   if (rule) {
@@ -2341,11 +2350,18 @@ const COMMANDS = {
   },
 
   async "clone-setup"(args) {
-    const { opts, help } = parseArgs(args, { options: ["login", "address"] });
+    const { opts, help } = parseArgs(args, { options: ["login", "address"], flags: ["signers-path"] });
     if (help) return (out(USAGE), 0);
+    // Read once and taken out of the environment, so no child this command starts (git) inherits it.
+    const token = apiToken(process.env);
+    delete process.env.ENNYN_GITHUB_TOKEN;
     const cwd = projectDir();
     const cfg = config(cwd);
     const lang = cfg.language;
+    if (opts["signers-path"]) {
+      if (opts.login !== undefined || opts.address !== undefined) throw new UsageError("--signers-path takes no --login and no --address");
+      return (out(signersPath(cwd, cfg)), 0);
+    }
     const rule = commitRule(cfg);
     if (!rule) return (out(t("cloneSetup.unset", {}, lang)), 0);
     const given = opts.login === undefined ? null : String(opts.login);
@@ -2372,7 +2388,9 @@ const COMMANDS = {
     const api = apiBase(process.env);
     if ("refused" in api) return (out(t("cloneSetup.baseRefused", { base: api.refused }, lang)), 1);
     if (api.base !== API) out(t("cloneSetup.base", { base: api.base }, lang));
-    const got = await signingKeys(login, { base: api.base });
+    if ("refused" in token) return (out(t("cloneSetup.tokenRefused", {}, lang)), out(t("cloneSetup.unchanged", { path: signers }, lang)), 1);
+    if (token.token && api.base !== API) out(t("cloneSetup.tokenKept", { base: api.base }, lang));
+    const got = await signingKeys(login, { base: api.base, token: token.token });
     if ("failed" in got) return (out(t(got.failed.key, { ...got.failed.vars, login, path: signers }, lang)), out(t("cloneSetup.unchanged", { path: signers }, lang)), 1);
     try {
       writeSigners(cwd, signers, signersText(address, got.keys));

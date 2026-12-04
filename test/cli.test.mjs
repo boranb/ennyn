@@ -998,7 +998,10 @@ test("cli: commit-check --range runs commit-check again on each commit of a rang
   assert.match(lines[3], new RegExp(`^  ${short("pr~1")} \\.ennyn/config\\.json as this commit holds it does not load`));
   assert.match(lines[4], new RegExp(`^  ${short("pr")} not checked: neither this commit's config nor its parent's loads, so no gate ran on it`));
   const range = `${short("main")}..${short("pr")}`;
-  assert.deepEqual(lines.slice(5), [
+  const tail = lines.slice(5);
+  // The last commit's config and its parent's do not load: the bypass marker's reading says so (its own test below).
+  assert.match(tail.splice(5, 1)[0] ?? "", new RegExp(`^Bypass marker: ${short("pr")}: neither its config nor its parent's loads \\(\\.ennyn/config\\.json: `));
+  assert.deepEqual(tail, [
     `commit-check: 2 of the 5 commits of ${range} fail it, run again as the commit-msg hook runs it. Make them again through the hook, or ask the user.`,
     `commit-check: 1 of the 5 commits of ${range} could not be read again with it, so they are not checked.`,
     // A config that does not load is listed as bypass lists it: by its path, as no key could be compared.
@@ -1290,6 +1293,88 @@ test("cli: commit-check --range lists each commit that loosens a gate with its a
   const masked = run(p.dir, "commit-check", "--range", "main..pr");
   git(["replace", "-d", at("pr~1")], { cwd: p.dir });
   assert.match(masked.stdout, new RegExp(`^  ${short("pr~1")} chore: drop the rule · loosened: review\\.forbidden$`, "m"), masked.stdout + masked.stderr);
+});
+
+test("cli: commit-check --range lists each commit the commit-shape bypass marker let through, with its reason, as bypass lists it, and its exit is unchanged", () => {
+  const p = project({ commitMsg: { types: ["feat", "chore", "fix"] } });
+  p.commit({ "a.txt": "1" }, "chore: base");
+  const short = (/** @type {string} */ rev) => git(["rev-parse", rev], { cwd: p.dir }).trim().slice(0, 12);
+  // Two subjects of no type, each let through by the marker with a reason, and a plain one: the two are listed, oldest
+  // first, and the range passes.
+  git(["switch", "-q", "-c", "pr"], { cwd: p.dir });
+  p.commit({ "b.txt": "1" }, "no type here [commit-shape-allow: a hand-made note]");
+  p.commit({ "d.txt": "1" }, "also untyped [commit-shape-allow: the second use]");
+  p.commit({ "e.txt": "1" }, "feat: plain");
+  git(["checkout", "-q", "--detach", "main"], { cwd: p.dir });
+  const range = `${short("main")}..${short("pr")}`;
+  const ok = run(p.dir, "commit-check", "--range", "main..pr");
+  assert.equal(ok.code, 0, ok.stdout + ok.stderr);
+  assert.deepEqual(ok.stdout.split("\n").slice(3), [
+    `commit-check: each of the 3 commits of ${range} passes it, run again as the commit-msg hook runs it.`,
+    `Bypass marker: 2 of the 3 commits of ${range} used the commit-shape bypass marker ([commit-shape-allow:), which the hook takes with a reason written: read each before the merge.`,
+    `  ${short("pr~2")} no type here [commit-shape-allow: a hand-made note] · reason: a hand-made note`,
+    `  ${short("pr~1")} also untyped [commit-shape-allow: the second use] · reason: the second use`,
+    "",
+  ]);
+  // The range's end decides the marker, as bypass reads HEAD's: a head whose config names another marker is read for it.
+  p.commit({ ".ennyn/config.json": JSON.stringify({ commitMsg: { types: ["feat", "chore", "fix"], allowMarker: "[let-pass:" } }) }, "chore: another marker\n\nUser-Approved-Loosening: commitMsg.allowMarker");
+  p.commit({ "f.txt": "1" }, "untyped again [let-pass: under the new marker]");
+  const other = run(p.dir, "commit-check", "--range", "HEAD~2..HEAD");
+  assert.equal(other.code, 0, other.stdout + other.stderr);
+  assert.match(other.stdout, /^Bypass marker: 1 of the 2 commits of [0-9a-f]{12}\.\.[0-9a-f]{12} used the commit-shape bypass marker \(\[let-pass:\)/m);
+  assert.match(other.stdout, /^ {2}[0-9a-f]{12} untyped again \[let-pass: under the new marker\] · reason: under the new marker$/m);
+  // A range with no use says nothing of the marker; a failing one keeps its exit 1 and still lists the use.
+  assert.doesNotMatch(run(p.dir, "commit-check", "--range", "pr~1..pr").stdout, /Bypass marker/);
+  p.commit({ "g.txt": "1" }, "no type and no marker");
+  const bad = run(p.dir, "commit-check", "--range", "HEAD~2..HEAD");
+  assert.equal(bad.code, 1, bad.stdout + bad.stderr);
+  assert.match(bad.stdout, /^ {2}[0-9a-f]{12} untyped again \[let-pass: under the new marker\] · reason: under the new marker$/m);
+  // A squash! read with its target's message, as the hook read it, found among the subjects up to the range's end and
+  // not the checkout's: the marker in the target's body lets it through, and it is a use too.
+  git(["switch", "-q", "-c", "sq", "main"], { cwd: p.dir });
+  p.commit({ "h.txt": "1" }, "untyped target\n\n[commit-shape-allow: said in the body]");
+  p.commit({ "i.txt": "1" }, "squash! untyped target\n\nmore of it");
+  git(["checkout", "-q", "--detach", "main"], { cwd: p.dir });
+  const sq = run(p.dir, "commit-check", "--range", "main..sq");
+  assert.equal(sq.code, 0, sq.stdout + sq.stderr);
+  assert.match(sq.stdout, /^Bypass marker: 2 of the 2 commits of /m);
+  assert.match(sq.stdout, new RegExp(`^  ${short("sq")} squash! untyped target · reason: said in the body$`, "m"));
+  // Each commit is read under the config the replay checked it under: a use made before a later commit of the range
+  // renames the marker is still listed, under the marker it used, and the old marker's words after the rename are none.
+  git(["switch", "-q", "-c", "ren", "main"], { cwd: p.dir });
+  p.commit({ "k.txt": "1" }, "untyped [commit-shape-allow: before the rename]");
+  p.commit({ ".ennyn/config.json": JSON.stringify({ commitMsg: { types: ["feat", "chore", "fix"], allowMarker: "[let-pass:" } }) }, "chore: rename the marker\n\nUser-Approved-Loosening: commitMsg.allowMarker");
+  p.commit({ "l.txt": "1" }, "feat: words [commit-shape-allow: that no longer mark]");
+  p.commit({ "m.txt": "1" }, "untyped [let-pass: after the rename]");
+  // Renamed back, so the newest commits share the first one's marker: still listed oldest first, each under its own.
+  p.commit({ ".ennyn/config.json": JSON.stringify({ commitMsg: { types: ["feat", "chore", "fix"] } }) }, "chore: the marker back\n\nUser-Approved-Loosening: commitMsg.allowMarker");
+  p.commit({ "o.txt": "1" }, "feat: plain again");
+  git(["checkout", "-q", "--detach", "main"], { cwd: p.dir });
+  const ren = run(p.dir, "commit-check", "--range", "main..ren");
+  assert.equal(ren.code, 0, ren.stdout + ren.stderr);
+  const renLines = ren.stdout.split("\n");
+  assert.deepEqual(renLines.slice(renLines.findIndex((l) => l.startsWith("Bypass marker:"))), [
+    `Bypass marker: 2 of the 6 commits of ${short("main")}..${short("ren")} used the commit-shape bypass marker ([commit-shape-allow:, [let-pass:), which the hook takes with a reason written: read each before the merge.`,
+    `  ${short("ren~5")} untyped [commit-shape-allow: before the rename] · reason: before the rename`,
+    `  ${short("ren~2")} untyped [let-pass: after the rename] · reason: after the rename`,
+    "",
+  ]);
+  // A marker no use of the range was found for is not named: the rename's own commit is read for [let-pass:, unused.
+  assert.match(run(p.dir, "commit-check", "--range", "main..ren~4").stdout, /^Bypass marker: 1 of the 2 commits of [0-9a-f]{12}\.\.[0-9a-f]{12} used the commit-shape bypass marker \(\[commit-shape-allow:\), /m);
+  // A commit whose config does not load is read under its parent's, as the hook falls back; one where neither loads
+  // ran no gate: named, and read for the default marker.
+  git(["switch", "-q", "-c", "broken", "main"], { cwd: p.dir });
+  p.commit({ "j.txt": "1" }, "untyped [commit-shape-allow: before the break]");
+  p.commit({ ".ennyn/config.json": "{ not json" }, "chore: break the config");
+  p.commit({ "n.txt": "1" }, "untyped [commit-shape-allow: on a broken config]");
+  git(["checkout", "-q", "--detach", "main"], { cwd: p.dir });
+  const broke = run(p.dir, "commit-check", "--range", "main..broken");
+  assert.equal(broke.code, 1, broke.stdout + broke.stderr);
+  const unreadLines = broke.stdout.split("\n").filter((l) => l.includes("neither its config nor its parent's loads (.ennyn/config.json:"));
+  assert.equal(unreadLines.length, 1, broke.stdout);
+  assert.match(unreadLines[0], new RegExp(`^Bypass marker: ${short("broken")}: .*, so its marker is not known: the default one was read for\\.$`));
+  assert.match(broke.stdout, /^ {2}[0-9a-f]{12} untyped \[commit-shape-allow: before the break\] · reason: before the break$/m);
+  assert.match(broke.stdout, /^ {2}[0-9a-f]{12} untyped \[commit-shape-allow: on a broken config\] · reason: on a broken config$/m);
 });
 
 test("cli: test records a run by HEAD's tree on a clean work tree; push-check says what the push needs, met only by a green run on that tree", () => {

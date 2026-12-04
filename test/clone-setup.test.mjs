@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { ConfigError, DEFAULTS, loadConfig } from "../plugin/core/config.mjs";
 import { gateKeyKind, loosenedKeys } from "../plugin/checks/loosening.mjs";
 import { addressFold, cloneGaps, commitRule, commitsRefused, strictest } from "../plugin/checks/commit-identity.mjs";
-import { apiBase, noreplyLogin, signersText, signingKeys } from "../plugin/setup/clone-setup.mjs";
+import { API, apiBase, apiToken, authHeader, noreplyLogin, rateLimited, signersText, signingKeys } from "../plugin/setup/clone-setup.mjs";
 import { ownHome } from "./own-home.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
@@ -846,5 +846,132 @@ test("clone-setup: the module reads the forge's answer in-process the same way",
     assert.deepEqual(await signingKeys("lo-gin", { base: f.base }), { keys: [pub("a")] });
   } finally {
     await f.close();
+  }
+});
+
+test("clone-setup: --signers-path prints where the file goes, the state dir the config names, and nothing else", () => {
+  const r = repo({ addresses: ["a@x.test"], signed: true }, { signers: false });
+  const gitDir = g(r.dir, ["rev-parse", "--absolute-git-dir"]);
+  const plain = cli(r.dir, ["clone-setup", "--signers-path"]);
+  assert.equal(plain.code, 0, plain.out + plain.err);
+  assert.equal(plain.out, `${join(gitDir, "ennyn", "allowed_signers")}\n`);
+  // Another state dir: the path follows it, where the workflow once wrote .git/ennyn whatever the config said.
+  const cfg = JSON.parse(readFileSync(join(r.dir, ".ennyn", "config.json"), "utf8"));
+  writeFileSync(join(r.dir, ".ennyn", "config.json"), JSON.stringify({ ...cfg, paths: { stateDir: ".git/ennyn/st" } }));
+  const moved = cli(r.dir, ["clone-setup", "--signers-path"]);
+  assert.equal(moved.code, 0, moved.out + moved.err);
+  assert.equal(moved.out, `${join(gitDir, "ennyn", "st", "allowed_signers")}\n`);
+  // From a subfolder and with the rule unset, the same one line; with --login or --address, a usage error.
+  mkdirSync(join(r.dir, "sub"));
+  assert.equal(cli(join(r.dir, "sub"), ["clone-setup", "--signers-path"]).out, moved.out);
+  assert.equal(cli(repo({}).dir, ["clone-setup", "--signers-path"]).code, 0);
+  assert.equal(cli(r.dir, ["clone-setup", "--signers-path", "--login", "lo-gin"]).code, 2);
+  assert.equal(cli(r.dir, ["clone-setup", "--signers-path", "--address", "a@x.test"]).code, 2);
+});
+
+test("clone-setup: a token in ENNYN_GITHUB_TOKEN goes to api.github.com alone, never to another origin, never shown; one with a character no token holds is refused", async () => {
+  const TOKEN = "ghs_Fake0token1for2tests";
+  assert.deepEqual(apiToken({}), { token: null });
+  assert.deepEqual(apiToken({ ENNYN_GITHUB_TOKEN: "" }), { token: null });
+  for (const ok of [TOKEN, "github_pat_11AB_cd", "a.b-c"]) assert.deepEqual(apiToken({ ENNYN_GITHUB_TOKEN: ok }), { token: ok }, ok);
+  for (const no of ["a b", "a\nb", "a\r\nX-Other: 1", "tok\u00e9n", "a:b", "x".repeat(513)]) assert.deepEqual(apiToken({ ENNYN_GITHUB_TOKEN: no }), { refused: true }, JSON.stringify(no));
+  assert.deepEqual(authHeader(API, TOKEN), { authorization: `Bearer ${TOKEN}` });
+  assert.deepEqual(authHeader(API, null), {});
+  for (const other of ["http://127.0.0.1:1", "https://api.github.com.example.test", "http://api.github.com"]) assert.deepEqual(authHeader(other, TOKEN), {}, other);
+  // The loopback forge records each request's headers: the CLI with a token set sends none there, and says so.
+  /** @type {import("node:http").IncomingHttpHeaders[]} */
+  const seen = [];
+  const server = createServer((req, res) => {
+    seen.push(req.headers);
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify([{ key: pub("a") }]));
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(undefined)));
+  const base = `http://127.0.0.1:${/** @type {import("node:net").AddressInfo} */ (server.address()).port}`;
+  try {
+    const r = repo({ addresses: ["a@x.test"], signed: true }, { signers: false });
+    const res = /** @type {any} */ (await cliAsync(r.dir, ["clone-setup", "--login", "lo-gin"], { ENNYN_GITHUB_API: base, ENNYN_GITHUB_TOKEN: TOKEN }));
+    assert.equal(res.code, 0, res.out + res.err);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].authorization, undefined);
+    assert.match(res.out, /ENNYN_GITHUB_TOKEN is sent to https:\/\/api\.github\.com alone, not to http:\/\/127\.0\.0\.1:/);
+    assert.ok(!(res.out + res.err).includes(TOKEN));
+    // A token with a line break: refused before any request, the file left as it was, the value never printed.
+    const file = join(g(r.dir, ["rev-parse", "--absolute-git-dir"]), "ennyn", "allowed_signers");
+    const before = readFileSync(file, "utf8");
+    const bad = /** @type {any} */ (await cliAsync(r.dir, ["clone-setup", "--login", "lo-gin"], { ENNYN_GITHUB_API: base, ENNYN_GITHUB_TOKEN: "zz-secret\nX-Other: 1" }));
+    assert.equal(bad.code, 1, bad.out + bad.err);
+    assert.match(bad.out, /ENNYN_GITHUB_TOKEN holds a character no GitHub token holds/);
+    assert.ok(!(bad.out + bad.err).includes("zz-secret"));
+    assert.equal(seen.length, 1);
+    assert.equal(readFileSync(file, "utf8"), before);
+  } finally {
+    await new Promise((ok) => server.close(() => ok(undefined)));
+  }
+  // To api.github.com itself the header goes, read in-process with fetch stood in for: the network is never reached.
+  const real = globalThis.fetch;
+  /** @type {{ url: string, headers: Record<string, string>, redirect: unknown }[]} */
+  const asked = [];
+  globalThis.fetch = /** @type {any} */ (async (/** @type {string} */ url, /** @type {any} */ init) => (asked.push({ url, headers: init.headers, redirect: init.redirect }), new Response(JSON.stringify([{ key: pub("a") }]), { status: 200 })));
+  try {
+    assert.deepEqual(await signingKeys("lo-gin", { base: API, token: TOKEN }), { keys: [pub("a")] });
+    assert.deepEqual(await signingKeys("lo-gin", { base: API }), { keys: [pub("a")] });
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.equal(asked[0].url, "https://api.github.com/users/lo-gin/ssh_signing_keys?per_page=100");
+  assert.equal(asked[0].headers.authorization, `Bearer ${TOKEN}`);
+  assert.equal(asked[0].redirect, "error");
+  assert.equal(asked[1].headers.authorization, undefined);
+  // The CLI's own path to api.github.com, fetch stood in for by a module loaded first: the header goes with the token,
+  // and by the time it asks, the variable is out of its environment, so no child it starts inherits it.
+  const stub = join(DIR, "fetch-stub.mjs");
+  writeFileSync(stub, `import { writeFileSync } from "node:fs";\nglobalThis.fetch = async (url, init) => {\n  writeFileSync(process.env.T_SEEN, JSON.stringify({ url, auth: init.headers.authorization ?? null, env: process.env.ENNYN_GITHUB_TOKEN ?? null }));\n  return new Response(JSON.stringify([{ key: process.env.T_KEY }]), { status: 200 });\n};\n`);
+  const seenFile = join(DIR, "fetch-seen.json");
+  const r2 = repo({ addresses: ["a@x.test"], signed: true }, { signers: false });
+  const viaCli = spawnSync(process.execPath, ["--import", stub, CLI, "clone-setup", "--login", "lo-gin"], { cwd: r2.dir, encoding: "utf8", env: { ...process.env, ENNYN_GITHUB_API: "", ENNYN_GITHUB_TOKEN: TOKEN, T_SEEN: seenFile, T_KEY: pub("a") }, timeout: 60_000, killSignal: "SIGKILL" });
+  assert.equal(viaCli.status, 0, viaCli.stdout + viaCli.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(seenFile, "utf8")), { url: "https://api.github.com/users/lo-gin/ssh_signing_keys?per_page=100", auth: `Bearer ${TOKEN}`, env: null });
+  assert.ok(!(viaCli.stdout + viaCli.stderr).includes(TOKEN));
+  assert.doesNotMatch(viaCli.stdout, /is sent to https:\/\/api\.github\.com alone/);
+});
+
+test("clone-setup: GitHub's rate limit is said as one, with its reset and whether a token went, and still leaves the file as it was and exits 1", async () => {
+  const reset = 1767225600;
+  /** @type {[string, { status: number, body: string, headers?: Record<string, string> }, RegExp][]} */
+  const answers = [
+    ["403, none left", { status: 403, body: '{"message":"API rate limit exceeded"}', headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset) } }, /GitHub answered HTTP 403, a rate limit \(it resets at 2026-01-01T00:00:00\.000Z; .*\), not a refusal: .*With no token GitHub allows 60 reads an hour/],
+    ["429, retry-after", { status: 429, body: "{}", headers: { "retry-after": "60" } }, /GitHub answered HTTP 429, a rate limit \(it resets at \?; /],
+    ["403, a refusal", { status: 403, body: '{"message":"Forbidden"}', headers: { "x-ratelimit-remaining": "12" } }, /the answer was HTTP 403, not 200/],
+    ["500, none left", { status: 500, body: "{}", headers: { "x-ratelimit-remaining": "0" } }, /the answer was HTTP 500, not 200/],
+  ];
+  const r = repo({ addresses: ["a@x.test"], signed: true }, { signers: false });
+  const file = join(g(r.dir, ["rev-parse", "--absolute-git-dir"]), "ennyn", "allowed_signers");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "kept\n");
+  for (const [name, answer, said] of answers) {
+    const f = await forge(() => answer);
+    try {
+      const res = /** @type {any} */ (await cliAsync(r.dir, ["clone-setup", "--login", "lo-gin"], { ENNYN_GITHUB_API: f.base }));
+      assert.equal(res.code, 1, `${name}: ${res.out}`);
+      assert.match(res.out, said, name);
+      assert.match(res.out, /is left as it was/, name);
+      assert.equal(readFileSync(file, "utf8"), "kept\n", name);
+    } finally {
+      await f.close();
+    }
+  }
+  const h = (/** @type {Record<string, string>} */ o) => ({ get: (/** @type {string} */ k) => o[k] ?? null });
+  assert.deepEqual(rateLimited({ status: 403, headers: h({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": "x" }) }), { reset: null });
+  assert.equal(rateLimited({ status: 200, headers: h({ "x-ratelimit-remaining": "0" }) }), null);
+  assert.equal(rateLimited({ status: 429, headers: h({}) }), null);
+  // With a token sent (to api.github.com, fetch stood in for), the line says so and gives no advice to set one.
+  const real = globalThis.fetch;
+  globalThis.fetch = /** @type {any} */ (async () => new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } }));
+  try {
+    assert.deepEqual(await signingKeys("lo-gin", { base: API, token: "ghs_x" }), { failed: { key: "cloneSetup.rateLimit", vars: { status: 403, reset: "?" } } });
+    assert.deepEqual(await signingKeys("lo-gin", { base: API }), { failed: { key: "cloneSetup.rateLimitNoToken", vars: { status: 403, reset: "?" } } });
+  } finally {
+    globalThis.fetch = real;
   }
 });

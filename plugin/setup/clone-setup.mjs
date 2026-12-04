@@ -2,7 +2,11 @@
  * What `ennyn clone-setup` prints and builds: the per-clone git settings `commits.*` needs, as commands the user runs
  * (it runs no `git config` itself: which key signs, and whether a setting goes to this clone or every one, are the
  * user's), and the allowed-signers file git verifies signatures against, built from GitHub's public list of a user's
- * SSH signing keys (`GET /users/<login>/ssh_signing_keys`, no token: the docs say anyone may read it).
+ * SSH signing keys (`GET /users/<login>/ssh_signing_keys`: the docs say anyone may read it). With no token GitHub allows
+ * 60 reads an hour from one address, which a CI runner shares with every other job on it: a token in
+ * ENNYN_GITHUB_TOKEN (a workflow's read-only `github.token`) is sent as `Authorization`, to https://api.github.com
+ * alone, never printed or written, and a rate-limit answer is said as one, so it reads as "run it again", not as a
+ * refusal; it still leaves the file as it was.
  *
  * The file goes to the state dir (`paths.stateDir`, under the git dir: per clone, never committed), one line a key,
  * `<address> namespaces="git" <key>`, written whole to a temporary file and renamed: an answer that fails, is not 200,
@@ -30,6 +34,41 @@ const NOREPLY = /^(?:\d+\+)?([A-Za-z0-9-]+)@users\.noreply\.github\.com$/i;
 const KEY = /^(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+={0,2}$/;
 
 /** @typedef {{ key: string, vars: Record<string, string | number> }} Said a catalog line */
+
+/** A token as GitHub issues them (`ghs_…`, `ghp_…`, `github_pat_…`): anything else is refused, never sent or shown. */
+const TOKEN = /^[A-Za-z0-9_.-]{1,512}$/;
+
+/**
+ * The token ENNYN_GITHUB_TOKEN holds: null when unset or empty; refused when it holds a character no token does (a line
+ * break would end the header). Never the value in what it returns on a refusal.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {{ token: string | null } | { refused: true }}
+ */
+export function apiToken(env) {
+  const named = env.ENNYN_GITHUB_TOKEN;
+  if (named === undefined || named === "") return { token: null };
+  return TOKEN.test(named) ? { token: named } : { refused: true };
+}
+
+/**
+ * The Authorization header for a read: only to GitHub's own origin, over https; a loopback origin (the tests') gets none.
+ * @param {string} base @param {string | null} token
+ * @returns {Record<string, string>}
+ */
+export const authHeader = (base, token) => (token && base === API ? { authorization: `Bearer ${token}` } : {});
+
+/**
+ * Whether an answer is GitHub's rate limit (its REST docs: 403 or 429, with `x-ratelimit-remaining: 0` or a
+ * `retry-after`), and when it lifts: `x-ratelimit-reset` (seconds since the epoch) as an ISO time, else null.
+ * @param {{ status: number, headers: { get(name: string): string | null } }} res
+ * @returns {{ reset: string | null } | null}
+ */
+export function rateLimited(res) {
+  if (res.status !== 403 && res.status !== 429) return null;
+  if (res.headers.get("x-ratelimit-remaining") !== "0" && res.headers.get("retry-after") === null) return null;
+  const at = Number(res.headers.get("x-ratelimit-reset"));
+  return { reset: Number.isSafeInteger(at) && at > 0 ? new Date(at * 1000).toISOString() : null };
+}
 
 /** @param {string} login */
 export const isLogin = (login) => LOGIN.test(login);
@@ -63,10 +102,10 @@ export function apiBase(env) {
 
 /**
  * The SSH signing keys GitHub lists for `login`, each `<type> <base64>`, or why there are none to write.
- * @param {string} login @param {{ base: string, seconds?: number }} opts
+ * @param {string} login @param {{ base: string, seconds?: number, token?: string | null }} opts `token`: sent to API alone
  * @returns {Promise<{ keys: string[] } | { failed: Said }>}
  */
-export async function signingKeys(login, { base, seconds = 20 }) {
+export async function signingKeys(login, { base, seconds = 20, token = null }) {
   const url = `${base}/users/${encodeURIComponent(login)}/ssh_signing_keys?per_page=100`;
   // One deadline for the headers and the whole body: a timer of this call's own, which aborts the request and ends the
   // wait. AbortSignal.timeout alone is collected once fetch has answered, and a body that stalls then never ends.
@@ -85,10 +124,13 @@ export async function signingKeys(login, { base, seconds = 20 }) {
     }, seconds * 1000);
   });
   /** @returns {Promise<{ bytes: Buffer } | { failed: Said }>} */
+  const auth = authHeader(base, token);
   const read = async () => {
-    const res = await fetch(url, { signal: stop.signal, redirect: "error", headers: { accept: "application/vnd.github+json", "user-agent": "ennyn-clone-setup" } });
+    const res = await fetch(url, { signal: stop.signal, redirect: "error", headers: { accept: "application/vnd.github+json", "user-agent": "ennyn-clone-setup", ...auth } });
     if (res.status !== 200 || !res.body) {
       await res.body?.cancel().catch(() => {});
+      const limit = rateLimited(res);
+      if (limit) return { failed: { key: auth.authorization ? "cloneSetup.rateLimit" : "cloneSetup.rateLimitNoToken", vars: { status: res.status, reset: limit.reset ?? "?" } } };
       return { failed: { key: "cloneSetup.status", vars: { status: res.status } } };
     }
     // A list longer than one page would be read in part: a key left out is a signer refused, and the rest are not all.

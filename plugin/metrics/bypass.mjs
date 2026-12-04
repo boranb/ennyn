@@ -143,6 +143,48 @@ function configMoves({ cwd, namedRel, range, within, edge }) {
 }
 
 /**
+ * The commits of a range whose stored message the marker let through, as the hook read each (markerUse), newest first:
+ * only the messages that hold the marker or a squash! are read (`git log -F --grep`, NUL-separated), a squash! with its
+ * target's message, searched for from its first parent.
+ * @param {{ cwd: string, range: string[], config: any, within: (time: number) => boolean, isShallow: boolean, tip: string }} opts
+ *   `config`: the one whose marker and skip list decide; `tip`: the range's end, whose subjects the target search reads
+ * @returns {{ uses: BypassUse[], missed: string[] }}
+ */
+function markerUses({ cwd, range, config, within, isShallow, tip }) {
+  // The messages that hold the marker, and the squash! ones: the hook reads those with their target's message.
+  const fields = git(["log", "-z", "-F", `--grep=${config.commitMsg.allowMarker}`, "--grep=squash! ", "--format=%H%x00%ct%x00%P%x00%B", ...range], { cwd, walk: true }).split("\0");
+  /** @type {Set<string> | undefined} */
+  let subjects;
+  // Every subject up to the tip as the hook's search compares them (%s). A squash!'s first parent is an ancestor of the tip,
+  // so a name none of them holds is one the search cannot find: then, and only then, it is not made, in a full clone.
+  const known = (/** @type {string} */ name) => (subjects ??= new Set(git(["log", "-z", "--format=%s", tip, "--"], { cwd, walk: true }).split("\0"))).has(name);
+  /** @type {BypassUse[]} */
+  const uses = [];
+  /** @type {string[]} */
+  const missed = [];
+  for (let i = 0; i + 3 < fields.length; i += 4) {
+    const hash = fields[i].replace(/^\n/, "");
+    const time = timeOf(fields[i + 1]);
+    const [parent] = fields[i + 2].split(" ");
+    const body = fields[i + 3];
+    if (!within(time)) continue;
+    const subject = body.split("\n")[0];
+    // The target as the hook searched for it, from the first parent: the HEAD it saw for a commit made in place, not
+    // after a rebase or an amend into a squash!. A root commit had none to fold into.
+    let target = null;
+    if (/^squash! /.test(subject) && parent && (isShallow || known(subject.replace(/^(?:(?:amend|squash|fixup)! )+/, "")))) {
+      const fold = foldTarget(cwd, body, "verbatim", "#", false, parent);
+      target = fold.target;
+      // Past 500 commits the hook did not find it either; a shallow clone may lack one the hook found.
+      if (fold.missed && isShallow) missed.push(hash);
+    }
+    const reason = markerUse(body, config, target);
+    if (reason !== null) uses.push({ hash, time, subject, reason });
+  }
+  return { uses, missed };
+}
+
+/**
  * The keys each commit of `<base>..<head>` loosened, read as `bypassUses` reads its range (configMoves), for a range
  * made elsewhere (`ennyn commit-check --range`, a pull request): the hook lets a loosening through on the commit's own
  * approval line, so a replay passes it, and a reader of the range sees it here. The config is read at `head` as
@@ -159,6 +201,54 @@ export function rangeLoosened({ cwd, base, head, env = process.env }) {
   const unmeasured = given && namedRel === null ? [{ key: "bypass.looseOutside", vars: {} }] : [];
   const { loosened, unread, moved } = configMoves({ cwd, namedRel, range: [`${base}..${head}`], within: () => true, edge: new Set() });
   return { loosened, unread, unmeasured: [...unmeasured, ...moved] };
+}
+
+/**
+ * The commits of `<base>..<head>` that used the commit-shape bypass marker, with their reasons, each read as the
+ * replay checked it: under its own config, or its first parent's where its own does not load (the hook's fallback),
+ * so a marker renamed inside the range neither hides an earlier use nor stands for a later one. Commits that share a
+ * config are read together, as `bypassUses` reads its range (markerUses). A commit where neither loads ran no gate
+ * (the replay says it unread): it is named, read for the default marker. ENNYN_CONFIG only when `head` holds no config
+ * at its place, as rangeLoosened takes it. No dates and no shallow clone: the caller has refused one
+ * (checks/commit-replay.mjs replayRange). A git that fails throws.
+ * @param {{ cwd: string, base: string, head: string, env?: NodeJS.ProcessEnv }} opts `base`, `head`: full hashes
+ * @returns {{ uses: BypassUse[], markers: string[], unread: { hash: string, path: string, error: string }[] }} uses
+ *   newest first; `markers`: each marker a use was found for; `unread`: commits read for the default
+ */
+export function rangeMarkerUses({ cwd, base, head, env = process.env }) {
+  const given = blobAt(cwd, head, CONFIG_PATH) === null ? env.ENNYN_CONFIG || null : null;
+  const namedRel = given ? inside(cwd, given) : null;
+  const defaults = configFrom(null, { cwd, configPath: join(cwd, CONFIG_PATH) });
+  /** @type {Map<string, { config: any, hashes: Set<string> }>} */
+  const groups = new Map();
+  /** @type {{ hash: string, path: string, error: string }[]} */
+  const unread = [];
+  const order = new Map();
+  for (const line of git(["rev-list", "--parents", `${base}..${head}`], { cwd, walk: true }).split("\n").filter(Boolean)) {
+    const [hash, parent] = line.split(" ");
+    order.set(hash, order.size);
+    const own = configAt(cwd, hash, namedRel);
+    /** @type {any} */
+    let config = own.cfg ?? (parent ? configAt(cwd, parent, namedRel).cfg : undefined);
+    if (!config) {
+      unread.push({ hash, path: String(own.rel), error: String(own.error) });
+      config = defaults;
+    }
+    const key = JSON.stringify([config.commitMsg, config.language]);
+    if (!groups.has(key)) groups.set(key, { config, hashes: new Set() });
+    /** @type {{ hashes: Set<string> }} */ (groups.get(key)).hashes.add(hash);
+  }
+  /** @type {BypassUse[]} */
+  const uses = [];
+  /** @type {Set<string>} */
+  const markers = new Set();
+  for (const { config, hashes } of groups.values()) {
+    const found = markerUses({ cwd, range: [`${base}..${head}`], config, within: () => true, isShallow: false, tip: head }).uses.filter((u) => hashes.has(u.hash));
+    if (found.length) markers.add(String(config.commitMsg.allowMarker));
+    uses.push(...found);
+  }
+  uses.sort((a, b) => /** @type {number} */ (order.get(a.hash)) - /** @type {number} */ (order.get(b.hash)));
+  return { uses, markers: [...markers], unread };
 }
 
 /**
@@ -234,36 +324,7 @@ export function bypassUses({ cwd, since, until, from, env = process.env }) {
   const merges = git(["log", "--merges", "-z", "--format=%ct%x00%B", ...range], { cwd, walk: true }).split("\0");
   for (let i = 0; i + 1 < merges.length; i += 2) if (within(timeOf(merges[i].replace(/^\n/, ""))) && !skippedSubject(merges[i + 1].split("\n")[0], config)) commits++;
 
-  // The messages that hold the marker, and the squash! ones: the hook reads those with their target's message.
-  const fields = git(["log", "-z", "-F", `--grep=${config.commitMsg.allowMarker}`, "--grep=squash! ", "--format=%H%x00%ct%x00%P%x00%B", ...range], { cwd, walk: true }).split("\0");
-  /** @type {Set<string> | undefined} */
-  let subjects;
-  // Every subject up to HEAD as the hook's search compares them (%s). A squash!'s first parent is an ancestor of HEAD,
-  // so a name none of them holds is one the search cannot find: then, and only then, it is not made, in a full clone.
-  const known = (/** @type {string} */ name) => (subjects ??= new Set(git(["log", "-z", "--format=%s", "HEAD", "--"], { cwd, walk: true }).split("\0"))).has(name);
-  /** @type {BypassUse[]} */
-  const uses = [];
-  /** @type {string[]} */
-  const missed = [];
-  for (let i = 0; i + 3 < fields.length; i += 4) {
-    const hash = fields[i].replace(/^\n/, "");
-    const time = timeOf(fields[i + 1]);
-    const [parent] = fields[i + 2].split(" ");
-    const body = fields[i + 3];
-    if (!within(time)) continue;
-    const subject = body.split("\n")[0];
-    // The target as the hook searched for it, from the first parent: the HEAD it saw for a commit made in place, not
-    // after a rebase or an amend into a squash!. A root commit had none to fold into.
-    let target = null;
-    if (/^squash! /.test(subject) && parent && (isShallow || known(subject.replace(/^(?:(?:amend|squash|fixup)! )+/, "")))) {
-      const fold = foldTarget(cwd, body, "verbatim", "#", false, parent);
-      target = fold.target;
-      // Past 500 commits the hook did not find it either; a shallow clone may lack one the hook found.
-      if (fold.missed && isShallow) missed.push(hash);
-    }
-    const reason = markerUse(body, config, target);
-    if (reason !== null) uses.push({ hash, time, subject, reason });
-  }
+  const { uses, missed } = markerUses({ cwd, range, config, within, isShallow, tip: "HEAD" });
   const { moved, ...keys } = configMoves({ cwd, namedRel, range, within, edge: isShallow ? shallowEdge(cwd) : new Set() });
   return { commits, uses, shallow, missed, ...keys, unmeasured: [...unmeasured, ...moved], language: config.language };
 }

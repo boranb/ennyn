@@ -83,8 +83,11 @@ jobs:
     # base. GitHub runs the workflow text of the test merge: a pull request that changes this file runs its own version
     # of this job, so its result says nothing until a person has read the workflow's diff. With commits.signed, the
     # allowed-signers file is built from the SSH signing keys GitHub lists for the login of the noreply address in
-    # commits.addresses (ennyn clone-setup). A commit from a fork is signed, if at all, by its author's own key, from an
-    # address the list does not hold, so this job refuses it: a maintainer makes it again, signed, before the merge.
+    # commits.addresses (ennyn clone-setup), in the state dir the CLI names (clone-setup --signers-path). clone-setup alone,
+    # in a step of its own, gets the job's token, which only reads (on a fork's pull request too), to send to
+    # api.github.com: with none, GitHub allows 60 reads an hour from a runner's shared address. A commit from a fork is signed, if at all, by its author's
+    # own key, from an address the list does not hold, so this job refuses it: a maintainer makes it again, signed,
+    # before the merge.
     if: github.event_name == 'pull_request' && !github.event.repository.private
     runs-on: ubuntu-latest
     steps:
@@ -96,10 +99,15 @@ jobs:
         with:
           node-version: "22"
       - run: |
-          merge=\$(git rev-parse HEAD)
-          git checkout -q --detach "\$merge^1"
-          node scripts/ennyn.mjs clone-setup
-          git config gpg.ssh.allowedSignersFile "\$PWD/.git/ennyn/allowed_signers"
+          git update-ref refs/ennyn-ci/merge HEAD
+          git checkout -q --detach HEAD^1
+      - env:
+          ENNYN_GITHUB_TOKEN: \${{ github.token }}
+        run: node scripts/ennyn.mjs clone-setup
+      - run: |
+          merge=\$(git rev-parse refs/ennyn-ci/merge)
+          signers=\$(node scripts/ennyn.mjs clone-setup --signers-path)
+          git config gpg.ssh.allowedSignersFile "\$signers"
           node scripts/ennyn.mjs commit-check --range "\$merge^1..\$merge^2"
 `;
 
