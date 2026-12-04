@@ -8281,17 +8281,6 @@
       "since": 77
     },
     {
-      "id": "journal-task-work-design-decision",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-03 (78) journal-stopped-task, review round 2",
-      "title": "plugin/plan/cycle-journal.mjs is at the fix-loop brake (cycle 78, round 2): decide in one place, not by patches, how the journal reads whether a task's work is in HEAD (landed, closed and stopped alike; taskWork, the branch's own reflog, main's reflog). Left open: c78-t4-code-r2-01, a branch fast-forwarded to a newer main before its first commit reads main's hand commit as task work, so stopped is refused with a false landing message; c78-t4-code-r2-02, a landed branch deleted and made again under the same name is accepted as stopped, never landed (deleting a branch drops its reflog)",
-      "status": "planned",
-      "needs": [],
-      "since": 78
-    },
-    {
       "id": "push-replay-check-drift",
       "value": "low",
       "cost": "S",
@@ -8358,28 +8347,6 @@
       "since": 78
     },
     {
-      "id": "tests-race-under-load",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "cycle 2026-12-03 (78) lesson: cycles 77-78 landing gates",
-      "title": "tests that pass alone fail under the cycle's load for reasons other than a time bound: input-shapes.test (ENOTEMPTY removing its temp folder; its every-staged baseline once in guards) and side-copy.test map-path audit (git: not in a git directory on a temp --git-dir), cycles 77-78; find the race in each (a child still writing, a folder reused) and fix it",
-      "status": "planned",
-      "needs": [],
-      "since": 78
-    },
-    {
-      "id": "cycle-sessions-run-hooks",
-      "value": "high",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-03 (78) lesson: cycle 78 author",
-      "title": "the cycle's own sessions run without Ennyn's hooks: an author ran rm -rf on a variable path twice (cycles 76 and 78) and nothing asked, though the shipped rm hook refuses it; run the cycle with the plugin's hooks active in its sessions and subagents, and doctor or status says when the session running a cycle has them off",
-      "status": "planned",
-      "needs": [],
-      "since": 78
-    },
-    {
       "id": "lock-queue-sizing",
       "value": "medium",
       "cost": "S",
@@ -8411,6 +8378,72 @@
       "status": "planned",
       "needs": [],
       "since": 78
+    },
+    {
+      "id": "owner-enable-hooks-here",
+      "value": "high",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-04 (79) cycle-sessions-run-hooks, author proposal",
+      "title": "owner step: run this repository's cycles with Ennyn's hooks on: `claude plugin install ennyn@ennyn --scope local` (untracked .claude/settings.local.json; measured to reach subagents) or start the session with --plugin-dir plugin; doctor says off until then",
+      "status": "planned",
+      "needs": [],
+      "since": 79
+    },
+    {
+      "id": "session-hooks-marker-per-session",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-04 (79) cycle-sessions-run-hooks, author and review",
+      "title": "doctor's hooks line reads on from an ENNYN_PLUGIN_* pair inherited from the launching environment, and still on after disableAllHooks is set mid-session (c79-t1-code-r1-02); tie the marker to the session id and read disableAllHooks from the settings doctor already reads",
+      "status": "planned",
+      "needs": [],
+      "since": 79
+    },
+    {
+      "id": "pretooluse-env-pair-cell",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-04 (79) cycle-sessions-run-hooks, author",
+      "title": "a reference cell in test/reference/pretooluse.mjs recording the ENNYN_PLUGIN_* pair in main and subagent Bash, so docs can name the Claude Code version it holds on",
+      "status": "planned",
+      "needs": [],
+      "since": 79
+    },
+    {
+      "id": "product-git-background-maintenance",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-04 (79) tests-race-under-load, author",
+      "title": "Ennyn's own code runs git and then removes or reuses a folder (commit-replay's temporary worktree, mutate's worktree, push-check's fetch); a commit's detached git maintenance (repack, worktree prune) can race it on a user's machine as it raced the tests; measure each and pass -c maintenance.auto=false -c gc.auto=0 where it owns the repository",
+      "status": "planned",
+      "needs": [],
+      "since": 79
+    },
+    {
+      "id": "journal-stuck-unreadable-task",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-04 (79) journal-task-work-design-decision, author",
+      "title": "a task whose closed and stopped steps are refused as cannot be read (a replaced or remade branch, a reflog cut, a copy onto the name) has no ending left, so the journal holds it open; decide whether the orchestrator writes an ending with its reason and what it records",
+      "status": "planned",
+      "needs": [],
+      "since": 79
+    },
+    {
+      "id": "journal-moved-in-commit-attribution",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-04 (79) journal-task-work-design-decision, author",
+      "title": "a commit another branch or a pull moved into main, which the task branch was then brought up to, reads as the task's work, so closed and stopped are refused (stated limit 2, lab case U); tell which side held it first by reflog time",
+      "status": "planned",
+      "needs": [],
+      "since": 79
     }
   ],
   "done": [
@@ -10143,6 +10176,27 @@
       "title": "Closed in cycle 78 (112c8b3) with journal-stopped-task: the advice for a held name is followable (write the holder stopped, or use another path for an ended one), and the writer's recheck names the real path or branch that broke it, escaped and cut past 400 characters.",
       "status": "done",
       "finished": "2026-12-03",
+      "cluster": "method"
+    },
+    {
+      "id": "cycle-sessions-run-hooks",
+      "title": "Closed in cycle 79 (2d6eb30), part one: measured with Claude Code 2.1.310 in a lab that a loaded plugin's PreToolUse hooks run for a subagent's Bash too and that ENNYN_PLUGIN_ROOT/DATA are present exactly when Ennyn's hooks are on; doctor says on or off in a Claude Code session, plugin-root also runs after /clear, and the cycle plan says it before authors start. Turning the hooks on for this repository's own cycles is the owner's step (node owner-enable-hooks-here).",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "method"
+    },
+    {
+      "id": "tests-race-under-load",
+      "title": "Closed in cycle 79 (1aa0426): a commit's detached git maintenance (repack, worktree prune; git 2.56, and receive-pack's gc --auto on 2.39) raced test cleanup under load; the test git config (hermetic.mjs, own-home.mjs) turns automatic maintenance off, held by a GIT_TRACE test and two guards; input-shapes 3/80 loaded runs failing before, 0/60 after.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "gates"
+    },
+    {
+      "id": "journal-task-work-design-decision",
+      "title": "Closed in cycle 79 (a155332), decision: one reading, taskWork: a value holds work when HEAD holds it, it is in no base or earlier landing, and main's reflog says a move brought it; landed reads the tip, closed and stopped read every value the branch's reflog held since the naming (window past the oldest entry stamped at or after the naming second), refusing a reflog that does not reach the naming or a copy onto the name (renames may round-trip), and every branch the task was named on before.",
+      "status": "done",
+      "finished": "2026-12-04",
       "cluster": "method"
     }
   ],

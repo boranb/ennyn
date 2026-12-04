@@ -548,7 +548,8 @@
         "new: rule handed on in part",
         "new: two rules for one event disagree",
         "new: localized words in an untranslated line",
-        "new: writer-only rule the reader does not hold"
+        "new: writer-only rule the reader does not hold",
+        "new: re-naming resets what an ending reads"
       ],
       "judged": "Research of 2026-10-31, about 30% either way: no gate, it recurred in all four tasks of cycle 15. Named in cycle 14, first seen in cycle 8. Counting cycle 12's two readers of one decision here is this reconstruction's merge."
     },
@@ -782,7 +783,8 @@
         "new: stream failure skips the said path",
         "new: failed append left half written",
         "new: write ahead of the check that refuses it",
-        "new: agent-written data kept where a removal deletes it unlisted"
+        "new: agent-written data kept where a removal deletes it unlisted",
+        "new: report template lacks a case its source produces"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. The gate landed this cycle and has shown nothing yet.",
       "nodes": [

@@ -61,6 +61,9 @@
 - push-check runs commit-check again on each commit a push sends (up to 100) and refuses one that fails it or cannot be checked; the push hook lets a bare push go by itself only when push-check recorded that replay for the same upstream and HEAD.
 - `ennyn journal task <id> --step stopped --reason "<why>"` ends a task that never landed (refused when the journal reads that its work is in HEAD): status counts it as ended and says it never landed, and its worktree and branch may be named by another task.
 - Tests: a time a test bounds holds on a loaded machine (test/timing.mjs): in-process work is held to its bound in CPU time, a linear-time check reads three times before it fails, and guards.test runs a gate that fails with no guard applied once more and names the subtests that failed.
+- doctor says when the Claude Code session it runs in has Ennyn's hooks off (plugin not loaded or hooks disabled), so rm, kill and push calls, a subagent's too, run unchecked; the plugin-root hook now also runs after /clear; the cycle plan says the state before authors start.
+- Fixed: `ennyn journal task --step stopped|closed` reads every value the task's branch held, and every branch the task was named on, so landed work cannot be written stopped or closed, and a branch brought up to a hand commit on main can be stopped.
+- Tests: git's automatic maintenance is off in the test environment, so a commit no longer leaves a background repack or worktree prune racing a test's temporary repository.
 
 ## 0.1.2 (2026-11-28)
 

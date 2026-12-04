@@ -1,6 +1,6 @@
 {
  "version": 1,
- "code": "1605274a34972dc00ed1f0d02f15c9f09ace2f8548b809e437a2ccae699cb1a7",
+ "code": "9c4122796da6485b2b0d5e6fe62a758a0ff8d8e2c59a84a0cd6e9de34621e345",
  "tests": {
   "test/agents.test.mjs": {
    "reads": [
@@ -1307,6 +1307,7 @@
     "test/hermetic.mjs",
     "test/hermetic.test.mjs",
     "test/hostile.mjs",
+    "test/own-home.mjs",
     "test/run.mjs"
    ],
    "dirs": [],
@@ -3448,6 +3449,7 @@
     "plugin/core/heavy-lock.mjs",
     "plugin/core/i18n.mjs",
     "plugin/core/js-tokens.mjs",
+    "plugin/hooks/hooks.json",
     "plugin/i18n/en.json",
     "plugin/i18n/tr.json",
     "plugin/impact/siblings.mjs",
