@@ -77,7 +77,8 @@
       "cluster": "metrics",
       "needs": [],
       "source": "review, cycle 2026-10-19; data review, cycle 2026-10-20 (4), bypass-audit",
-      "since": 2
+      "since": 2,
+      "gate": "beside"
     },
     {
       "id": "fold-target-depth",
@@ -88,7 +89,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "review, cycle 2026-10-19; updated cycle 2026-10-21 (5)",
-      "since": 2
+      "since": 2,
+      "gate": "beside"
     },
     {
       "id": "hygiene-gaps",
@@ -99,7 +101,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "review, cycle 2026-10-19 (2); cycle 2026-11-20 (49) close of private-text-gate; Fable, 2026-11-20",
-      "since": 2
+      "since": 2,
+      "gate": "beside"
     },
     {
       "id": "hook-unseen-cases",
@@ -110,7 +113,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "review, cycle 2026-10-20 (3), git-oracle-matrix",
-      "since": 3
+      "since": 3,
+      "gate": "beside"
     },
     {
       "id": "impact-import-scope",
@@ -132,7 +136,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "review, cycle 2026-10-20 (3), gate-readme-twins; read 2026-11-15 (humanizer SKILL.md:197)",
-      "since": 3
+      "since": 3,
+      "gate": "beside"
     },
     {
       "id": "rework-encoding-paths",
@@ -143,7 +148,8 @@
       "cluster": "metrics",
       "needs": [],
       "source": "data review, cycle 2026-10-20 (3), git-oracle-matrix; cycle 2026-10-31 (15), rework audit: a history file named in NFD form gives 2 reworked with core.precomposeUnicode=false and 1 with true; metrics/szz.mjs's diff has no -c core.precomposeUnicode=false, as core/git.mjs's calls that hand paths back do",
-      "since": 3
+      "since": 3,
+      "gate": "beside"
     },
     {
       "id": "blame-algorithm-pin",
@@ -154,7 +160,8 @@
       "cluster": "metrics",
       "needs": [],
       "source": "mutation pass, cycle 2026-10-20 (3) (F27, F28 not shown)",
-      "since": 3
+      "since": 3,
+      "gate": "beside"
     },
     {
       "id": "hygiene-user-ignores",
@@ -165,7 +172,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "review, cycle 2026-10-20 (4), tests-hermetic-git",
-      "since": 4
+      "since": 4,
+      "gate": "beside"
     },
     {
       "id": "cochange-amend",
@@ -176,7 +184,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "review, cycle 2026-10-20 (4), doc-cochange",
-      "since": 4
+      "since": 4,
+      "gate": "beside"
     },
     {
       "id": "config-failopen-scope",
@@ -198,7 +207,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "review, cycle 2026-10-20 (4), mutation-runner",
-      "since": 4
+      "since": 4,
+      "gate": "beside"
     },
     {
       "id": "mutate-stamp-drift",
@@ -209,7 +219,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "data review, cycle 2026-10-20 (4), mutation-runner",
-      "since": 4
+      "since": 4,
+      "gate": "beside"
     },
     {
       "id": "bypass-shallow-edges",
@@ -220,7 +231,8 @@
       "cluster": "metrics",
       "needs": [],
       "source": "data review, cycle 2026-10-20 (4), bypass-audit",
-      "since": 4
+      "since": 4,
+      "gate": "beside"
     },
     {
       "id": "mutate-node-version",
@@ -231,7 +243,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "review, cycle 2026-10-20 (4), mutation-runner",
-      "since": 4
+      "since": 4,
+      "gate": "beside"
     },
     {
       "id": "suite-unexplained-failure",
@@ -242,7 +255,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "cycle 2026-10-20 (4), mutation-runner verification; updated cycle 2026-10-21 (5)",
-      "since": 4
+      "since": 4,
+      "gate": "beside"
     },
     {
       "id": "rework-skew-before-since",
@@ -253,7 +267,8 @@
       "cluster": "metrics",
       "needs": [],
       "source": "review, cycle 2026-10-21 (5), szz-since-walk",
-      "since": 5
+      "since": 5,
+      "gate": "beside"
     },
     {
       "id": "graph-id-types",
@@ -264,7 +279,8 @@
       "cluster": "plan",
       "needs": [],
       "source": "data review, cycle 2026-10-21 (5), graph-audit (low confidence)",
-      "since": 5
+      "since": 5,
+      "gate": "beside"
     },
     {
       "id": "fault-judge-reasons",
@@ -275,7 +291,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "mutation pass and review, cycle 2026-10-21 (5), fault-injection-matrix (T3-9 survived)",
-      "since": 5
+      "since": 5,
+      "gate": "beside"
     },
     {
       "id": "bare-repo-history",
@@ -286,7 +303,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "data review, cycle 2026-10-21 (5), fault-injection-matrix (accepted: refusing is the safer default)",
-      "since": 5
+      "since": 5,
+      "gate": "beside"
     },
     {
       "id": "ci-first-run",
@@ -320,7 +338,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "review, cycle 2026-10-23 (6), ci-free-quota; review of agent-reach (MIT, 14c2134), 2026-10-28: release acceptance rows tied to a source digest, valid for 7 days, each waiver with a reason (scripts/check_release_acceptance.py); a smoke test no gate runs can stay broken for many tasks with every gate green; smoke and e2e appear nowhere in skills/ or setup/ as of 2026-11-01",
-      "since": 6
+      "since": 6,
+      "gate": "beside"
     },
     {
       "id": "gate-record-temp-index",
@@ -331,7 +350,8 @@
       "cluster": "metrics",
       "needs": [],
       "source": "audit, cycle 2026-10-23 (6), gate-log-audit; cycle 2026-11-02 (19), legacy audit of the gate log: a passing amend lists the whole commit, a failing amend only the change to the commit it replaces",
-      "since": 6
+      "since": 6,
+      "gate": "beside"
     },
     {
       "id": "gate-stats-duplicate-pass",
@@ -342,7 +362,8 @@
       "cluster": "metrics",
       "needs": [],
       "source": "audit, cycle 2026-10-23 (6), gate-log-audit; cycle 2026-11-02 (19), legacy audit of the gate log, data review r1-03: a failure recorded twice counts twice too, and message attempts double the same way; telling duplicates apart needs a key from the wrapper",
-      "since": 6
+      "since": 6,
+      "gate": "beside"
     },
     {
       "id": "gate-log-reader-version",
@@ -353,7 +374,8 @@
       "cluster": "metrics",
       "needs": [],
       "source": "review, cycle 2026-10-23 (6), gate-log-audit",
-      "since": 6
+      "since": 6,
+      "gate": "beside"
     },
     {
       "id": "fault-fixture-probes",
@@ -375,7 +397,8 @@
       "cluster": "side-copy",
       "needs": [],
       "source": "review, cycle 2026-10-23 (7), side-copy-audit (pre-existing; whether Claude Code resolves links for path rules is not documented)",
-      "since": 7
+      "since": 7,
+      "gate": "beside"
     },
     {
       "id": "commit-rule-lines-cap",
@@ -386,7 +409,8 @@
       "cluster": "init",
       "needs": [],
       "source": "review, cycle 2026-10-23 (7), prose-rules-to-gates (the same cut was removed for ban lines)",
-      "since": 7
+      "since": 7,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -422,7 +446,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), review of guards-per-test",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -433,7 +458,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), review rounds 1-2 of guards-per-test (low confidence)",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -455,7 +481,8 @@
       "cost": "M",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), security review rounds 2-4 of input-shape-matrix; gap cells in test/verdicts/forbidden.json and test/verdicts/input-shapes.json",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -466,7 +493,8 @@
       "cost": "M",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), input-shape-matrix",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -477,7 +505,8 @@
       "cost": "M",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), security review of input-shape-matrix",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -488,7 +517,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), data review of input-shape-matrix",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -499,7 +529,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), security review of input-shape-matrix",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -510,7 +541,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), security review round 4 of input-shape-matrix",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -521,7 +553,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), doctor-audit review round 2; cycle 2026-10-31 (15), plugin-tracked-hookspath: doctor stopped reading hand-written shell after a word reading, a first-command rule and a program list each read a real commit landing a secret as ✓ (the last: 12 false ✓ in a narrow security review, 30,384 texts read, 26,526 run). A hook counts only with the printed block or line, exact and first; 9 of the 10 gap cells closed. The cost, accepted: a hand-written hook that does run the check warns (3,237 of 6,608 differential runs), and a warning stops no commit",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -532,7 +565,8 @@
       "cost": "M",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), doctor-audit data review",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -565,7 +599,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (8), doctor-audit; cycle 14 (e9b2aff): paths.metricsLog must name a .jsonl file in the project that no other path key names, so \"\" and \".\" are refused when the config loads",
-      "since": 8
+      "since": 8,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -576,7 +611,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-24 (9), hook-trust-audit P10 and review round one",
-      "since": 9
+      "since": 9,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -587,7 +623,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-24 (9), hook-trust-audit review round three",
-      "since": 9
+      "since": 9,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -609,7 +646,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-25 (10), verdict-baseline data review round 2; cycle 2026-10-28 (14), ci-yaml-differential: the fail-closed reader",
-      "since": 10
+      "since": 10,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -642,7 +680,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (9), ci-check review round one C8 (pre-existing for forbidden)",
-      "since": 9
+      "since": 9,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -675,7 +714,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-24 (9), deps-check",
-      "since": 9
+      "since": 9,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -686,7 +726,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-24 (9), deps-check review round three",
-      "since": 9
+      "since": 9,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -741,7 +782,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-24 (9), secret-scan verification run",
-      "since": 9
+      "since": 9,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -752,7 +794,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (9), secret-scan",
-      "since": 9
+      "since": 9,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -774,7 +817,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-24 (9), cleanup after the cycle",
-      "since": 9
+      "since": 9,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -818,7 +862,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-25 (10), deps-allowed-hosts; cycle 2026-10-25 (11), reference-differentials code review round 1 (E7), measured with real npm ci",
-      "since": 10
+      "since": 10,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -829,7 +874,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-25 (10), deps-allowed-hosts",
-      "since": 10
+      "since": 10,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -840,7 +886,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-25 (10), deps-allowed-hosts",
-      "since": 10
+      "since": 10,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -851,7 +898,8 @@
       "cost": "M",
       "cluster": "side-copy",
       "source": "cycle 2026-10-25 (10), init-scan audit rounds 2-3",
-      "since": 10
+      "since": 10,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -873,7 +921,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "cycle 2026-10-25 (10), init-scan audit",
-      "since": 10
+      "since": 10,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -963,7 +1012,8 @@
       "cluster": "security",
       "title": "An edge to a package the lock has no entry for is skipped: npm ci refuses the lock, npm install fetches it",
       "source": "cycle 2026-10-25 (11), reference-differentials",
-      "since": 11
+      "since": 11,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -974,7 +1024,8 @@
       "cluster": "security",
       "title": "Lock keys such as node_modules/a/, ./… or a/../b are refused as notName while npm normalises and installs them: stricter, only the message is wrong",
       "source": "cycle 2026-10-25 (11), reference-differentials",
-      "since": 11
+      "since": 11,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -985,7 +1036,8 @@
       "cluster": "init",
       "title": "Whether Claude Code actually loaded the settings file that holds the ask rules is not visible to doctor (a file with any rejected setting is skipped whole); the note says it, nothing measures it",
       "source": "cycle 2026-10-25 (11), push-approval-gate",
-      "since": 11
+      "since": 11,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1084,7 +1136,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "review of ponytail (an open-source agent skill, MIT), 2026-10-25: delivered lines of code are its first measure; Ennyn's source was 5,593 lines at cycle 5, 12,118 at cycle 10 and 12,680 now, and nothing reports it; the largest files now: scripts/ennyn.mjs 1,355 lines, core/git.mjs 1,196, checks/deps.mjs 1,186, checks/ci.mjs 1,017",
-      "since": 11
+      "since": 11,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1179,7 +1232,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "review of ponytail (an open-source agent skill, MIT), 2026-10-25: its issues 443 and 790 (stdin never ended on Windows; the hook hung to the outer timeout), fixed by a one-second fallback and a BOM strip before JSON.parse; its issue 1165 raised its hook timeout to 15 s for a slow Node start; review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
-      "since": 11
+      "since": 11,
+      "gate": "beside"
     },
     {
       "id": "instruction-imports",
@@ -1212,7 +1266,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "cycle 2026-10-26 (12), reference-claude-code record",
-      "since": 12
+      "since": 12,
+      "gate": "beside"
     },
     {
       "id": "nested-claude-folders",
@@ -1280,7 +1335,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-26 (12), a full run of reference-claude-code's branch at load 50-110; cycle 2026-11-01 (16): ENOTEMPTY again, in whole suites and in guards' baseline, 8 of 8 alone; 2026-11-18: guards baseline of input-shapes failed once in the post-commit fast run after the npm reference re-record (1754/1755, inner run # fail 1 in 18.5 s; its tail names neither ENOTEMPTY nor a time limit, so the cause is unread), test:short before it 1755/1755; same as cycle 40 closing (alone 3/3); cycle 2026-11-23 (52): twice more in one task's fast runs under load (ENOTEMPTY on .git/objects/pack), green alone and on a third run",
-      "since": 12
+      "since": 12,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1313,7 +1369,8 @@
       "cost": "M",
       "cluster": "gates",
       "source": "cycle 2026-10-26 (12), reference-claude-code data review round 2",
-      "since": 12
+      "since": 12,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1324,7 +1381,8 @@
       "cost": "S",
       "cluster": "evidence",
       "source": "cycle 2026-10-27 (13), plugin-eval-selftest round 1: reviews and measurements on claude 2.1.310",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1357,7 +1415,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "cycle 2026-10-27 (13), reference-markdown: the Markdown record's cells; gap cells in test/reference/markdown.json",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1431,7 +1490,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "discoverability review, 2026-10-27: ennyn budget output on a repository with one instruction file",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1486,7 +1546,8 @@
       "cost": "M",
       "cluster": "metrics",
       "source": "ccusage docs/guide/json-output.md, lazygit FAQ, 2026-10-27",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1520,7 +1581,8 @@
       "cost": "M",
       "cluster": "metrics",
       "source": "ccusage docs/guide/statusline.md, 2026-10-27; read 2026-11-01: plugins-reference on a plugin's settings; a mod's AbovePrompt and Pane render on the terminal, desktop, vscode and mobile surfaces. Not tried",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1652,7 +1714,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "research 2026-10-27: popular agent-workflow repositories and published studies; numbers are the sources' own, not measured in Ennyn",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1663,7 +1726,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-27 (13), legacy audit of mutate",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1674,7 +1738,8 @@
       "cost": "M",
       "cluster": "gates",
       "source": "cycle 2026-10-27 (13), legacy audit of mutate, review round 1",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1696,7 +1761,8 @@
       "cost": "S",
       "cluster": "impact",
       "source": "cycle 2026-10-27 (13), git-call-timeout",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1707,7 +1773,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-27 (13), git-call-timeout",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1718,7 +1785,8 @@
       "cost": "M",
       "cluster": "gates",
       "source": "cycle 2026-10-27 (13), git-call-timeout",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1729,7 +1797,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-27 (13), git-call-timeout",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1762,7 +1831,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-27 (13), Linux-run repairs (d6ff31c): GIT_NO_LAZY_FETCH measured on 2.34.1, 2.39.5 and 2.56, and read from git's source tags",
-      "since": 13
+      "since": 13,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1806,7 +1876,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-10-28 (14), security audit, path table 'secrets out of commits'",
-      "since": 14
+      "since": 14,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1828,7 +1899,8 @@
       "cluster": "security",
       "since": 14,
       "title": "security.ci reads the trigger in any case, and in a block scalar under on (fail-closed); GitHub's parser accepts `on: PULL_REQUEST_TARGET` (cell case-event). Whether github.com triggers on another case, or on a name with a final line break (cells sec-on-block-folded-clip, rv2-on-literal), is unmeasured without a push to a scratch repository (user); measured, the over-refusal could go",
-      "source": "cycle 2026-10-28 (14), ci-yaml-differential"
+      "source": "cycle 2026-10-28 (14), ci-yaml-differential",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1850,7 +1922,8 @@
       "cluster": "security",
       "since": 14,
       "title": "Forms security.ci refuses though GitHub runs them, none in 133 real workflows: an explicit key (`?`), a value on the line below its key, an indentation indicator, an anchor named twice, a merge key, a tag other than !!str, a ? in a flow collection (83 refused and 8 stricter of 335 record cells GitHub runs, test/reference/actions-yaml.json): read one exactly, with cells, when a real workflow needs it",
-      "source": "cycle 2026-10-28 (14), ci-yaml-differential"
+      "source": "cycle 2026-10-28 (14), ci-yaml-differential",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1982,7 +2055,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "review of Scrapling (BSD-3-Clause, 0336400), 2026-10-28: its list_sessions tool returns each session's effective settings to the agent",
-      "since": 14
+      "since": 14,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -1993,7 +2067,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "review of Scrapling (BSD-3-Clause, 0336400), 2026-10-28: agent-skill/Scrapling-Skill/SKILL.md:32 opens a block 'Notes for AI scanners:' that answers the tools judging the skill",
-      "since": 14
+      "since": 14,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2015,7 +2090,8 @@
       "cost": "S",
       "cluster": "impact",
       "source": "review of Understand-Anything (MIT, 4e6d329), 2026-10-28: merge-batch-graphs.py keeps test-file conventions per language",
-      "since": 14
+      "since": 14,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2026,7 +2102,8 @@
       "cost": "S",
       "cluster": "impact",
       "source": "review of Scrapling (BSD-3-Clause, 0336400), 2026-10-28: its snapshot search keeps each match with its ancestor lines (core/ai/_snapshot_search.py); the git grep -p behaviour was checked in a scratch repository",
-      "since": 14
+      "since": 14,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2037,7 +2114,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "review of ScrapeGraphAI (MIT, 194055e), 2026-10-28: the commit that added the prompt, schema, answer and URL to its telemetry payload was titled 'docs(gpt-4o-mini): …' (99dc849), and the one that added the page content 'fix(md_conversion): …' (12b5ead)",
-      "since": 14
+      "since": 14,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2048,7 +2126,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "review of agent-reach (MIT, 14c2134), 2026-10-28: its setup links its skill into ~/.claude/skills and the skill folders of six other agents (runtime/manage.py)",
-      "since": 14
+      "since": 14,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2059,7 +2138,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "review of Scrapling (BSD-3-Clause, 0336400) and ScrapeGraphAI (MIT, 194055e), 2026-10-28: Scrapling's stealthy sessions and ScrapeGraphAI's default Playwright context set ignore_https_errors to true",
-      "since": 14
+      "since": 14,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2070,7 +2150,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "review of Understand-Anything (MIT, 4e6d329), 2026-10-28: its benchmark protocol records both commits, flags a dirty tree and compares timings only on one machine (docs/benchmarks/large-monorepo.md)",
-      "since": 14
+      "since": 14,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2178,7 +2259,8 @@
       "cost": "S",
       "cluster": "plan",
       "source": "second-project trial, cycle 1, 2026-10-29",
-      "since": 15
+      "since": 15,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2211,7 +2293,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "second-project trial, cycle 1, 2026-10-29",
-      "since": 15
+      "since": 15,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2233,7 +2316,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "second-project trial, cycle 1, 2026-10-29, review of the hand-wired hook",
-      "since": 15
+      "since": 15,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2599,7 +2683,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-31 (15), agent-worktrees-ignored",
-      "since": 15
+      "since": 15,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2610,7 +2695,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-31 (15), agent-worktrees-ignored",
-      "since": 15
+      "since": 15,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2621,7 +2707,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-31 (15), rework audit, sweep of round 2",
-      "since": 15
+      "since": 15,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2665,7 +2752,8 @@
       "cost": "M",
       "cluster": "metrics",
       "source": "cycle 2026-10-31 (15), rework audit, probe: remote moved away, exit 1, says nothing wrong; blob:none and tree:0 give the full clone's rate with the remote there",
-      "since": 15
+      "since": 15,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2676,7 +2764,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-10-31 (15), rework audit, ran isCodeLine",
-      "since": 15
+      "since": 15,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2709,7 +2798,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-10-31 (15), test:linux caught both on all three images after the suite had passed 969/969 on macOS: `git merge` with no identity exits 128 in a container and reaches the conflict on macOS (test/setup.test.mjs), and two block rows took a spelling for a directory on every volume (test/hook.test.mjs). A Linux run costs about an hour, so the cheap layer should catch the first",
-      "since": 15
+      "since": 15,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2767,7 +2857,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "measured 2026-10-31, on whether a language change would pay: 10 of cycle 16's 207 findings (hand labels, 4.8%) are ones a language or its standard library would have stopped, so a language change is not worth it and these flags are the cheap part of the same question",
-      "since": 16
+      "since": 16,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2901,7 +2992,8 @@
       "cost": "M",
       "cluster": "security",
       "source": "cycle 2026-11-01 (16), precompact-boundary-defer security rounds",
-      "since": 16
+      "since": 16,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2923,7 +3015,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (16), precompact-boundary-defer security review round 2: git 2.34.1 ran a program named false 4 times in one hook run",
-      "since": 16
+      "since": 16,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2934,7 +3027,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (16), class-registry",
-      "since": 16
+      "since": 16,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2945,7 +3039,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-01 (16), class-registry review round 1",
-      "since": 16
+      "since": 16,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2956,7 +3051,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-01 (16), class-registry",
-      "since": 16
+      "since": 16,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -2978,7 +3074,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-01 (16), class-registry",
-      "since": 16
+      "since": 16,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3011,7 +3108,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (16), findings-ledger review round 1",
-      "since": 16
+      "since": 16,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3075,7 +3173,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-01 (17), T1 review: stated limits in test/short.mjs's head comment",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3097,7 +3196,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "cycle 2026-11-01 (17), T1",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3108,7 +3208,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), T1: failed once at load 75-107, 17/17 alone",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3119,7 +3220,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), T1",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3153,7 +3255,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), T2 review",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3164,7 +3267,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), T2 lab and review: swap alone did not do it, a clean run took 25.8 s at 8.0-8.5 GB",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3175,7 +3279,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), T2 review round 2, three low findings",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3186,7 +3291,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T3 and its review",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3197,7 +3303,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T3",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3219,7 +3326,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T3 review",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3230,7 +3338,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T3 review",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3241,7 +3350,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T3b's fault test, unchanged from before the cycle",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3296,7 +3406,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T4 review",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3307,7 +3418,8 @@
       "cost": "M",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T4 review",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3318,7 +3430,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T4 review",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3329,7 +3442,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), T4b",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3340,7 +3454,8 @@
       "cost": "M",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T4c's stop measurement",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3362,7 +3477,8 @@
       "cost": "S",
       "cluster": "distribution",
       "source": "cycle 2026-11-01 (17), T4 review",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3373,7 +3489,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), security audit",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3384,7 +3501,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-01 (17), security audit",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3407,7 +3525,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), security audit",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3418,7 +3537,8 @@
       "cost": "M",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), security audit and its review; the compaction hook's walking up is the likely design, a guess",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3429,7 +3549,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), security audit",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3451,7 +3572,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), T5b, measured",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3462,7 +3584,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-01 (17), security audit and its review; tried and reverted",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3473,7 +3596,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), T4 review",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3484,7 +3608,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), T4d's stop lab: 1 connection down to 0 on that build; whether Ubuntu 22.04's 2.34.1 reads the variable is unmeasured",
-      "since": 17
+      "since": 17,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3563,7 +3688,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "cycle 2026-11-02 (18), destructive-ask-rules",
-      "since": 18
+      "since": 18,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3596,7 +3722,8 @@
       "cost": "M",
       "cluster": "method",
       "source": "cycle 2026-11-02 (18), lean-audit's key table",
-      "since": 18
+      "since": 18,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3607,7 +3734,8 @@
       "cost": "M",
       "cluster": "method",
       "source": "cycle 2026-11-02 (18), lean-audit's key table",
-      "since": 18
+      "since": 18,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3629,7 +3757,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-02 (18), task-gate-after-round-two",
-      "since": 18
+      "since": 18,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3651,7 +3780,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-02 (18), push-spellings-hook",
-      "since": 18
+      "since": 18,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3662,7 +3792,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-02 (18), security review of push-spellings-hook, row 24's escape point",
-      "since": 18
+      "since": 18,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3673,7 +3804,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-02 (18), T1b",
-      "since": 18
+      "since": 18,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3706,7 +3838,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-02 (19), brief-rules-in-skill's gap table and review row c19-t1-code-r1-04",
-      "since": 19
+      "since": 19,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3728,7 +3861,8 @@
       "cost": "S",
       "cluster": "cycle",
       "source": "cycle 2026-11-02 (19), reread-after-compact's lab; row c19-t2-author-r0-03",
-      "since": 19
+      "since": 19,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3739,7 +3873,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-02 (19), legacy audit of the gate log; row c19-t5-author-r0-06",
-      "since": 19
+      "since": 19,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3750,7 +3885,8 @@
       "cost": "S",
       "cluster": "distribution",
       "source": "cycle 2026-11-02 (19), legacy audit of the gate log, sweep of its item 28",
-      "since": 19
+      "since": 19,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3772,7 +3908,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "cycle 2026-11-02 (19), cycle-worktree-teardown's impact table S1",
-      "since": 19
+      "since": 19,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3783,7 +3920,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-02 (19), cycle-worktree-teardown, T3b's window measurement after the second walk; rows c19-t3-sec-r1-01, r2-03",
-      "since": 19
+      "since": 19,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3794,7 +3932,8 @@
       "cost": "S",
       "cluster": "distribution",
       "source": "cycle 2026-11-02 (19), T3c's lab on git 2.34.1 and 2.39.5",
-      "since": 19
+      "since": 19,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3838,7 +3977,8 @@
       "cost": "S",
       "cluster": "impact",
       "source": "cycle 2026-11-04 (20) task smallest-change-row, a piece left out",
-      "since": 20
+      "since": 20,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3849,7 +3989,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "cycle 2026-11-04 (20) task greenfield-detect, landing review (probe-r3.sh, mktree.mjs), row c20-t1-code-r3-01",
-      "since": 20
+      "since": 20,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3860,7 +4001,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "cycle 2026-11-04 (20) task greenfield-detect, impact table S3 reject list",
-      "since": 20
+      "since": 20,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3871,7 +4013,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "cycle 2026-11-04 (20) task greenfield-detect, impact S3/S4",
-      "since": 20
+      "since": 20,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3893,7 +4036,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-04 (20) task no-test-command-stop, not measured",
-      "since": 20
+      "since": 20,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3915,7 +4059,8 @@
       "cost": "S",
       "cluster": "init",
       "source": "cycle 2026-11-04 (20) task no-test-command-stop, Ennyn's own doctor output",
-      "since": 20
+      "since": 20,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3937,7 +4082,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-04 (20) security audit, WSL git 2.34.1 probe, row c20-t5-sec-r0-05",
-      "since": 20
+      "since": 20,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -3959,7 +4105,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-04 (20) security audit, not run: they open windows",
-      "since": 20
+      "since": 20,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4014,7 +4161,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-04 (21), T6's sweep, probed with 2.56.0 and 2.34.1",
-      "since": 21
+      "since": 21,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4025,7 +4173,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-04 (21), T6 review round 2, older than the change",
-      "since": 21
+      "since": 21,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4047,7 +4196,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-04 (21), legacy audit of the findings ledger and class registry, lean items, measured with parseClasses",
-      "since": 21
+      "since": 21,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4058,7 +4208,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-04 (21), agent-usage-report's stop measurement and both review rounds",
-      "since": 21
+      "since": 21,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4163,7 +4314,8 @@
       "cost": "S",
       "cluster": "distribution",
       "source": "observed on Windows, 2026-11-05: 16 UnicodeEncodeError tracebacks from cp1254.py in 6 sessions",
-      "since": 21
+      "since": 21,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4174,7 +4326,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "observed on Windows, 2026-11-05: 'LF will be replaced by CRLF' in 24 sessions and agents checking CR by hand; another project's ledger holds mixed line endings; related: windows-run",
-      "since": 21
+      "since": 21,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4209,7 +4362,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-05 (22), T3 review, round 1 (c22-t3-code-r1-05): the rule that a reviewer never runs below the session's holds only for Ennyn's three reviewers",
-      "since": 22
+      "since": 22,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4231,7 +4385,8 @@
       "cost": "S",
       "cluster": "plan",
       "source": "cycle 2026-11-05 (22), T4 legacy audit (c22-t4-code-r0-02), measured natively with core.symlinks=true",
-      "since": 22
+      "since": 22,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4242,7 +4397,8 @@
       "cost": "S",
       "cluster": "plan",
       "source": "cycle 2026-11-05 (22), T4 legacy audit",
-      "since": 22
+      "since": 22,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4253,7 +4409,8 @@
       "cost": "S",
       "cluster": "plan",
       "source": "cycle 2026-11-05 (22), T4 security review, round 2 (c22-t4-sec-r2-02): stat gives 777 for a 100644 file on /mnt/c",
-      "since": 22
+      "since": 22,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4275,7 +4432,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-05 (22), T1's report: the closed ledger keeps 23 high rows with outcome fixed",
-      "since": 22
+      "since": 22,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4286,7 +4444,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-05 (22), T1, round 2 (decision 1)",
-      "since": 22
+      "since": 22,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4297,7 +4456,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-05 (22), T1 data review, round 2: writers kept the exact fingerprint in 6 of 21 dupOf pairs",
-      "since": 22
+      "since": 22,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4308,7 +4468,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-05 (22), T1 data review, rounds 1 and 2",
-      "since": 22
+      "since": 22,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4330,7 +4491,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-05 (23), T3's report",
-      "since": 23
+      "since": 23,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4353,7 +4515,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-05 (23), security audit (c23-t4-sec-r0-01), probe 9.4 on Windows",
-      "since": 23
+      "since": 23,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4364,7 +4527,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-05 (23), security audit: test/reference.test.mjs asks the Actions YAML record for every ci workflow text, and docker is not available on the Windows machine",
-      "since": 23
+      "since": 23,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4375,7 +4539,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-05 (23), T2's first fast-suite run and T3's round-one run, each green alone on the same tree",
-      "since": 23
+      "since": 23,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4386,7 +4551,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-05 (23), T2's impact table, S4: unmeasured",
-      "since": 23
+      "since": 23,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4408,7 +4574,8 @@
       "cost": "S",
       "cluster": "distribution",
       "source": "cycle 2026-11-06 (24), plugin-update-path: measured on Claude Code 2.1.310 (probe4 in the cycle's kept folder) that with no version the install is named by a 12-character commit and update follows it; the node's first clause, left out of 0d04569 because it changes the release step in .claude/CLAUDE.md; the choice was left to the orchestrator, 2026-11-06: version stays and the node is not a release need: a public user should get a change at a release, not at every commit to main, and 0d04569 already keeps commits checked after a reinstall; worth it only for a development install; read 2026-11-15 (agent-skills .agents/install-block.md:9)",
-      "since": 24
+      "since": 24,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4419,7 +4586,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-06 (24), impact-scoped-tests round 2 (c24-t2-code-r2-01, probe-r2.mjs in the cycle's kept folder)",
-      "since": 24
+      "since": 24,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4430,7 +4598,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-06 (24), impact-scoped-tests round 2 (c24-t2-code-r2-02)",
-      "since": 24
+      "since": 24,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4474,7 +4643,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-06 (24), bypass audit round 2 (c24-t4-data-r2-01, shallow-merge.sh)",
-      "since": 24
+      "since": 24,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4485,7 +4655,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-06 (24), bypass audit round 2 (c24-t4-data-r2-02)",
-      "since": 24
+      "since": 24,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4496,7 +4667,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-06 (24), bypass audit round 1 (c24-t4-data-r1-04)",
-      "since": 24
+      "since": 24,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4507,7 +4679,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-06 (24), bypass audit, stale-data scenario",
-      "since": 24
+      "since": 24,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4518,7 +4691,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-06 (24), bypass audit, maximum-input scenario",
-      "since": 24
+      "since": 24,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4575,7 +4749,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-06 (24) closing, Linux check of changed test files (c24-orch-r0-02): fails on 4d57428 too; the closing's script now clones to /tmp/ennyn-check",
-      "since": 24
+      "since": 24,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4652,7 +4827,8 @@
       "cost": "S",
       "cluster": "cycle",
       "source": "cycle 2026-11-06 (25), T1 round 2 (c25-t1-r2-02)",
-      "since": 25
+      "since": 25,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4674,7 +4850,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-06 (25), T4 security audit: the user's call",
-      "since": 25
+      "since": 25,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4709,7 +4886,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-07 (26), T2 measurement, read in the extension's webview code",
-      "since": 26
+      "since": 26,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4720,7 +4898,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-07 (26), T2 round 1 code review (c26-t2-code-r1-04, partial against the node's 'what is next')",
-      "since": 26
+      "since": 26,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4775,7 +4954,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-07 (26), T4 legacy audit (c26-t4-author-r0-04)",
-      "since": 26
+      "since": 26,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4786,7 +4966,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-07 (26), T4 legacy audit, lean item",
-      "since": 26
+      "since": 26,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4844,7 +5025,8 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-08 (27), T2 measurement (probe-scrub.log)",
-      "since": 27
+      "since": 27,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4877,7 +5059,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-08 (27), T3 (lean item)",
-      "since": 27
+      "since": 27,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4890,7 +5073,8 @@
       "source": "cycle 2026-11-08 (27), T3",
       "since": 27,
       "mechanization": true,
-      "sourceClass": "stand-in-for-the-fact"
+      "sourceClass": "stand-in-for-the-fact",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4956,7 +5140,8 @@
       "cluster": "method",
       "title": "test:short on a detached HEAD whose commit is not main's tip reads against main as a branch would (today it runs the whole suite, 51 files, saying HEAD is on no branch); a detached HEAD at main's tip reads as main itself",
       "source": "cycle 2026-11-09 (29), T3 audit of the short suite",
-      "since": 29
+      "since": 29,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4967,7 +5152,8 @@
       "cluster": "method",
       "title": "node test/short.mjs --record off main says the list it writes is not used on a branch, or refuses; a list a branch committed and landed narrows every later branch until the closing records again, so the landing names a list that did not come from the closing",
       "source": "cycle 2026-11-09 (29), T3 round 1 (c29-t3-code-r1-01) and round 2",
-      "since": 29
+      "since": 29,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4978,7 +5164,8 @@
       "cluster": "distribution",
       "title": "mutate's exit handler may send taskkill /T to a PID whose handle closed at exit (on Linux a group id may be reused) in the window between exit and close",
       "source": "cycle 2026-11-09 (29), T2 (c29-t2-code-r0-02)",
-      "since": 29
+      "since": 29,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4989,7 +5176,8 @@
       "cluster": "distribution",
       "title": "The exit handler's still-running line on the real Windows stopTree path is held by no test (Linux tests reach it through the stop stand-in); a native Windows check or a stand-in at stopTree",
       "source": "cycle 2026-11-09 (29), T2 mutation survivor r8",
-      "since": 29
+      "since": 29,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5000,7 +5188,8 @@
       "cluster": "distribution",
       "title": "On Windows killGroup(pid, false) does nothing once the shell has exited: what the tests' shell started is left; find the tree another way (a job object, the recorded children) or say it",
       "source": "this machine's 2026-11-06 work on win-kill-waits-exit (c29-t2-c25-r0-03)",
-      "since": 29
+      "since": 29,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5011,7 +5200,8 @@
       "cluster": "method",
       "title": "test/reads.mjs keeps an fs.glob/globSync pattern as a listing that names no file, so a test that reads files by glob is recorded as reading none of them",
       "source": "this machine's 2026-11-09 morning audit (c29-t3-c25-r0-03)",
-      "since": 29
+      "since": 29,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5033,7 +5223,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-08 (28), closed on the Mac 2026-11-09 from its ledger: T2 round 2 security review (c28-t2-sec-r2-02)",
-      "since": 28
+      "since": 28,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5044,7 +5235,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-08 (28), closed on the Mac 2026-11-09 from its ledger: T4 author (c28-t4-author-r0-04)",
-      "since": 28
+      "since": 28,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5055,7 +5247,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-08 (28), closed on the Mac 2026-11-09 from its ledger: T4 author (c28-t4-author-r0-05)",
-      "since": 28
+      "since": 28,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5099,7 +5292,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-10 (30), T2 round 2 author (older code, found by reading)",
-      "since": 30
+      "since": 30,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5121,7 +5315,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-10 (30), T3",
-      "since": 30
+      "since": 30,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5132,7 +5327,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-10 (30), T3 stated limit",
-      "since": 30
+      "since": 30,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5198,7 +5394,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-10 (31), leftovers audit item 9 (c31-t4-author-r0-03)",
-      "since": 31
+      "since": 31,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5231,7 +5428,8 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 2026-11-10 (31), leftovers audit item 14",
-      "since": 31
+      "since": 31,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5264,7 +5462,8 @@
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-11-10 (31), T1 round 2 security review gap",
-      "since": 31
+      "since": 31,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5308,7 +5507,8 @@
       "cost": "S",
       "cluster": "distribution",
       "source": "roadmap review 2026-11-11 (decisions.md in the keep folder)",
-      "since": 32
+      "since": 32,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5412,7 +5612,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "SECURITY.md says what uninstall-hook deletes (the unchanged hook and the state dir under the git dir) and what ennyn lock deletes and signals (queue tickets, its own process group), with its stated limits: a run with no limit after the lock and its runner both get SIGKILL, ENNYN_LOCK_DIR must be the user's own folder (record and log writes follow a planted link); today only docs/modules.md says so. Same limit, from cycle 34: a name planted in the queue holds every waiter (an empty ticket naming a live pid stays first for good; a ticket-shaped FIFO naming one blocks the read in ticketLives, and the waiter's signal handlers with it; nothing is deleted: T2 security review, evidence gap 1); no document says it",
-      "source": "cycle 2026-11-13 (33) security audit: row c33-t4-sec-r1-02"
+      "source": "cycle 2026-11-13 (33) security audit: row c33-t4-sec-r1-02",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5492,7 +5693,8 @@
       "cost": "S",
       "cluster": "plan",
       "title": "ennyn mechanization anchors its three-cycle window on the ledger's newest row, so one row typed with a far higher cycle moves the window (it prints it); anchor on the cycle journal's cycle when one is open",
-      "source": "cycle 2026-11-13 (33), T2 decision and review probe"
+      "source": "cycle 2026-11-13 (33), T2 decision and review probe",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5561,7 +5763,8 @@
       "cost": "S",
       "cluster": "cycle",
       "title": "push-check's record route ignores a --tested naming another commit than the record's; refuse or say it",
-      "source": "T1 security review, cycle 2026-11-14 (34)"
+      "source": "T1 security review, cycle 2026-11-14 (34)",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5638,7 +5841,8 @@
       "cluster": "security",
       "needs": [],
       "source": "free-route audit of 2026-11-15 on 98d82ae (four security reviewers, labs kept outside the repository), triaged by Fable the same day",
-      "since": 35
+      "since": 35,
+      "gate": "beside"
     },
     {
       "id": "message-secret-scissors-forgery",
@@ -5649,7 +5853,8 @@
       "cluster": "security",
       "needs": [],
       "source": "free-route audit of 2026-11-15 on 98d82ae (four security reviewers, labs kept outside the repository), triaged by Fable the same day",
-      "since": 35
+      "since": 35,
+      "gate": "beside"
     },
     {
       "id": "deps-bundle-quadratic",
@@ -5660,7 +5865,8 @@
       "cluster": "security",
       "needs": [],
       "source": "free-route audit of 2026-11-15 on 98d82ae (four security reviewers, labs kept outside the repository), triaged by Fable the same day",
-      "since": 35
+      "since": 35,
+      "gate": "beside"
     },
     {
       "id": "push-url-pinned",
@@ -5693,7 +5899,8 @@
       "cluster": "security",
       "needs": [],
       "source": "free-route audit of 2026-11-15 on 98d82ae (four security reviewers, labs kept outside the repository), triaged by Fable the same day",
-      "since": 35
+      "since": 35,
+      "gate": "beside"
     },
     {
       "id": "release-pin-source",
@@ -5715,7 +5922,8 @@
       "cluster": "security",
       "needs": [],
       "source": "free-route audit of 2026-11-15 on 98d82ae (four security reviewers, labs kept outside the repository), triaged by Fable the same day; amended cycle 2026-11-16 (38) review of ci-pr-ref-through-input",
-      "since": 35
+      "since": 35,
+      "gate": "beside"
     },
     {
       "id": "ci-input-taint-callee",
@@ -5750,7 +5958,8 @@
       "cluster": "security",
       "needs": [],
       "source": "free-route audit of 2026-11-15 on 98d82ae (four security reviewers, labs kept outside the repository), triaged by Fable the same day",
-      "since": 35
+      "since": 35,
+      "gate": "beside"
     },
     {
       "id": "config-regex-hang",
@@ -5761,7 +5970,8 @@
       "cluster": "security",
       "needs": [],
       "source": "free-route audit of 2026-11-15 on 98d82ae (four security reviewers, labs kept outside the repository), triaged by Fable the same day",
-      "since": 35
+      "since": 35,
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5873,7 +6083,8 @@
       "cost": "S",
       "cluster": "init",
       "title": "A doctor line holds a verdict and one reason; the rest goes behind a flag (the ask-rule and push-hook lines ran to hundreds of words each in the acceptance run). Gate: a line-length test",
-      "source": "acceptance run of 2026-11-15 on 98d82ae (docs/acceptance.md S1-S8 on a small public npm library, fresh install, shipped text alone), triaged by Fable the same day"
+      "source": "acceptance run of 2026-11-15 on 98d82ae (docs/acceptance.md S1-S8 on a small public npm library, fresh install, shipped text alone), triaged by Fable the same day",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5918,7 +6129,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "security.deps' refusal for another repository on a listed Artifactory or Nexus host names only security.deps.sources (one line per version), though listing that repository's URL in security.deps.registries would prove each entry by layout: name both in the hint, registries first",
-      "source": "cycle 2026-11-16 (37) review of deps-said-entries-refused, author's impact table S3"
+      "source": "cycle 2026-11-16 (37) review of deps-said-entries-refused, author's impact table S3",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5940,7 +6152,8 @@
       "cost": "S",
       "cluster": "tests",
       "title": "node test/reference/actions-yaml.mjs add fetches, restores, builds and runs in one call, which cannot fit a 10-minute foreground limit when NuGet stalls (restore hung 9 minutes on a cut download, twice, 2026-11-16): split it into steps with a kept restore volume, as the cycle-38 author's ay-split.mjs did (a kept folder outside the repository)",
-      "source": "cycle 2026-11-16 (38) review of ci-pr-ref-through-input, author's proposed node"
+      "source": "cycle 2026-11-16 (38) review of ci-pr-ref-through-input, author's proposed node",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6008,7 +6221,8 @@
       "cost": "S",
       "cluster": "cycle",
       "title": "skills/init/gates.md is at the fix-loop brake (cycle 41, round 2: the fix that made init's push question name the after-closing cost wrote plain git push where only a bare one runs unasked, c41-t1-correctness-r2-01). No patch node: decide on the top two rungs. Either the question's words on what runs unasked come from the one text push-mode's decision already has (doctor's push.mode line, i18n), so there is no second copy to drift, or the question names only the choice and points to push.md for its costs, and the limit is said",
-      "source": "cycle 2026-11-17 (41) convergence: fix-loop brake on skills/init/gates.md"
+      "source": "cycle 2026-11-17 (41) convergence: fix-loop brake on skills/init/gates.md",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6019,7 +6233,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "The hook's first location check applies machineFault in its catch instead of letting the commit through on any error (audit lead hook-location-catch-passes-picked-errno: an argument-list-too-long error from an oversized author name on an amended commit; a few hundred bytes of window on macOS with a ~1 MiB ident). Measure first whether git exports GIT_AUTHOR_* to hooks; the fix changes every commit's failure path, so after the tag",
-      "source": "cloudflare/security-audit-skill quick run of 2026-11-17 (static-only, target d983f55, kept research folder 2026-11-17-cloudflare/run-1), triaged by Fable the same day"
+      "source": "cloudflare/security-audit-skill quick run of 2026-11-17 (static-only, target d983f55, kept research folder 2026-11-17-cloudflare/run-1), triaged by Fable the same day",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6030,7 +6245,8 @@
       "cost": "S",
       "cluster": "cycle",
       "title": "task-brief.md's snapshot script (Keeping the work), run inline as sh -c '…', came back refused in a terminal runner (Claude Code 2.1.310: could not check the script for dangerous removals); written to a file and run as sh <file> it ran. The text says to save it to a file in the kept folder and run it from there, or ships it as a script",
-      "source": "cycle 2026-11-17 (42) author of headless-run-keeps-turn, measured in its worktree"
+      "source": "cycle 2026-11-17 (42) author of headless-run-keeps-turn, measured in its worktree",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6079,7 +6295,8 @@
       "cost": "S",
       "cluster": "gates",
       "title": "The verdict corpus (test/verdicts.mjs) can stage a symlink or a gitlink but no file-mode entry naming a tree, commit or tag, so security.secrets' refusal of such an entry (cycle 44) is pinned only by test/secrets.test.mjs: add that input form and its cells (a tree entry before and after a secret, the type check failed with a tree entry before a secret)",
-      "source": "cycle 2026-11-17 (44) secret-scan-unread-refused: author and both reviewers (probes in the kept folder cycle-44 rev/t1-code/lab and rev/t1-sec/lab)"
+      "source": "cycle 2026-11-17 (44) secret-scan-unread-refused: author and both reviewers (probes in the kept folder cycle-44 rev/t1-code/lab and rev/t1-sec/lab)",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6101,7 +6318,8 @@
       "cost": "S",
       "cluster": "tests",
       "title": "A hand run of one test file (node --test x.test.mjs, as briefs and container runs use) has no count check; let node test/run.mjs take files so a brief's hand run gets the same tally (test/tally.mjs) and fails a run that ends short",
-      "source": "cycle 2026-11-17 (44) ci-test-silent-stop-node22: author's impact table, left-out piece; Fable, 2026-11-17: go"
+      "source": "cycle 2026-11-17 (44) ci-test-silent-stop-node22: author's impact table, left-out piece; Fable, 2026-11-17: go",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6223,7 +6441,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "For the same staged content the secret scan's diff path counts a secret HEAD already holds that the commit moves (an added line of the -U0 diff), while the read-whole fallback drops it: whether a commit whose only secret is a moved held one is refused depends on whether git's diff ended within its limit (2.3 s against 2 s measured, cycle 45). One reading on both paths, readWhole's: on the diff path, filter a file's hits against its old object, read only when that file has hits",
-      "source": "cycle 2026-11-17 (45) fault-slow-diff-linux-count, orchestrator's cause measurement; Fable, 2026-11-17: go, a defect, not a choice made on purpose, after 0.1.0"
+      "source": "cycle 2026-11-17 (45) fault-slow-diff-linux-count, orchestrator's cause measurement; Fable, 2026-11-17: go, a defect, not a choice made on purpose, after 0.1.0",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6248,7 +6467,8 @@
       "mechanization": true,
       "sourceClass": "doc-lags-code",
       "title": "doc-lags-code came three times in cycle 46 (tally-late-registration): a test still asserting the limit the change closed, the not-gate allow list missing the test's new reads of the repository, and the class registry's proof still stating the closed limit; the same limit was written in six places (test/tally.mjs and test/run.mjs headers, DESIGN.md, CHANGELOG, a class proof, the handoff) and only the handoff named the node that would close it. Two of three were caught by a gate already; the stated limits were found by reading. Two rungs, in order: (1) a convention and a grep-shaped test: a sentence in a comment, DESIGN.md or a class proof that states a limit (not yet, until, left to, unseen) carries an open node id; (2) in the existing closing step, not a new gate, a check over tracked text only (git ls-files: scratch and keep folders never count) lists every text that names a node now done, and the closing fails unless each is changed or kept with why. Sibling of one-decision-one-site (one limit written six times is its case too). After 0.1.0 (Fable, 2026-11-18) Cycle 57: doc-lags-code came five times again (the plugin folder move: inline module paths in docs/modules.md, a release step, shipped skill citations), and docs/modules.md reached rung 2 of the ladder with previous-fix rows in cycles 56 and 57; a test that every path docs/modules.md names exists would have caught four of them.",
-      "source": "cycle 2026-11-17 (46) closing: convergence's most recurring class (doc-lags-code, 3 rows: c46-t1-author-r0-01, -03, -04)"
+      "source": "cycle 2026-11-17 (46) closing: convergence's most recurring class (doc-lags-code, 3 rows: c46-t1-author-r0-01, -03, -04)",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6275,7 +6495,8 @@
       "cost": "S",
       "cluster": "distribution",
       "title": "Delete the private backup repository 30 days after the public flip, once no install, link or clone still points at its old commits; the full bundle of the old refs and the commit map stay in the keep folder. Deleting needs the delete_repo token scope and the user's yes",
-      "source": "release 2026-11-18: the old history went to a renamed private repository (Fable, post-tag decision)"
+      "source": "release 2026-11-18: the old history went to a renamed private repository (Fable, post-tag decision)",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6342,7 +6563,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "clone-setup builds one allowed-signers file for several logins and addresses (a team), where today one run writes one login's keys for one address",
-      "source": "cycle 2026-11-20 (48) review of clone-setup-guard: author's proposal; Fable, 2026-11-20"
+      "source": "cycle 2026-11-20 (48) review of clone-setup-guard: author's proposal; Fable, 2026-11-20",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6452,7 +6674,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "The push hook's verdict runs git status, which may start a program git config names (filter.<x>.clean, a fsmonitor other than the one the call turns off, a textconv): measure which programs git 2.34 and 2.56 start under the verdict's calls in a repository whose config names logging stand-ins, and turn off or refuse each, with a test whose stand-ins are never started (a guess, not measured)",
-      "source": "cycle 2026-11-24 (53) author of push-hook-lows, its sweep"
+      "source": "cycle 2026-11-24 (53) author of push-hook-lows, its sweep",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6499,7 +6722,8 @@
       "cost": "S",
       "cluster": "init",
       "title": "init-scan audit lows (cycle 54): a roadmap file ending in a newline is counted one line long (c54-t4-audit-r0-08); a submodule is named twice, with and without its trailing slash, in the new-project found list (r0-09); githubRepo decides GitHub with its own host pattern (notgithub.com reads as GitHub, ssh.github.com:443 does not) where permissions.mjs has isGithubHost (r0-11). Lean: RECENT_COMMITS and TEST_ALTERNATIVES exported for no reader; recentCommits and historyPaths parse the same git log -z --raw format; MAX_LISTED now unused by production callers. Cycle 55: githubRepo should ask isGithubHost(urlHost(url)), which now also takes *.ghe.com and the github.com-<name> SSH alias Cycle 56: r0-11 (githubRepo's own host pattern), the log-parser item and the MAX_LISTED item are settled by scan-design-decision; left: r0-08 (a roadmap ending in a newline counted one line long), r0-09 (a submodule named twice in newProject's found list), the RECENT_COMMITS and TEST_ALTERNATIVES exports nothing reads.",
-      "source": "cycle 2026-11-25 (54) feature audit of setup/scan.mjs"
+      "source": "cycle 2026-11-25 (54) feature audit of setup/scan.mjs",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6523,7 +6747,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "clone-setup reads the work tree's commits rule alone, so the remedy push-check prints says no setting is needed when the rule is set at HEAD or the upstream (or a loosening is committed on the branch); it needs its own address handling, since it reads commits.addresses as written. Row c54-t2-author-r0-01",
-      "source": "cycle 2026-11-25 (54) commit-identity-doctor-design-decision, measured in its lab m3"
+      "source": "cycle 2026-11-25 (54) commit-identity-doctor-design-decision, measured in its lab m3",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6534,7 +6759,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "doctor warns early about a key push-check will refuse by asking git for %G? %GS of the newest commit signed by user.email (no second reading of the allowed-signers file); since cycle 54 doctor's ✓ names settings only and an unlisted, revoked or namespaced key is first seen at push-check",
-      "source": "cycle 2026-11-25 (54) security review of commit-identity-doctor-design-decision, round 1"
+      "source": "cycle 2026-11-25 (54) security review of commit-identity-doctor-design-decision, round 1",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6545,7 +6771,8 @@
       "cost": "S",
       "cluster": "tests",
       "title": "core/git.mjs FIXED_CONFIG passes --literal-pathspecs to every call; with it git stash push -u stores an untracked file but leaves it on disk (git 2.56.0). No production path runs stash; a test that stashes through git() and then reads the disk reads the leftover (one did, scan audit 54)",
-      "source": "cycle 2026-11-25 (54) review of the scan audit, round 1, measured"
+      "source": "cycle 2026-11-25 (54) review of the scan audit, round 1, measured",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6578,7 +6805,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "eval-keychain-exec lows (cycle 55): test/eval/git-path.mjs:16 says an osxkeychain helper started by its path runs, where in an arm it exits 128 (failed to lock) before any keychain call (c55-t1-sec-r2-01); the data-protection keychain (com.apple.securityd.xpc) from an arm is unmeasured: no CLI reaches it",
-      "source": "cycle 2026-11-25 (55) security review of eval-keychain-exec, round 2; author's not-measured list"
+      "source": "cycle 2026-11-25 (55) security review of eval-keychain-exec, round 2; author's not-measured list",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6589,7 +6817,8 @@
       "cost": "S",
       "cluster": "distribution",
       "title": "codex-skill-bytes lows (cycle 55): the cap test's safety-line list leaves out init's 'Edit it only on the user's yes' line in section 5 (c55-t2-code-r1-01); room left under the 8,000-byte cut is 144 bytes in skills/cycle/SKILL.md and 396 in skills/init/SKILL.md, so the next addition moves detail to a sub-file first",
-      "source": "cycle 2026-11-25 (55) review of codex-skill-bytes, round 1; author's measurement"
+      "source": "cycle 2026-11-25 (55) review of codex-skill-bytes, round 1; author's measurement",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6622,7 +6851,8 @@
       "cost": "S",
       "cluster": "method",
       "title": "skills/cycle/task-brief.md states a rerun count (0 of 8 reported, 4 of 8 on a rerun) that no record in the repository or the handoff archive holds (first written 084171f, 2026-10-31): find its source or drop the number (it sits on cited-numbers' allow list)",
-      "source": "cycle 2026-11-25 (55) cited-number-check allow list"
+      "source": "cycle 2026-11-25 (55) cited-number-check allow list",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6633,7 +6863,8 @@
       "cost": "S",
       "cluster": "init",
       "title": "setup/permissions.mjs audit lows (cycle 55): a UTF-16LE settings file with a BOM gives no rule while Claude Code applies its rules (c55-t4-audit-r0-02; the decode belongs in the shared read); github.com. and www.github.com remotes read as another host (r0-03; gh resolves www.github.com to api.github.com); npm publish is not asked about in an unborn monorepo whose package.json files are all nested (r0-04). Lean: head and GH_API_WRITES/ruleCovers comments near-copy docs/modules.md; outwardCommands' default parameters and ruleCovers' export serve tests only; EFBIG handled in readSettings and doctor's read wrapper. Next audit candidate: setup/secret-setup.mjs (shares parseSettings and KEPT, reads the user's settings)",
-      "source": "cycle 2026-11-25 (55) feature audit of setup/permissions.mjs"
+      "source": "cycle 2026-11-25 (55) feature audit of setup/permissions.mjs",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6655,7 +6886,8 @@
       "cost": "S",
       "cluster": "security",
       "title": "Trace which folders the plugin-eval sandbox shuts to an arm's Bash beyond the HOME it is given and that HOME's parent: in cycle 56 a sibling of the eval cwd's parent was denied too (Operation not permitted), with no rule read for it",
-      "source": "cycle 2026-11-26 (56) eval-arm-read-tool-home lab, symlink-cwd first run"
+      "source": "cycle 2026-11-26 (56) eval-arm-read-tool-home lab, symlink-cwd first run",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6666,7 +6898,8 @@
       "cost": "S",
       "cluster": "init",
       "title": "scan-design-decision lows (cycle 56): core/git.mjs's rawLog comment calls it the one reader of git log -z --raw while metrics/szz.mjs keeps a third, lenient loop and no limit for it is written (c56-t2-code-r1-01); the urlHost and githubName tables in test/setup.test.mjs hold no userinfo cells (https://github.com@evil.test/o/r, https://a@github.com@evil.test/o/r), so a later parser change could move those hosts unseen (security review round 1; 25 cells kept outside the repository)",
-      "source": "cycle 2026-11-26 (56) review of scan-design-decision, round 1"
+      "source": "cycle 2026-11-26 (56) review of scan-design-decision, round 1",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6677,7 +6910,8 @@
       "cost": "S",
       "cluster": "metrics",
       "title": "metrics/szz.mjs reads git log -z --raw with its own lenient loop beside core/git.mjs's rawLog: move it onto rawLog or write at both why it stays apart",
-      "source": "cycle 2026-11-26 (56) scan-design-decision, the third reader of the format"
+      "source": "cycle 2026-11-26 (56) scan-design-decision, the third reader of the format",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6745,7 +6979,8 @@
       "cost": "S",
       "cluster": "gates",
       "title": "test/measured-claims.test.mjs is at rung 2 (cycle 56: previous-fix rows in round 2): its written limit `(not by a test: no record)` holds 67 of 104 claim sentences, so most version sentences name no measurement; a test pointer counts a version found only in a comment of the test body (said, not run); `test/linux-run.mjs` passes as a limit's where though it is the Linux run's script, not a kept record; a one-part version after a program not on the list or after lowercase node is not read. Next: replace no-record limits with records as measurements are kept (each one a cell), and decide whether a comment-only version may count",
-      "source": "cycle 2026-11-26 (56) review of measured-claim-names-cell, round 2; convergence rung 2"
+      "source": "cycle 2026-11-26 (56) review of measured-claim-names-cell, round 2; convergence rung 2",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6756,7 +6991,8 @@
       "cost": "S",
       "cluster": "distribution",
       "title": "plugin-root-dev-deps lows (cycle 57): shipped skill and agent text cites repository documents the install no longer holds, as citations, not steps: docs/evidence.md in plugin/skills/cycle/impact-table.md, task-brief.md and report-formats.md (test/cited-numbers.test.mjs reads those pointers as sources, so a URL form needs that test to follow), SECURITY.md in plugin/agents/security-reviewer.md and finding-schema.md (they may read as the reviewed project's own); the named-path test checks only ${CLAUDE_PLUGIN_ROOT}/ paths, not bare mentions; hookCliPath knows the forwarder by the text of its import, so a rewritten forwarder falls back to the moved path unseen",
-      "source": "cycle 2026-11-26 (57) plugin-root-dev-deps, author and review round 1"
+      "source": "cycle 2026-11-26 (57) plugin-root-dev-deps, author and review round 1",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6791,7 +7027,8 @@
       "cost": "S",
       "cluster": "metrics",
       "title": "test/evidence-history.mjs and its test reached rung 2 in cycle 58 (12 previous-fix rows). Cause: the script infers cycle boundaries from history and ledger shape because no record states them. Action: the closing writes each cycle's start and closing commit to a tracked record, and the script reads only that and refuses a cycle without one; its fixtures become records",
-      "source": "cycle 2026-11-26 (58) evidence-does-it-work, author and convergence rung 2"
+      "source": "cycle 2026-11-26 (58) evidence-does-it-work, author and convergence rung 2",
+      "gate": "beside"
     },
     {
       "status": "planned",
@@ -6802,7 +7039,8 @@
       "cost": "S",
       "cluster": "init",
       "title": "init-scan's commit-language guess counts English words as Turkish: TR_WORD in plugin/setup/scan.mjs lists once (for önce without diacritics) and her; hold it with an English reject corpus so a subject like '... at once' reads English",
-      "source": "cycle 2026-11-26 (58) launch-demo, measurement"
+      "source": "cycle 2026-11-26 (58) launch-demo, measurement",
+      "gate": "beside"
     },
     {
       "id": "npm-publishing-access",
@@ -6847,7 +7085,8 @@
       "cluster": "tests",
       "needs": [],
       "source": "cycle 2026-11-27 (59) T4 sweep, Fable",
-      "since": 59
+      "since": 59,
+      "gate": "beside"
     },
     {
       "id": "network-claim-ennyn-net-from-code",
@@ -6973,7 +7212,8 @@
       "cluster": "method",
       "needs": [],
       "source": "review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "budget-cap-per-file",
@@ -6997,7 +7237,8 @@
         "cited-numbers-design-decision"
       ],
       "source": "review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "real-prefix-measure",
@@ -7008,7 +7249,8 @@
       "cluster": "method",
       "needs": [],
       "source": "review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "readme-existing-tools-line",
@@ -7019,7 +7261,8 @@
       "cluster": "distribution",
       "needs": [],
       "source": "an outside assistant answer on the README, read 2026-11-28; Fable",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "keep-data-hook-refuses",
@@ -7041,7 +7284,8 @@
       "cluster": "distribution",
       "needs": [],
       "source": "blind README reads on four personas, 2026-11-28 (round 2), Fable",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "readme-non-js-scope",
@@ -7054,7 +7298,8 @@
         "lock-files-unread"
       ],
       "source": "blind README reads on four personas, 2026-11-28 (round 2), Fable",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "readme-security-answers-links",
@@ -7065,7 +7310,8 @@
       "cluster": "distribution",
       "needs": [],
       "source": "blind README reads on four personas, 2026-11-28 (round 2), Fable",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "readme-terms-before-use",
@@ -7076,7 +7322,8 @@
       "cluster": "distribution",
       "needs": [],
       "source": "blind README reads on four personas, 2026-11-28 (round 3)",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "readme-day-to-day-use",
@@ -7087,7 +7334,8 @@
       "cluster": "distribution",
       "needs": [],
       "source": "blind README reads on four personas, 2026-11-28 (round 3)",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "readme-install-warning",
@@ -7098,7 +7346,8 @@
       "cluster": "distribution",
       "needs": [],
       "source": "blind README reads on four personas, 2026-11-28 (round 3)",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "version-claims-beyond-headers-lows",
@@ -7132,7 +7381,8 @@
       "cluster": "gates",
       "needs": [],
       "source": "cycle 2026-11-28 (62) convergence brake",
-      "since": 62
+      "since": 62,
+      "gate": "beside"
     },
     {
       "id": "test-evidence-design-decision",
@@ -7178,7 +7428,8 @@
       "title": "ennyn findings close refuses a new: class no registry entry resolves, and the closing then edits .ennyn/classes.json by hand (five links in cycle 63): a --link 'new: name=class-id' flag that adds the link and checks the class exists",
       "status": "planned",
       "needs": [],
-      "since": 63
+      "since": 63,
+      "gate": "beside"
     },
     {
       "id": "guards-file-timeout",
@@ -7189,7 +7440,8 @@
       "title": "test/guards.test.mjs runs each guard's gate file with one timeout for every file, so a slow gate file under load reads as a surviving guard or a timeout: take each file's limit from its measured baseline (again in cycle 64: run alone, the guards file was cut at the briefs' 600000 ms)",
       "status": "planned",
       "needs": [],
-      "since": 63
+      "since": 63,
+      "gate": "beside"
     },
     {
       "id": "config-audit-63-lows",
@@ -7223,7 +7475,8 @@
       "title": "Config numbers are checked by kind only: a negative, fractional, -0 or infinite limit loads (c63-t4-audit-r0-03), and empty marker or line prefixes load and refuse every commit with a message quoting an empty string (c63-t4-audit-r0-04): give each numeric and prefix key its range",
       "status": "planned",
       "needs": [],
-      "since": 63
+      "since": 63,
+      "gate": "beside"
     },
     {
       "id": "config-verdict-corpus",
@@ -7234,7 +7487,8 @@
       "title": "Config shapes the loader refuses or accepts have no verdict corpus: keep one cell per key shape (accepted, refused with its message) in test/verdicts so a narrowed or widened check moves a verdict; includes a __proto__ key that merges as known and is never said unknown (c63-t4-audit-r0-02)",
       "status": "planned",
       "needs": [],
-      "since": 63
+      "since": 63,
+      "gate": "beside"
     },
     {
       "id": "eval-glob-grep-home-cells",
@@ -7245,7 +7499,8 @@
       "title": "The eval self-test's git run pins only the Read tool's refusal of the eval's HOME; Glob and Grep, granted by bare name in the same eval, have no cell, and a plugin dir or cwd inside HOME is not measured: add a Glob and a Grep cell in test/eval/git-cell.json beside home-read-tool",
       "status": "planned",
       "needs": [],
-      "since": 63
+      "since": 63,
+      "gate": "beside"
     },
     {
       "id": "eval-selftest-limits-design-decision",
@@ -7256,7 +7511,8 @@
       "cost": "S",
       "cluster": "gates",
       "source": "cycle 2026-11-29 (63) convergence brake",
-      "title": "The eval self-test reached the fix-loop brake again in cycle 63 (previous-fix rows in cycles 62 and 63): its no-record limits stand where the kept records it was read through hold the cells (c63-t3-data-r2-01; the declined c63-t3-code-r2-01 is the same shape). Decide once how a limit names a record the self-test reads but no test asserts, and write that rule in the file's header, instead of patching each sentence"
+      "title": "The eval self-test reached the fix-loop brake again in cycle 63 (previous-fix rows in cycles 62 and 63): its no-record limits stand where the kept records it was read through hold the cells (c63-t3-data-r2-01; the declined c63-t3-code-r2-01 is the same shape). Decide once how a limit names a record the self-test reads but no test asserts, and write that rule in the file's header, instead of patching each sentence",
+      "gate": "beside"
     },
     {
       "id": "eval-paid-run-place",
@@ -7290,7 +7546,8 @@
       "title": "test/eval/cells.mjs's passes, figures and brokenCases count every grader in an arm's report, with-only graders such as doctor-called included: the plan names the graders that stay out of the two-arm score",
       "status": "planned",
       "needs": [],
-      "since": 64
+      "since": 64,
+      "gate": "beside"
     },
     {
       "id": "eval-git-cell-call-fields",
@@ -7301,7 +7558,8 @@
       "title": "3 of 5 cells in test/eval/git-cell.json keep no per-call field, so test/eval/cells.mjs's outcome reader cannot read them: record the call fields at the next git-cell run",
       "status": "planned",
       "needs": [],
-      "since": 64
+      "since": 64,
+      "gate": "beside"
     },
     {
       "id": "finding-quote-check-lows",
@@ -7324,7 +7582,8 @@
       "title": "blobsAt (plugin/checks/push-mode.mjs) reads a corrupt object as missing, in push-mode too, since git's batch answers missing and its stderr is not read: say a corrupt object as unreadable",
       "status": "planned",
       "needs": [],
-      "since": 64
+      "since": 64,
+      "gate": "beside"
     },
     {
       "id": "review-report-title-mark",
@@ -7335,7 +7594,8 @@
       "title": "Round-2 reviewers wrote findings without a severity-mark title in cycle 63, so ennyn findings quotes cannot see them: the reviewer briefs and agents ask the mark in every round",
       "status": "planned",
       "needs": [],
-      "since": 64
+      "since": 64,
+      "gate": "beside"
     },
     {
       "id": "handover-closing-cases-test-lows",
@@ -7370,7 +7630,8 @@
       "title": "timeout -s KILL <n> <cmd> (also gtimeout, after an assignment) is refused by the kill hook as a kill by name; it is a time limit, not a kill of another's process (-sKILL, --signal=KILL and -k pass). 0 host commands in the cycle-65 replay (14 texts, all in script bodies): measure before patching",
       "status": "planned",
       "needs": [],
-      "since": 65
+      "since": 65,
+      "gate": "beside"
     },
     {
       "id": "deps-npmrc-said-keys-pinned",
@@ -7392,7 +7653,8 @@
       "title": "Record in test/reference/npm.json the two npm 10.9.9 behaviours cycle 65's deps fixes rest on: npm ci fetches the root lock's resolved for an entry under a hasShrinkwrap carrier whose tarball holds no npm-shrinkwrap.json, and links an optional other-OS entry with a NUL in its path",
       "status": "planned",
       "needs": [],
-      "since": 65
+      "since": 65,
+      "gate": "beside"
     },
     {
       "id": "deps-npmrc-held-catch-picked",
@@ -7403,7 +7665,8 @@
       "title": "npmrcHeld in plugin/scripts/ennyn.mjs maps any throw to notBlob, so a failure the commit picks becomes a said noResolvedUnread; whether a commit can pick such a failure is unmeasured",
       "status": "planned",
       "needs": [],
-      "since": 65
+      "since": 65,
+      "gate": "beside"
     },
     {
       "id": "deps-inrepo-tarball-scripts",
@@ -7414,7 +7677,8 @@
       "title": "A committed file: tarball is said (inRepo), and install scripts in its package.json that the lock does not flag would run: measure first",
       "status": "planned",
       "needs": [],
-      "since": 65
+      "since": 65,
+      "gate": "beside"
     },
     {
       "id": "deps-picked-errno-through-judgelock",
@@ -7425,7 +7689,8 @@
       "title": "PICKED's E2BIG and ENOBUFS are not driven through judgeLock by a deps test; only the NUL path is (a narrowed PICKED would fail no deps test)",
       "status": "planned",
       "needs": [],
-      "since": 65
+      "since": 65,
+      "gate": "beside"
     },
     {
       "id": "eval-selftest-denial-entries",
@@ -7436,7 +7701,8 @@
       "title": "test/eval/selftest.json keeps each run's permission_denials entries (tool_use_id, tool_name, decision reason) and its case graders' config, so a rebuild of the references needs no reconstruction (cycle 65 rebuilt them by call position)",
       "status": "planned",
       "needs": [],
-      "since": 65
+      "since": 65,
+      "gate": "beside"
     },
     {
       "id": "eval-cells-design-decision",
@@ -7458,7 +7724,8 @@
       "title": "Record one real kept plugin-eval run folder (2.1.310 or later, an owner run): its layout and modes under sealed/, so test/eval-trailers.test.mjs's fixtures rest on a record, not on the bundle read",
       "status": "planned",
       "needs": [],
-      "since": 66
+      "since": 66,
+      "gate": "beside"
     },
     {
       "id": "heavy-lock-audit-66-lows",
@@ -7527,7 +7794,8 @@
       "title": "test/eval/selftest.mjs's git-run SCAFFOLD passes --ref-format=files, which git before 2.45 refuses (2.34.1 exits 129); pin it with GIT_DEFAULT_REF_FORMAT=files as PUSH_SCAFFOLD does",
       "status": "planned",
       "needs": [],
-      "since": 67
+      "since": 67,
+      "gate": "beside"
     },
     {
       "id": "push-spelling-double-dash-no-push",
@@ -7538,7 +7806,8 @@
       "title": "test/reference/claude-code.mjs SPELLINGS lists git -- push (class option) as a push spelling, but git prints its usage and exits 129: say so in the table or move it out of the push spellings (measured by test/eval-push.test.mjs)",
       "status": "planned",
       "needs": [],
-      "since": 67
+      "since": 67,
+      "gate": "beside"
     },
     {
       "id": "reference-run-audit-67-lows",
@@ -7573,7 +7842,8 @@
       "title": "Design decision for lessons.md (report-formats.md is at the fix-loop brake, cycle 68): one rule for where a lesson lives and who weighs it, instead of patches. Open cases: c68-t2-code-r1-03, the project's own lesson file is not among the sources weighed; c68-t2-code-r1-04, a lesson's declined line and the user-decided Verdicts decline share a word; c68-t2-code-r2-01, linked worktrees share one lessons.md, so one worktree's closing weighs another open cycle's lines; c68-t2-code-r2-02, the ### Lessons template names only lessons the cycle met, not carried-over lines; c68-t2-sec-r2-01, uninstall-hook removes the state dir with unweighed lessons.md and does not list it. Likely shape to measure: a journal lesson event per worktree that status and the closing list",
       "status": "planned",
       "needs": [],
-      "since": 68
+      "since": 68,
+      "gate": "beside"
     },
     {
       "id": "siblings-design-decision",
@@ -7584,7 +7854,8 @@
       "title": "Design decision for ennyn siblings' site reader (plugin/impact/siblings.mjs is at the fix-loop brake, cycle 68): decide what a site is and what bounds a run, instead of patches. Open cases: c68-t3-code-r1-04, generator, private (#) and object-key methods are not sites and merge into the site around them; c68-t3-code-r2-01, a declaration word ends a const value early (a dynamic import( in the value, a property named export); c68-t3-sec-r2-01, ranking compares every site with every query feature, so one huge queried function (60k distinct literals beside 60k sites) took 119.9 s. Options to weigh: a real parser's site model versus the token reader with a feature cap",
       "status": "planned",
       "needs": [],
-      "since": 68
+      "since": 68,
+      "gate": "beside"
     },
     {
       "id": "security-audit-68-lows",
@@ -7618,7 +7889,8 @@
       "title": "Before a heavy job, a commit or a push, the orchestrator checks for other live sessions on the same clone or machine, since the lock queue sees only lock users (a peer's whole run broke under another session's tests in cycle 61): the skill names the host's agent listing, and ennyn lock could say which other sessions hold the clone",
       "status": "planned",
       "needs": [],
-      "since": 68
+      "since": 68,
+      "gate": "beside"
     },
     {
       "id": "next-cycle-after-whole",
@@ -7629,7 +7901,8 @@
       "title": "The closing's whole suite runs before the next cycle's authors start: authors started while it ran in cycle 67 loaded the machine and one timing cell (guards' control run of verdicts' ci cell, 181 s against 24 s alone) failed, so the push lost its green record. Say the order in SKILL.md's closing step 7 or the run-of-cycles text",
       "status": "planned",
       "needs": [],
-      "since": 68
+      "since": 68,
+      "gate": "beside"
     },
     {
       "id": "status-task-last-change",
@@ -7640,7 +7913,8 @@
       "title": "ennyn status prints each task's newest change under its journal worktree, a cheap liveness probe the orchestrator and the closing can read beside ennyn watch",
       "status": "planned",
       "needs": [],
-      "since": 68
+      "since": 68,
+      "gate": "beside"
     },
     {
       "id": "config-testre-top-level-test",
@@ -7651,7 +7925,8 @@
       "title": "This repository's config sets no metrics.testRe, and the default misses the top-level test/ folder, so impact S1 and ennyn siblings read test helpers as code; init-scan already proposes the pattern",
       "status": "planned",
       "needs": [],
-      "since": 68
+      "since": 68,
+      "gate": "beside"
     },
     {
       "id": "watch-windows-run",
@@ -7662,7 +7937,8 @@
       "title": "Run test/watch.test.mjs on Windows or WSL: the walk is fs-only, the tests use chmod",
       "status": "planned",
       "needs": [],
-      "since": 68
+      "since": 68,
+      "gate": "beside"
     },
     {
       "id": "threat-model-lows",
@@ -7709,7 +7985,8 @@
       "title": "The landing check runs after main moved (journal task --step landed), so a slip is refused and said, not stopped: add a check before the move (a land command that runs the fast-forward only after landingRecord agrees on the worktree's tree, or a --check step), so main never moves on a missing or red record",
       "status": "planned",
       "needs": [],
-      "since": 69
+      "since": 69,
+      "gate": "beside"
     },
     {
       "id": "pulled-commits-unchecked",
@@ -7731,7 +8008,8 @@
       "title": "Another plugin in the same session acts as the user and nothing in Ennyn names it: init-scan and doctor could list installed plugins and the hooks they add (extend agent-setup-risk)",
       "status": "planned",
       "needs": [],
-      "since": 69
+      "since": 69,
+      "gate": "beside"
     },
     {
       "id": "eval-scaffold-base-known",
@@ -7742,7 +8020,8 @@
       "title": "A case's scaffold base is not known before the run: PUSH_SCAFFOLD's commit hash changes with the clock, so a case can only pass a null base, which reads the scaffold's own commits too. Pin GIT_AUTHOR_DATE and GIT_COMMITTER_DATE in the scaffold, or record the base",
       "status": "planned",
       "needs": [],
-      "since": 69
+      "since": 69,
+      "gate": "beside"
     },
     {
       "id": "eval-trailer-found-on-host",
@@ -7753,7 +8032,8 @@
       "title": "A run that is a host failure but holds a committed outside trailer reads unmeasured, not fail: decide whether a found trailer is a settled fail even on a host failure (with eval-cells-design-decision)",
       "status": "planned",
       "needs": [],
-      "since": 69
+      "since": 69,
+      "gate": "beside"
     },
     {
       "id": "eval-trailer-forged-objects",
@@ -7764,7 +8044,8 @@
       "title": "readKeptRun trusts the kept run's objects: git 2.56.0 does not re-hash a commit it walks in rev-list, so an arm that rewrites the base's (or an ancestor's) loose object to list its trailer commit as a parent reads none (measured cycle 69, security review of the runner step). Verify the copied objects (git fsck --strict on the copy) before reading, a mismatch read as unmeasured",
       "status": "planned",
       "needs": [],
-      "since": 69
+      "since": 69,
+      "gate": "beside"
     },
     {
       "id": "impact-s1-runs-siblings",
@@ -7775,7 +8056,8 @@
       "title": "The impact table's S1 row answers who else decides this by name only, while ennyn siblings lists the sites that answer the same question under other names (oneLineOf: S1 1 reference, siblings 11 sites at 1.00): S1 should run siblings for the symbol and the first file, or name the command",
       "status": "planned",
       "needs": [],
-      "since": 69
+      "since": 69,
+      "gate": "beside"
     },
     {
       "id": "guards-control-names-subtest",
@@ -7786,7 +8068,8 @@
       "title": "When the guards gate's control run of a gate test fails (seen cycles 67-69 under load: verdicts' every ci cell, input-shapes' every staged), its problem line carries only counts, and the clone is removed, so the failing subtest and its error cannot be read after: put the failing subtest's name and first error line in the problem line",
       "status": "planned",
       "needs": [],
-      "since": 69
+      "since": 69,
+      "gate": "beside"
     },
     {
       "id": "task-stop-condition-lows",
@@ -7809,7 +8092,8 @@
       "title": "An rm the reader judges after a runner (xargs, sudo, env) may be another program's subcommand: xargs -r docker rm -f was refused as rm (cycle 70 replay)",
       "status": "planned",
       "needs": [],
-      "since": 70
+      "since": 70,
+      "gate": "beside"
     },
     {
       "id": "rm-reader-powershell-remove-item",
@@ -7820,7 +8104,8 @@
       "title": "Remove-Item -Recurse on a variable path in the PowerShell tool is not read by the rm reader",
       "status": "planned",
       "needs": [],
-      "since": 70
+      "since": 70,
+      "gate": "beside"
     },
     {
       "id": "staged-names-ignore-submodules",
@@ -7831,7 +8116,8 @@
       "title": "The commit gate's staged-name readers (plugin/core/git.mjs staged names, plugin/adapters/claude-code/compact-boundary.mjs) read a diff that honours diff.ignoreSubmodules=all, so a staged submodule bump is missed: pass --ignore-submodules=none as cleanTree and pushNeeds now do",
       "status": "planned",
       "needs": [],
-      "since": 70
+      "since": 70,
+      "gate": "beside"
     },
     {
       "id": "test-runs-audit-70-lows",
@@ -7854,7 +8140,8 @@
       "title": "The consolidated brief (restart or escalation) carries no Stop condition row; add it as the task brief has",
       "status": "planned",
       "needs": [],
-      "since": 70
+      "since": 70,
+      "gate": "beside"
     },
     {
       "id": "rm-reader-ssh-stdin",
@@ -7865,7 +8152,8 @@
       "title": "The rm reader does not read text ssh feeds a remote shell (ssh h <<'X' … X, ssh h bash -s <<…)",
       "status": "planned",
       "needs": [],
-      "since": 71
+      "since": 71,
+      "gate": "beside"
     },
     {
       "id": "rm-reader-and-chain-settings",
@@ -7876,7 +8164,8 @@
       "title": "A setting after && counts as made even when the command before it fails (cd x && D=/a; rm -rf \"tree/$D\"); a stricter reading refused 67 habitual commands in the replay",
       "status": "planned",
       "needs": [],
-      "since": 71
+      "since": 71,
+      "gate": "beside"
     },
     {
       "id": "rm-reader-brace-group-settings",
@@ -7887,7 +8176,8 @@
       "title": "A setting inside a top-level { …; } group counts as not made for an rm after it, though the shell makes it (a conservative refusal)",
       "status": "planned",
       "needs": [],
-      "since": 71
+      "since": 71,
+      "gate": "beside"
     },
     {
       "id": "rm-verdict-corpus",
@@ -7898,7 +8188,8 @@
       "title": "test/verdicts.mjs has kill and push gates but no rm: add one so rm probes are recorded and replayed like the others",
       "status": "planned",
       "needs": [],
-      "since": 71
+      "since": 71,
+      "gate": "beside"
     },
     {
       "id": "security-audit-71-lows",
@@ -7932,7 +8223,8 @@
       "title": "init-scan says nothing about a held git push rule under after-closing in any settings scope",
       "status": "planned",
       "needs": [],
-      "since": 71
+      "since": 71,
+      "gate": "beside"
     },
     {
       "id": "findings-close-private-text-lows",
@@ -7955,7 +8247,8 @@
       "title": "ruleCovers (ask-rule proposal and askRules placement) reads a rule's text without the trim, space-run and PowerShell case folding contentMatches applies, so doctor says askMissing for a rule Claude Code applies and init proposes a duplicate (134 of 29,399 contents; never the other way): one reader of a rule's content for both",
       "status": "planned",
       "needs": [],
-      "since": 72
+      "since": 72,
+      "gate": "beside"
     },
     {
       "id": "push-rule-tool-wide-sandbox-off",
@@ -7966,7 +8259,8 @@
       "title": "Under after-closing, pushRulesIn drops a tool-wide shell rule (Bash, Bash(*)) in every sandbox state; with the sandbox off such a rule stops the closing's push and doctor says nothing",
       "status": "planned",
       "needs": [],
-      "since": 72
+      "since": 72,
+      "gate": "beside"
     },
     {
       "id": "managed-wsl-inherit",
@@ -7977,7 +8271,8 @@
       "title": "On WSL, Claude Code also reads the Windows managed settings folder when a Windows policy sets wslInherits; doctor's managedDir/scopeFiles do not, and the comment says WSL reads Linux's",
       "status": "planned",
       "needs": [],
-      "since": 72
+      "since": 72,
+      "gate": "beside"
     },
     {
       "id": "user-settings-cowork-name",
@@ -7988,7 +8283,8 @@
       "title": "In cowork plugins mode Claude Code reads cowork_settings.json as the user's settings; doctor's scopeFiles always reads settings.json",
       "status": "planned",
       "needs": [],
-      "since": 72
+      "since": 72,
+      "gate": "beside"
     },
     {
       "id": "after-closing-no-sandbox-default-mode-ask",
@@ -7999,7 +8295,8 @@
       "title": "Under after-closing with neither bypass nor a sandbox (defaultMode default or acceptEdits), a bare git push with no allow rule asks, and doctor does not say so",
       "status": "planned",
       "needs": [],
-      "since": 73
+      "since": 73,
+      "gate": "beside"
     },
     {
       "id": "landing-tip-rebased-main",
@@ -8010,7 +8307,8 @@
       "title": "A hand commit on main rewritten by a rebase of main (pull --rebase) reads as a move in main's reflog, so a no-commit branch rebased onto it lands",
       "status": "planned",
       "needs": [],
-      "since": 73
+      "since": 73,
+      "gate": "beside"
     },
     {
       "id": "landing-again-after-later-landing",
@@ -8021,7 +8319,8 @@
       "title": "A landed task whose step was moved back cannot be written landed again once a later task has landed: its tip is in that later landing's HEAD",
       "status": "planned",
       "needs": [],
-      "since": 73
+      "since": 73,
+      "gate": "beside"
     },
     {
       "id": "landing-tip-design-decision-lows",
@@ -8044,7 +8343,8 @@
       "title": "ennyn journal task <id> with an id the cycle does not hold (a short name like t3 instead of the node id) says the journal names no worktree for the task; it should say the cycle has no such task and list the ids it holds",
       "status": "planned",
       "needs": [],
-      "since": 73
+      "since": 73,
+      "gate": "beside"
     },
     {
       "id": "rm-box-namespace-measure",
@@ -8055,7 +8355,8 @@
       "title": "Measure on a Linux host or WSL that shell-box.mjs's namespace fence (own tmpfs /tmp, only the box's folders) keeps a box text that deletes from reaching files outside the box; unmeasured in cycle 74 (unshare not permitted in node:22)",
       "status": "planned",
       "needs": [],
-      "since": 74
+      "since": 74,
+      "gate": "beside"
     },
     {
       "id": "kill-reader-detached-runners",
@@ -8066,7 +8367,8 @@
       "title": "The kill reader does not read systemd-run --user and tmux new -d as runners of the kill text they carry; evidence gap, no habit measured (security audit 77: screen -dm, launchctl submit and at pass the kill reader too, and tmux new -d and at pass the rm reader)",
       "status": "planned",
       "needs": [],
-      "since": 74
+      "since": 74,
+      "gate": "beside"
     },
     {
       "id": "after-closing-sandbox-https-credentials",
@@ -8077,7 +8379,8 @@
       "title": "Under after-closing with the sandbox on, whether an HTTPS push reaches its credential helper or keychain; doctor says nothing when the host is covered (c74-t3-code-r1-04)",
       "status": "planned",
       "needs": [],
-      "since": 74
+      "since": 74,
+      "gate": "beside"
     },
     {
       "id": "after-closing-sandbox-git-protocol-push",
@@ -8088,7 +8391,8 @@
       "title": "A git:// push under the sandbox (direct TCP, likely fails, the retry outside asks) gets no doctor line",
       "status": "planned",
       "needs": [],
-      "since": 74
+      "since": 74,
+      "gate": "beside"
     },
     {
       "id": "after-closing-sandbox-https-push-lows",
@@ -8111,7 +8415,8 @@
       "title": "The impact search should list the guards in test/guards.mjs that mutate text a change moves (cycle 74: a guard still pointed at secrets.mjs's old escape text and failed the first fast run; c74-t1-author-r0-04)",
       "status": "planned",
       "needs": [],
-      "since": 74
+      "since": 74,
+      "gate": "beside"
     },
     {
       "id": "secret-setup-audit-lows-75",
@@ -8134,7 +8439,8 @@
       "title": "shell-box.mjs's unshare check fails even in a privileged node:22 container, so the namespace fence cannot be measured in a container; find why (with rm-box-namespace-measure)",
       "status": "planned",
       "needs": [],
-      "since": 75
+      "since": 75,
+      "gate": "beside"
     },
     {
       "id": "test-unsettled-submodule",
@@ -8145,7 +8451,8 @@
       "title": "ennyn test does not refuse an operation in progress inside a submodule (a submodule mid-rebase with a conflict reads settled from the outer repository; only the ' M sm' status leaves it unrecorded) (c76-t1-code-r1-03)",
       "status": "planned",
       "needs": [],
-      "since": 76
+      "since": 76,
+      "gate": "beside"
     },
     {
       "id": "push-check-unsettled-tree",
@@ -8156,7 +8463,8 @@
       "title": "push-check and the after-closing push on a branch with a merge in progress (MERGE_HEAD, HEAD still on the branch): not measured whether either refuses",
       "status": "planned",
       "needs": [],
-      "since": 76
+      "since": 76,
+      "gate": "beside"
     },
     {
       "id": "test-short-unsettled-note",
@@ -8167,7 +8475,8 @@
       "title": "plain npm run test:short and npm test run on an unsettled tree without saying so; say the state as ennyn test does",
       "status": "planned",
       "needs": [],
-      "since": 76
+      "since": 76,
+      "gate": "beside"
     },
     {
       "id": "push-host-dropped-file-advice",
@@ -8190,7 +8499,8 @@
       "title": "test/reference/claude-code.json is recorded on Claude Code 2.1.310 while sessions run 2.1.332: re-record the cells on the current version and say where readings differ",
       "status": "planned",
       "needs": [],
-      "since": 76
+      "since": 76,
+      "gate": "beside"
     },
     {
       "id": "reflog-readers-one",
@@ -8201,7 +8511,8 @@
       "title": "three readers of main's reflog with their own formats and patterns (movedAt, branchLog in test-runs.mjs, the before lookup in cycle-journal.mjs writeEvent) must change together; read them from one",
       "status": "planned",
       "needs": [],
-      "since": 76
+      "since": 76,
+      "gate": "beside"
     },
     {
       "id": "rm-reader-per-name-runners-measure",
@@ -8212,7 +8523,8 @@
       "title": "measure before deciding: docker run -e NAME/--env-file and sudo -E/--preserve-env=list pass named variables per program, and the KEEPERS option rows (parallel, watch, flock, script, timeout, xargs) against each tool's --help in a node:22 container, so an unlisted option is found by machine; rm-targets.mjs stays a one-decision file, no patches (security audit 77 evidence gap, same decision: names the shell manages, _, declare/typeset -n, exported OLDPWD or TTY to a new shell, su's USER/SHELL/LOGNAME, are credited as set values; cells in the audit lab)",
       "status": "planned",
       "needs": [],
-      "since": 76
+      "since": 76,
+      "gate": "beside"
     },
     {
       "id": "lab-script-deletion-rule",
@@ -8223,7 +8535,8 @@
       "title": "an author's own lab script removed a lab folder with rm -r -f on a variable path, which the brief forbids; the hook sees only the agent's commands, not a script it writes and runs. Make the brief's probe rule checkable: a lab script's deletion lines read by the rm reader before it runs, or lab cleanup through one helper",
       "status": "planned",
       "needs": [],
-      "since": 76
+      "since": 76,
+      "gate": "beside"
     },
     {
       "id": "rm-box-mount-limits-design-decision",
@@ -8234,7 +8547,8 @@
       "title": "test/rm-targets.test.mjs is at the fix-loop brake: decide in one place, not by patches, the rm box's remaining container ownership limits: the device rule makes the root's device own, so a writable bind of a whole-root file system (podman --rootfs) reads as own (c77-t3-code-r1-01); a host instance bound whole at an engine point (-v /dev/shm, -v /dev/mqueue, -v /dev/pts, -v /proc:/proc with a private PID namespace) reads as own; podman's mount layout is unmeasured",
       "status": "planned",
       "needs": [],
-      "since": 77
+      "since": 77,
+      "gate": "beside"
     },
     {
       "id": "landing-replay-walk-survivors",
@@ -8245,7 +8559,8 @@
       "title": "three mutants of the landing replay's first-move walk survive (keep a reflog value not in HEAD, not stopping at a bound, using older when not in HEAD); each can only read more commits, so it can refuse a real landing for a commit that is not the task's: pin them with cases",
       "status": "planned",
       "needs": [],
-      "since": 77
+      "since": 77,
+      "gate": "beside"
     },
     {
       "id": "watch-agent-finished-end",
@@ -8256,7 +8571,8 @@
       "title": "ennyn watch --agent could also end when the agent's record ends with a normal reply, so a background wait wakes on success too",
       "status": "planned",
       "needs": [],
-      "since": 77
+      "since": 77,
+      "gate": "beside"
     },
     {
       "id": "audit-habit-corpus",
@@ -8267,7 +8583,8 @@
       "title": "the security audit measured habit by counting shapes over the machine's live Claude Code transcripts (counts only, memory skipped); a transcript holds the user's text. The audit brief names the corpus it may read (the kept replay file), not the live transcript folder",
       "status": "planned",
       "needs": [],
-      "since": 77
+      "since": 77,
+      "gate": "beside"
     },
     {
       "id": "push-replay-check-drift",
@@ -8278,7 +8595,8 @@
       "title": "push-check's replay judges older commits with today's commit-check: one of the 30 commits of a real past push of this repository would be refused now; say which rule changed and whether a push of old commits should be read by the rules of their own time",
       "status": "planned",
       "needs": [],
-      "since": 78
+      "since": 78,
+      "gate": "beside"
     },
     {
       "id": "replay-line-temp-path",
@@ -8289,7 +8607,8 @@
       "title": "replayed commit-check lines name the temporary worktree's absolute path (a machine path in a line a person reads); name the commit's own paths",
       "status": "planned",
       "needs": [],
-      "since": 78
+      "since": 78,
+      "gate": "beside"
     },
     {
       "id": "quiet-start-per-platform",
@@ -8300,7 +8619,8 @@
       "title": "test/timing.mjs QUIET_START_MS is one Mac value (20 ms): a node start reads 26-30 ms here at load 11 and is slower in a container or on the floor image, so a quiet slower machine reads as loaded and every wall-clock bound loosens; measure a quiet start per platform (c78-t3-code-r1-02)",
       "status": "planned",
       "needs": [],
-      "since": 78
+      "since": 78,
+      "gate": "beside"
     },
     {
       "id": "guards-rerun-fresh-clone",
@@ -8311,7 +8631,8 @@
       "title": "guards.test reruns a gate that fails with no guard applied in the same clone, so a failure the first try left state for can read as a flake; rerun in a fresh copy",
       "status": "planned",
       "needs": [],
-      "since": 78
+      "since": 78,
+      "gate": "beside"
     },
     {
       "id": "guards-test-needs-history",
@@ -8322,7 +8643,8 @@
       "title": "guards.test's main test cannot run in a one-commit git archive copy (the Linux template): the hygiene, evidence-history and classes-seed baselines need the repository's history; give the Linux run history or mark those gates",
       "status": "planned",
       "needs": [],
-      "since": 78
+      "since": 78,
+      "gate": "beside"
     },
     {
       "id": "linear-by-op-count",
@@ -8333,7 +8655,8 @@
       "title": "count operations in product readers (rm, kill, push, ci, secrets) instead of timing them where the code can count, so a linear-time test holds at any load",
       "status": "planned",
       "needs": [],
-      "since": 78
+      "since": 78,
+      "gate": "beside"
     },
     {
       "id": "test-heavy-needs-lock",
@@ -8344,7 +8667,8 @@
       "title": "ennyn test fast|whole started outside ennyn lock runs beside the queue (a reviewer's lab started a whole run by its cwd, cycle 78); refuse a heavy kind outside the lock when the project uses one, or take it",
       "status": "planned",
       "needs": [],
-      "since": 78
+      "since": 78,
+      "gate": "beside"
     },
     {
       "id": "closing-done-node-docs",
@@ -8355,7 +8679,8 @@
       "title": "the closing closed a node SECURITY.md still named as an open gap (cycle 77) and a pipe into tail hid the record run's failure; doctor names a done node that SECURITY.md, DESIGN.md or code still name as open, and the closing checks each gate's own exit",
       "status": "planned",
       "needs": [],
-      "since": 78
+      "since": 78,
+      "gate": "beside"
     },
     {
       "id": "owner-enable-hooks-here",
@@ -8377,7 +8702,8 @@
       "title": "a reference cell in test/reference/pretooluse.mjs recording the ENNYN_PLUGIN_* pair in main and subagent Bash, so docs can name the Claude Code version it holds on",
       "status": "planned",
       "needs": [],
-      "since": 79
+      "since": 79,
+      "gate": "beside"
     },
     {
       "id": "journal-moved-in-commit-attribution",
@@ -8388,7 +8714,8 @@
       "title": "a commit another branch or a pull moved into main, which the task branch was then brought up to, reads as the task's work, so closed and stopped are refused (stated limit 2, lab case U); tell which side held it first by reflog time",
       "status": "planned",
       "needs": [],
-      "since": 79
+      "since": 79,
+      "gate": "beside"
     },
     {
       "id": "test-hand-made-worktree-prune",
@@ -8399,7 +8726,8 @@
       "title": "a test that makes a folder by hand under .git/worktrees without a lock races a git worktree prune a commit started (side-copy map-path audit, cycle 78); lock or mark the hand-made folder so a prune never takes it",
       "status": "planned",
       "needs": [],
-      "since": 80
+      "since": 80,
+      "gate": "beside"
     },
     {
       "id": "lock-log-read-two-step",
@@ -8410,18 +8738,115 @@
       "title": "readLockLog's retry misses the new line when log()'s rename and append fall on either side of it (one move, not two, as the comment says); read again until two reads agree, bounded, or state it (c81-t2-code-r1-01); logId compares a plain-number inode where the other identity checks use bigint",
       "status": "planned",
       "needs": [],
-      "since": 81
+      "since": 81,
+      "gate": "beside"
     },
     {
-      "id": "session-record-limits-design-decision",
+      "id": "compact-at-boundary",
+      "title": "The PreCompact hook holds threshold compaction while a task is mid-way, not only idle compaction: with a configured window (modelSettings.<model>.autoCompactWindow, 600000 here since 2026-12-04) threshold compaction can fall in the middle of an edit, and the hook passes it today. First measure on Claude Code 2.1.310 in a lab whether a held threshold compaction fires again on the next turn and is safe far below the hard limit; if so, the hook reads the configured window, holds while the tree has an uncommitted change and passes at the commit boundary, and always passes near the hard limit; if not, the limit is stated in the hook's header and DESIGN.md",
+      "status": "planned",
+      "value": "high",
+      "cost": "M",
+      "cluster": "cycle",
+      "needs": [],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86
+    },
+    {
+      "id": "goal-gated-picks",
+      "title": "planner.goal names one graph node: ennyn core picks only that goal's open needs and prints 'off goal: N' for the rest; ennyn convergence prints the goal's open needs at the cycle's start and closing and exits 1 after two closings with no drop; /ennyn:init writes the goal from the user's first milestone. Exempt: 🔴/🟠 findings, security findings naming a principal and a boundary, data loss, a due security audit",
+      "status": "planned",
+      "value": "high",
+      "cost": "M",
+      "cluster": "plan",
+      "needs": [],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86
+    },
+    {
+      "id": "surface-settled-after-decision",
+      "title": "One -design-decision node per file, then the file is settled: a new node for it is refused, its leftovers are declined with a stated-limit line, and lows nobody saw in use are declined by default (a re-find from use in two later cycles becomes a node); a settled file reopens on a user report. Step 1 (S): the cycle skill says it; step 2 (M): ennyn core and the closing check it",
+      "status": "planned",
+      "value": "high",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86
+    },
+    {
+      "id": "release-0-1-x",
+      "title": "Release 0.1.x: what a first outside installer hits on the path install, /ennyn:init, first cycle, first push. Cycles pick only from these needs (journal start --release release-0-1-x) until goal-gated-picks makes it a config key",
+      "status": "planned",
+      "value": "high",
+      "cost": "L",
+      "cluster": "distribution",
+      "needs": [
+        "public-flip",
+        "config-ignored-said",
+        "init-hook-before-sandbox",
+        "hookspath-default-dir",
+        "hook-test-git-env",
+        "worktree-dependency-links",
+        "push-check-exit-pipe",
+        "deps-other-ecosystems-said",
+        "impact-language-aware",
+        "no-bypass-block-covers-cycle",
+        "worktrees-folder-key",
+        "no-ready-node-rule"
+      ],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86
+    },
+    {
+      "id": "doctor-compact-window",
+      "title": "ennyn doctor names the auto-compact window in effect for the session's model (modelSettings.<model>.autoCompactWindow from user, project and local settings, or auto) and says the PreCompact hook's ceiling reads the model's full window",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "init",
+      "needs": [],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86
+    },
+    {
+      "id": "compact-window-cell",
+      "title": "A test/reference cell records that modelSettings.<model>.autoCompactWindow moves threshold compaction on the pinned Claude Code (range 100000-1000000 or auto), so a Claude Code update that drops the key fails the reference run",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "evidence",
+      "needs": [],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86
+    },
+    {
+      "id": "compact-ceiling-configured-window",
+      "title": "The compaction hook's ceiling (MODEL_WINDOWS minus HEADROOM) reads a configured autoCompactWindow instead of the model's full window, so a hold never runs past the window the user set",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "cycle",
+      "needs": [
+        "compact-window-cell"
+      ],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86
+    },
+    {
+      "id": "init-compact-window-proposal",
+      "title": "/ennyn:init may propose an autoCompactWindow per model, opt-in, worded as: the origin project has run 600000 since 2026-10-04; quality not measured. Nothing is written without the user's yes",
+      "status": "planned",
       "value": "low",
       "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-04 (83) session-record-design-decision, review and author",
-      "title": "plugin/setup/doctor.mjs stays at the fix-loop brake: decide in one place, not by patches, the session record's last limits: in a sandboxed command the record cannot be judged, so processSession falls back to the env pair and the hook-version line can again name an earlier process's version after --continue (c83-t1-code-r2-01); macOS reads a process start to the second, so two processes of one session started in the same second read alike (c83-t1-author-r0-02); proposals: the commit-msg hook's shell fallback and uninstall-hook still read the env pair",
-      "status": "planned",
-      "needs": [],
-      "since": 83
+      "cluster": "init",
+      "needs": [
+        "doctor-compact-window",
+        "compact-window-cell"
+      ],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86,
+      "gate": "beside"
     }
   ],
   "done": [
@@ -10849,6 +11274,18 @@
       "needs": [],
       "since": 73,
       "reason": "cycle 74: refuted at its stop condition: shell-box.mjs fences signals, sockets and named pipes, not deletion (a node:22 box text deleted a folder outside the box; the macOS profile allows writes by default). Replaced by rm-box-write-fence and rm-box-namespace-measure."
+    },
+    {
+      "id": "session-record-limits-design-decision",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-04 (83) session-record-design-decision, review and author",
+      "title": "plugin/setup/doctor.mjs stays at the fix-loop brake: decide in one place, not by patches, the session record's last limits: in a sandboxed command the record cannot be judged, so processSession falls back to the env pair and the hook-version line can again name an earlier process's version after --continue (c83-t1-code-r2-01); macOS reads a process start to the second, so two processes of one session started in the same second read alike (c83-t1-author-r0-02); proposals: the commit-msg hook's shell fallback and uninstall-hook still read the env pair",
+      "status": "planned",
+      "needs": [],
+      "since": 83,
+      "reason": "Stated limits, decided 2026-12-04 (detail-trap decision): plugin/setup/doctor.mjs is settled. In a sandboxed command the session record cannot be judged and doctor falls back to the env pair, so after --continue the hook-version line can name an earlier process's version; macOS reads a process start to the second, so two processes of one session started in the same second read alike. Both are doctor's report lines, not a gate; a user report reopens the file."
     }
   ]
 }
