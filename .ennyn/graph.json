@@ -8436,17 +8436,6 @@
       "since": 81
     },
     {
-      "id": "session-record-design-decision",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-04 (82) session-hooks-design-decision, review and author",
-      "title": "plugin/setup/doctor.mjs is at the fix-loop brake: decide in one place the session record's remaining limits: a reused pid with the same session id reads on from a stale record, a limit the impact table names but no user-facing text does, and in a container with a kept config folder pids repeat (c82-t1-code-r1-01); dropping dead records reads this machine's pid namespace, so a config folder shared with a container or another machine loses the other side's live records and doctor says not seen there (c82-t1-code-r1-02); install-hook and doctor's hook-version line still read ENNYN_PLUGIN_ROOT from the env file, which a nested claude or --continue carries stale",
-      "status": "planned",
-      "needs": [],
-      "since": 82
-    },
-    {
       "id": "range-check-lows-82",
       "value": "low",
       "cost": "S",
@@ -8456,6 +8445,29 @@
       "status": "planned",
       "needs": [],
       "since": 82
+    },
+    {
+      "id": "session-record-limits-design-decision",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-04 (83) session-record-design-decision, review and author",
+      "title": "plugin/setup/doctor.mjs stays at the fix-loop brake: decide in one place, not by patches, the session record's last limits: in a sandboxed command the record cannot be judged, so processSession falls back to the env pair and the hook-version line can again name an earlier process's version after --continue (c83-t1-code-r2-01); macOS reads a process start to the second, so two processes of one session started in the same second read alike (c83-t1-author-r0-02); proposals: the commit-msg hook's shell fallback and uninstall-hook still read the env pair",
+      "status": "planned",
+      "needs": [],
+      "since": 83
+    },
+    {
+      "id": "security-audit-83-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-04 (83) security audit 83",
+      "title": "Security audit of cycle 83: low findings left: r0-01, the replay writes the replayed commit's config with checkout-index, so a .gitattributes in that commit can pick a smudge filter the user configured (git-lfs), now reached by commit-check --range for commits never checked out; write it with cat-file blob instead; r0-02, SECURITY.md's network paragraph names only push-check's replay, not commit-check --range, which asks the registries a replayed commit names",
+      "status": "planned",
+      "needs": [],
+      "since": 83,
+      "gate": "beside"
     }
   ],
   "done": [
@@ -10259,6 +10271,13 @@
       "status": "done",
       "finished": "2026-12-04",
       "cluster": "security"
+    },
+    {
+      "id": "session-record-design-decision",
+      "title": "Closed in cycle 83 (9780de7), decision: the session record is <pid space>-<pid>.json holding the process start, so a reused pid reads off and a config folder shared with a container or another machine keeps the other side's records (dropped only after 30 days unwritten); a start or pid space doctor cannot read, or a CLAUDE_PID it cannot see (Claude Code's sandbox gives commands their own pid namespace on Linux and refuses sysctl and ps on macOS), reads unmeasured and names the sandbox; install-hook and the hook-version line take the plugin root from the process's own record, the env pair only outside Claude Code or when the record cannot be judged.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "method"
     }
   ],
   "declined": [

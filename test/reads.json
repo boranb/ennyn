@@ -1,6 +1,6 @@
 {
  "version": 1,
- "code": "a2a5aa9b1ca238584184582e40bf95c4417bcc4c3b6621e315b883afe2c7d189",
+ "code": "d5f48cf49452cdf2a9fa9d832d681bfec3f7717e6a56c114d5346b58bf78a75f",
  "tests": {
   "test/agents.test.mjs": {
    "reads": [
@@ -2023,6 +2023,7 @@
     "plugin/core/files.mjs",
     "plugin/core/git.mjs",
     "plugin/core/glob.mjs",
+    "plugin/core/heavy-lock.mjs",
     "plugin/core/i18n.mjs",
     "plugin/i18n/en.json",
     "plugin/impact/table.mjs",
@@ -2892,7 +2893,9 @@
    "unseen": [
     "execFileSync git: git handed a path in the repository",
     "execFileSync git: git in the repository, git handed a path in the repository",
-    "spawnSync git: git handed a path in the repository"
+    "spawnSync git: git handed a path in the repository",
+    "spawnSync ps: ps handed a path in the repository",
+    "spawnSync sysctl: sysctl handed a path in the repository"
    ]
   },
   "test/private-text.test.mjs": {
@@ -3346,6 +3349,7 @@
     "plugin/core/files.mjs",
     "plugin/core/git.mjs",
     "plugin/core/glob.mjs",
+    "plugin/core/heavy-lock.mjs",
     "plugin/core/i18n.mjs",
     "plugin/i18n/en.json",
     "plugin/metrics/bypass.mjs",
@@ -3504,6 +3508,7 @@
     "plugin/core/files.mjs",
     "plugin/core/git.mjs",
     "plugin/core/glob.mjs",
+    "plugin/core/heavy-lock.mjs",
     "plugin/core/i18n.mjs",
     "plugin/i18n/en.json",
     "plugin/i18n/tr.json",
@@ -3881,6 +3886,7 @@
     "plugin/core/files.mjs",
     "plugin/core/git.mjs",
     "plugin/core/glob.mjs",
+    "plugin/core/heavy-lock.mjs",
     "plugin/core/i18n.mjs",
     "plugin/i18n/en.json",
     "plugin/i18n/tr.json",
@@ -3972,6 +3978,7 @@
     "plugin/core/files.mjs",
     "plugin/core/git.mjs",
     "plugin/core/glob.mjs",
+    "plugin/core/heavy-lock.mjs",
     "plugin/core/i18n.mjs",
     "plugin/i18n/en.json",
     "plugin/plan/mechanization.mjs",
@@ -4094,6 +4101,7 @@
     "plugin/core/files.mjs",
     "plugin/core/git.mjs",
     "plugin/core/glob.mjs",
+    "plugin/core/heavy-lock.mjs",
     "plugin/core/i18n.mjs",
     "plugin/metrics/bypass.mjs",
     "plugin/metrics/classes.mjs",

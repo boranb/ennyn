@@ -631,7 +631,8 @@
         "new: new command outside the failure matrix",
         "new: refusal path untested where another refusal masks it",
         "new: named list covers a subset of its kind",
-        "new: matcher branch no test reaches"
+        "new: matcher branch no test reaches",
+        "new: untested branch"
       ],
       "judged": "This closing's reading of cycle 16's rows, one reader sorting by what the mistake was, not the research and no measurement. No gate."
     },
@@ -1254,7 +1255,8 @@
         "new: data file read as configuration runs a command",
         "new: a check runs a program the judged repository names",
         "new: hook runs configured external verifier",
-        "new: write follows a link another account planted in a shared folder"
+        "new: write follows a link another account planted in a shared folder",
+        "new: checked commit picks a program its reader runs"
       ],
       "judged": "Named in cycle 24 by the orchestrator, from one security review row (a tr found through the hook's PATH); hook-node-in-repo is the same shape for node."
     },
