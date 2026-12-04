@@ -8402,18 +8402,6 @@
       "since": 79
     },
     {
-      "id": "security-audit-80-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-04 (80) security audit 80",
-      "title": "Security audit of cycle 80: low findings left: r0-01, noteThrew writes to whatever ENNYN_REPLAY_THREW names for any command that throws, following a link (a tracked settings env can set it; covered by claude-config-in-diff); r0-03, push-check replays a fork's commits under their own config, so registries a commit names are contacted at push-check time, which SECURITY.md does not say (r0-02 closed in cycle 81, c6ec2c1)",
-      "status": "planned",
-      "needs": [],
-      "since": 80,
-      "gate": "beside"
-    },
-    {
       "id": "test-hand-made-worktree-prune",
       "value": "low",
       "cost": "S",
@@ -8436,17 +8424,6 @@
       "since": 81
     },
     {
-      "id": "range-check-lows-82",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-04 (82) ci-range-check, review and author",
-      "title": "ci-range-check low findings left (cycle 82): c82-t2-code-r1-02, a pull request that loosens a gate with its own approval line and then uses it passes commit-check --range with only a green line; list the loosened keys in the range output as bypass does. Author proposals: ci-range-identity (run the commits.* rules over the pull request range too) and range-check-bootstrap (the job runs the base's CLI, so a pull request adding a range option fails until it is on the base)",
-      "status": "planned",
-      "needs": [],
-      "since": 82
-    },
-    {
       "id": "session-record-limits-design-decision",
       "value": "low",
       "cost": "S",
@@ -8458,16 +8435,37 @@
       "since": 83
     },
     {
-      "id": "security-audit-83-lows",
+      "id": "range-ci-lows-84",
       "value": "low",
       "cost": "S",
       "cluster": "security",
-      "source": "cycle 2026-12-04 (83) security audit 83",
-      "title": "Security audit of cycle 83: low findings left: r0-01, the replay writes the replayed commit's config with checkout-index, so a .gitattributes in that commit can pick a smudge filter the user configured (git-lfs), now reached by commit-check --range for commits never checked out; write it with cat-file blob instead; r0-02, SECURITY.md's network paragraph names only push-check's replay, not commit-check --range, which asks the registries a replayed commit names",
+      "source": "cycle 2026-12-04 (84) range-check-lows-82, review",
+      "title": "range-check-lows-82 low findings left (cycle 84): c84-t2-code-r1-01, the workflow hard-codes .git/ennyn/allowed_signers while clone-setup writes it under paths.stateDir (read the path from the CLI); c84-t2-code-r1-02, clone-setup reads GitHub's API with no token from shared runner IPs (60 an hour), so a rate limit turns an honest pull request red before any verdict (fails closed; accept a GITHUB_TOKEN read-only)",
       "status": "planned",
       "needs": [],
-      "since": 83,
-      "gate": "beside"
+      "since": 84
+    },
+    {
+      "id": "loosening-inside-real-path",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-04 (84) range-check-lows-82, author",
+      "title": "inside() in plugin/checks/loosening.mjs compares paths by text, so an ENNYN_CONFIG spelled through a symlinked folder (macOS /var to /private/var) reads as outside the repository",
+      "status": "planned",
+      "needs": [],
+      "since": 84
+    },
+    {
+      "id": "range-check-marker-uses",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-04 (84) range-check-lows-82, author",
+      "title": "commit-check --range does not list uses of the commit-shape bypass marker (commitMsg.allowMarker) in the range, which ennyn bypass does",
+      "status": "planned",
+      "needs": [],
+      "since": 84
     }
   ],
   "done": [
@@ -10278,6 +10276,27 @@
       "status": "done",
       "finished": "2026-12-04",
       "cluster": "method"
+    },
+    {
+      "id": "security-audit-83-lows",
+      "title": "Closed in cycle 84 (2d2ea2d): the replay writes the replayed commit's config from its blob (cat-file, no .gitattributes filter, only an entry at exactly .ennyn/config.json that is a regular file, so a folder at that path cannot plant a config); SECURITY.md's network paragraph names commit-check --range, by hand and in CI.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "security"
+    },
+    {
+      "id": "security-audit-80-lows",
+      "title": "Closed in cycle 84 (2d2ea2d): noteThrew writes only for commit-check, only a new threw file (O_EXCL, no link) beside an ennyn-replay-*/wt work tree in the temporary folder; r0-02 closed in cycle 81; r0-03 is stated in SECURITY.md's network paragraph.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "security"
+    },
+    {
+      "id": "range-check-lows-82",
+      "title": "Closed in cycle 84 (508bf3b): commit-check --range lists each commit of the range that loosens a gate with its approval lines (exit unchanged), holds each commit to the commits.* rule (the strictest of work tree, base and head: addresses, SSH signatures) with exit 1, and the CI commits job builds the allowed-signers file with clone-setup first; the job comment states the base-CLI bootstrap and what a fork's signature means.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "security"
     }
   ],
   "declined": [

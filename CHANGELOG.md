@@ -70,6 +70,8 @@
 - doctor says Ennyn's hooks are on only from the record the plugin's SessionStart hook writes for the Claude Code process it runs in, and reads disableAllHooks from the folder the session started in: a nested claude, or a session resumed or continued without the plugin, no longer reads on; a session forked on resume reads not seen, and the line says so.
 - `commit-check --range <base>..<head>` runs commit-check again on each commit of a range made on another machine, as the commit-msg hook would have, and exits 1 when one fails or cannot be checked; the CI workflow runs it on every pull request with the base's own CLI.
 - Doctor no longer reads Ennyn's hooks as on from a record an ended Claude Code process left under a reused pid, and says unmeasured (naming Claude Code's sandbox) where it cannot see or measure its own process; a session sharing its config folder with a container or another machine keeps its record; install-hook and doctor's hook-version line take the plugin version from the session's own record rather than variables a continued session carries over.
+- The commit replay (commit-check --range, push-check, landings) no longer runs a filter a replayed commit's .gitattributes picks: the config is written from its blob, only from a regular file at exactly .ennyn/config.json; the CLI writes the replay's error-channel file only inside the replay, never through a link; SECURITY.md names commit-check --range's registry requests.
+- commit-check --range lists each commit of the range that loosens a gate, with its approval lines, and holds each commit to the commits.* rule (addresses, SSH signatures) as push-check does; the CI commits job builds the allowed-signers file with ennyn clone-setup before it.
 
 ## 0.1.2 (2026-11-28)
 
