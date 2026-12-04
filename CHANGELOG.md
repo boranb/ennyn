@@ -64,6 +64,7 @@
 - doctor says when the Claude Code session it runs in has Ennyn's hooks off (plugin not loaded or hooks disabled), so rm, kill and push calls, a subagent's too, run unchecked; the plugin-root hook now also runs after /clear; the cycle plan says the state before authors start.
 - Fixed: `ennyn journal task --step stopped|closed` reads every value the task's branch held, and every branch the task was named on, so landed work cannot be written stopped or closed, and a branch brought up to a hand commit on main can be stopped.
 - Tests: git's automatic maintenance is off in the test environment, so a commit no longer leaves a background repack or worktree prune racing a test's temporary repository.
+- `ennyn lock` logs each job's kind, label (`--who` / `ENNYN_LOCK_WHO`), Claude Code session, and when it got the lock and ended; `ennyn lock --stats` sums the waits and holds of the last cycle, names the longest holders and says how many tasks at once kept the lock busy, and the cycle plan takes that number.
 
 ## 0.1.2 (2026-11-28)
 

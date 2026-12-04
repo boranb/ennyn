@@ -8347,17 +8347,6 @@
       "since": 78
     },
     {
-      "id": "lock-queue-sizing",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "cycle",
-      "source": "cycle 2026-12-03 (78) lesson: cycle 78",
-      "title": "lock waits reached hours in cycle 78 (one author 3.7 h in one round, about 6 h over a task) with four authors, their reviewers and another project's sessions on one lock; record each job's queue time (lock log) and size a cycle's parallel tasks to it, so the cycle-time goal can hold",
-      "status": "planned",
-      "needs": [],
-      "since": 78
-    },
-    {
       "id": "test-heavy-needs-lock",
       "value": "low",
       "cost": "S",
@@ -8413,17 +8402,6 @@
       "since": 79
     },
     {
-      "id": "product-git-background-maintenance",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "cycle 2026-12-04 (79) tests-race-under-load, author",
-      "title": "Ennyn's own code runs git and then removes or reuses a folder (commit-replay's temporary worktree, mutate's worktree, push-check's fetch); a commit's detached git maintenance (repack, worktree prune) can race it on a user's machine as it raced the tests; measure each and pass -c maintenance.auto=false -c gc.auto=0 where it owns the repository",
-      "status": "planned",
-      "needs": [],
-      "since": 79
-    },
-    {
       "id": "journal-stuck-unreadable-task",
       "value": "low",
       "cost": "S",
@@ -8444,6 +8422,51 @@
       "status": "planned",
       "needs": [],
       "since": 79
+    },
+    {
+      "id": "lock-stats-lows-80",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-04 (80) lock-queue-sizing, review",
+      "title": "lock-queue-sizing low findings left (cycle 80): c80-t2-code-r1-01, jobKind classifies the uncut command with a regex whose cost grows with the square of its length while the lock is held (a 210 KB argv held it 7.9 s); classify the cut text. c80-t2-code-r1-02, readLockLog's comment says a rotation between its two reads loses nothing, but the rename drops the old half; retry when lock.log's inode changed",
+      "status": "planned",
+      "needs": [],
+      "since": 80
+    },
+    {
+      "id": "security-audit-80-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-04 (80) security audit 80",
+      "title": "Security audit of cycle 80: low findings left: r0-01, noteThrew writes to whatever ENNYN_REPLAY_THREW names for any command that throws, following a link (a tracked settings env can set it; covered by claude-config-in-diff); r0-02, a tracked settings env can set both ENNYN_PLUGIN_* beside disableAllHooks so doctor says hooks on while none runs; r0-03, push-check replays a fork's commits under their own config, so registries a commit names are contacted at push-check time, which SECURITY.md does not say",
+      "status": "planned",
+      "needs": [],
+      "since": 80,
+      "gate": "beside"
+    },
+    {
+      "id": "test-hand-made-worktree-prune",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-12-04 (80) product-git-background-maintenance, author",
+      "title": "a test that makes a folder by hand under .git/worktrees without a lock races a git worktree prune a commit started (side-copy map-path audit, cycle 78); lock or mark the hand-made folder so a prune never takes it",
+      "status": "planned",
+      "needs": [],
+      "since": 80
+    },
+    {
+      "id": "lock-who-in-briefs",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-04 (80) lock-queue-sizing, author and review",
+      "title": "task briefs pass --who <task-role> on every ennyn lock call, and batch scripts (sh batch.sh) carry a --kind, so lock --stats names who held the lock (45% of runs read as other)",
+      "status": "planned",
+      "needs": [],
+      "since": 80
     }
   ],
   "done": [
@@ -10198,6 +10221,20 @@
       "status": "done",
       "finished": "2026-12-04",
       "cluster": "method"
+    },
+    {
+      "id": "product-git-background-maintenance",
+      "title": "Closed in cycle 80, measured, no change: with GIT_TRACE on git 2.56, 2.39 and 2.34, the only Ennyn git call that starts background maintenance is push-check's fetch, in the user's own repository; the commit replay's worktree is locked from creation and 65 replays beside a running gc and worktree prune were undisturbed; the cycle-79 test race came from a test's hand-made unlocked .git/worktrees folder.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "gates"
+    },
+    {
+      "id": "lock-queue-sizing",
+      "title": "Closed in cycle 80 (24c33d8): each lock.log line holds the job's kind, a --who/ENNYN_LOCK_WHO label, the Claude Code session, and when it got the lock and ended; ennyn lock --stats reads the log (regular files, capped) and sums the last cycle's waits and holds, names the longest holders and gives how many tasks at once kept the lock busy, which the cycle plan's Tasks line takes. Measured over cycles 64-79: 2 at once for 78 and 79.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "cycle"
     }
   ],
   "declined": [
