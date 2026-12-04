@@ -13,9 +13,13 @@
  * (the loosening check takes a key the other side brought with its approval from there), and an amended commit whole,
  * not only what the amend added. The
  * message is the one git stored, handed over as `-m` text (`GIT_EDITOR=:`), which commit-check reads with whitespace
- * cleanup unless `commit.cleanup` says otherwise. The commit's own config is written to the work tree, so the check
- * does not say the work tree's differs. The state dir lies under the common git dir, so the clone's private word list
- * is the one the hook reads. Not replayed: what the hook's environment held then (`git -c` settings, `ENNYN_CONFIG`),
+ * cleanup unless `commit.cleanup` says otherwise. The commit's own config is written to the work tree from its blob, so
+ * the check does not say the work tree's differs. No other file is written there, and no git call of the replay or of
+ * the check runs what the commit's `.gitattributes` names: read-tree without -u, ls-files and update-ref touch no work
+ * tree file, the check's content diffs run with --no-ext-diff and --no-textconv, and nothing refreshes the index, so
+ * no clean filter runs either (lab, cycle 84: a smudge, clean, textconv and diff command stand-in; only
+ * checkout-index's smudge ran, before this wrote the blob). The state dir lies under the common git dir, so the
+ * clone's private word list is the one the hook reads. Not replayed: what the hook's environment held then (`git -c` settings, `ENNYN_CONFIG`),
  * the text the editor showed before git cleaned it, and a registry's answers as they were (security.deps asks now).
  *
  * commit-check runs as by hand, not with `--hook`: the same gates on the same staged commit, but the hook lets a commit
@@ -23,7 +27,9 @@
  * exit would pass a commit no gate read (cycle 78: a failed git call in the check turned a refused commit into a pass).
  * By hand such a read throws, and the command exits 1, as a refusal does: the CLI writes what it threw into the file
  * ENNYN_REPLAY_THREW names (scripts/ennyn.mjs noteThrew), a channel the checked commit's names and message cannot
- * reach, and that file, not the output, tells the two apart. A commit whose own config and parent's both fail to load
+ * reach, and that file, not the output, tells the two apart. The CLI writes it only for commit-check, only as a new
+ * file `threw` in an `ennyn-replay-*` folder of the temporary folder that holds the work tree it runs in, never
+ * through a link, so a value the caller's environment set writes nowhere else (security audit 80). A commit whose own config and parent's both fail to load
  * ran no gate, so it is unread too (the hook lets it through); the commit that mends the config is read, since by hand,
  * as in the hook, a parent config that does not load is no baseline, said, and the commit goes on (checks/loosening.mjs
  * commitConfig), and a commit made again after the mend is read under the mended config.
@@ -37,7 +43,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,6 +76,21 @@ function readThrew(path) {
   } catch (e) {
     if (/** @type {NodeJS.ErrnoException} */ (e).code === "ENOENT") return null;
     return "error";
+  }
+}
+/**
+ * Whether `at` is the file a replay names for the check it runs in `cwd` (scripts/ennyn.mjs noteThrew writes only that
+ * one): `threw` in an `ennyn-replay-*` folder directly in the temporary folder, the folder that holds `cwd`, real paths
+ * compared. A path the caller's environment names anywhere else is not, nor one that cannot be read.
+ * @param {string} at @param {string} cwd
+ */
+export function replayThrewFile(at, cwd) {
+  try {
+    if (basename(at) !== "threw") return false;
+    const dir = realpathSync(dirname(at));
+    return STALE_DIR.test(basename(dir)) && dirname(dir) === realpathSync(tmpdir()) && dirname(realpathSync(cwd)) === dir;
+  } catch {
+    return false;
   }
 }
 /** What would point a git call or the hook at another repository or index than the replay's. */
@@ -159,9 +180,20 @@ export function replayCommits(cwd, commits, { env = process.env } = {}) {
         else run(["symbolic-ref", "HEAD", `refs/heads/${basename(dir)}-unborn`]);
         run(["read-tree", commit]);
         // The commit's config in the work tree, or none: the check says a work tree that differs from the commit.
-        // checkout-index exits 1 for a path the index does not hold, so it is asked only for one it holds.
+        // Written from its blob, never by checkout-index, which applies the commit's own .gitattributes: a `filter=`
+        // line there runs the smudge command the user set for that driver (git-lfs), on a commit never checked out
+        // here (lab, cycle 84). A link the commit holds there is not made: no file, said as a config that differs.
+        // Only the entry at that exact path: the pathspec also lists what a folder of that name holds, whose first
+        // file would be read as the config (review, cycle 84).
         rmSync(join(wt, CONFIG_PATH), { force: true });
-        if (run(["ls-files", "--cached", "-z", "--", CONFIG_PATH])) run(["checkout-index", "-f", "--", CONFIG_PATH]);
+        const entry = run(["ls-files", "--cached", "-s", "-z", "--", CONFIG_PATH])
+          .split("\0")
+          .map((l) => /^(100644|100755) ([0-9a-f]+) 0\t(.*)$/s.exec(l))
+          .find((m) => m?.[3] === CONFIG_PATH);
+        if (entry) {
+          mkdirSync(dirname(join(wt, CONFIG_PATH)), { recursive: true });
+          writeFileSync(join(wt, CONFIG_PATH), gitBytes(["cat-file", "blob", entry[2]], { cwd: wt, env: readEnv }));
+        }
         const raw = gitBytes(["cat-file", "commit", commit], { cwd: wt, env: readEnv });
         const at = raw.indexOf("\n\n");
         writeFileSync(msg, at === -1 ? Buffer.alloc(0) : raw.subarray(at + 2));

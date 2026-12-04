@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1054,6 +1054,126 @@ test("cli: commit-check --range runs commit-check again on each commit of a rang
   const past = run(p.dir, "commit-check", "--range", `main..${tip}`);
   assert.equal(past.code, 1, past.stdout + past.stderr);
   assert.equal(past.stdout, `commit-check: ${short("main")}..${tip.slice(0, 12)} holds ${PUSH_REPLAY_MAX + 1} commits, past the ${PUSH_REPLAY_MAX} it runs commit-check on again, so none is read: ask the user.\n`);
+});
+
+test("cli: commit-check --range runs nothing a replayed commit's .gitattributes names, and writes its config only from a file the commit holds", () => {
+  const types = { commitMsg: { types: ["feat", "chore", "fix"] } };
+  const p = project(types);
+  p.commit({ "a.txt": "1\n" }, "chore: base");
+  // A branch made elsewhere whose attributes pick a driver for every file, its config among them; the drivers are
+  // set only afterwards, as a user's git-lfs is, so making the commits runs none of them.
+  git(["switch", "-q", "-c", "pr"], { cwd: p.dir });
+  p.commit({ ".gitattributes": "* filter=probe diff=probe\n", ".ennyn/config.json": JSON.stringify({ ...types, language: "en" }), "b.txt": "1\n" }, "feat: attributes");
+  git(["switch", "-q", "main"], { cwd: p.dir });
+  const log = join(mkdtempSync(join(tmpdir(), "pl-cli-attr-")), "ran.log");
+  const probe = join(dirname(log), "probe.sh");
+  writeFileSync(probe, `#!/bin/sh\necho "$1 $2" >> '${log}'\ncase "$1" in textconv) cat "$2" ;; diff) ;; *) cat ;; esac\n`, { mode: 0o755 });
+  const drivers = [["filter.probe.smudge", `'${probe}' smudge %f`], ["filter.probe.clean", `'${probe}' clean %f`], ["diff.probe.textconv", `'${probe}' textconv`], ["diff.probe.command", `'${probe}' diff`]];
+  // Each set alone, then with the long-running process filter git-lfs installs, which git takes before smudge and clean.
+  for (const set of [drivers, [...drivers, ["filter.probe.process", `'${probe}' process`]]]) {
+    for (const [key, value] of set) git(["config", key, value], { cwd: p.dir });
+    const r = run(p.dir, "commit-check", "--range", "main..pr");
+    assert.equal(r.code, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /^commit-check: each of the 1 commits of [0-9a-f]+\.\.[0-9a-f]+ passes it/m);
+    assert.equal(existsSync(log) ? readFileSync(log, "utf8") : "", "", "no driver the commit's attributes name ran");
+  }
+  git(["config", "--unset", "filter.probe.process"], { cwd: p.dir });
+  // A commit made with plumbing: `entries` [mode, path, text] over `parent`'s tree (none: an empty one), `drop` taken out.
+  const made = (/** @type {string} */ dir, /** @type {string | null} */ parent, /** @type {[string, string, string][]} */ entries, /** @type {string[]} */ drop = []) => {
+    const env = { ...process.env, GIT_INDEX_FILE: join(mkdtempSync(join(tmpdir(), "pl-cli-idx-")), "index") };
+    const g = (/** @type {string[]} */ args, /** @type {string} */ input = "") => {
+      const r = spawnSync("git", args, { cwd: dir, env, input, encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    g(parent ? ["read-tree", parent] : ["read-tree", "--empty"]);
+    for (const path of drop) g(["update-index", "--force-remove", "--", path]);
+    for (const [mode, path, text] of entries) g(["update-index", "--add", "--cacheinfo", `${mode},${g(["hash-object", "-w", "--stdin"], text)},${path}`]);
+    const tree = g(["write-tree"]);
+    return g(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit-tree", tree, ...(parent ? ["-p", parent] : []), "-m", "feat: made"]);
+  };
+  // The config path held as a folder: what it holds is never the work tree's config, so a file there that turns the
+  // secret check off does not let a token through, with a config in the parent or none.
+  const token = `const t = "${TOKENS.github}";\n`;
+  const loose = JSON.stringify({ ...types, security: { secrets: { except: ["**"] } } });
+  const free = project();
+  free.commit({ "a.txt": "1\n" }, "chore: base");
+  for (const [dir, parent, drop] of /** @type {[string, string, string[]][]} */ ([[p.dir, git(["rev-parse", "main"], { cwd: p.dir }).trim(), [".ennyn/config.json"]], [free.dir, git(["rev-parse", "HEAD"], { cwd: free.dir }).trim(), []]])) {
+    const folder = made(dir, parent, [["100644", ".ennyn/config.json/a", loose], ["100644", "t.js", token]], drop);
+    const f = run(dir, "commit-check", "--range", `${parent}..${folder}`);
+    assert.equal(f.code, 1, f.stdout + f.stderr);
+    assert.doesNotMatch(f.stdout, /passes/);
+    assert.match(f.stdout, /t\.js/, f.stdout);
+  }
+  // The config held as a link: no link is made in the work tree, and the check refuses it as the hook would.
+  const linked = made(p.dir, git(["rev-parse", "main"], { cwd: p.dir }).trim(), [["120000", ".ennyn/config.json", "../outside.json"]]);
+  const l = run(p.dir, "commit-check", "--range", `main..${linked}`);
+  assert.equal(l.code, 1, l.stdout + l.stderr);
+  assert.match(l.stdout, /\.ennyn\/config\.json as this commit holds it does not load \(symlink\)/);
+  // A config the commit holds as no file (a submodule entry) is written as nothing: the check reads it and refuses, as
+  // the hook would, rather than the replay failing on a blob that is not there.
+  git(["switch", "-q", "pr"], { cwd: p.dir });
+  git(["rm", "-q", "--cached", ".ennyn/config.json"], { cwd: p.dir });
+  git(["update-index", "--add", "--cacheinfo", `160000,${git(["rev-parse", "HEAD"], { cwd: p.dir }).trim()},.ennyn/config.json`], { cwd: p.dir });
+  git(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "feat: a submodule config"], { cwd: p.dir });
+  git(["switch", "-q", "-f", "main"], { cwd: p.dir });
+  const sub = run(p.dir, "commit-check", "--range", "pr~1..pr");
+  assert.equal(sub.code, 1, sub.stdout + sub.stderr);
+  assert.match(sub.stdout, /^  [0-9a-f]{12} \.ennyn\/config\.json as this commit holds it does not load \(submodule\)/m);
+});
+
+test("cli: only commit-check in a replay's own folder writes what it threw, never through a link, whatever the caller's environment names", () => {
+  // A work tree whose config does not load here or in HEAD: commit-check throws a ConfigError.
+  const bad = (/** @type {string} */ dir) => {
+    git(["init", "-q", "-b", "main"], { cwd: dir });
+    mkdirSync(join(dir, ".ennyn"));
+    writeFileSync(join(dir, ".ennyn", "config.json"), "{ not json");
+    writeFileSync(join(dir, "MSG"), "feat: x\n");
+  };
+  const lab = mkdtempSync(join(tmpdir(), "pl-cli-threw-"));
+  const target = join(lab, "target");
+  const keep = () => writeFileSync(target, "keep");
+  const go = (/** @type {string} */ cwd, /** @type {string} */ at, /** @type {string[]} */ args) => spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", env: { ...process.env, ENNYN_REPLAY_THREW: at } });
+  // Anywhere but a replay's folder: a link the caller names is not followed, by commit-check or by another command.
+  const plain = join(lab, "repo");
+  mkdirSync(plain);
+  bad(plain);
+  keep();
+  symlinkSync(target, join(lab, "threw"));
+  for (const args of [["commit-check", "MSG"], ["status", "--bogus"]]) {
+    const r = go(plain, join(lab, "threw"), args);
+    assert.notEqual(r.status, 0, r.stdout + r.stderr);
+    assert.equal(readFileSync(target, "utf8"), "keep", `${args[0]}: nothing written through the link`);
+  }
+  // A plain path there is not written either.
+  go(plain, join(lab, "other"), ["commit-check", "MSG"]);
+  assert.equal(existsSync(join(lab, "other")), false);
+  // The replay's own layout: `threw` in an ennyn-replay-* folder of the temporary folder, beside the work tree.
+  const own = mkdtempSync(join(tmpdir(), "ennyn-replay-"));
+  const wt = join(own, "wt");
+  mkdirSync(wt);
+  bad(wt);
+  const at = join(own, "threw");
+  symlinkSync(target, at);
+  assert.equal(go(wt, at, ["commit-check", "MSG"]).status, 1);
+  assert.equal(readFileSync(target, "utf8"), "keep", "a link at the replay's own path is not followed");
+  rmSync(at);
+  assert.equal(go(wt, at, ["status", "--bogus"]).status, 2);
+  assert.equal(existsSync(at), false, "another command writes nothing");
+  assert.equal(go(wt, at, ["commit-check", "MSG"]).status, 1);
+  assert.equal(readFileSync(at, "utf8"), "config", "commit-check in the replay's work tree writes what it threw");
+  // Another name beside the work tree, the same name in a folder that does not hold it, that layout in a folder that is
+  // not directly in the temporary folder, and in one of it not named as a replay's: nothing.
+  const odd = mkdtempSync(join(tmpdir(), "pl-cli-other-"));
+  mkdirSync(join(odd, "wt"));
+  bad(join(odd, "wt"));
+  const deep = join(lab, "ennyn-replay-x");
+  mkdirSync(join(deep, "wt"), { recursive: true });
+  bad(join(deep, "wt"));
+  for (const [cwd, path] of [[wt, join(own, "other")], [wt, join(mkdtempSync(join(tmpdir(), "ennyn-replay-")), "threw")], [join(deep, "wt"), join(deep, "threw")], [join(odd, "wt"), join(odd, "threw")]]) {
+    assert.equal(go(cwd, path, ["commit-check", "MSG"]).status, 1);
+    assert.equal(existsSync(path), false, path);
+  }
 });
 
 test("cli: test records a run by HEAD's tree on a clean work tree; push-check says what the push needs, met only by a green run on that tree", () => {

@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, openSync, readFileSync, readdirSync, realpathSync, statSync, writeSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CONFIG_PATH, loadConfig, ConfigError } from "../core/config.mjs";
@@ -22,7 +22,7 @@ import { READ_LIMIT, readBytesIfThere, readIfThere, readRegular, writeState } fr
 import { SecretScanner, masked, secretsOff } from "../checks/secrets.mjs";
 import { ConfigPicked, ConfigUnread, LOOSENING_LINE, commitConfig, looseningErrors } from "../checks/loosening.mjs";
 import { pushVerdict, saidText } from "../checks/push-mode.mjs";
-import { PUSH_REPLAY_MAX, replayRange } from "../checks/commit-replay.mjs";
+import { PUSH_REPLAY_MAX, THREW_ENV, replayRange, replayThrewFile } from "../checks/commit-replay.mjs";
 import { addressFold, commitRule } from "../checks/commit-identity.mjs";
 import { API, apiBase, isAddress, isLogin, noreplyLogin, setupCommands, signersPath, signersText, signingKeys, writeSigners } from "../setup/clone-setup.mjs";
 import { cleanTree, lastRun, readRuns, recordRun, runBase, unsettled, within } from "../checks/test-runs.mjs";
@@ -2795,7 +2795,7 @@ export async function main(argv) {
   try {
     return await COMMANDS[cmd](rest);
   } catch (e) {
-    noteThrew(e);
+    noteThrew(cmd, e);
     if (e instanceof UsageError) {
       err(`${unshownEscaped(e.message)}\n\n${USAGE}`);
       return 2;
@@ -2815,16 +2815,24 @@ export async function main(argv) {
 }
 
 /**
- * For commit-check's replay (checks/commit-replay.mjs): when ENNYN_REPLAY_THREW names a file, what the command threw is
- * written there, `config` when no version of the config loads, else `error`. The replay reads that file, a channel the
- * checked commit's text cannot write, to tell a check that could not run from a refusal (both exit 1).
- * @param {unknown} e
+ * For commit-check's replay (checks/commit-replay.mjs): what commit-check threw is written into the file
+ * ENNYN_REPLAY_THREW names, `config` when no version of the config loads, else `error`. The replay reads that file, a
+ * channel the checked commit's text cannot write, to tell a check that could not run from a refusal (both exit 1).
+ * Only in the replay's child: another command, or a path that is not the replay's own `threw` beside the work tree
+ * this runs in (replayThrewFile), writes nothing, whatever the caller's environment set; and the file is made new,
+ * never opened through a link or over a file that is there (O_EXCL; the replay removes its own before each check).
+ * @param {string} cmd @param {unknown} e
  */
-function noteThrew(e) {
-  const at = process.env.ENNYN_REPLAY_THREW;
-  if (!at) return;
+function noteThrew(cmd, e) {
+  const at = process.env[THREW_ENV];
+  if (cmd !== "commit-check" || !at || !replayThrewFile(at, process.cwd())) return;
   try {
-    writeFileSync(at, e instanceof ConfigError ? "config" : "error");
+    const fd = openSync(at, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+    try {
+      writeSync(fd, e instanceof ConfigError ? "config" : "error");
+    } finally {
+      closeSync(fd);
+    }
   } catch {
     // The replay reads a missing file as no throw: it sees exit 1 and refuses the commit either way.
   }
