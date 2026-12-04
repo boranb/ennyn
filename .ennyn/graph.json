@@ -8380,17 +8380,6 @@
       "since": 79
     },
     {
-      "id": "journal-stuck-unreadable-task",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-04 (79) journal-task-work-design-decision, author",
-      "title": "a task whose closed and stopped steps are refused as cannot be read (a replaced or remade branch, a reflog cut, a copy onto the name) has no ending left, so the journal holds it open; decide whether the orchestrator writes an ending with its reason and what it records",
-      "status": "planned",
-      "needs": [],
-      "since": 79
-    },
-    {
       "id": "journal-moved-in-commit-attribution",
       "value": "low",
       "cost": "S",
@@ -8433,39 +8422,6 @@
       "status": "planned",
       "needs": [],
       "since": 83
-    },
-    {
-      "id": "range-ci-lows-84",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-04 (84) range-check-lows-82, review",
-      "title": "range-check-lows-82 low findings left (cycle 84): c84-t2-code-r1-01, the workflow hard-codes .git/ennyn/allowed_signers while clone-setup writes it under paths.stateDir (read the path from the CLI); c84-t2-code-r1-02, clone-setup reads GitHub's API with no token from shared runner IPs (60 an hour), so a rate limit turns an honest pull request red before any verdict (fails closed; accept a GITHUB_TOKEN read-only)",
-      "status": "planned",
-      "needs": [],
-      "since": 84
-    },
-    {
-      "id": "loosening-inside-real-path",
-      "value": "low",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "cycle 2026-12-04 (84) range-check-lows-82, author",
-      "title": "inside() in plugin/checks/loosening.mjs compares paths by text, so an ENNYN_CONFIG spelled through a symlinked folder (macOS /var to /private/var) reads as outside the repository",
-      "status": "planned",
-      "needs": [],
-      "since": 84
-    },
-    {
-      "id": "range-check-marker-uses",
-      "value": "low",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "cycle 2026-12-04 (84) range-check-lows-82, author",
-      "title": "commit-check --range does not list uses of the commit-shape bypass marker (commitMsg.allowMarker) in the range, which ennyn bypass does",
-      "status": "planned",
-      "needs": [],
-      "since": 84
     }
   ],
   "done": [
@@ -10297,6 +10253,34 @@
       "status": "done",
       "finished": "2026-12-04",
       "cluster": "security"
+    },
+    {
+      "id": "range-ci-lows-84",
+      "title": "Closed in cycle 85 (0a22fac): clone-setup --signers-path prints the allowed-signers path and the CI job reads it there; clone-setup takes a read-only ENNYN_GITHUB_TOKEN sent only to https://api.github.com, deleted before any git child, in a CI step of its own, and says a rate limit as one (still exit 1).",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "security"
+    },
+    {
+      "id": "range-check-marker-uses",
+      "title": "Closed in cycle 85 (0a22fac): commit-check --range lists each commit the commit-shape bypass marker let through, with its reason, each read under the config the replay checked it with (own, or the parent's when its own does not load); exit unchanged.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "gates"
+    },
+    {
+      "id": "journal-stuck-unreadable-task",
+      "title": "Closed in cycle 85 (a4131e8): ennyn journal task <id> --step stopped --reason --unread ends a task whose branch the journal cannot read (deleted, remade, reflog cut), only when taskWork refuses and no reading finds work in HEAD; status says its work was not read.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "method"
+    },
+    {
+      "id": "loosening-inside-real-path",
+      "title": "Closed in cycle 85 (a4131e8): inside() judges ENNYN_CONFIG by the path loadConfig opens (a relative name joined as text, an absolute one walked by the kernel) compared as real paths, so a name through a linked folder is checked for loosening like any config in the repository.",
+      "status": "done",
+      "finished": "2026-12-04",
+      "cluster": "gates"
     }
   ],
   "declined": [

@@ -1503,7 +1503,8 @@
       "gates": [],
       "nodes": [],
       "linked": [
-        "new: allow entry by value not place"
+        "new: allow entry by value not place",
+        "new: secret given to more steps than its one reader"
       ],
       "judged": "Named in cycle 55 by the orchestrator, from a round-one review row (an allow entry exempted every occurrence of its number in the file)."
     },
