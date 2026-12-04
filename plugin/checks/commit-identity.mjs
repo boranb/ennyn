@@ -265,7 +265,30 @@ export function pushRange(cwd) {
  */
 export function commitsRefused(cwd, rule, upstream) {
   pushRange(cwd);
-  const commits = commitsOf(cwd, `${upstream}..HEAD`, rule.signed);
+  return rangeRefused(cwd, rule, `${upstream}..HEAD`);
+}
+
+/**
+ * The rule a range made elsewhere is held to (`ennyn commit-check --range`, a pull request): the strictest of the work
+ * tree's config (CI checks out the base), the base's and the head's. No `brought` or `dropped`: those name a push
+ * order, and a pull request lands as one; an address only the head's list holds is outside the base's, so it is
+ * refused plainly. A commit's config ruleOfText cannot read throws.
+ * @param {string} cwd the repository's top @param {any} config the work tree's @param {string} base @param {string} head full hashes
+ * @returns {Rule | null}
+ */
+export function rangeRule(cwd, config, base, head) {
+  return strictest([commitRule(config), ruleAt(cwd, base), ruleAt(cwd, head)]);
+}
+
+/**
+ * The commits of `range` (a `<base>..<head>` git log reads, with HOOK_READ_ENV) that break the rule, each with what is
+ * wrong, in git log's order; `checked`: how many were read. The one reader of the rule over commits: push-check's
+ * (commitsRefused) and `commit-check --range`'s. A git that fails throws.
+ * @param {string} cwd the repository's top @param {Rule} rule @param {string} range
+ * @returns {{ checked: number, refused: Refused[] }}
+ */
+export function rangeRefused(cwd, rule, range) {
+  const commits = commitsOf(cwd, range, rule.signed);
   const formats = rule.signed ? signatureFormats(cwd, commits.map((c) => c.hash)) : /** @type {Map<string, string[]>} */ (new Map());
   /** @type {Refused[]} */
   const refused = [];

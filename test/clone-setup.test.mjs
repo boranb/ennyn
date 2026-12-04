@@ -274,6 +274,50 @@ test("commits: the module reads the range it is given, and a git that fails thro
   assert.throws(() => commitsRefused(r.dir, rule, "refs/remotes/origin/none"));
 });
 
+test("commits: commit-check --range holds each commit of a range made elsewhere to the rule, on a detached HEAD, as push-check holds a push", () => {
+  const r = repo(BOTH);
+  const base = g(r.dir, ["rev-parse", "HEAD"]);
+  const good = r.commit("a");
+  const unsigned = r.commit(null);
+  const unlisted = r.commit("c");
+  const outside = r.commit("b", "z@x.test");
+  // As CI runs it: HEAD detached at the base, the range's commits on no branch of this clone.
+  g(r.dir, ["checkout", "-q", "--detach", base]);
+  const res = cli(r.dir, ["commit-check", "--range", `${base}..${outside}`]);
+  assert.equal(res.code, 1, res.out + res.err);
+  assert.match(res.out, /^commit-check: each of the 4 commits of [0-9a-f]{12}\.\.[0-9a-f]{12} passes it/m, "the replay passes them: the hook reads no identity");
+  assert.match(res.out, /^commits\.\*: 3 of the 4 commits of [0-9a-f]{12}\.\.[0-9a-f]{12} break the rule/m);
+  const said = refusals(res.out);
+  assert.deepEqual(Object.keys(said).sort(), [unsigned, unlisted, outside].map((h) => h.slice(0, 12)).sort());
+  assert.equal(said[unsigned.slice(0, 12)], "unsigned");
+  assert.equal(verified(r.dir, unlisted).ok, false);
+  assert.match(said[unlisted.slice(0, 12)], /^git verifies no good signature by a listed key: %G\? is U/);
+  assert.equal(verified(r.dir, outside).principal, "b@x.test");
+  assert.equal(said[outside.slice(0, 12)], "author z@x.test is not in commits.addresses; committer z@x.test is not in commits.addresses; signed by a key the allowed-signers file lists for b@x.test, not for its committer z@x.test");
+  // The good one alone passes; with no allowed-signers file here (a runner that built none) git checks no signature,
+  // and the same commit is refused, never passed.
+  const one = cli(r.dir, ["commit-check", "--range", `${base}..${good}`]);
+  assert.equal(one.code, 0, one.out + one.err);
+  assert.match(one.out, /^commits\.\*: each of the 1 commits of [0-9a-f]{12}\.\.[0-9a-f]{12} holds an allowed address and the signature asked for\.$/m);
+  g(r.dir, ["config", "--unset", "gpg.ssh.allowedSignersFile"]);
+  const blind = cli(r.dir, ["commit-check", "--range", `${base}..${good}`]);
+  assert.equal(blind.code, 1, blind.out + blind.err);
+  assert.equal(refusals(blind.out)[good.slice(0, 12)], "signed, but git verified no signature here (gpg.ssh.allowedSignersFile is not set, or the signature is of another gpg.format)");
+  g(r.dir, ["config", "gpg.ssh.allowedSignersFile", SIGNERS]);
+  // The head's config counts too: a base that asks no signature, and a branch that asks it (a tightening, no approval
+  // needed) and then commits unsigned, is refused.
+  const loose = repo({ addresses: ["a@x.test"], signed: false });
+  const from = g(loose.dir, ["rev-parse", "HEAD"]);
+  writeFileSync(join(loose.dir, ".ennyn", "config.json"), JSON.stringify({ commits: { addresses: ["a@x.test"], signed: true }, push: { mode: "ask" } }));
+  g(loose.dir, ["add", "-A"]);
+  g(loose.dir, [...signing("a"), "commit", "-q", "-S", "-m", "chore: ask signing"], who("a@x.test", "a@x.test"));
+  const late = loose.commit(null);
+  g(loose.dir, ["checkout", "-q", "--detach", from]);
+  const tight = cli(loose.dir, ["commit-check", "--range", `${from}..${late}`]);
+  assert.equal(tight.code, 1, tight.out + tight.err);
+  assert.deepEqual(refusals(tight.out), { [late.slice(0, 12)]: "unsigned" });
+});
+
 test("commits: push-check holds each allowed-signers shape to git's own %G? and %GS: a namespace not git, a pattern, another address first, an expired line, a revoked key, an unreadable or missing file are refused", () => {
   const r = repo(BOTH);
   const base = r.commit(null);

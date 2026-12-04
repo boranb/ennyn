@@ -23,13 +23,13 @@ import { SecretScanner, masked, secretsOff } from "../checks/secrets.mjs";
 import { ConfigPicked, ConfigUnread, LOOSENING_LINE, commitConfig, looseningErrors } from "../checks/loosening.mjs";
 import { pushVerdict, saidText } from "../checks/push-mode.mjs";
 import { PUSH_REPLAY_MAX, THREW_ENV, replayRange, replayThrewFile } from "../checks/commit-replay.mjs";
-import { addressFold, commitRule } from "../checks/commit-identity.mjs";
+import { addressFold, commitRule, rangeRefused, rangeRule } from "../checks/commit-identity.mjs";
 import { API, apiBase, isAddress, isLogin, noreplyLogin, setupCommands, signersPath, signersText, signingKeys, writeSigners } from "../setup/clone-setup.mjs";
 import { cleanTree, lastRun, readRuns, recordRun, runBase, unsettled, within } from "../checks/test-runs.mjs";
 import { buildImpactTable, formatImpactTable } from "../impact/table.mjs";
 import { FILE_LIMIT, FLOOR, SHOWN, SiblingsError, featureText, findSiblings } from "../impact/siblings.mjs";
 import { REWORK_DAYS, reworkRate } from "../metrics/szz.mjs";
-import { bypassUses } from "../metrics/bypass.mjs";
+import { bypassUses, rangeLoosened } from "../metrics/bypass.mjs";
 import { leftovers, readStart, recordStart, startPath } from "../metrics/leftovers.mjs";
 import { STEPS, journalAt, statusOf, tasksFit, taskWord, writeEvent } from "../plan/cycle-journal.mjs";
 import { gateLogPath, readAttempts, recordAttempt, summarizeAttempts, KINDS } from "../metrics/gate-log.mjs";
@@ -62,7 +62,9 @@ Commands:
   budget [--json] [--record [--security-audit]]     instruction text loaded every session / by path, rule lines repeated across files; --record appends to paths.metricsLog, --security-audit marks the cycle's security audit
   commit-check [--hook] <message-file>              check commit message shape (commit-msg hook; --hook: a config that does not load warns instead of failing)
   commit-check --range <base>..<head>               each commit head holds and base does not, oldest first, run through commit-check again as the hook
-                                                    would have (commits made elsewhere: a pull request); exit 1 when one fails or could not be checked
+                                                    would have (commits made elsewhere: a pull request), each commit that loosens a gate listed with
+                                                    its approval lines, as bypass lists them, and the commits.* rule held on each; exit 1 when one
+                                                    fails, could not be checked or breaks the commits.* rule
   private-text add [--exact]                        add the words on stdin, one a line, to this clone's private list (hashed, in the state dir): commit-check
                                                     refuses them in added lines, added names and the message; a word matches in any case unless --exact
   deps [--json]                                     known advisories (OSV), install scripts and unlisted sources of the lock files; exit 1 unless all measured clean
@@ -392,8 +394,13 @@ const config = (cwd) => loadConfig({ cwd });
 
 /**
  * `commit-check --range <base>..<head>`: each commit of the range run through commit-check again, as the commit-msg hook
- * would have run it (checks/commit-replay.mjs replayRange), each named with its result, oldest first. Exit 1 when a
- * commit fails, could not be checked, or the range is past the ceiling; a range that cannot be read throws (exit 1).
+ * would have run it (checks/commit-replay.mjs replayRange), each named with its result, oldest first. Then each commit
+ * that loosens a gate key, with its approval lines, as `ennyn bypass` lists them (metrics/bypass.mjs rangeLoosened):
+ * the hook passes such a commit on its own line, so a pull request that loosens a gate and then uses it is green, and
+ * this is where a maintainer sees it; it changes no exit. Then the commits.* rule (addresses, SSH signatures) on each
+ * commit, as push-check holds a push to it (checks/commit-identity.mjs rangeRule, rangeRefused). Exit 1 when a commit
+ * fails, could not be checked, breaks the commits.* rule, or the range is past the ceiling; a range that cannot be
+ * read throws (exit 1).
  * @param {string} range
  */
 function rangeCheck(range) {
@@ -401,8 +408,11 @@ function rangeCheck(range) {
   // and an end that starts with a dash would reach git as an option.
   const ends = range.split("..");
   if (ends.length !== 2 || ends.some((e) => !e || e.startsWith("-") || e.startsWith("."))) throw new UsageError("--range takes <base>..<head>, both ends named");
+  // Objects as the hook reads them, for every read here: a replace ref must not lay another commit over a loosening.
+  Object.assign(process.env, HOOK_READ_ENV);
   const cwd = projectDir();
-  const lang = config(cwd).language;
+  const cfg = config(cwd);
+  const lang = cfg.language;
   const res = replayRange(cwd, ends[0], ends[1]);
   const vars = { range: `${res.base.slice(0, 12)}..${res.head.slice(0, 12)}`, total: res.commits.length };
   if (res.past) return (out(t("range.past", { ...vars, max: PUSH_REPLAY_MAX }, lang)), 1);
@@ -417,7 +427,28 @@ function rangeCheck(range) {
   if (failed) out(t("range.refused", { ...vars, n: failed }, lang));
   if (unread) out(t("range.unread", { ...vars, n: unread }, lang));
   if (!res.refused.length) out(t("range.ok", vars, lang));
-  return res.refused.length ? 1 : 0;
+  // The keys loosened, as bypass words them: a commit not compared or a config not followed is said, never a none.
+  const loose = rangeLoosened({ cwd, base: res.base, head: res.head });
+  for (const said of loose.unmeasured) out(tShown(said.key, said.vars, lang));
+  for (const u of loose.unread) out(tShown("bypass.looseUnread", { hash: u.hash.slice(0, 10), reason: t(u.reason.key, u.reason.vars, lang) }, lang));
+  if (loose.loosened.length) out(t("range.loosened", { ...vars, n: loose.loosened.length }, lang));
+  for (const l of loose.loosened) {
+    // A subject and approval lines from the range's commits: shown as one line can show them.
+    out(tShown("range.looseItem", { hash: l.hash.slice(0, 12), subject: l.subject, keys: l.keys.join(", ") }, lang));
+    for (const line of l.lines) out(tShown("bypass.looseLine", { line }, lang));
+    if (l.unapproved.length) out(tShown("bypass.looseMissing", { keys: l.unapproved.join(", ") }, lang));
+  }
+  const rule = rangeRule(cwd, cfg, res.base, res.head);
+  let broken = 0;
+  if (rule) {
+    const ids = rangeRefused(cwd, rule, `${res.base}..${res.head}`);
+    broken = ids.refused.length;
+    if (broken) out(t("range.commitsRefused", { ...vars, n: broken }, lang));
+    // Addresses come from the commits: shown as one line can show them.
+    for (const r of ids.refused) out(tShown("range.commitsItem", { hash: r.hash.slice(0, 12), why: r.why.map((w) => t(w.key, w.vars, lang)).join("; ") }, lang));
+    if (!broken) out(t("range.commitsOk", vars, lang));
+  }
+  return res.refused.length || broken ? 1 : 0;
 }
 
 /**

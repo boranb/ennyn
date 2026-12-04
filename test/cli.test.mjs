@@ -1001,6 +1001,10 @@ test("cli: commit-check --range runs commit-check again on each commit of a rang
   assert.deepEqual(lines.slice(5), [
     `commit-check: 2 of the 5 commits of ${range} fail it, run again as the commit-msg hook runs it. Make them again through the hook, or ask the user.`,
     `commit-check: 1 of the 5 commits of ${range} could not be read again with it, so they are not checked.`,
+    // A config that does not load is listed as bypass lists it: by its path, as no key could be compared.
+    `Keys loosened: 1 of the 5 commits of ${range} loosen a gate, each on the approval line its own message holds, which the hook takes: read each before the merge.`,
+    `  ${short("pr~1")} feat: three · loosened: .ennyn/config.json`,
+    "    no approval line for .ennyn/config.json",
     "",
   ]);
   // A check that cannot run (git read-tree fails in the replay's worktree) is not checked, never passed.
@@ -1174,6 +1178,118 @@ test("cli: only commit-check in a replay's own folder writes what it threw, neve
     assert.equal(go(cwd, path, ["commit-check", "MSG"]).status, 1);
     assert.equal(existsSync(path), false, path);
   }
+});
+
+test("cli: commit-check --range lists each commit that loosens a gate with its approval lines, and holds each commit to the commits.* rule of the base", () => {
+  const ID = ["-c", "user.name=t", "-c", "commit.gpgsign=false"];
+  const cfg = (/** @type {string[]} */ forbidden, /** @type {string[]} */ addresses) => JSON.stringify({ commitMsg: { types: ["feat", "chore", "fix"] }, review: { forbidden: forbidden.map((text) => ({ text, paths: ["**"] })) }, commits: { addresses } });
+  const p = project(JSON.parse(cfg(["NOPE-LITERAL"], ["t@t"])));
+  p.commit({ "a.txt": "1" }, "chore: base");
+  const short = (/** @type {string} */ rev) => git(["rev-parse", rev], { cwd: p.dir }).trim().slice(0, 12);
+  // A branch that drops a forbidden text on its own approval line and then adds the text: each commit passes the
+  // replay, as the hook passed it, and the loosening is listed with its line; exit 0.
+  git(["switch", "-q", "-c", "pr"], { cwd: p.dir });
+  p.commit({ ".ennyn/config.json": cfg([], ["t@t"]) }, "chore: drop the rule\n\nUser-Approved-Loosening: review.forbidden");
+  p.commit({ "b.txt": "NOPE-LITERAL\n" }, "feat: use it");
+  git(["checkout", "-q", "--detach", "main"], { cwd: p.dir });
+  const range = `${short("main")}..${short("pr")}`;
+  const ok = run(p.dir, "commit-check", "--range", "main..pr");
+  assert.equal(ok.code, 0, ok.stdout + ok.stderr);
+  assert.equal(
+    ok.stdout,
+    [
+      `  ${short("pr~1")} passes`,
+      `  ${short("pr")} passes`,
+      `commit-check: each of the 2 commits of ${range} passes it, run again as the commit-msg hook runs it.`,
+      `Keys loosened: 1 of the 2 commits of ${range} loosen a gate, each on the approval line its own message holds, which the hook takes: read each before the merge.`,
+      `  ${short("pr~1")} chore: drop the rule · loosened: review.forbidden`,
+      "    User-Approved-Loosening: review.forbidden",
+      `commits.*: each of the 2 commits of ${range} holds an allowed address and the signature asked for.`,
+      "",
+    ].join("\n"),
+  );
+  // A branch that adds an address on its own approval line and commits from it, and a commit that loosens with no
+  // line: the base's list holds the rule, so the new address is refused; the unapproved loosening fails the replay and
+  // is listed with its missing line; exit 1.
+  git(["switch", "-q", "-c", "pr2", "main"], { cwd: p.dir });
+  p.commit({ ".ennyn/config.json": cfg(["NOPE-LITERAL"], ["t@t", "o@o.test"]) }, "chore: let o in\n\nUser-Approved-Loosening: commits.addresses");
+  writeFileSync(join(p.dir, "c.txt"), "1\n");
+  git(["add", "c.txt"], { cwd: p.dir });
+  git([...ID, "-c", "user.email=o@o.test", "commit", "-q", "-m", "feat: from o"], { cwd: p.dir });
+  p.commit({ ".ennyn/config.json": cfg([], ["t@t", "o@o.test"]) }, "chore: drop the rule unasked");
+  git(["checkout", "-q", "--detach", "main"], { cwd: p.dir });
+  const bad = run(p.dir, "commit-check", "--range", "main..pr2");
+  assert.equal(bad.code, 1, bad.stdout + bad.stderr);
+  const range2 = `${short("main")}..${short("pr2")}`;
+  const lines = bad.stdout.split("\n");
+  assert.deepEqual(lines.slice(0, 2), [`  ${short("pr2~2")} passes`, `  ${short("pr2~1")} passes`]);
+  assert.match(lines[2], new RegExp(`^  ${short("pr2")} .*review\\.forbidden`));
+  assert.deepEqual(lines.slice(3), [
+    `commit-check: 1 of the 3 commits of ${range2} fail it, run again as the commit-msg hook runs it. Make them again through the hook, or ask the user.`,
+    `Keys loosened: 2 of the 3 commits of ${range2} loosen a gate, each on the approval line its own message holds, which the hook takes: read each before the merge.`,
+    `  ${short("pr2")} chore: drop the rule unasked · loosened: review.forbidden`,
+    "    no approval line for review.forbidden",
+    `  ${short("pr2~2")} chore: let o in · loosened: commits.addresses`,
+    "    User-Approved-Loosening: commits.addresses",
+    `commits.*: 1 of the 3 commits of ${range2} break the rule (an address commits.addresses holds, the SSH signature commits.signed asks for), as push-check would refuse them in a push. Make them again from an allowed address, signed by a key the allowed-signers file lists for it, or ask the user:`,
+    `  ${short("pr2~1")} author o@o.test is not in commits.addresses; committer o@o.test is not in commits.addresses`,
+    "",
+  ]);
+  // Run from the branch, its work tree holding the branch's list: the base's list still holds the rule.
+  git(["checkout", "-q", "--detach", "pr2~1"], { cwd: p.dir });
+  const there = run(p.dir, "commit-check", "--range", "main..pr2");
+  assert.equal(there.code, 1, there.stdout + there.stderr);
+  assert.match(there.stdout, new RegExp(`^  ${short("pr2~1")} author o@o\\.test is not in commits\\.addresses`, "m"));
+  // A loosening that could not be compared (its parent's config does not load) and a config that left its place are
+  // said, never passed over as none.
+  git(["switch", "-q", "-c", "pr3", "main"], { cwd: p.dir });
+  p.commit({ ".ennyn/config.json": "{ not json" }, "chore: break it");
+  p.commit({ ".ennyn/config.json": cfg(["NOPE-LITERAL"], ["t@t"]) }, "chore: mend it");
+  git(["rm", "-q", ".ennyn/config.json"], { cwd: p.dir });
+  git([...ID, "-c", "user.email=t@t", "commit", "-q", "-m", "chore: drop it"], { cwd: p.dir });
+  git(["checkout", "-q", "--detach", "main"], { cwd: p.dir });
+  const odd = run(p.dir, "commit-check", "--range", "main..pr3");
+  assert.equal(odd.code, 1, odd.stdout + odd.stderr);
+  assert.match(odd.stdout, new RegExp(`^Keys loosened: unmeasured from ${short("pr3").slice(0, 10)} on, \\.ennyn/config\\.json left its place there`, "m"));
+  assert.match(odd.stdout, new RegExp(`^Keys loosened: ${short("pr3~1").slice(0, 10)} could not be read \\(its parent's config`, "m"));
+  // A base with no commits.* rule holds none: no commits.* line; the work tree's config counts too, as push-check reads it.
+  const free = project({ commitMsg: { types: ["feat", "chore", "fix"] } });
+  free.commit({ "a.txt": "1" }, "chore: base");
+  free.commit({ "b.txt": "1" }, "feat: two");
+  const none = run(free.dir, "commit-check", "--range", "HEAD~1..HEAD");
+  assert.equal(none.code, 0, none.stdout + none.stderr);
+  assert.doesNotMatch(none.stdout, /commits\.\*|Keys loosened/);
+  writeFileSync(join(free.dir, ".ennyn", "config.json"), JSON.stringify({ commitMsg: { types: ["feat", "chore", "fix"] }, commits: { addresses: ["n@n.test"] } }));
+  const edited = run(free.dir, "commit-check", "--range", "HEAD~1..HEAD");
+  assert.equal(edited.code, 1, edited.stdout + edited.stderr);
+  assert.match(edited.stdout, /^ {2}[0-9a-f]{12} author t@t is not in commits\.addresses/m);
+  // With no config at its place in the range's end, ENNYN_CONFIG naming one outside the repository: unmeasured, said.
+  const bare = project();
+  bare.commit({ "a.txt": "1" }, "chore: base");
+  bare.commit({ "b.txt": "1" }, "feat: two");
+  const outside = join(mkdtempSync(join(tmpdir(), "pl-cli-cfg-")), "config.json");
+  writeFileSync(outside, JSON.stringify({ commitMsg: { types: ["feat", "chore", "fix"] } }));
+  const away = spawnSync(process.execPath, [CLI, "commit-check", "--range", "HEAD~1..HEAD"], { cwd: bare.dir, encoding: "utf8", env: { ...process.env, ENNYN_CONFIG: outside } });
+  assert.match(away.stdout, /^Keys loosened: unmeasured, the config in use lies outside this repository, so no commit holds it\.$/m, away.stdout + away.stderr);
+  // The range's end decides, not the checkout: a head that brings its config at its place takes no variable.
+  bare.commit({ ".ennyn/config.json": JSON.stringify({ commitMsg: { types: ["feat", "chore", "fix"] } }) }, "chore: a config");
+  git(["checkout", "-q", "--detach", "HEAD~1"], { cwd: bare.dir });
+  const brought = spawnSync(process.execPath, [CLI, "commit-check", "--range", "HEAD..main"], { cwd: bare.dir, encoding: "utf8", env: { ...process.env, ENNYN_CONFIG: outside } });
+  assert.doesNotMatch(brought.stdout, /unmeasured/, brought.stdout + brought.stderr);
+  // ENNYN_CONFIG naming a config the repository tracks elsewhere: read there, as the hook reads it.
+  const named = project();
+  named.commit({ "cfg/x.json": cfg(["NOPE-LITERAL"], []) }, "chore: base");
+  named.commit({ "cfg/x.json": cfg([], []) }, "chore: drop the rule\n\nUser-Approved-Loosening: review.forbidden");
+  const inside = spawnSync(process.execPath, [CLI, "commit-check", "--range", "HEAD~1..HEAD"], { cwd: named.dir, encoding: "utf8", env: { ...process.env, ENNYN_CONFIG: join(realpathSync(named.dir), "cfg", "x.json") } });
+  assert.doesNotMatch(inside.stdout, /unmeasured/, inside.stdout + inside.stderr);
+  assert.match(inside.stdout, /^ {2}[0-9a-f]{12} chore: drop the rule · loosened: review\.forbidden$/m, inside.stdout + inside.stderr);
+  // The range is read as the hook reads objects: a replace ref laid over the loosening commit does not hide it.
+  const at = (/** @type {string} */ rev) => git(["rev-parse", rev], { cwd: p.dir }).trim();
+  const plain = git([...ID, "-c", "user.email=t@t", "commit-tree", "-p", at("main"), "-m", "chore: drop the rule", `${at("main")}^{tree}`], { cwd: p.dir }).trim();
+  git(["replace", at("pr~1"), plain], { cwd: p.dir });
+  const masked = run(p.dir, "commit-check", "--range", "main..pr");
+  git(["replace", "-d", at("pr~1")], { cwd: p.dir });
+  assert.match(masked.stdout, new RegExp(`^  ${short("pr~1")} chore: drop the rule · loosened: review\\.forbidden$`, "m"), masked.stdout + masked.stderr);
 });
 
 test("cli: test records a run by HEAD's tree on a clean work tree; push-check says what the push needs, met only by a green run on that tree", () => {

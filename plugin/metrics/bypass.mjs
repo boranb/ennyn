@@ -143,6 +143,25 @@ function configMoves({ cwd, namedRel, range, within, edge }) {
 }
 
 /**
+ * The keys each commit of `<base>..<head>` loosened, read as `bypassUses` reads its range (configMoves), for a range
+ * made elsewhere (`ennyn commit-check --range`, a pull request): the hook lets a loosening through on the commit's own
+ * approval line, so a replay passes it, and a reader of the range sees it here. The config is read at `head` as
+ * bypassUses reads it at HEAD (ENNYN_CONFIG only when `head` holds none at its place). No dates, and no shallow edge:
+ * the caller has refused a shallow clone already (checks/commit-replay.mjs replayRange). Run with replace refs and
+ * grafts off, as the hook reads. A git that fails throws.
+ * @param {{ cwd: string, base: string, head: string, env?: NodeJS.ProcessEnv }} opts `base`, `head`: full hashes
+ * @returns {{ loosened: Loosening[], unread: { hash: string, reason: Said }[], unmeasured: Said[] }}
+ */
+export function rangeLoosened({ cwd, base, head, env = process.env }) {
+  const given = blobAt(cwd, head, CONFIG_PATH) === null ? env.ENNYN_CONFIG || null : null;
+  const namedRel = given ? inside(cwd, given) : null;
+  /** @type {Said[]} */
+  const unmeasured = given && namedRel === null ? [{ key: "bypass.looseOutside", vars: {} }] : [];
+  const { loosened, unread, moved } = configMoves({ cwd, namedRel, range: [`${base}..${head}`], within: () => true, edge: new Set() });
+  return { loosened, unread, unmeasured: [...unmeasured, ...moved] };
+}
+
+/**
  * The commit a cycle started at, by the revision noted then. A revision that names no commit, or one that is no
  * longer an ancestor of HEAD, throws RangeError with why: a typo must not read as "nothing since then", and after an
  * amend or a rebase `<from>..HEAD` reaches back to the merge base. Any other failure is git's, and throws as such.
