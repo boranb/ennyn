@@ -7,11 +7,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LOG_MAX, LOG_READ_MAX, OLD_LOCK_MS, ROOM_DEFAULTS, STATS_TOP, WHO_MAX, deadLock, dropRecorded, jobKind, judgeRoom, lockStats, processStart, readLockLog, readRoom, roomThresholds, runLocked, statStart, whoOf } from "../plugin/core/heavy-lock.mjs";
+import { LOG_MAX, LOG_READ_MAX, OLD_LOCK_MS, ROOM_DEFAULTS, STATS_TOP, WHO_MAX, deadLock, dropRecorded, jobKind, judgeRoom, kindOf, lockStats, processStart, readLockLog, readRoom, roomThresholds, runLocked, statStart, whoOf } from "../plugin/core/heavy-lock.mjs";
+import { readRegular } from "../plugin/core/files.mjs";
 import { git } from "../plugin/core/git.mjs";
 import { journalFile } from "../plugin/plan/cycle-journal.mjs";
 
@@ -1188,9 +1189,48 @@ test("lock log: each run's line says who asked, from which session, its kind, wh
   }
 });
 
+test("lock log: a script's --kind names the run's kind in place of the one its command reads as", async (t) => {
+  const at = box(t);
+  const where = { cwd: at.dir, lock: at.lock };
+  const r = await lock(["--who", "c9-t1-linux", "--kind", "batch", "--", "sh", "-c", "exit 0", "--test"], where).ended;
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal((await lock(["--", "sh", "-c", "exit 0", "--test"], where).ended).code, 0);
+  assert.deepEqual(logLines(at.lock).map((l) => [l.who ?? null, l.kind]), [["c9-t1-linux", "batch"], [null, "test file"]]);
+});
+
+test("lock log: a long command's kind is read on the text the log keeps, after the run's own times", async (t) => {
+  const at = box(t);
+  const env = { ...process.env, ENNYN_LOCK_DIR: at.lock };
+  // 210 KB of the shape the commit pattern backtracks on: seconds read whole, under 1 ms cut.
+  const args = Array.from({ length: 60_000 }, (_, i) => (i % 2 ? "-a" : "git"));
+  const began = performance.now();
+  assert.equal(await runLocked({ command: "true", args, limitMs: 60_000, cwd: at.dir, env, room: roomy }), 0);
+  const tookMs = performance.now() - began;
+  const [l] = logLines(at.lock);
+  assert.equal(l.kind, "other");
+  assert.equal(l.command.length, 2001);
+  assert.ok(l.ranMs < 3000 && tookMs < 4000, `ran ${l.ranMs} ms, the lock call ${Math.round(tookMs)} ms`);
+});
+
+test("lock log: the run's ran ms and end are taken as it ends, before a slow word to the caller", async (t) => {
+  const at = box(t);
+  const env = { ...process.env, ENNYN_LOCK_DIR: at.lock };
+  // A stderr that blocks (a full pipe) holds the word about the limit: that time is the lock's, not the run's.
+  const say = (/** @type {{ key: string }} */ s) => {
+    if (s.key !== "lock.stopped") return;
+    const until = performance.now() + 3000;
+    while (performance.now() < until);
+  };
+  assert.equal(await runLocked({ command: "sleep", args: ["30"], limitMs: 300, graceMs: 200, cwd: at.dir, env, say, room: roomy }), 124);
+  const [l] = logLines(at.lock);
+  assert.equal(l.end, "stopped");
+  assert.ok(l.ranMs >= 300 && l.ranMs < 2500, `ran ${l.ranMs} ms`);
+  assert.ok(Date.parse(l.ended) - Date.parse(l.got) < 2500, JSON.stringify(l));
+});
+
 test("lock log: a label that is empty, too long or holds a control character is refused before a ticket is taken", async (t) => {
   const at = box(t);
-  for (const [args, env] of [[["--who", ""], {}], [["--who", "x".repeat(WHO_MAX + 1)], {}], [["--who", "a\nb"], {}], [["--who", "a\u0085b"], {}], [[], { ENNYN_LOCK_WHO: "a\tb" }], [[], { ENNYN_LOCK_WHO: "" }]]) {
+  for (const [args, env] of [[["--who", ""], {}], [["--who", "x".repeat(WHO_MAX + 1)], {}], [["--who", "a\nb"], {}], [["--who", "a\u0085b"], {}], [[], { ENNYN_LOCK_WHO: "a\tb" }], [[], { ENNYN_LOCK_WHO: "" }], [["--kind", ""], {}], [["--kind", "x".repeat(WHO_MAX + 1)], {}], [["--kind", "a\nb"], {}], [["--kind", "a\u009fb"], {}]]) {
     const r = await lock([...args, "--", "true"], { cwd: at.dir, lock: at.lock, env }).ended;
     assert.equal(r.code, 2, `${JSON.stringify([args, env])}: ${r.stderr}`);
     assert.match(r.stderr, /must be a label of 1 to 80 characters/);
@@ -1200,6 +1240,9 @@ test("lock log: a label that is empty, too long or holds a control character is 
   assert.equal(whoOf(undefined, {}), null);
   assert.equal(whoOf("opt", { ENNYN_LOCK_WHO: "env" }), "opt");
   assert.equal(whoOf(undefined, { ENNYN_LOCK_WHO: "env" }), "env");
+  assert.equal(kindOf("x".repeat(WHO_MAX)), "x".repeat(WHO_MAX));
+  assert.equal(kindOf(undefined), null);
+  assert.throws(() => kindOf(true), /--kind must be a label/);
 });
 
 test("lock log: a job's kind, by its command's text: accepted and refused cases", () => {
@@ -1244,6 +1287,15 @@ test("lock log: a job's kind, by its command's text: accepted and refused cases"
   const started = performance.now();
   assert.equal(jobKind(`git ${"-a b ".repeat(400)}x`), "other");
   assert.ok(performance.now() - started < 500);
+  // The text is read up to the 2000 characters the log keeps: a 210 KB line the commit pattern backtracks on takes
+  // as long as its first 2000 characters, and a kind word past them reads as other.
+  const long = "git -a ".repeat(30_000);
+  const cut = performance.now();
+  assert.equal(jobKind(long), "other");
+  assert.ok(performance.now() - cut < 500, `${Math.round(performance.now() - cut)} ms`);
+  assert.equal(jobKind(`${"x".repeat(1991)} npm test`), "suite");
+  assert.equal(jobKind(`${"x".repeat(1992)} npm test`), "other");
+  assert.equal(jobKind(`${"x".repeat(5000)} npm test`), "other");
 });
 
 const H = 3_600_000;
@@ -1274,6 +1326,41 @@ test("lock log: both files read, a line moved between the reads counted once, a 
   assert.throws(() => readLockLog(at.lock), /EFBIG/);
   writeFileSync(join(at.lock, "lock.log"), "x".repeat(LOG_READ_MAX));
   assert.equal(readLockLog(at.lock).bad, 1);
+});
+
+test("lock log: a move of the log between the reader's two reads is read again, so the reader sees the files the move left", (t) => {
+  const at = box(t);
+  mkdirSync(at.lock);
+  const T = Date.parse("2026-01-02T00:00:00.000Z");
+  const [b, a, c, d] = [0, 1, 2, 3].map((i) => line({ start: T + i * 1000, cwd: `/p${i}` }));
+  const log = join(at.lock, "lock.log");
+  /** log()'s move: lock.log over lock.log.1, then the new line in a new lock.log. @param {string} text */
+  const move = (text) => {
+    renameSync(log, `${log}.1`);
+    appendFileSync(log, `${text}\n`);
+  };
+  /** readRegular that runs `between` once lock.log has been read the `nth` time. @param {number[]} nths @param {() => void} between */
+  const moving = (nths, between) => {
+    let reads = 0;
+    return /** @type {typeof readRegular} */ ((root, path, o) => {
+      const bytes = readRegular(root, path, o);
+      if (path === log && nths.includes(++reads)) between();
+      return bytes;
+    });
+  };
+  const cwds = (/** @type {{ entries: { cwd: string }[] }} */ r) => r.entries.map((e) => e.cwd);
+  writeFileSync(`${log}.1`, `${b}\n`);
+  writeFileSync(log, `${a}\n`);
+  // No move: both files, as before.
+  assert.deepEqual(cwds(readLockLog(at.lock, moving([], () => {}))), ["/p0", "/p1"]);
+  // A move after the first file: read again, the new line in; the old lock.log.1 (b) the move removed is gone.
+  assert.deepEqual(cwds(readLockLog(at.lock, moving([1], () => move(c)))), ["/p1", "/p2"]);
+  // A second move during the second read is not caught: what lock.log.1 held then (a) is missing as well as d.
+  writeFileSync(`${log}.1`, `${b}\n`);
+  writeFileSync(log, `${a}\n`);
+  let moves = 0;
+  assert.deepEqual(cwds(readLockLog(at.lock, moving([1, 2], () => move([c, d][moves++])))), ["/p2"]);
+  assert.equal(moves, 2);
 });
 
 /**

@@ -46,7 +46,7 @@ import { instructionBudget, readBudgets, recordBudget, previousBudget, replacedA
 import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJournal, runMutants, summarizeMutants } from "../metrics/mutation.mjs";
 import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs";
 import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
-import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, WHO_MAX, lockDir, lockStats, readLockLog, roomThresholds, runLocked, whoOf } from "../core/heavy-lock.mjs";
+import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, WHO_MAX, kindOf, lockDir, lockStats, readLockLog, roomThresholds, runLocked, whoOf } from "../core/heavy-lock.mjs";
 import { READ_LINE_MAX, ALIASES, AGENT_ID, TranscriptError, agentEnd, agentUsage, claudeConfigDir, sessionTranscript, defaultSession, namedFolder, projectFolder, projectsDir } from "../adapters/claude-code/agent-usage.mjs";
 
 export const USAGE = `Usage: ennyn <command> [options]
@@ -137,7 +137,8 @@ Commands:
                                                     The turn waits for room, at most the limit: --min-memory <% free> (${ROOM_DEFAULTS.minMemory}),
                                                     --max-load <per CPU> (${ROOM_DEFAULTS.maxLoad}), --min-disk <GB> (${ROOM_DEFAULTS.minDisk}), or ENNYN_LOCK_MIN_MEMORY,
                                                     ENNYN_LOCK_MAX_LOAD, ENNYN_LOCK_MIN_DISK; swap is shown, never judged. Each run is logged (lock.log)
-                                                    with --who <label> (else ENNYN_LOCK_WHO, at most ${WHO_MAX} characters), its kind, queue, start and end
+                                                    with --who <label> (else ENNYN_LOCK_WHO, at most ${WHO_MAX} characters), its kind (--kind <word>, the
+                                                    same check, for a script that runs several jobs; else read from the command), queue, start and end
   lock --stats [--json]                             the lock log over the cycle this work tree's journal holds (else the whole log): the cycle's
                                                     and others' summed wait and hold, the longest holders, who waited most, and how many
                                                     tasks at once keep the lock busy (unmeasured with no task count or no hold)
@@ -2370,7 +2371,7 @@ const COMMANDS = {
 
   async lock(args) {
     const cut = args.indexOf("--");
-    const { opts, help } = parseArgs(cut === -1 ? args : args.slice(0, cut), { options: ["limit", "who", ...Object.values(ROOM_KNOBS).map((k) => k.option)], flags: ["stats", "json"] });
+    const { opts, help } = parseArgs(cut === -1 ? args : args.slice(0, cut), { options: ["limit", "who", "kind", ...Object.values(ROOM_KNOBS).map((k) => k.option)], flags: ["stats", "json"] });
     if (help) return (out(USAGE), 0);
     if (opts.stats) {
       if (cut !== -1 || Object.keys(opts).some((k) => k !== "stats" && k !== "json")) throw new UsageError("lock --stats takes only --json");
@@ -2387,8 +2388,10 @@ const COMMANDS = {
     }
     let room;
     let who;
+    let kind;
     try {
       who = whoOf(opts.who);
+      kind = kindOf(opts.kind);
       room = roomThresholds(opts);
     } catch (e) {
       throw new UsageError(/** @type {Error} */ (e).message);
@@ -2402,7 +2405,7 @@ const COMMANDS = {
     }
     const say = (/** @type {import("../core/heavy-lock.mjs").Said} */ s) => err(t(s.key, s.vars ?? {}, lang));
     if (room.set.length) say({ key: "lock.roomSet", vars: { set: room.set.join(", ") } });
-    return runLocked({ command, args: rest, limitMs: Math.round(minutes * 60_000), say, thresholds: room.thresholds, who });
+    return runLocked({ command, args: rest, limitMs: Math.round(minutes * 60_000), say, thresholds: room.thresholds, who, kind });
   },
 
   worktrees(args) {

@@ -25,7 +25,8 @@
  * Each run adds one JSON line to `lock.log` in the folder (command, its kind, cwd, who asked and from which Claude Code
  * session, when it queued, got the lock and ended, waited ms, ran ms, its end), written while the lock is held; past
  * LOG_MAX bytes the log moves to `lock.log.1` first, so the two hold at most twice that. `ennyn lock --stats` reads both
- * (readLockLog, lockStats): per cycle, the summed wait, the longest holders and how many tasks keep the lock busy.
+ * (readLockLog, lockStats; a move between its two reads is read again once): per cycle, the summed wait, the longest
+ * holders and how many tasks keep the lock busy.
  *
  * The head of the queue takes a free lock only when the machine has room (readRoom, judgeRoom): free memory, swap
  * used, the 1-minute load per logical CPU and the free space where the run writes, each against its threshold. While
@@ -534,24 +535,47 @@ const KINDS = /** @type {const} */ ([
   ["test file", /(?:^|\s)--test(?:[\s=]|$)/],
 ]);
 
-/** @param {string} command the command's text, as the log keeps it */
+/**
+ * Read on the first COMMAND_MAX characters only, the text the log keeps: the commit pattern's backtracking grows with
+ * the square of the text's length (8 s for 210 KB of `git -a ` measured, under 1 ms for 2000 characters), and the
+ * runner classifies while it holds the lock. A kind word past that cut reads as other.
+ * @param {string} command the command's text
+ */
 export function jobKind(command) {
-  return KINDS.find(([, re]) => re.test(command))?.[0] ?? "other";
+  const text = command.slice(0, COMMAND_MAX);
+  return KINDS.find(([, re]) => re.test(text))?.[0] ?? "other";
 }
 
-/** The longest label `--who` or ENNYN_LOCK_WHO takes. */
+/** The longest label `--who`, ENNYN_LOCK_WHO or `--kind` takes. */
 export const WHO_MAX = 80;
 
 /**
- * The label a run is logged under: `--who`, else ENNYN_LOCK_WHO, else none. One that is empty, past WHO_MAX or holds a
- * control character throws: it goes into a line other tools print.
+ * A label for the log line, or a throw naming `name`: one that is empty, past WHO_MAX or holds a control character
+ * goes into a line other tools print.
+ * @param {string} name @param {unknown} v
+ */
+function label(name, v) {
+  if (typeof v !== "string" || v === "" || v.length > WHO_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(v)) throw new Error(`${name} must be a label of 1 to ${WHO_MAX} characters with no control character`);
+  return v;
+}
+
+/**
+ * The label a run is logged under: `--who`, else ENNYN_LOCK_WHO, else none; checked by label.
  * @param {string | true | undefined} given @param {NodeJS.ProcessEnv} [env]
  */
 export function whoOf(given, env = process.env) {
   const v = given ?? env.ENNYN_LOCK_WHO;
   if (v === undefined) return null;
-  if (typeof v !== "string" || v === "" || v.length > WHO_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(v)) throw new Error(`${given === undefined ? "ENNYN_LOCK_WHO" : "--who"} must be a label of 1 to ${WHO_MAX} characters with no control character`);
-  return v;
+  return label(given === undefined ? "ENNYN_LOCK_WHO" : "--who", v);
+}
+
+/**
+ * The kind a run is logged under in place of jobKind's: `--kind`, given by a script that runs several jobs in one
+ * call, else none; checked as `--who` is.
+ * @param {string | true | undefined} given
+ */
+export function kindOf(given) {
+  return given === undefined ? null : label("--kind", given);
 }
 
 /** The Claude Code session that runs the lock (Claude Code names it to the processes it starts), or none. @param {NodeJS.ProcessEnv} env */
@@ -591,19 +615,45 @@ function entryOf(line) {
 }
 
 /**
- * The log's runs, oldest first: `lock.log` and then `lock.log.1`, so a move between the two reads gives a line twice
- * (dropped: the same text) and never none. Each is read only as a regular file below `dir` (a link or a FIFO
- * throws), at most LOG_READ_MAX bytes; a file not there holds no run. `bad` counts the lines that are no run.
+ * lock.log's identity, device and inode, or null when it cannot be read: the read beside it says why (a log not there
+ * holds no run, one that cannot be read throws), and a stat that fails only after the reads reads as a change.
+ * @param {string} path
+ */
+function logId(path) {
+  try {
+    const s = lstatSync(path);
+    return `${s.dev}:${s.ino}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The log's runs, oldest first, from `lock.log` and then `lock.log.1`. Each is read only as a regular file below `dir`
+ * (a link or a FIFO throws), at most LOG_READ_MAX bytes; a file not there holds no run. `bad` counts the lines that are
+ * no run. A move (log(): `lock.log` renamed over `lock.log.1`, then a new `lock.log`) between the two reads gives
+ * `lock.log`'s lines twice and misses the new line: when `lock.log`'s identity changed over the reads, both are read
+ * once more, so the result is the two files as the move left them. What the move removed, the old `lock.log.1`, no
+ * reader gets back. A second move during that second read (another LOG_MAX of lines meanwhile) is not caught: its new
+ * line and the lines it removed are missing too.
  * @param {string} dir the lock's folder
+ * @param {typeof readRegular} [read] how a file is read (a test moves the log between the reads)
  * @returns {{ entries: LogEntry[], bad: number }}
  */
-export function readLockLog(dir) {
+export function readLockLog(dir, read = readRegular) {
+  const path = join(dir, "lock.log");
+  /** @type {(Buffer | null)[]} */
+  let files = [];
+  for (let tries = 0; tries < 2; tries++) {
+    const before = logId(path);
+    files = [path, `${path}.1`].map((p) => read(dir, p, { limit: LOG_READ_MAX }));
+    if (logId(path) === before) break;
+  }
   const seen = new Set();
   /** @type {LogEntry[]} */
   const entries = [];
   let bad = 0;
-  for (const name of ["lock.log", "lock.log.1"]) {
-    const bytes = readRegular(dir, join(dir, name), { limit: LOG_READ_MAX });
+  for (const bytes of files) {
     if (bytes === null) continue;
     for (const line of bytes.toString("utf8").split("\n")) {
       if (!line || seen.has(line)) continue;
@@ -673,12 +723,13 @@ export function lockStats(entries, { from = -Infinity, to = Infinity, own = null
 
 /**
  * @typedef {{ key: string, vars?: Record<string, string | number> }} Said
- * @param {{ command: string, args: string[], limitMs: number, cwd?: string, env?: NodeJS.ProcessEnv, say?: (s: Said) => void, graceMs?: number, refreshMs?: number, room?: () => Room, thresholds?: Thresholds, who?: string | null }} o
+ * @param {{ command: string, args: string[], limitMs: number, cwd?: string, env?: NodeJS.ProcessEnv, say?: (s: Said) => void, graceMs?: number, refreshMs?: number, room?: () => Room, thresholds?: Thresholds, who?: string | null, kind?: string | null }} o
  *   `room`: the machine's room now (a test gives its own); `thresholds`: what counts as room. The wait for room ends at
- *   `limitMs`, the run's own limit, and the run then starts anyway. `who`: a label for the log line (whoOf).
+ *   `limitMs`, the run's own limit, and the run then starts anyway. `who`: a label for the log line (whoOf); `kind`:
+ *   the job's kind for it (kindOf), else jobKind's.
  * @returns {Promise<number>} the run's exit status: its own, 124 stopped at the limit, 128+n ended or interrupted by signal n
  */
-export async function runLocked({ command, args, limitMs, cwd = process.cwd(), env = process.env, say = () => {}, graceMs = GRACE_MS, refreshMs = REFRESH_MS, room = () => readRoom({ dirs: [tmpdir(), cwd] }), thresholds = ROOM_DEFAULTS, who = null }) {
+export async function runLocked({ command, args, limitMs, cwd = process.cwd(), env = process.env, say = () => {}, graceMs = GRACE_MS, refreshMs = REFRESH_MS, room = () => readRoom({ dirs: [tmpdir(), cwd] }), thresholds = ROOM_DEFAULTS, who = null, kind = null }) {
   const dir = lockDir(env);
   const queue = join(dir, "queue");
   const lock = join(dir, "suite.lock");
@@ -885,11 +936,14 @@ export async function runLocked({ command, args, limitMs, cwd = process.cwd(), e
         done(exitOf(end));
       });
     });
+    // The run's times before anything else: what comes after (the text, its kind, the log) is the lock's, not the run's.
+    const ranMs = Math.round(performance.now() - start);
+    const ended = new Date().toISOString();
     if (end === "stopped") say({ key: "lock.stopped", vars: { minutes: limitMs / 60_000 } });
     try {
       const text = [command, ...args].join(" ");
       const session = sessionOf(env);
-      log(dir, { at, got, ended: new Date().toISOString(), command: text.length > COMMAND_MAX ? `${text.slice(0, COMMAND_MAX)}…` : text, kind: jobKind(text), cwd, ...(who ? { who } : {}), ...(session ? { session } : {}), waitedMs, ranMs: Math.round(performance.now() - start), end, ...(left ? { left: "stopped" } : {}), room: admittedOn, ...(shortSince !== null ? { short: shortOn } : {}) });
+      log(dir, { at, got, ended, command: text.length > COMMAND_MAX ? `${text.slice(0, COMMAND_MAX)}…` : text, kind: kind ?? jobKind(text), cwd, ...(who ? { who } : {}), ...(session ? { session } : {}), waitedMs, ranMs, end, ...(left ? { left: "stopped" } : {}), room: admittedOn, ...(shortSince !== null ? { short: shortOn } : {}) });
     } catch (e) {
       say({ key: "lock.logFailed", vars: { error: String(/** @type {Error} */ (e).message) } });
     }
