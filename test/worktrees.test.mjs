@@ -71,6 +71,9 @@ function repo() {
   return { dir, main, add, commit };
 }
 
+/** The first bytes of a cache directory tag. */
+const SIGNATURE = "Signature: 8a477f597d28d172789f06886806bc55";
+
 /** What each reason says, in English: the key it comes from. */
 const WHY = {
   unmeasured: /^unmeasured: /,
@@ -83,6 +86,8 @@ const WHY = {
   unborn: /it has no commit/,
   gitEntry: /is a \.git entry/,
   notInHead: /is not in HEAD/,
+  ignoredUnmarked: /^\S+ is ignored, but no commit holds it and no tool marked a folder above it as output it rebuilds \(a CACHEDIR\.TAG, a __pycache__ of \.pyc files, a virtual environment's pyvenv\.cfg\)$/,
+  linkOut: /^\S+ is a link no commit holds that leads outside the main copy, or nowhere$/,
   missing: /is not on disk as HEAD has it/,
   link: /a link whose target differs/,
   mode: /another mode on disk/,
@@ -133,9 +138,10 @@ test("worktrees: a marked worktree goes only when removing it loses nothing; eac
   const merged = r.add("merged");
   r.commit(merged, "merged"), g(r.main, ["merge", "-q", "--ff-only", "c/merged"]), go("merged");
   put(join(r.add("untracked"), "new.txt"), "n\n"), keep("untracked", "notInHead"); // and status.showUntrackedFiles=no
-  put(join(r.add("env"), ".env"), "SECRET=1\n"), keep("env", "notInHead");
-  put(join(r.add("excluded"), "secret.key"), "k\n"), keep("excluded", "notInHead");
-  put(join(r.add("ignored-dir"), "ignored-dir", "data.bin"), "d\n"), keep("ignored-dir", "notInHead");
+  // Ignored, and no tool marked them as its output: a person's or an agent's files.
+  put(join(r.add("env"), ".env"), "SECRET=1\n"), keep("env", "ignoredUnmarked");
+  put(join(r.add("excluded"), "secret.key"), "k\n"), keep("excluded", "ignoredUnmarked");
+  put(join(r.add("ignored-dir"), "ignored-dir", "data.bin"), "d\n"), keep("ignored-dir", "ignoredUnmarked");
   put(join(r.add("modified"), "a.txt"), "changed\n"), keep("modified", "differs");
   const staged = r.add("staged");
   put(join(staged, "a.txt"), "staged\n"), g(staged, ["add", "a.txt"]), keep("staged", "staged");
@@ -244,7 +250,7 @@ test("worktrees: a marked worktree goes only when removing it loses nothing; eac
   rmSync(join(relink, "ln")), symlinkSync("missing.txt", join(relink, "ln")), keep("link-changed", "link");
   const toFile = r.add("link-now-file", ["--detach"], undefined, "links");
   rmSync(join(toFile, "ln")), put(join(toFile, "ln"), "a\n"), keep("link-now-file", "notInHead");
-  symlinkSync("a.txt", join(r.add("new-link"), "ln2")), keep("new-link", "notInHead");
+  symlinkSync("a.txt", join(r.add("new-link"), "ln2")), keep("new-link", "linkOut");
   const nb = r.add("filtered", ["--detach"], undefined, "links");
   put(join(nb, "nb.ipynb"), "code\noutput 42 from a long run\n"), keep("filtered", "differs");
   // The folder replaced by a link to where it went, and a .git that is a named pipe: neither is followed or read.
@@ -313,6 +319,123 @@ test("worktrees: a marked worktree goes only when removing it loses nothing; eac
   const porcelain = g(r.main, ["worktree", "list", "--porcelain"]);
   for (const reason of ["locked someone else", "locked ennyn:19", "worktree " + join(r.dir, "wts", "line")]) assert.ok(porcelain.includes(reason), reason);
   assert.ok(existsSync(join(r.dir, "wts", "line\nlocked ennyn:19")));
+});
+
+test("worktrees: a link into the main copy and a folder a tool marked as its cache go", () => {
+  const r = repo();
+  // Rules a Node and a Python project write, and rules that ignore a person's work; a link matches no rule with a
+  // trailing slash (git 2.56.0,
+  // `test/worktrees.test.mjs` "worktrees: a link into the main copy and a folder a tool marked as its cache go").
+  put(join(r.main, ".gitignore"), ".env\nignored-dir/\nnode_modules\n__pycache__/\n*.pyc\n.venv/\nout/\nscratch/\n*.key\ncache/\n");
+  put(join(r.main, "src", "m.py"), "m\n");
+  // A folder HEAD holds that carries a cache mark: what is put in it is no tool's output by that mark.
+  put(join(r.main, "cache", "CACHEDIR.TAG"), `${SIGNATURE}\n`);
+  g(r.main, ["add", "-A"]), g(r.main, ["add", "-f", "cache/CACHEDIR.TAG"]), g(r.main, ["commit", "-q", "-m", "rules"]);
+  // A person's global excludes file.
+  const globalRules = join(r.dir, "global-ignore");
+  put(globalRules, ".notes/\n");
+  g(r.main, ["config", "core.excludesFile", globalRules]);
+  // The main copy's installed dependencies, and a folder there no rule ignores.
+  put(join(r.main, "node_modules", "dep", "index.js"), "dep\n");
+  put(join(r.main, "deps", "lib.js"), "lib\n");
+  const outside = join(r.dir, "outside");
+  put(join(outside, "keep.txt"), "keep\n");
+  // A folder beside the main copy whose name starts with the main copy's: not inside it.
+  const sibling = join(r.dir, "main2");
+  put(join(sibling, "x.txt"), "x\n");
+  /** @type {Record<string, string>} */
+  const want = {};
+  /** @type {Record<string, string>} */
+  const goes = {};
+  const at = (/** @type {string} */ name, /** @type {string} */ v, /** @type {string[]} */ with_ = []) => ((want[name] = v), with_.length && (goes[name] = with_.join(", ")), r.add(name));
+  symlinkSync(join(r.main, "node_modules"), join(at("link-main", "go", ["node_modules"]), "node_modules"));
+  // Not ignored, and the walk would meet files no rule ignores were it to enter it.
+  symlinkSync(join(r.main, "deps"), join(at("link-main-unignored", "go", ["deps"]), "deps"));
+  symlinkSync(join("..", "..", "main", "node_modules"), join(at("link-main-relative", "go", ["node_modules"]), "node_modules"));
+  symlinkSync(join(r.main, "a.txt"), join(at("link-main-file", "go", ["a-link.txt"]), "a-link.txt"));
+  symlinkSync(sibling, join(at("link-sibling", "linkOut"), "deps"));
+  symlinkSync(outside, join(at("link-elsewhere", "linkOut"), "deps"));
+  symlinkSync(join(r.main, "no-such"), join(at("link-dangling", "linkOut"), "deps"));
+  symlinkSync("loop", join(at("link-loop", "linkOut"), "loop"));
+  symlinkSync(outside, join(at("link-elsewhere-ignored", "ignoredUnmarked"), "node_modules"));
+  // A virtual environment made in the worktree, as `python -m venv` writes it: its links lead out of it.
+  const venv = at("venv-made", "go", [".venv/"]);
+  put(join(venv, ".venv", "pyvenv.cfg"), "home = /x\n"), put(join(venv, ".venv", "lib", "site.py"), "s\n"), symlinkSync(outside, join(venv, ".venv", "bin-python"));
+  put(join(at("venv-unmarked", "ignoredUnmarked"), ".venv", "lib", "site.py"), "s\n");
+  // Python's own cache folders, wherever they are; one holding anything but .pyc files is no longer Python's alone.
+  const py = at("pycache", "go", ["__pycache__/", "pkg/__pycache__/", "src/__pycache__/"]);
+  put(join(py, "__pycache__", "a.cpython-315.pyc"), "b\n"), put(join(py, "src", "__pycache__", "m.cpython-315.pyc"), "c\n"), put(join(py, "pkg", "__pycache__", "n.pyc"), "d\n");
+  const pyWithPy = at("pycache-py", "ignoredUnmarked");
+  put(join(pyWithPy, "__pycache__", "a.pyc"), "b\n"), put(join(pyWithPy, "__pycache__", "a.py"), "source\n");
+  const pyWithNotes = at("pycache-notes", "ignoredUnmarked");
+  put(join(pyWithNotes, "__pycache__", "a.pyc"), "b\n"), put(join(pyWithNotes, "__pycache__", "notes.txt"), "mine\n");
+  // A cache directory tag, as pytest writes it with its own `*` rule; a wrong signature, or a tag that is a link, is no mark.
+  const pt = at("pytest-cache", "go", [".pytest_cache/"]);
+  put(join(pt, ".pytest_cache", "CACHEDIR.TAG"), `${SIGNATURE}\n# This file is a cache directory tag created by pytest.\n`), put(join(pt, ".pytest_cache", ".gitignore"), "*\n"), put(join(pt, ".pytest_cache", "v", "cache", "nodeids"), "[]\n");
+  const wrong = at("cachedir-wrong", "ignoredUnmarked");
+  put(join(wrong, ".tool_cache", "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc56\n"), put(join(wrong, ".tool_cache", ".gitignore"), "*\n");
+  const linkedTag = at("cachedir-link", "ignoredUnmarked");
+  put(join(r.dir, "tag"), `${SIGNATURE}\n`), put(join(linkedTag, ".tool_cache", ".gitignore"), "*\n"), symlinkSync(join(r.dir, "tag"), join(linkedTag, ".tool_cache", "CACHEDIR.TAG"));
+  // A marked folder no rule ignores, and a marked folder HEAD holds.
+  put(join(at("cachedir-unignored", "notInHead"), "tool", "CACHEDIR.TAG"), `${SIGNATURE}\n`);
+  put(join(at("cachedir-held", "ignoredUnmarked"), "cache", "data.bin"), "d\n");
+  put(join(at("stray-pyc", "ignoredUnmarked"), "stray.pyc"), "e\n");
+  put(join(at("pyc-folder", "ignoredUnmarked"), "compiled", "a.pyc"), "e\n");
+  // A pyvenv.cfg that is a folder is no mark.
+  mkdirSync(join(at("pyvenv-folder", "ignoredUnmarked"), ".venv", "pyvenv.cfg"), { recursive: true }), put(join(r.dir, "wts", "pyvenv-folder", ".venv", "lib", "site.py"), "s\n");
+  put(join(at("pyc-in-held", "ignoredUnmarked"), "src", "m.pyc"), "f\n");
+  const mixed = at("mixed", "notInHead");
+  put(join(mixed, "build", "out.pyc"), "g\n"), put(join(mixed, "build", "notes.txt"), "mine\n");
+  // A person's or an agent's work that ignore rules cover: ignored, and no tool's mark.
+  put(join(at("notes-global", "ignoredUnmarked"), ".notes", "plan.md"), "my notes\n");
+  put(join(at("scratch-report", "ignoredUnmarked"), "scratch", "report.md"), "an agent's report\n");
+  const research = at("star-gitignore", "ignoredUnmarked");
+  put(join(research, "research", ".gitignore"), "*\n"), put(join(research, "research", "report.md"), "findings\n");
+  put(join(at("out-notes", "ignoredUnmarked"), "out", "notes.txt"), "mine\n");
+  put(join(at("env-new-folder", "ignoredUnmarked"), "services", "api", ".env"), "TOKEN=t\n");
+  put(join(at("key-new-folder", "ignoredUnmarked"), "deploy", "prod.key"), "k\n");
+  put(join(at("key-deep-folder", "ignoredUnmarked"), "config", "secrets", "x.key"), "k\n");
+  // A rule with a trailing slash matches a folder, never a link to one; the rule without it matches both.
+  const rules = join(r.dir, "rules");
+  const ignores = (/** @type {string} */ rule) => (writeFileSync(rules, `${rule}\n`), gq(join(r.dir, "wts", "link-main-unignored"), ["-c", `core.excludesFile=${rules}`, "check-ignore", "-q", "deps"]));
+  assert.deepEqual([ignores("deps/"), ignores("deps"), ignores("/deps")], [1, 0, 0]);
+  /** Each worktree's line naming what goes with it beyond HEAD's tree. @param {string} out */
+  const named = (out) => {
+    /** @type {Record<string, string>} */
+    const got = {};
+    let last = "";
+    for (const line of out.split("\n")) {
+      const m = /^(?:can go|removed): .*\/wts\/([^/\s]+) \(ennyn:\d+\)$/.exec(line);
+      if (m) last = m[1];
+      const w = /^ {2}goes with it beyond HEAD's tree \(links into the main copy, folders a tool marked as its cache\): (.*)$/.exec(line);
+      if (w) got[last] = w[1];
+    }
+    return got;
+  };
+  const listed = cli(r.main);
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.deepEqual(verdicts(listed.stdout), want, listed.stdout);
+  assert.deepEqual(named(listed.stdout), goes, listed.stdout);
+  const removed = cli(r.main, "--remove");
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.deepEqual(verdicts(removed.stdout), Object.fromEntries(Object.entries(want).map(([k, v]) => [k, v === "go" ? "removed" : v])), removed.stdout);
+  assert.deepEqual(named(removed.stdout), goes, removed.stdout);
+  for (const [name, v] of Object.entries(want)) assert.equal(existsSync(join(r.dir, "wts", name)), v !== "go", name);
+  // Only the links went: what they led to is whole.
+  assert.deepEqual(
+    [join(r.main, "node_modules", "dep", "index.js"), join(r.main, "deps", "lib.js"), join(r.main, "a.txt"), join(outside, "keep.txt"), join(sibling, "x.txt"), join(r.dir, "tag")].map((f) => readFileSync(f, "utf8")),
+    ["dep\n", "lib\n", "a\n", "keep\n", "x\n", `${SIGNATURE}\n`],
+  );
+  // A bare repository has no main copy: a link into another of its worktrees, or into the repository, leads outside it.
+  const bare = join(r.dir, "bare.git");
+  g(r.dir, ["clone", "-q", "--bare", r.main, bare]);
+  const one = join(r.dir, "wts", "bare-one");
+  const two = join(r.dir, "wts", "bare-two");
+  g(bare, ["worktree", "add", "-q", "--lock", "--reason", "ennyn:19", "--detach", one, "main"]), g(bare, ["worktree", "add", "-q", "--detach", two, "main"]);
+  const three = join(r.dir, "wts", "bare-three");
+  g(bare, ["worktree", "add", "-q", "--lock", "--reason", "ennyn:19", "--detach", three, "main"]);
+  symlinkSync(join(two, "a.txt"), join(one, "a-link.txt")), symlinkSync(join(bare, "config"), join(three, "config-link"));
+  assert.deepEqual(verdicts(cli(two).stdout), { "bare-one": "linkOut", "bare-three": "linkOut" });
 });
 
 test("worktrees: --remove with paths removes only those; a path without the mark is said and left, exit 1", () => {

@@ -12,7 +12,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { markedWorktrees, removeWorktree } from "../plugin/plan/worktrees.mjs";
 import { head, holds, index, listing, missingFrom, refs, tree, unreachable } from "./repo-facts.mjs";
@@ -55,9 +55,10 @@ function commit(/** @type {string} */ cwd, /** @type {string} */ msg, file = "f.
 const land = (/** @type {string} */ branch) => g(MAIN, ["merge", "-q", "--ff-only", branch]);
 
 /**
- * @typedef {{ name: string, files?: string, design?: string }} State
+ * @typedef {{ name: string, files?: string, design?: string, drops?: { paths: string[], why: string } }} State
  *   `files`: where its files are, when not at its path (a moved folder); `design`: the reason the command keeps it
- *   though removing it loses nothing now, with why that keep is the design's
+ *   though removing it loses nothing now, with why that keep is the design's; `drops`: the entries no commit holds that
+ *   the design lets go with it, and why: a removal that loses anything else, or keeps it for these alone, parts
  */
 /** @type {State[]} */
 const STATES = [];
@@ -108,6 +109,16 @@ commit(mc, "mc side", "conf.txt"), commit(MAIN, "main again", "conf.txt"), asser
 put(join(add("untracked"), "u.txt"), "u\n"), state("untracked");
 put(join(add("ignored"), ".env"), "secret\n"), state("ignored");
 put(join(add("ignored-dir"), "ignored-dir", "x"), "x\n"), state("ignored-dir");
+// A tool's cache folder, tagged and ignored by its own rule, Python's own cache, and the main copy's dependencies linked in.
+const cache = add("tool-cache");
+put(join(cache, ".pytest_cache", "CACHEDIR.TAG"), "Signature: 8a477f597d28d172789f06886806bc55\n"), put(join(cache, ".pytest_cache", ".gitignore"), "*\n"), put(join(cache, ".pytest_cache", "v", "n"), "[]\n");
+state("tool-cache", { drops: { paths: [".pytest_cache/CACHEDIR.TAG", ".pytest_cache/.gitignore", ".pytest_cache/v/n"], why: "a folder its tool tagged as a cache" } });
+appendFileSync(join(MAIN, ".git", "info", "exclude"), "__pycache__/\n");
+put(join(add("python-cache"), "__pycache__", "m.cpython-315.pyc"), "c\n");
+state("python-cache", { drops: { paths: ["__pycache__/m.cpython-315.pyc"], why: "Python's own cache folder of .pyc files" } });
+put(join(MAIN, "node_modules", "dep", "index.js"), "dep\n");
+symlinkSync(join(MAIN, "node_modules"), join(add("dependency-link"), "node_modules"));
+state("dependency-link", { drops: { paths: ["node_modules"], why: "a link into the main copy: only the link goes" } });
 symlinkSync("a.txt", join(add("untracked-link"), "ln")), state("untracked-link");
 const nested = join(add("nested-repo"), "nested");
 mkdirSync(nested), g(nested, ["init", "-q"]), commit(nested, "inner"), state("nested-repo");
@@ -187,15 +198,20 @@ test("worktrees oracle: --remove removes only what loses nothing, and keeps only
     const done = removeWorktree(top, w);
     const verdict = done.removed ? "removed" : "verdict" in done ? ("unmeasured" in done.verdict ? `unmeasured: ${done.verdict.unmeasured}` : done.verdict.go ? "go?" : done.verdict.why) : `failed: ${done.error}`;
     if (!done.removed) force(path);
-    const gone = lost(was, !s.files);
-    rows.push(`${s.name}: ${verdict}; lost: ${gone.length ? gone.join(", ") : "nothing"}`);
+    const all = lost(was, !s.files);
+    const dropped = all.filter((x) => s.drops?.paths.some((p) => x === `file ${p}`));
+    const gone = all.filter((x) => !dropped.includes(x));
+    rows.push(`${s.name}: ${verdict}; lost: ${all.length ? all.join(", ") : "nothing"}${dropped.length ? ` (the design lets go: ${s.drops?.why})` : ""}`);
     if (done.removed && gone.length) parted.push(`${s.name}: removed, and lost ${gone.join(", ")}`);
-    if (!done.removed && !gone.length && verdict !== s.design?.split(":")[0]) parted.push(`${s.name}: kept (${verdict}), and removing it lost nothing`);
+    if (!done.removed && !gone.length && verdict !== s.design?.split(":")[0]) parted.push(`${s.name}: kept (${verdict}), and removing it lost ${dropped.length ? `only what the design lets go` : "nothing"}`);
+    if (s.drops && dropped.length !== s.drops.paths.length) parted.push(`${s.name}: the design lets go ${s.drops.paths.join(", ")}, and its removal lost ${dropped.join(", ") || "none of them"}: correct the corpus`);
     if (s.design && done.removed) parted.push(`${s.name}: the design's keep is gone, it was removed: take it out of the corpus`);
     if (s.design && gone.length) parted.push(`${s.name}: named a keep of the design, but removing it lost ${gone.join(", ")}`);
   }
   for (const [i, u] of UNMARKED.entries()) assert.deepEqual(listing(u), unmarkedBefore[i], u);
   assert.ok(existsSync(join(DIR, "moved-elsewhere", "a.txt")));
+  // The link went, never entered: what it led to is whole.
+  assert.equal(readFileSync(join(MAIN, "node_modules", "dep", "index.js"), "utf8"), "dep\n");
   for (const r of rows) t.diagnostic(r);
   assert.deepEqual(parted, [], rows.join("\n"));
 });

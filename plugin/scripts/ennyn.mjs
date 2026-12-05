@@ -2627,6 +2627,8 @@ const COMMANDS = {
     for (const w of chosen) {
       const vars = { path: [w.path ?? w.id], mark: w.mark };
       const done = opts.remove ? removeWorktree(top, w) : { verdict: verdict(top, w) };
+      // What beyond HEAD's tree went or goes with it is named, never left unsaid.
+      const goes = "removed" in done && done.removed ? done.goes : "verdict" in done && done.verdict.go ? done.verdict.goes : undefined;
       if ("removed" in done && done.removed) say("worktrees.removed", vars);
       else if ("error" in done) {
         const entry = tShown(`worktrees.entry.${done.entry}`, {}, lang);
@@ -2642,6 +2644,7 @@ const COMMANDS = {
           if ("notMoved" in done) failed++;
         }
       }
+      if (goes?.length) say("worktrees.goes", { paths: goes });
     }
     if (found.others && !positional.length) say("worktrees.others", { n: found.others });
     if (failed) err(t("worktrees.incomplete", { n: failed }, lang));

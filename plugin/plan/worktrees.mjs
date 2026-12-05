@@ -11,7 +11,10 @@
  * entry below the top, and warns and exits 0 on a folder it cannot read (cycle 19 review, three gits). The folder is
  * compared with HEAD instead, by its bytes: every file a HEAD path of the same mode (no executable bit is
  * read on Windows, whose disk keeps none) and the same blob, or the bytes checkout writes for that blob, every link a
- * HEAD link to the same target, every HEAD path on disk; empty folders pass, and anything else keeps it. So does an
+ * HEAD link to the same target, every HEAD path on disk; empty folders pass. An entry HEAD does not hold passes when
+ * it is a link into the main copy (a dependency folder linked in: the removal unlinks it), or when git's ignore rules
+ * ignore it and a folder above it HEAD does not hold carries a mark its tool writes (`CACHEDIR.TAG`, a `__pycache__`
+ * of `.pyc` files, a `pyvenv.cfg`); anything else keeps it, every ignored file without that mark too. So does an
  * index that differs from HEAD, an entry flagged assume-unchanged or skip-worktree, a branch not merged, a detached
  * HEAD no ref outside the worktree holds, state git keeps for an operation in progress, and a commit only the
  * worktree's own reflogs or refs hold.
@@ -34,9 +37,9 @@
 
 import { lstatSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { readRegular } from "../core/files.mjs";
-import { argBatches, commonDir, git, gitBytes, gitError, gitMaybe, gitRun } from "../core/git.mjs";
+import { argBatches, commonDir, git, gitBytes, gitError, gitMaybe, gitRun, worktreeList } from "../core/git.mjs";
 
 /** The mark: a lock reason of `ennyn:` and a cycle's number, as git stores it (with a line feed). */
 export const MARK = /^ennyn:(\d+)\n?$/;
@@ -121,7 +124,7 @@ function readSmall(dir, name) {
  * @typedef {{ id: string, admin: string, mark: string, path: string | null, dup: boolean }} Marked `admin`: the folder
  *   git keeps for it in the common git dir; `path`: the worktree as `gitdir` names it, null when that file is gone;
  *   `dup`: another of git's entries names the same folder
- * @typedef {{ go: true } | { go: false, why: string, vars?: Record<string, string | number | string[]> } | { go: false, unmeasured: string }} Verdict
+ * @typedef {{ go: true, goes?: string[] } | { go: false, why: string, vars?: Record<string, string | number | string[]> } | { go: false, unmeasured: string }} Verdict
  */
 
 /**
@@ -232,7 +235,7 @@ const there = (p) => {
 };
 
 /**
- * @typedef {{ removed: true } | { removed: false, verdict: Verdict, notMoved?: true }
+ * @typedef {{ removed: true, goes?: string[] } | { removed: false, verdict: Verdict, notMoved?: true }
  *   | { removed: false, error: string, entry: "relocked" | "notRelocked" | "dropped", folder: "left" | "aside" | "changed" | "gone", aside: string }} Removal
  */
 
@@ -304,7 +307,7 @@ export function removeWorktree(top, w, platform = process.platform) {
   const unlocked = run(["worktree", "unlock", path]);
   if (unlocked !== null) return stopped(unlocked, "gone");
   const dropped = run(["worktree", "remove", path]);
-  return dropped === null ? { removed: true } : stopped(dropped, "gone");
+  return dropped === null ? { removed: true, ...(v.goes ? { goes: v.goes } : {}) } : stopped(dropped, "gone");
 }
 
 /** @param {string} top @param {Marked} w @param {string[]} shape @param {string} platform @returns {Verdict} */
@@ -338,7 +341,9 @@ function judge(top, w, shape, platform) {
     .split("\0")
     .filter((e) => /^([a-z]|S) /.test(e));
   if (flagged.length) return { go: false, why: "flagged", vars: { n: flagged.length, first: [flagged[0].slice(2)] } };
-  const odd = compareWithHead(w.path, head, shape, platform);
+  /** @type {string[]} */
+  const goes = [];
+  const odd = compareWithHead(w.path, head, shape, platform, goes);
   if (odd) return odd;
   const branch = gitMaybe(["symbolic-ref", "-q", "HEAD"], { cwd: w.path, absent: [1] });
   const holders = lines(git(["for-each-ref", "--contains", head, "--format=%(refname)", "refs/heads", "refs/tags", "refs/remotes"], at)).filter((r) => r !== branch);
@@ -351,7 +356,7 @@ function judge(top, w, shape, platform) {
   }
   const left = shared.notHeld([...ownCommits(w.path, w.admin)]).length;
   if (left) return { go: false, why: "leftBehind", vars: { n: left } };
-  return { go: true };
+  return goes.length ? { go: true, goes } : { go: true };
 }
 
 /**
@@ -392,10 +397,12 @@ export const quoted = (p) => `"${p.replace(/[\\"]/g, "\\$&").replace(/[\x00-\x1f
  * why not. Read with lstat and never through a link; the top `.git` file is git's. `shape` gets each entry the walk
  * meets, for the second look. On win32 the disk keeps no executable bit (Git for Windows sets `core.fileMode=false`),
  * so none is compared; elsewhere the bit on disk is, whatever `core.fileMode` says: removing the folder loses it.
- * @param {string} path @param {string} head @param {string[]} shape @param {string} platform
+ * What HEAD does not hold and may still go is put in `goes`: each link into the main copy, and each folder a tool
+ * marked as its cache (`extraKept`), with a trailing `/`.
+ * @param {string} path @param {string} head @param {string[]} shape @param {string} platform @param {string[]} goes
  * @returns {Verdict | null}
  */
-function compareWithHead(path, head, shape, platform) {
+function compareWithHead(path, head, shape, platform, goes) {
   const at = { cwd: path, walk: true };
   /** @type {Map<string, { mode: string, oid: string, size: number }>} */
   const tree = new Map();
@@ -410,6 +417,11 @@ function compareWithHead(path, head, shape, platform) {
   /** @type {Set<string>} */
   const seen = new Set();
   const keep = (/** @type {string} */ why, /** @type {string} */ p) => /** @type {Verdict} */ ({ go: false, why, vars: { path: [p] } });
+  /** Entries HEAD does not hold, judged once the walk ends: `link` for a link that does not lead into the main copy. */
+  /** @type {{ p: string, link: boolean }[]} */
+  const extra = [];
+  /** @type {string | null | undefined} */
+  let main;
   for (const { p, name, st } of below(path)) {
     shape.push(mark(p, st));
     if (p === ".git") continue;
@@ -420,20 +432,34 @@ function compareWithHead(path, head, shape, platform) {
       if (want && want.mode !== "160000") return keep("missing", p);
       seen.add(p);
     } else if (st.isSymbolicLink()) {
-      if (want?.mode !== "120000") return keep("notInHead", p);
+      if (!want) {
+        // A link into the main copy (a dependency folder linked in) loses nothing: the removal unlinks it, never
+        // entering it. Its target is resolved, never read.
+        if (main === undefined) main = mainCopy(path);
+        if (main !== null && leadsInto(join(path, p), main)) goes.push(p);
+        else extra.push({ p, link: true });
+        continue;
+      }
+      if (want.mode !== "120000") return keep("notInHead", p);
       const target = readlinkSync(join(path, p), { encoding: "buffer" });
       const oid = createHash(want.oid.length === 64 ? "sha256" : "sha1").update(`blob ${target.length}\0`).update(target).digest("hex");
       if (oid !== want.oid) return keep("link", p);
       seen.add(p);
     } else if (st.isFile()) {
-      const link = want?.mode === "120000" && plainLinks;
-      if (!want || !(link || /^100(644|755)$/.test(want.mode))) return keep("notInHead", p);
+      if (!want) {
+        extra.push({ p, link: false });
+        continue;
+      }
+      const link = want.mode === "120000" && plainLinks;
+      if (!(link || /^100(644|755)$/.test(want.mode))) return keep("notInHead", p);
       if (!link && platform !== "win32" && (st.mode & 0o100n ? "100755" : "100644") !== want.mode) return keep("mode", p);
       files.push({ p, oid: want.oid, size: Number(st.size), link });
       seen.add(p);
     } else return keep("special", p);
   }
   for (const p of tree.keys()) if (!seen.has(p)) return keep("missing", p);
+  const odd = extraKept(path, tree, extra, goes);
+  if (odd) return keep(odd.why, odd.p);
   // A file whose size is not its blob's is not read for that; the others as raw bytes, since a clean filter would hide
   // what it drops (output a notebook filter strips).
   const sized = files.filter((f) => f.size === tree.get(f.p)?.size);
@@ -447,6 +473,123 @@ function compareWithHead(path, head, shape, platform) {
   const written = mayConvert(path, differ.filter((f) => !f.link).map((f) => f.p));
   for (const f of differ) if (f.link || !written.has(f.p) || !checkoutWrites(path, head, f)) return keep("differs", f.p);
   return null;
+}
+
+/** The first bytes of a cache directory tag (the Cache Directory Tagging Specification, bford.info/cachedir). */
+const CACHEDIR_SIGNATURE = "Signature: 8a477f597d28d172789f06886806bc55";
+
+/**
+ * The first entry HEAD does not hold that keeps the worktree, and why; null when all of them may go. Ignore rules
+ * cannot tell a tool's output from a person's or an agent's work (a global excludes file, a `*` .gitignore anyone can
+ * write, `out/`), so they alone let nothing go: an entry goes only when git ignores it and a folder above it, one HEAD
+ * does not hold, carries a mark the tool that made it writes (`cacheMark`). Every entry below such a folder is still
+ * asked about, so one git does not ignore keeps the worktree. The marked folders that go are put in `goes`.
+ * @param {string} path @param {Map<string, unknown>} tree @param {{ p: string, link: boolean }[]} extra @param {string[]} goes
+ * @returns {{ why: string, p: string } | null}
+ */
+function extraKept(path, tree, extra, goes) {
+  if (!extra.length) return null;
+  /** @type {Set<string>} */
+  const held = new Set([""]);
+  for (const p of tree.keys()) for (let i = p.indexOf("/"); i !== -1; i = p.indexOf("/", i + 1)) held.add(p.slice(0, i));
+  const ignored = ignoredOf(path, extra.map((e) => e.p));
+  /** @type {Map<string, boolean>} */
+  const marks = new Map();
+  const marked = (/** @type {string} */ dir) => {
+    if (!marks.has(dir)) marks.set(dir, cacheMark(join(path, dir), basename(dir)));
+    return /** @type {boolean} */ (marks.get(dir));
+  };
+  /** @type {Set<string>} */
+  const going = new Set();
+  for (const e of extra) {
+    if (!ignored.has(e.p)) return { why: e.link ? "linkOut" : "notInHead", p: e.p };
+    // The folders above it HEAD does not hold, the outermost first: the first marked one goes whole.
+    const dirs = [];
+    for (let i = e.p.indexOf("/"); i !== -1; i = e.p.indexOf("/", i + 1)) if (!held.has(e.p.slice(0, i))) dirs.push(e.p.slice(0, i));
+    const by = dirs.find(marked);
+    if (by === undefined) return { why: "ignoredUnmarked", p: e.p };
+    going.add(by);
+  }
+  for (const d of [...going].sort()) goes.push(`${d}/`);
+  return null;
+}
+
+/**
+ * Whether the folder at `dir` carries a mark of a tool's rebuildable output, each read with lstat and never through a
+ * link: a `CACHEDIR.TAG` file that starts with the specification's signature (by their documentation pytest's
+ * `.pytest_cache`, ruff's and mypy's caches and cargo's `target` write one; none of them was run here); a folder named
+ * `__pycache__` that holds only `.pyc` files, as an import writes it; a `pyvenv.cfg` file at its top, as `python -m
+ * venv` writes it (those two seen in a lab, not by a test: cycle 88; the shapes are in `test/worktrees.test.mjs`
+ * "worktrees: a link into the main copy and a folder a tool marked as its cache go").
+ * @param {string} dir @param {string} name
+ */
+function cacheMark(dir, name) {
+  const tag = look(join(dir, "CACHEDIR.TAG"));
+  if (tag?.isFile()) {
+    let bytes = null;
+    try {
+      bytes = readRegular(dir, join(dir, "CACHEDIR.TAG"), { limit: SMALL });
+    } catch (e) {
+      if (errno(e) !== "EFBIG") throw e;
+    }
+    if (bytes && bytes.subarray(0, CACHEDIR_SIGNATURE.length).toString("latin1") === CACHEDIR_SIGNATURE) return true;
+  }
+  if (look(join(dir, "pyvenv.cfg"))?.isFile()) return true;
+  if (name !== "__pycache__") return false;
+  const names = readdirSync(dir);
+  return names.length > 0 && names.every((n) => n.endsWith(".pyc") && look(join(dir, n))?.isFile());
+}
+
+/**
+ * The paths among `paths` (none in the index) that git's ignore rules ignore, as `git check-ignore` says: a file below
+ * an ignored folder is ignored (git 2.56.0,
+ * `test/worktrees.test.mjs` "worktrees: a link into the main copy and a folder a tool marked as its cache go").
+ * @param {string} path @param {string[]} paths
+ * @returns {Set<string>}
+ */
+function ignoredOf(path, paths) {
+  try {
+    // check-ignore refuses literal pathspecs, which every call gets; a name is read as it is with -z.
+    const out = gitBytes(["--no-literal-pathspecs", "check-ignore", "--stdin", "-z"], { cwd: path, input: paths.map((p) => `${p}\0`).join("") });
+    return new Set(out.toString("utf8").split("\0").filter(Boolean));
+  } catch (e) {
+    // Exit 1 is git's "none of them is ignored"; any other end is no answer, and the worktree is kept, unmeasured.
+    if (/** @type {{ status?: number | null }} */ (e).status === 1) return new Set();
+    throw e;
+  }
+}
+
+/**
+ * The real path of the repository's main worktree, the first git lists; null for a bare repository or a list that
+ * could not be read safely.
+ * @param {string} path
+ * @returns {string | null}
+ */
+function mainCopy(path) {
+  const list = worktreeList(path);
+  if (!("worktrees" in list)) return null;
+  const first = list.worktrees[0];
+  if (!first || first.bare) return null;
+  try {
+    return real(first.path);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the link at `link` resolves, through every link on the way, to the main copy or a path inside it; a
+ * dangling link, a loop or a target that cannot be resolved does not.
+ * @param {string} link @param {string} main
+ */
+function leadsInto(link, main) {
+  let target;
+  try {
+    target = real(link);
+  } catch {
+    return false;
+  }
+  return target === main || target.startsWith(main.endsWith(sep) ? main : main + sep);
 }
 
 /**
