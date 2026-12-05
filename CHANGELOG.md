@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Doctor and /ennyn:init say when git ignores a file Ennyn keeps in the project (the config, the graph, the handoff, a log or ledger), naming the rule and the line that fixes it in the file that holds the rule. /ennyn:init now installs the commit hook and makes the setup commit before it writes the no-bypass block, which goes to .claude/settings.local.json.
+- install-hook treats a core.hooksPath that names the repository's own .git/hooks as unset and installs there; doctor warns when a pre-commit or pre-push hook runs the configured tests under git's hook variables (GIT_INDEX_FILE, GIT_DIR), and fails with the fix when core.bare is true in a repository that has a work tree, a submodule's included.
 - The compaction hook also holds threshold compaction while a task is mid-way when an autoCompactWindow is set for the session's model (env, local, project or user settings), and lets it run at the commit and near the model's limit, counting the tool results the next request adds.
 - planner.goal names one graph node: ennyn core picks only from its open needs (nodes made from critical or high findings stay pickable), prints "off goal: N", and says when every open need carries a gate; budget --record records the open nodes the goal needs at any depth and ennyn convergence exits 1 after two closings in a row with no drop, never for a goal reached.
 - On Linux the heavy-job lock reads a process reaped while its /proc stat is read (ESRCH, or state X) as gone instead of running; before, such a holder or waiter held its place one look longer, and a queue ticket could be kept by a later process given its pid.

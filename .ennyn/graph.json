@@ -2231,17 +2231,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "config-ignored-said",
-      "title": "doctor and init say when a file Ennyn reads or writes in the project (the config, the graph, the metrics log, the handoff) is ignored by the project's ignore rules, so it would never be committed",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "init",
-      "source": "second-project trial, cycle 1, 2026-10-29: doctor said ✓ for the config, and the first git add .ennyn/ failed on the project's unanchored config.json ignore rule; fixed there with a negation for .ennyn/config.json",
-      "since": 15
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "mutate-check-per-extension",
       "title": "mutate --check takes a command per file extension, so a list that mixes languages is checked: with one command, a list of Python and shell mutants left 8 unchecked on its first run and needed a wrapper that picked by extension",
       "value": "medium",
@@ -2355,17 +2344,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "hook-test-git-env",
-      "title": "doctor and init say when a project hook runs the test suite with git's hook environment (GIT_DIR, GIT_INDEX_FILE and the rest), and doctor says when core.bare is true in a repository that has a working tree: a test's git command then acts on the real repository",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "second-project trial, cycle 2, 2026-10-29: the project's pre-commit ran its test suite with git's hook environment; the inherited GIT_INDEX_FILE disturbed a worktree's index, and core.bare=true appeared in the shared config. Reproduced here: GIT_DIR=<repo>/.git git init --bare with no directory re-initialises that repository as bare (with a directory, or without --bare, nothing changes). The project fixed it by clearing GIT_* in its test setup. This repository's own tests are covered by test/hermetic.mjs",
-      "since": 15
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "mutate-tests-ran",
       "title": "mutate says, for each mutant, how many tests the command ran (from the runner's summary when it prints one), and warns when a filter ran none that touch the mutated file: a hand-picked list run with a test filter reported survivors that the excluded tests would have killed",
       "value": "medium",
@@ -2394,17 +2372,6 @@
       "cost": "S",
       "cluster": "cycle",
       "source": "second-project trial, cycle 3, 2026-10-29: two agents took the same catalog number, and one overwrote another's review base file; the orchestrator landed patches with git apply --3way --index and a hooked commit. Related: no-verify-gap",
-      "since": 15
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "hookspath-default-dir",
-      "title": "install-hook treats a core.hooksPath that names the repository's own default hooks directory (.git/hooks, written as an absolute path) as no hooksPath and installs there; today it refuses as for a tracked directory, and the hook had to be written by hand from hookScript",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "third-project trial, cycle 1, 2026-10-29 (TypeScript, npm, two CI workflows): the project's setup script sets core.hooksPath to the absolute path of .git/hooks; install-hook exited 1 with \"hooksPath\"",
       "since": 15
     },
     {
@@ -6045,17 +6012,6 @@
       "status": "planned",
       "needs": [],
       "since": 36,
-      "id": "init-hook-before-sandbox",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "init",
-      "title": "Init in no-bypass mode writes its sandbox block to settings.local.json before it installs the commit-msg hook, so its own sandbox refuses the write to .git/hooks/commit-msg and the setup commit goes in unchecked; the user had to run install-hook with ! (S7). Install the hook and make the setup commit before the block is written. Gate: S7's init in claude -p ends with the hook installed",
-      "source": "acceptance run of 2026-11-15 on 98d82ae (docs/acceptance.md S1-S8 on a small public npm library, fresh install, shipped text alone), triaged by Fable the same day"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 36,
       "id": "no-bypass-block-covers-cycle",
       "value": "medium",
       "cost": "M",
@@ -8761,10 +8717,6 @@
       "cluster": "distribution",
       "needs": [
         "public-flip",
-        "config-ignored-said",
-        "init-hook-before-sandbox",
-        "hookspath-default-dir",
-        "hook-test-git-env",
         "worktree-dependency-links",
         "push-check-exit-pipe",
         "deps-other-ecosystems-said",
@@ -8844,6 +8796,41 @@
       "needs": [],
       "source": "cycle 86 T2 review: c86-t2-code-r1-03, r1-04, r1-05, r2-01",
       "since": 86
+    },
+    {
+      "id": "ignored-fix-design-decision",
+      "title": "One decision for doctor's ignored-file fix text (cycle 87, plugin/i18n/en.json at the fix-loop brake): what fix each rule shape gets, decided once, or its leftovers declined with a stated limit. Today: a folder ignored two levels above the file converges only in two doctor runs (r1-03); replacing an unanchored folder rule with /<folder>* stops ignoring same-named folders at other depths (r2-01); a rule in a global excludes file gets its fix there, never the project .gitignore negation every clone shares (r2-03); one path beyond a link makes check-ignore fail the batch; impact.ceilingRegistry is not asked; the init order test misses an early block write in other words (r1-04)",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "init",
+      "needs": [],
+      "source": "cycle 87 T1 review and author: c87-t1-code-r1-03, r1-04, r2-01, r2-03",
+      "since": 87,
+      "gate": "beside"
+    },
+    {
+      "id": "hook-env-lows",
+      "title": "Lows of the hooks and core.bare lines (cycle 87): the test-hook matcher says a hook that clears GIT_* itself or names the command in a comment or echo (r1-03), and there is no way to mark the warning as handled; from a linked worktree a hooksPath naming another folder in the main git dir reads as global, and a worktree-relative .git/hooks gets the tracked-directory message (r0-02); core.bare in a checkout that never staged a file cannot be told from a bare repository, so doctor dies there; nested submodules are not read",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 87 T2 review and author: c87-t2-code-r1-03, c87-t2-author-r0-02",
+      "since": 87,
+      "gate": "beside"
+    },
+    {
+      "id": "journal-one-task-many-nodes",
+      "title": "ennyn journal names one worktree per task, so a task that serves two graph nodes in one commit needs a second worktree for the second node, and that node can only be written closed, never landed; let a task name the nodes it serves (--node) and land them together",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "cycle",
+      "needs": [],
+      "source": "cycle 87 orchestration: both tasks carried two nodes each",
+      "since": 87
     }
   ],
   "done": [
@@ -10724,6 +10711,34 @@
       "status": "done",
       "finished": "2026-12-05",
       "cluster": "evidence"
+    },
+    {
+      "id": "config-ignored-said",
+      "title": "Closed in cycle 87 (917e909): doctor (which init runs) says each file Ennyn keeps in the project that git ignores (the config and every paths file but the state dir, the handoff included), from git check-ignore -v, with a fix written for the file that holds the rule: an anchored negation at the end of that .gitignore, or a folder's line replaced first; a clone's or machine's own excludes file is said as not committed; a git error is said unmeasured.",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "init"
+    },
+    {
+      "id": "init-hook-before-sandbox",
+      "title": "Closed in cycle 87 (917e909): /ennyn:init section 7 runs hook, doctor, setup commit, then the no-bypass block last, into .claude/settings.local.json only, so no commit runs under the sandbox; test/plugin.test.mjs pins the order. The S7 run in claude -p waits for the acceptance run.",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "init"
+    },
+    {
+      "id": "hookspath-default-dir",
+      "title": "Closed in cycle 87 (cc7ced4): a core.hooksPath whose real path is the common git dir's own hooks directory (hooks itself unresolved, so a tracked directory that .git/hooks links to stays the project's) reads as unset for install-hook, uninstall-hook and doctor, measured on git 2.56 and 2.34.",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "gates"
+    },
+    {
+      "id": "hook-test-git-env",
+      "title": "Closed in cycle 87 (cc7ced4): doctor warns when an executable pre-commit or pre-push hook (husky's file too) runs commands.fastTest or wholeTest under git's hook variables, and fails with the fix when core.bare is true in a repository that holds an index, or in a submodule's repository (read from .gitmodules, names with a .. part never read).",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "gates"
     }
   ],
   "declined": [

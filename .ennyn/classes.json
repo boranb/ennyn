@@ -477,6 +477,7 @@
       ],
       "judged": "Research of 2026-10-31, about 30% either way: each gate unproven, the code it guards has barely changed, so no recurrence is no success. Partial for the family is this reconstruction's word. Named in cycle 10.",
       "linked": [
+        "new: unmeasured line off the said vocabulary",
         "new: unread file said where the runner still reads it",
         "new: heuristic position rule too wide",
         "new: shell expansion not modelled",
@@ -890,6 +891,7 @@
       "says": "A check that must hold against its input takes its answer from a value that input supplies or can move (a date, a setting, a number in the data), so the input picks the result.",
       "state": "open",
       "linked": [
+        "new: path from a tracked file joined without containment",
         "new: decision compares clocks the input controls",
         "new: boundary taken from a value the input's config supplies",
         "new: guard tests a derived value the input can part from the one that matters",
@@ -1107,6 +1109,8 @@
       "says": "A list whose elements stand for one unit each is given a block of several, so whatever counts, joins or escapes by element reads it wrong.",
       "state": "open",
       "linked": [
+        "new: section inserted inside a list",
+        "new: listing split on a character the field may hold",
         "new: list element holds several output lines",
         "new: inserted sentence splits a list so its later items attach to the wrong subject",
         "new: copied record counted twice",
@@ -1483,6 +1487,7 @@
       "gates": [],
       "nodes": [],
       "linked": [
+        "new: config env passed as a process env",
         "new: one entry named in two spellings"
       ],
       "judged": "Named in cycle 54 by the orchestrator, from an audit row (a submodule listed with and without its trailing slash)."
