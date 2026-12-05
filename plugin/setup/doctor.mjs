@@ -13,7 +13,7 @@ import { loadGraph, readyNodes, readyMechanization, graphProblems, heldNodes, Gr
 import { MAYBE_TEST_COMMAND, MIN_HISTORY, TEST_COMMAND, indexMatches, recentCommits, productionSubjects, projectCommands, projectFiles, remotesByHost } from "./scan.mjs";
 import { askRules, capped, ghApplies, managedDir, outwardCommands, pushRulesIn, readScope, readSettings, scopeFiles, sshUrl, GH_COMMANDS, SETTINGS, SETTINGS_LIMIT } from "./permissions.mjs";
 import { configDir, secretSetup } from "./secret-setup.mjs";
-import { ORPHANED, PLUGIN_RECORD, SESSION_DATA, claudePid, hookStatus, idleReason, npxHook, pidSpace, readSession, replacedRoot, sessionOf, versionNote } from "./hook.mjs";
+import { ORPHANED, PLUGIN_RECORD, SESSION_DATA, bareSubmodules, bareWorkTree, claudePid, hookStatus, idleReason, npxHook, pidSpace, readSession, replacedRoot, sessionOf, testHooks, versionNote } from "./hook.mjs";
 import { processStart } from "../core/heavy-lock.mjs";
 import { instructionBudget, readBudgets } from "./budget.mjs";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -794,6 +794,15 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
   }
   if (config.configPath) add("ok", "doctor.configOk", { path: [config.configPath] });
   else add("warn", "doctor.configDefault", { path: [env.ENNYN_CONFIG || ".ennyn/config.json"] });
+  // core.bare true with a work tree: in the main checkout git reads no work tree, so nothing after this can be read.
+  try {
+    const bare = bareWorkTree(cwd);
+    if (bare !== null) add("fail", "doctor.coreBare", {});
+    if (bare === "checkout") return done(config.language);
+    for (const path of bareSubmodules(cwd)) add("fail", "doctor.coreBareSubmodule", { path });
+  } catch (e) {
+    add("unmeasured", "doctor.coreBareUnmeasured", { error: oneLine(e) });
+  }
 
   // One look for this process's record: the hooks line and the hook-version line read it.
   /** @type {Map<string, ReturnType<typeof sessionRecord>>} */
@@ -946,6 +955,15 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
     } else if (hook.hooksPath) add("warn", "doctor.hookPath", { dir: [hook.hooksPath] });
     else if (hook.state === "other") add("warn", "doctor.hookOther", { path: [hook.path] });
     else add("warn", "doctor.hookMissing", { rules: onPaper });
+  }
+  // git's hook environment: a hook that runs the configured tests hands them GIT_INDEX_FILE or GIT_DIR, and a test's
+  // git command in a temporary repository acts on this one (`git init --bare` there sets core.bare, said above).
+  if (repo) {
+    try {
+      for (const h of testHooks(cwd, [config.commands.fastTest, config.commands.wholeTest])) add("warn", "doctor.testHookEnv", { path: [h.path], command: h.command });
+    } catch (e) {
+      add("unmeasured", "doctor.testHookEnvUnmeasured", { error: oneLine(e) });
+    }
   }
 
   // Text loaded in every session only shrinks: growth since the last recorded budget is a warning.

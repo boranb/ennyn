@@ -3028,3 +3028,229 @@ test("hook: a skipSubjects pattern that does not compile costs only the message'
   const brought = fresh.commit({ ".ennyn/config.json": held(["^Merge ", "^wip("]) }, "chore: skip wip", {});
   assert.deepEqual([brought.status, brought.landed, /This commit loosens commitMsg\.skipSubjects/.test(brought.stderr)], [1, false, true], brought.stderr);
 });
+
+test("install-hook: a core.hooksPath that names the repository's own hooks directory is no hooksPath, absolute, relative, through a link and from a linked worktree: it installs there, doctor says ✓ and uninstall-hook removes it", async () => {
+  const cli = (/** @type {string} */ dir, /** @type {string} */ command) => spawnSync(process.execPath, [CLI, command], { cwd: dir, env: outside({}), encoding: "utf8" });
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "en-hook-default-")));
+  const dir = join(base, "r");
+  mkdirSync(dir);
+  git(["init", "-q", "-b", "main"], { cwd: dir });
+  mkdirSync(join(dir, ".ennyn"));
+  writeFileSync(join(dir, ".ennyn", "config.json"), JSON.stringify({ commitMsg: { types: ["feat", "fix"], fixType: "fix" } }));
+  writeFileSync(join(dir, ".ennyn", "graph.json"), JSON.stringify({ nodes: [{ id: "a" }] }));
+  assert.equal(commit(dir, "feat: base").status, 0);
+  const wt = join(base, "wt");
+  git(["worktree", "add", "-q", "-b", "side", wt], { cwd: dir });
+  symlinkSync(join(dir, ".git", "hooks"), join(base, "hooks-link"), "dir");
+  mkdirSync(join(dir, "a", "b"), { recursive: true });
+  symlinkSync(base, `${base}-link`, "dir");
+  const hook = join(dir, ".git", "hooks", "commit-msg");
+  /** @type {[string, string, string][]} where it runs, the value, its spelling */
+  const cases = [
+    [dir, join(dir, ".git", "hooks"), "absolute"],
+    [dir, ".git/hooks", "relative"],
+    [dir, "./.git/hooks/", "relative, with ./ and a slash"],
+    [dir, ".git/hooks/../hooks", "relative, through .."],
+    [join(dir, "a", "b"), ".git/hooks", "relative, read from a subdirectory"],
+    [join(`${base}-link`, "r"), ".git/hooks", "relative, read through a link to the repository's parent"],
+    [dir, "../hooks-link", "through a link"],
+    [wt, join(dir, ".git", "hooks"), "from a linked worktree, the common dir's"],
+  ];
+  for (const [at, value, how] of cases) {
+    git(["config", "core.hooksPath", value], { cwd: dir });
+    const st = hookStatus(at);
+    // The path as git spells the directory with no value: through the link to the parent when read through it, never through hooks-link.
+    const spelled = at.startsWith(`${base}-link`) ? join(`${base}-link`, "r", ".git", "hooks", "commit-msg") : hook;
+    assert.deepEqual([st.hooksPath, st.hooksKind, st.path], [null, null, spelled], how);
+    const r = cli(at, "install-hook");
+    assert.equal(r.status, 0, `${how}: ${r.stdout}${r.stderr}`);
+    assert.ok(readFileSync(hook, "utf8").includes(HOOK_MARKER), how);
+    assert.deepEqual(await hookKeys(at), ["doctor.hookOk"], how);
+    // git runs it: an untyped subject is refused, from where the setting was read. The file at the top: the reset
+    // below would remove a subdirectory it emptied, the working directory too with the floor image's git (cycle 87 Linux run).
+    writeFileSync(join(git(["rev-parse", "--show-toplevel"], { cwd: at }), "a.txt"), String(Math.random()));
+    git(["add", "-A"], { cwd: at });
+    const bad = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "untyped subject"], { cwd: at, encoding: "utf8" });
+    assert.equal(bad.status, 1, `${how}: ${bad.stderr}`);
+    git(["reset", "-q", "--hard", "HEAD"], { cwd: at });
+    const u = cli(at, "uninstall-hook");
+    assert.equal(u.status, 0, `${how}: ${u.stdout}${u.stderr}`);
+    assert.ok(!existsSync(hook), how);
+  }
+  // Not the default directory: from a linked worktree a relative .git/hooks is under its .git file, where git runs
+  // nothing; a directory of its own inside the git dir is the project's; neither is written into.
+  git(["config", "core.hooksPath", ".git/hooks"], { cwd: dir });
+  assert.deepEqual([hookStatus(wt).hooksPath, hookStatus(wt).hooksKind], [".git/hooks", "repo"]);
+  assert.equal(installHook({ cwd: wt, cliPath: CLI }).result, "hooksPath");
+  git(["config", "core.hooksPath", ".git/own"], { cwd: dir });
+  assert.deepEqual([hookStatus(dir).hooksPath, hookStatus(dir).hooksKind], [".git/own", "repo"]);
+  assert.equal(installHook({ cwd: dir, cliPath: CLI }).result, "hooksPath");
+  assert.deepEqual(await hookKeys(dir), ["doctor.hookPath"]);
+  assert.ok(!existsSync(hook));
+  // The setup from before core.hooksPath: .git/hooks a link to a tracked directory, and the setting naming that
+  // directory. Its real path is the hooks directory's, but it is the project's: nothing of this machine goes in.
+  const linked = doctorRepo();
+  mkdirSync(join(linked, ".githooks"));
+  writeFileSync(join(linked, ".githooks", "pre-commit"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  assert.equal(commit(linked, "feat: base").status, 0);
+  rmSync(join(linked, ".git", "hooks"), { recursive: true, force: true });
+  symlinkSync(join("..", ".githooks"), join(linked, ".git", "hooks"), "dir");
+  git(["config", "core.hooksPath", ".githooks"], { cwd: linked });
+  assert.deepEqual([hookStatus(linked).hooksPath, hookStatus(linked).hooksKind], [".githooks", "repo"]);
+  const refused = cli(linked, "install-hook");
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.ok(!existsSync(join(linked, ".githooks", "commit-msg")));
+  assert.deepEqual(await hookKeys(linked), ["doctor.hookPath"]);
+});
+
+/** doctor's lines of `keys` in `dir`. @param {string} dir @param {string[]} keys */
+const doctorLines = async (dir, keys) => {
+  const { checkSetup } = await import("../plugin/setup/doctor.mjs");
+  return (await checkSetup({ cwd: dir, env: { PATH: process.env.PATH } })).items.filter((i) => keys.includes(i.key));
+};
+
+test("doctor: a pre-commit or pre-push hook that runs the configured tests is said, with its file and command; git runs it with GIT_INDEX_FILE, and GIT_DIR in a linked worktree", async () => {
+  const keys = ["doctor.testHookEnv", "doctor.testHookEnvUnmeasured"];
+  const said = async (/** @type {string} */ dir) => (await doctorLines(dir, keys)).map((i) => `${i.key} ${i.vars.path} ${i.vars.command}`);
+  const dir = realpathSync(doctorRepo());
+  writeFileSync(join(dir, ".ennyn", "config.json"), JSON.stringify({ commands: { fastTest: "npm run test:short", wholeTest: "npm test" } }));
+  const hooks = join(dir, ".git", "hooks");
+  const pre = join(hooks, "pre-commit");
+  assert.deepEqual(await said(dir), []);
+  // The environment, as git hands it to a hook: a real commit, here and from a linked worktree.
+  const seen = join(mkdtempSync(join(tmpdir(), "en-hook-env-")), "seen");
+  writeFileSync(pre, `#!/bin/sh\nenv | grep '^GIT_\\(DIR\\|INDEX_FILE\\)=' | sed 's/=.*//' | sort > "${seen}"\n`, { mode: 0o755 });
+  assert.equal(commit(dir, "feat: base").status, 0);
+  assert.deepEqual(readFileSync(seen, "utf8").split("\n").filter(Boolean), ["GIT_INDEX_FILE"]);
+  const wt = join(mkdtempSync(join(tmpdir(), "en-hook-wt-")), "wt");
+  git(["worktree", "add", "-q", "-b", "side", wt], { cwd: dir });
+  assert.equal(commit(wt, "feat: side").status, 0);
+  assert.deepEqual(readFileSync(seen, "utf8").split("\n").filter(Boolean), ["GIT_DIR", "GIT_INDEX_FILE"]);
+  // The configured commands, whole, on a line that is no comment.
+  writeFileSync(pre, "#!/bin/sh\nset -e\nnpm test\n", { mode: 0o755 });
+  assert.deepEqual(await said(dir), [`doctor.testHookEnv ${pre} npm test`]);
+  assert.deepEqual(await said(wt), [`doctor.testHookEnv ${pre} npm test`]);
+  writeFileSync(pre, "#!/bin/sh\nnpx lint-staged && npm run test:short || exit 1\n");
+  assert.deepEqual(await said(dir), [`doctor.testHookEnv ${pre} npm run test:short`]);
+  for (const text of ["#!/bin/sh\n# npm test\n", "#!/bin/sh\nnpm test:unit\n", "#!/bin/sh\nnpm testing\n", "#!/bin/sh\npnpm test\n", "#!/bin/sh\nnpm run lint\n"]) {
+    writeFileSync(pre, text);
+    assert.deepEqual(await said(dir), [], text);
+  }
+  // Not run by git: not executable, or no hook at all with core.hooksPath empty.
+  writeFileSync(pre, "#!/bin/sh\nnpm test\n");
+  chmodSync(pre, 0o644);
+  assert.deepEqual(await said(dir), []);
+  chmodSync(pre, 0o755);
+  git(["config", "core.hooksPath", ""], { cwd: dir });
+  // git answers the work tree's top for the directory then; a file there is no hook.
+  writeFileSync(join(dir, "pre-commit"), "#!/bin/sh\nnpm test\n", { mode: 0o755 });
+  assert.deepEqual(await said(dir), []);
+  rmSync(join(dir, "pre-commit"));
+  git(["config", "--unset", "core.hooksPath"], { cwd: dir });
+  // pre-push too; and nothing configured, nothing said.
+  rmSync(pre);
+  writeFileSync(join(hooks, "pre-push"), "#!/bin/sh\nnpm test\n", { mode: 0o755 });
+  assert.deepEqual(await said(dir), [`doctor.testHookEnv ${join(hooks, "pre-push")} npm test`]);
+  writeFileSync(join(dir, ".ennyn", "config.json"), JSON.stringify({ commands: { fastTest: { none: "no tests yet" } } }));
+  assert.deepEqual(await said(dir), []);
+  // husky: the file its stub runs.
+  const husky = realpathSync(doctorRepo());
+  writeFileSync(join(husky, ".ennyn", "config.json"), JSON.stringify({ commands: { fastTest: "npm test" } }));
+  mkdirSync(join(husky, ".husky", "_"), { recursive: true });
+  writeFileSync(join(husky, ".husky", "_", "pre-commit"), HUSKY_STUB, { mode: 0o755 });
+  writeFileSync(join(husky, ".husky", "pre-commit"), "npm test\n");
+  git(["config", "core.hooksPath", ".husky/_"], { cwd: husky });
+  assert.deepEqual(await said(husky), [`doctor.testHookEnv ${join(husky, ".husky", "pre-commit")} npm test`]);
+  // A directory of the project's that is no husky's: only the file git runs, and git runs no file that is not executable.
+  git(["config", "core.hooksPath", ".husky"], { cwd: husky });
+  assert.deepEqual(await said(husky), []);
+  chmodSync(join(husky, ".husky", "pre-commit"), 0o755);
+  assert.deepEqual(await said(husky), [`doctor.testHookEnv ${join(husky, ".husky", "pre-commit")} npm test`]);
+  // ... and not the file beside that directory, which only husky's stubs run.
+  writeFileSync(join(husky, ".husky", "pre-commit"), "#!/bin/sh\nexit 0\n");
+  writeFileSync(join(husky, "pre-commit"), "npm test\n");
+  assert.deepEqual(await said(husky), []);
+});
+
+test("doctor: bareSubmodules reads a submodule whose name or path holds a space, never a name with a .. part, and gives each path from the working directory", () => {
+  const dir = doctorRepo();
+  writeFileSync(join(dir, ".gitmodules"), '[submodule "my mod"]\n\tpath = dir with space\n[submodule "../../x-outside"]\n\tpath = evil\n[submodule "plain"]\n\tpath = a/plain\n');
+  // Each name's repository as git keeps it, under the common dir's modules/; the .. name lands inside the work tree.
+  for (const at of [join(dir, ".git", "modules", "my mod"), join(dir, ".git", "modules", "plain"), join(dir, "x-outside")]) {
+    mkdirSync(at, { recursive: true });
+    writeFileSync(join(at, "config"), "[core]\n\tbare = true\n");
+  }
+  assert.deepEqual(hookModule.bareSubmodules(dir).sort(), ["a/plain", "dir with space"]);
+  mkdirSync(join(dir, "a", "deep"), { recursive: true });
+  assert.deepEqual(hookModule.bareSubmodules(join(dir, "a", "deep")).sort(), ["../../dir with space", "../plain"]);
+});
+
+test("doctor: core.bare true in a repository with a work tree is a problem with its fix, read in the main checkout and a linked worktree; a bare repository is none", async () => {
+  const keys = ["doctor.coreBare", "doctor.coreBareUnmeasured", "doctor.coreBareSubmodule"];
+  const dir = doctorRepo();
+  assert.equal(commit(dir, "feat: base").status, 0);
+  const wt = join(mkdtempSync(join(tmpdir(), "en-hook-wt-")), "wt");
+  git(["worktree", "add", "-q", "-b", "side", wt], { cwd: dir });
+  assert.deepEqual(await doctorLines(dir, keys), []);
+  // What a test run from a hook did: git init --bare with GIT_DIR naming this repository, and no directory.
+  const r = spawnSync("git", ["init", "-q", "--bare"], { cwd: dir, env: { ...process.env, GIT_DIR: join(dir, ".git") }, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(git(["config", "--get", "core.bare"], { cwd: wt }), "true");
+  // The main checkout: git reads no work tree; doctor says this and nothing after it.
+  assert.notEqual(spawnSync("git", ["status"], { cwd: dir, encoding: "utf8" }).status, 0);
+  const sub = join(dir, "sub");
+  mkdirSync(sub);
+  for (const at of [dir, sub]) {
+    const out = spawnSync(process.execPath, [CLI, "doctor"], { cwd: at, env: outside({}), encoding: "utf8" });
+    assert.equal(out.status, 1, out.stderr);
+    assert.match(out.stdout, /✗ core\.bare is true in a repository that has a work tree.*git config core\.bare false/, out.stdout + out.stderr);
+  }
+  assert.deepEqual((await doctorLines(dir, keys)).map((i) => i.key), ["doctor.coreBare"]);
+  // A linked worktree still works, and is told too, with the rest of the report.
+  const { checkSetup } = await import("../plugin/setup/doctor.mjs");
+  const items = (await checkSetup({ cwd: wt, env: { PATH: process.env.PATH } })).items;
+  assert.ok(items.some((i) => i.key === "doctor.coreBare" && i.level === "fail"));
+  assert.ok(items.some((i) => i.key.startsWith("doctor.pushMode")), "the report goes on");
+  git(["config", "core.bare", "false"], { cwd: dir });
+  assert.deepEqual(await doctorLines(dir, keys), []);
+  assert.deepEqual(await doctorLines(wt, keys), []);
+  // A bare repository, and its worktree: no work tree of the repository's own to lose.
+  const bare = realpathSync(mkdtempSync(join(tmpdir(), "en-hook-bare-")));
+  git(["clone", "-q", "--bare", dir, join(bare, "x.git")], { cwd: bare });
+  git([`--git-dir=${join(bare, "x.git")}`, "worktree", "add", "-q", join(bare, "wt")], { cwd: bare });
+  assert.equal(git(["config", "--get", "core.bare"], { cwd: join(bare, "wt") }), "true");
+  assert.equal(hookModule.bareWorkTree(join(bare, "x.git")), null);
+  assert.equal(hookModule.bareWorkTree(join(bare, "wt")), null);
+  // A bare clone named .git, with linked worktrees beside it: no checkout of its own, whatever its name.
+  const proj = realpathSync(mkdtempSync(join(tmpdir(), "en-hook-proj-")));
+  git(["clone", "-q", "--bare", dir, join(proj, ".git")], { cwd: proj });
+  git(["worktree", "add", "-q", join(proj, "main")], { cwd: proj });
+  assert.equal(hookModule.bareWorkTree(join(proj, "main")), null);
+  assert.deepEqual(await doctorLines(join(proj, "main"), keys), []);
+  // A --separate-git-dir checkout and a submodule, re-initialised the same way: said, from the checkout, the
+  // submodule and the superproject, and doctor does not die.
+  const sepBase = realpathSync(mkdtempSync(join(tmpdir(), "en-hook-sep-")));
+  git(["clone", "-q", `--separate-git-dir=${join(sepBase, "store")}`, dir, join(sepBase, "co")], { cwd: sepBase });
+  const added = spawnSync("git", ["-c", "protocol.file.allow=always", "submodule", "add", "-q", "--name", "lib-name", dir, "lib"], { cwd: dir, encoding: "utf8" });
+  assert.equal(added.status, 0, added.stderr);
+  git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "feat: lib"], { cwd: dir });
+  for (const gitDir of [join(sepBase, "store"), join(dir, ".git", "modules", "lib-name")]) {
+    const re = spawnSync("git", ["init", "-q", "--bare"], { cwd: sepBase, env: { ...process.env, GIT_DIR: gitDir }, encoding: "utf8" });
+    assert.equal(re.status, 0, re.stderr);
+  }
+  for (const at of [join(sepBase, "co"), join(dir, "lib")]) {
+    assert.equal(hookModule.bareWorkTree(at), "checkout", at);
+    const out = spawnSync(process.execPath, [CLI, "doctor"], { cwd: at, env: outside({}), encoding: "utf8" });
+    assert.equal(out.status, 1, out.stderr);
+    assert.match(out.stdout, /✗ core\.bare is true in a repository that has a work tree.*git config core\.bare false/, out.stdout + out.stderr);
+  }
+  assert.deepEqual((await doctorLines(dir, [...keys, "doctor.coreBareSubmodule"])).map((i) => `${i.key} ${i.vars.path}`), ["doctor.coreBareSubmodule lib"]);
+  git(["-C", "lib", "config", "core.bare", "false"], { cwd: dir });
+  assert.deepEqual(await doctorLines(dir, [...keys, "doctor.coreBareSubmodule"]), []);
+  assert.deepEqual(await doctorLines(join(bare, "wt"), keys), []);
+  // Outside a repository, a global value is none either, and no unmeasured line.
+  const away = realpathSync(mkdtempSync(join(tmpdir(), "en-hook-away-")));
+  writeFileSync(join(away, "gitconfig"), "[core]\n\tbare = true\n");
+  const out = spawnSync(process.execPath, [CLI, "doctor"], { cwd: away, env: outside({ GIT_CONFIG_GLOBAL: join(away, "gitconfig") }), encoding: "utf8" });
+  assert.doesNotMatch(out.stdout + out.stderr, /core\.bare/, out.stdout + out.stderr);
+});

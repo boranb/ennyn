@@ -721,7 +721,8 @@ const readOrNull = (path) => readIfThere(path);
  *   there took a write on this machine, which can do anything. Ennyn writes into no tracked directory and no husky's, so
  *   there the marker is any other text. "wired": a hook Ennyn did not write that names commit-check (a project's own
  *   tracked hook, or husky's .husky/commit-msg behind its generated .husky/_ stubs); it counts only as printed (`unread`).
- *   hooksPath: the value, "" for an empty one, with which git runs no hook. hooksKind: where core.hooksPath points:
+ *   hooksPath: the value, "" for an empty one, with which git runs no hook; null with none, and with one that names the
+ *   repository's own hooks directory (where git looks with none). hooksKind: where core.hooksPath points:
  *   inside the repository, or inside the main checkout from a linked worktree ("repo", usually tracked), husky's stub
  *   directory ("husky"), or outside it ("global", every repository on this machine).
  *   runs: git would run the file at `path` (it is there and executable; git skips one that is not, with a
@@ -738,8 +739,16 @@ const readOrNull = (path) => readIfThere(path);
  *   it may read, `inRepository` for a record naming the work tree or a CLI that is a link.
  */
 export function hookStatus(cwd, env = process.env) {
-  const hooksPath = gitMaybe(["config", "--get", "core.hooksPath"], { cwd, absent: [1] });
-  const dir = resolve(cwd, git(["rev-parse", "--git-path", "hooks"], { cwd }));
+  const set = gitMaybe(["config", "--get", "core.hooksPath"], { cwd, absent: [1] });
+  const given = resolve(cwd, git(["rev-parse", "--git-path", "hooks"], { cwd }));
+  // A value that names the repository's own hooks directory, the one git runs with no value, is no other arrangement:
+  // read as none (absolute, relative, through a link to it; from a linked worktree, the common dir's), and spelled as
+  // git spells it with none, so the hook's path holds no link uninstall-hook would refuse. The directory itself, as a
+  // real path under the common dir's: where `hooks` there is a link to another directory (a tracked one, the setup
+  // from before core.hooksPath), a value naming that directory is the project's.
+  const unset = set ? resolve(cwd, git(["rev-parse", "--git-common-dir"], { cwd }), "hooks") : null;
+  const hooksPath = unset !== null && real(given) === join(real(dirname(unset)), basename(unset)) ? null : set;
+  const dir = hooksPath === null && unset !== null ? unset : given;
   const path = join(dir, "commit-msg");
   // An empty value: git runs no hook, and answers `./` for the directory.
   const off = hooksPath === "";
@@ -751,11 +760,7 @@ export function hookStatus(cwd, env = process.env) {
     // Both sides as real paths: git prints the real top level, while dir came through cwd (a link, /var → /private/var).
     const rel = relative(real(top), real(dir));
     const inside = !(rel.startsWith("..") || isAbsolute(rel)) || sameRepository(cwd, dir);
-    // husky v9 keeps its stubs in a "_" directory (.husky/_, or one of the project's choosing) next to the
-    // runner it writes there, "h"; a tracked directory named "_" without it is the repository's own
-    // (`test/hook.test.mjs` "husky's stubs count only while the index holds none").
-    const husky = basename(dir) === "_" && (basename(dirname(dir)) === ".husky" || present(join(dir, "h")));
-    hooksKind = !inside ? "global" : husky ? "husky" : "repo";
+    hooksKind = !inside ? "global" : huskyStubs(dir) ? "husky" : "repo";
   }
   // husky v9: .husky/_/commit-msg is a generated stub that runs .husky/commit-msg (`test/hook.test.mjs`
   // "husky's stubs count only while the index holds none").
@@ -793,6 +798,14 @@ export function hookStatus(cwd, env = process.env) {
 }
 
 /**
+ * Whether the hooks directory `dir` holds husky's stubs. husky v9 keeps them in a "_" directory (.husky/_, or one of
+ * the project's choosing) next to the runner it writes there, "h"; a tracked directory named "_" without it is the
+ * repository's own (`test/hook.test.mjs` "husky's stubs count only while the index holds none").
+ * @param {string} dir
+ */
+const huskyStubs = (dir) => basename(dir) === "_" && (basename(dirname(dir)) === ".husky" || present(join(dir, "h")));
+
+/**
  * Whether `dir` (a hooks directory, or what is there of it) lies in a work tree of the repository at `cwd`: the main
  * checkout of a linked worktree, whatever its layout: Claude Code's agent-worktree setup makes a relative value
  * absolute, in the config every worktree shares. git is asked from there, as `git worktree list` cannot say: its
@@ -808,6 +821,100 @@ function sameRepository(cwd, dir) {
   if (there === null) return false;
   const [worktree, common] = there.split("\n");
   return worktree === "true" && real(common) === real(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd }));
+}
+
+/** The hooks git runs a project's tests from: before a commit, and before a push. */
+const TEST_HOOKS = ["pre-commit", "pre-push"];
+
+/**
+ * The hook files git runs before a commit or a push that run one of `commands` (the project's configured tests), as
+ * `{ path, command }`. git runs them with its own variables set (GIT_INDEX_FILE before a commit, GIT_DIR in a linked
+ * worktree: `test/hook.test.mjs` "doctor: a pre-commit or pre-push hook that runs the configured tests"), and a
+ * test's git command in a temporary repository then acts on this one. Only what can be known: a hook git would run
+ * (executable, core.hooksPath not empty; under husky, the file its stub runs too) whose text holds the command whole
+ * on a line that is no comment. A hook that runs the tests some other way (a script, a runner of its own) is not
+ * found.
+ * @param {string} cwd @param {unknown[]} commands
+ * @returns {{ path: string, command: string }[]}
+ */
+export function testHooks(cwd, commands) {
+  const wanted = commands.filter((c) => typeof c === "string" && c.trim() !== "").map((c) => /** @type {string} */ (c).trim());
+  const set = wanted.length ? gitMaybe(["config", "--get", "core.hooksPath"], { cwd, absent: [1] }) : "";
+  if (set === "") return [];
+  const dir = resolve(cwd, git(["rev-parse", "--git-path", "hooks"], { cwd }));
+  const husky = set !== null && huskyStubs(dir);
+  /** @type {{ path: string, command: string }[]} */
+  const out = [];
+  for (const name of TEST_HOOKS) {
+    if (!executable(join(dir, name))) continue;
+    for (const path of husky ? [join(dir, name), join(dirname(dir), name)] : [join(dir, name)]) {
+      const text = readOrNull(path);
+      const command = text === null ? undefined : wanted.find((c) => runsCommand(text, c));
+      if (command !== undefined) {
+        out.push({ path, command });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Whether a hook's text holds `command` whole on a line that is no comment: at the line's start or after a space,
+ * `;`, `&`, `|` or `(`, and before the line's end, a space, `;`, `&`, `|` or `)` (`npm test` is not in `npm test:short`).
+ * @param {string} text @param {string} command
+ */
+function runsCommand(text, command) {
+  const re = new RegExp(`(?:^|[\\s;&|(])${command.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[\\s;&|)])`);
+  return text.split(/\r?\n/).some((line) => !line.trimStart().startsWith("#") && re.test(line));
+}
+
+/**
+ * Where core.bare is true in a repository that has a work tree, one whose common git dir holds an index, as a
+ * checkout's does (a `.git` directory, a --separate-git-dir one, a submodule's under `.git/modules`), and a bare
+ * repository's does not, whatever its name (its worktrees keep theirs apart): "checkout", read from that work tree,
+ * which git then reads as a bare repository (`git status` refuses to run there), or "linked", from a work tree git
+ * still reads (a linked worktree works on). null otherwise: a bare repository and its worktrees (core.bare is true
+ * there by design), outside a repository (a global value), and a checkout that never staged a file (no index yet:
+ * not found). `git init --bare` with GIT_DIR naming such a directory sets it (`test/hook.test.mjs` "doctor: core.bare
+ * true in a repository with a work tree").
+ * @param {string} cwd
+ * @returns {"linked" | "checkout" | null}
+ */
+export function bareWorkTree(cwd) {
+  if (gitMaybe(["config", "--bool", "--get", "core.bare"], { cwd, absent: [1] }) !== "true") return null;
+  if (repoPath("--git-dir", { cwd }) === null) return null;
+  if (lstatOrNull(join(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd }), "index")) === null) return null;
+  return git(["rev-parse", "--is-inside-work-tree"], { cwd }) === "true" ? "linked" : "checkout";
+}
+
+/**
+ * The submodules, by their path from `cwd` (for `git -C`), whose repository under the common git dir's `modules/<name>` holds
+ * core.bare true: a submodule's repository always has a work tree, and git then refuses `git status` in the
+ * superproject too. A submodule not set up here (no repository there) is none; nested submodules are not read.
+ * @param {string} cwd
+ * @returns {string[]}
+ */
+export function bareSubmodules(cwd) {
+  const top = repoPath("--show-toplevel", { cwd });
+  if (top === null) return [];
+  // -z: each entry ends in NUL and its key ends at the first newline; a name or path may hold a space.
+  const listed = gitMaybe(["config", "-z", "--file", ".gitmodules", "--get-regexp", "^submodule\\..*\\.path$"], { cwd: top, absent: [1] });
+  if (listed === null) return [];
+  const modules = join(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd }), "modules");
+  /** @type {string[]} */
+  const out = [];
+  for (const entry of listed.split("\0")) {
+    const at = entry.indexOf("\n");
+    if (at < 0) continue;
+    const name = entry.slice("submodule.".length, at - ".path".length);
+    // git refuses a submodule name with a .. part; .gitmodules is the repository's text, so read none outside modules/.
+    if (name === "" || name.split(/[\\/]/).includes("..")) continue;
+    const dir = join(modules, name);
+    // A submodule not set up here has no config there, which git reads as no value.
+    if (gitMaybe(["config", "--file", join(dir, "config"), "--bool", "--get", "core.bare"], { cwd: top, absent: [1] }) === "true") out.push(relative(realpathSync(cwd), resolve(top, entry.slice(at + 1))) || ".");
+  }
+  return out;
 }
 
 /**

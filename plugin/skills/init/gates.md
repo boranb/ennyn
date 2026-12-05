@@ -17,7 +17,7 @@ The report names each line turned into a gate, and each one kept with why.
 
 ## The commit-msg hook
 
-`install-hook` writes this clone's own hook. Under a tracked `core.hooksPath` or husky it writes nothing: from the plugin it prints a block for the project's own hook and the file it goes in.
+`install-hook` writes this clone's own hook. A `core.hooksPath` that names the repository's own `.git/hooks` counts as none: it writes there. Under a tracked `core.hooksPath` or husky it writes nothing: from the plugin it prints a block for the project's own hook and the file it goes in.
 
 1. **Show** the block and the file. It goes at the top, before any other command and above husky's own line, so the hook's early exits (exempt subjects, a marker) skip only the project's checks; it names no path of this machine. A project line after it that rewrites the message file changes what is committed, unchecked.
 2. **Paste** it on the user's yes: the file is tracked, so every clone runs it, and a clone without the plugin passes each commit with a warning. A new file starts with `#!/bin/sh` and must be executable.
@@ -32,6 +32,10 @@ What the block does not close, stated so nobody counts on it:
 - A project whose only node lies in the work tree commits unchecked; `doctor` says so.
 - A NUL or a C1 byte in the record is read as each shell reads it.
 - A project line after the block can rewrite the message, and what is committed goes unchecked.
+
+## A hook that runs the tests
+
+doctor's `!` naming a pre-commit or pre-push hook that runs the configured tests means git hands those tests its own variables (GIT_INDEX_FILE, and GIT_DIR in a linked worktree): a test's git command in a temporary repository then writes to the project's index or config. Tell the user, with the fix: the test setup clears every `GIT_*` variable before a test runs git. doctor cannot see that fix, so the `!` stays once the user has seen it. doctor's ✗ for `core.bare` true in a repository with a work tree is what such a test leaves behind (`git init --bare` under the hook's GIT_DIR): `git config core.bare false` mends it (for a submodule, `git -C <its path> config core.bare false`), before anything else in init.
 
 ## Ask rules for what leaves the machine
 

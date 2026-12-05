@@ -41,7 +41,7 @@ import { capped, ghApplies } from "../setup/permissions.mjs";
 import { PROBLEMS_SHOWN, checkProofs, loadClasses, registryLine, stateCounts } from "../metrics/classes.mjs";
 import { CYCLE_MAX, GOAL_CLOSINGS, appendClose, brakePatches, closeRows, complete, cycleReport, goalTrend, ledgerLine, loadLedger, recentRecurrence, reportLines } from "../metrics/findings.mjs";
 import { checkQuotes, commitOf, readReport, reportOf } from "../metrics/quotes.mjs";
-import { RecordError, installHook, sessionOf } from "../setup/hook.mjs";
+import { RecordError, bareWorkTree, installHook, sessionOf } from "../setup/hook.mjs";
 import { recordWrite, uninstall, writtenPath } from "../setup/uninstall.mjs";
 import { instructionBudget, readBudgets, recordBudget, previousBudget, replacedAt } from "../setup/budget.mjs";
 import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJournal, runMutants, summarizeMutants } from "../metrics/mutation.mjs";
@@ -1357,7 +1357,16 @@ const COMMANDS = {
   async doctor(args) {
     const { help } = parseArgs(args, {});
     if (help) return (out(USAGE), 0);
-    const res = await checkSetup({ cwd: projectDir() });
+    /** @type {string} */
+    let cwd;
+    try {
+      cwd = projectDir();
+    } catch (e) {
+      // core.bare true in the main checkout: git reads no work tree there, and doctor says why and the fix.
+      if (bareWorkTree(process.cwd()) !== "checkout") throw e;
+      cwd = process.cwd();
+    }
+    const res = await checkSetup({ cwd });
     const mark = { ok: "✓", warn: "!", fail: "✗", unmeasured: "?" };
     // Every value shown as one line can show it: a tracked name or a graph id could otherwise print a line of its own.
     for (const i of res.items) out(`${mark[i.level]} ${tShown(i.key, i.vars, res.language)}`);
