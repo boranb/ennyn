@@ -156,6 +156,7 @@
         "config-failopen-scope"
       ],
       "linked": [
+        "new: missing sample joined across a gap",
         "new: unmeasured read as a result",
         "new: failure reported as success through an exit trap",
         "new: behaviour closed by an unrelated failure",
@@ -740,6 +741,7 @@
         }
       ],
       "linked": [
+        "new: finished state read as stalled",
         "new: rule meant to bound a loop leaves one path unbounded",
         "new: step with no branch for its own failure",
         "new: limit counts an event the design treats as a different one",
@@ -798,6 +800,8 @@
       "says": "A decision rests on a stand-in for the fact it needs (an estimate, a sum, a marker, a last-seen value, a time, a spelling), and the two part on some input. A stand-in the input can set on purpose is input-steers-its-check; reading a program's text is text-reading-stands-in.",
       "state": "open",
       "linked": [
+        "new: ceiling judged on a stale size",
+        "new: verdict measures a narrower set than the work it judges",
         "new: text merge read as behaviour unchanged",
         "new: an estimate taken as evidence for a safety decision",
         "new: safety decision read from a value of the past state",

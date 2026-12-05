@@ -8742,28 +8742,6 @@
       "gate": "beside"
     },
     {
-      "id": "compact-at-boundary",
-      "title": "The PreCompact hook holds threshold compaction while a task is mid-way, not only idle compaction: with a configured window (modelSettings.<model>.autoCompactWindow, 600000 here since 2026-12-04) threshold compaction can fall in the middle of an edit, and the hook passes it today. First measure on Claude Code 2.1.310 in a lab whether a held threshold compaction fires again on the next turn and is safe far below the hard limit; if so, the hook reads the configured window, holds while the tree has an uncommitted change and passes at the commit boundary, and always passes near the hard limit; if not, the limit is stated in the hook's header and DESIGN.md",
-      "status": "planned",
-      "value": "high",
-      "cost": "M",
-      "cluster": "cycle",
-      "needs": [],
-      "source": "the user, 2026-12-04: a request",
-      "since": 86
-    },
-    {
-      "id": "goal-gated-picks",
-      "title": "planner.goal names one graph node: ennyn core picks only that goal's open needs and prints 'off goal: N' for the rest; ennyn convergence prints the goal's open needs at the cycle's start and closing and exits 1 after two closings with no drop; /ennyn:init writes the goal from the user's first milestone. Exempt: 🔴/🟠 findings, security findings naming a principal and a boundary, data loss, a due security audit",
-      "status": "planned",
-      "value": "high",
-      "cost": "M",
-      "cluster": "plan",
-      "needs": [],
-      "source": "the user, 2026-12-04: a request",
-      "since": 86
-    },
-    {
       "id": "surface-settled-after-decision",
       "title": "One -design-decision node per file, then the file is settled: a new node for it is refused, its leftovers are declined with a stated-limit line, and lows nobody saw in use are declined by default (a re-find from use in two later cycles becomes a node); a settled file reopens on a user report. Step 1 (S): the cycle skill says it; step 2 (M): ennyn core and the closing check it",
       "status": "planned",
@@ -8810,30 +8788,6 @@
       "since": 86
     },
     {
-      "id": "compact-window-cell",
-      "title": "A test/reference cell records that modelSettings.<model>.autoCompactWindow moves threshold compaction on the pinned Claude Code (range 100000-1000000 or auto), so a Claude Code update that drops the key fails the reference run",
-      "status": "planned",
-      "value": "medium",
-      "cost": "M",
-      "cluster": "evidence",
-      "needs": [],
-      "source": "the user, 2026-12-04: a request",
-      "since": 86
-    },
-    {
-      "id": "compact-ceiling-configured-window",
-      "title": "The compaction hook's ceiling (MODEL_WINDOWS minus HEADROOM) reads a configured autoCompactWindow instead of the model's full window, so a hold never runs past the window the user set",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "cycle",
-      "needs": [
-        "compact-window-cell"
-      ],
-      "source": "the user, 2026-12-04: a request",
-      "since": 86
-    },
-    {
       "id": "init-compact-window-proposal",
       "title": "/ennyn:init may propose an autoCompactWindow per model, opt-in, worded as: the origin project has run 600000 since 2026-10-04; quality not measured. Nothing is written without the user's yes",
       "status": "planned",
@@ -8841,12 +8795,55 @@
       "cost": "S",
       "cluster": "init",
       "needs": [
-        "doctor-compact-window",
-        "compact-window-cell"
+        "doctor-compact-window"
       ],
       "source": "the user, 2026-12-04: a request",
       "since": 86,
       "gate": "beside"
+    },
+    {
+      "id": "range-check-net-loosening",
+      "title": "commit-check --range reads the range as one merge into its base, as bypass reads a merge, and lists any key the head's config loosens against the merge-base that no listed commit approved: today a pull request that merges the base in and resolves .ennyn/config.json to its own older side passes each commit, because no single commit is looser than every parent; only the closing's ennyn bypass sees it, after the merge. SECURITY.md's contributor row and the CI job's comment name the case",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "security",
+      "needs": [],
+      "source": "cycle 86 security audit, c86-t3-audit-r0-01 (principal: a contributor; boundary: repository into the gates the user commits pass)",
+      "since": 86
+    },
+    {
+      "id": "first-read",
+      "title": "First read of what a person or a next agent must grasp: corpus cases (.ennyn/first-read.json: id, kind, capture, paths, expect, goal); one fresh no-tool reader (plugin/agents/first-reader.md, haiku) sees only the capture's first screen and the kind's question (plugin/skills/cycle/first-read.md: CLI error, CLI report, handoff or report, docs, UI screen, API or --help) and answers What/Next/Unclear; a no-model score passes a case when Next matches expect. The author of a new surface writes its case first; the closing reads at most firstRead.perCycle (3) changed cases, goal ones first, and convergence prints first-read passed/run; a fail is a ledger finding (orange on a goal case). Later steps: init-scan proposes cases from evidence; release step 3 runs the goal's cases with 3 readers, exit 1 on a fail. ui-reviewer answers the three lines on screenshots first. Not a need of release-0-1-x: the first need of the next goal",
+      "status": "planned",
+      "value": "high",
+      "cost": "M",
+      "cluster": "evidence",
+      "needs": [],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86
+    },
+    {
+      "id": "compact-threshold-design-decision",
+      "title": "plugin/adapters/claude-code/compact-boundary.mjs is at the fix-loop brake after cycle 86: decide in one place, not by patches, the threshold hold's last limits: what the threshold hold of cycle 86 rests on without a measurement: whether a held threshold compaction is asked again on the next turn (pty, not print mode); the auto-mode classifier's tool-result and permission-decision shape (the denied lines in the tests are made up); and how Claude Code 2.1.310 merges autoCompactWindow across settings files: it merges them and a per-model key wins across files, while configuredWindow stops at the first file that names one (fails safe: a project auto hides a user per-model window, c86-t1-code-r2-02)",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "cycle",
+      "needs": [],
+      "source": "cycle 86 T1 lab and round 2 review (c86-t1-code-r2-02)",
+      "since": 86
+    },
+    {
+      "id": "goal-picks-design-decision",
+      "title": "plugin/plan/mechanization.mjs is at the fix-loop brake after cycle 86: decide in one place, not by patches, the goal rule's last limits: lows of planner.goal (cycle 86): the other exempt kinds (security finding naming a principal and a boundary, data loss, never-cut) have no field, so only critical or high ledger nodes stay pickable (r1-03); init writes planner.goal from a milestone none of its questions asks for, and writes the config before the graph that holds the node (r1-04); a closing whose budget record holds no goal count is skipped, so the stall verdict joins closings that are not adjacent (r1-05); the served count holds mechanization nodes core never picks under the goal (r2-01)",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "plan",
+      "needs": [],
+      "source": "cycle 86 T2 review: c86-t2-code-r1-03, r1-04, r1-05, r2-01",
+      "since": 86
     }
   ],
   "done": [
@@ -10706,6 +10703,27 @@
       "status": "done",
       "finished": "2026-12-04",
       "cluster": "gates"
+    },
+    {
+      "id": "compact-at-boundary",
+      "title": "Closed in cycle 86 (da952ab): with an autoCompactWindow set for the session's model (env, local, project or user settings), the PreCompact hook holds threshold compaction of the main thread while the tree has an uncommitted change and passes at the commit, from the model's window less HEADROOM (tool results after the last reply counted at two characters a token) and whenever the window or the last line cannot be judged. Reference cells on Claude Code 2.1.310: a hold is asked again before every request, a later pass compacts even past the hard limit, a hold past it ends the turn; the hard limit is the model's whatever the window.",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "cycle"
+    },
+    {
+      "id": "goal-gated-picks",
+      "title": "Closed in cycle 86 (3f61af1): planner.goal names one node; ennyn core picks only from its open needs at any depth (nodes from critical or high ledger rows stay pickable), prints off goal: N and says when every open need is gated; budget --record records the open nodes the goal needs; ennyn convergence prints them at the start and now and exits 1 after two closings with no drop, never for a goal reached.",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "plan"
+    },
+    {
+      "id": "compact-window-cell",
+      "title": "Closed in cycle 86 (da952ab): test/reference/precompact.json cells no-window-at-90k and window-setting-hold-goes-on / -in-user-settings record that modelSettings.<model>.autoCompactWindow moves threshold compaction on Claude Code 2.1.310.",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "evidence"
     }
   ],
   "declined": [
@@ -11286,6 +11304,18 @@
       "needs": [],
       "since": 83,
       "reason": "Stated limits, decided 2026-12-04 (detail-trap decision): plugin/setup/doctor.mjs is settled. In a sandboxed command the session record cannot be judged and doctor falls back to the env pair, so after --continue the hook-version line can name an earlier process's version; macOS reads a process start to the second, so two processes of one session started in the same second read alike. Both are doctor's report lines, not a gate; a user report reopens the file."
+    },
+    {
+      "id": "compact-ceiling-configured-window",
+      "title": "The compaction hook's ceiling (MODEL_WINDOWS minus HEADROOM) reads a configured autoCompactWindow instead of the model's full window, so a hold never runs past the window the user set",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "cycle",
+      "needs": [],
+      "source": "the user, 2026-12-04: a request",
+      "since": 86,
+      "reason": "Premise refuted in cycle 86 (T1 lab, Claude Code 2.1.310): the hard limit is the model's (1M less 23K) whatever autoCompactWindow says, so a ceiling read from the configured window would only make the hook pass sooner; the threshold rule already reads the window to decide whether to hold."
     }
   ]
 }
