@@ -584,6 +584,7 @@
         "shell-in-js-templates-lows"
       ],
       "linked": [
+        "new: outside text reaches the agent unmarked as data",
         "new: a bulk text replace breaks the quoting of a string it lands in",
         "new: state file text promoted to instructions",
         "new: message text collides with placeholder syntax",
@@ -663,6 +664,7 @@
         }
       ],
       "linked": [
+        "new: consent enforced only by instruction text",
         "new: paired numbers reordered against their source",
         "new: method claim with no source",
         "new: required analysis skipped by a ruling its own trigger contradicts",
@@ -742,6 +744,7 @@
         }
       ],
       "linked": [
+        "new: read ordered before its source is written",
         "new: finished state read as stalled",
         "new: rule meant to bound a loop leaves one path unbounded",
         "new: step with no branch for its own failure",
@@ -1514,6 +1517,7 @@
       "gates": [],
       "nodes": [],
       "linked": [
+        "new: deny list guards an open set of grants",
         "new: allow entry by value not place",
         "new: secret given to more steps than its one reader"
       ],

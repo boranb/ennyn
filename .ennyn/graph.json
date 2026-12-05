@@ -941,11 +941,11 @@
         "plugin-eval"
       ],
       "id": "skill-eval-baseline",
-      "title": "A change to skills/** or agents/** replays the plugin's eval cases; a case that passed and now fails fails the commit unless its recorded outcome changes in the same commit, as test/verdicts does for gates; three arms (no plugin, main, the change), one case the change should help and one it could break, per-case medians compared as ratios (geometric mean, bootstrap interval, sign test over the cases) The report gives each case's pass rate in the no-plugin arm beside the gain, and a rule or passage with no case that fails without the plugin is named as a candidate for deletion: text the model follows unaided only costs budget",
+      "title": "A change to skills/** or agents/** replays the plugin's eval cases; a case that passed and now fails fails the commit unless its recorded outcome changes in the same commit, as test/verdicts does for gates; three arms (no plugin, main, the change), one case the change should help and one it could break, per-case medians compared as ratios (geometric mean, bootstrap interval, sign test over the cases) The report gives each case's pass rate in the no-plugin arm beside the gain, and a rule or passage with no case that fails without the plugin is named as a candidate for deletion: text the model follows unaided only costs budget A commit that changes skills/** or agents/** with no replay run is unreplayed, never passed: the closing lists each such commit since the last recorded replay, read from git against the replay's commit (no hash file), as `ennyn bypass` lists a skipped hook, and a release runs the replay on the tag's tree.",
       "value": "high",
       "cost": "M",
       "cluster": "evidence",
-      "source": "cycle 2026-10-25 (10), ideas from the AgentLab review (an open-source agent platform, MIT): a candidate skill version is run against the suite and blocked from promotion when a passing case fails; Ennyn's method text changed in every cycle with no such check; review of ponytail (MIT), 2026-10-25: every rule change had to beat the current version in a paired run, one change at a time; eight SKILL.md edits that did not move the number were not shipped; review of GoogleChrome/modern-web-guidance (Apache-2.0, 4dd9683, read 2026-11-13): its README gives every run as unguided → guided and says 'if models already succeed without guidance, we prune redundant advice; where agents struggle, we refine guides to maximize uplift'",
+      "source": "cycle 2026-10-25 (10), ideas from the AgentLab review (an open-source agent platform, MIT): a candidate skill version is run against the suite and blocked from promotion when a passing case fails; Ennyn's method text changed in every cycle with no such check; review of ponytail (MIT), 2026-10-25: every rule change had to beat the current version in a paired run, one change at a time; eight SKILL.md edits that did not move the number were not shipped; review of GoogleChrome/modern-web-guidance (Apache-2.0, 4dd9683, read 2026-11-13): its README gives every run as unguided → guided and says 'if models already succeed without guidance, we prune redundant advice; where agents struggle, we refine guides to maximize uplift'; the user, 2026-12-06: a request",
       "since": 10
     },
     {
@@ -1552,17 +1552,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "budget-growth",
-      "title": "The every-session instruction text grew from 1681 to 1875 bytes since 2026-10-19 (.ennyn/metrics.jsonl) while README and DESIGN say it should only shrink: cut it back or say why it grew",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "metrics",
-      "source": "outside-eye review, verified in .ennyn/metrics.jsonl, 2026-10-27",
-      "since": 13
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "signed-tags",
       "title": "Release tags signed; SECURITY.md says how to check one (git verify-tag) and that a genuine copy comes only from this repository",
       "value": "medium",
@@ -1643,11 +1632,11 @@
       "status": "planned",
       "needs": [],
       "id": "rule-warn-then-block",
-      "title": "A new review.forbidden or mechanization rule can start as a warning. It becomes a refusal once test/verdicts and gate-stats over N cycles show no false refusal. A waiver (an entry in an except list) carries the cycle it ends at, and after that cycle doctor names it (Factory's linter rules; hookify's warn|block). Never for secrets or deps, which refuse from the start",
+      "title": "A new review.forbidden or mechanization rule can start as a warning. It becomes a refusal once test/verdicts and gate-stats over N cycles show no false refusal. A waiver (an entry in an except list) carries the cycle it ends at, and after that cycle doctor names it (Factory's linter rules; hookify's warn|block). Never for secrets or deps, which refuse from the start A rule the project already breaks is adopted by measure first: a command counts, per rule, the sites a check already guards, those present and unguarded, and those absent; a rule no command can test is not adopted as prose. One with sites left lands with a recorded count that only goes down: the gate refuses a commit that raises it and lowers the record when the count falls, in place of an except entry per file. The mechanization task is the template; no new skill step.",
       "value": "medium",
       "cost": "M",
       "cluster": "gates",
-      "source": "research 2026-10-27: popular agent-workflow repositories and published studies; numbers are the sources' own, not measured in Ennyn",
+      "source": "research 2026-10-27: popular agent-workflow repositories and published studies; numbers are the sources' own, not measured in Ennyn; the user, 2026-12-06: a request",
       "since": 13
     },
     {
@@ -3707,18 +3696,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "mutate-markdown-check",
-      "title": "A text-only task gets 0/0 from ennyn mutate with no --check: ship a Markdown table check for method text",
-      "value": "low",
-      "cost": "S",
-      "cluster": "gates",
-      "source": "cycle 2026-11-02 (18), task-gate-after-round-two",
-      "since": 18,
-      "gate": "beside"
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "git-copy-races-maintenance",
       "title": "A test that copies or deletes a repository races the commit's detached git maintenance: set gc.auto=0 and maintenance.auto=false in the tests' repositories. Candidates: test/input-shapes.test.mjs (ENOTEMPTY at landing), test/fault-injection.test.mjs:478, test/side-copy.test.mjs:90, 418, 926 (cp ENOENT at start)",
       "value": "medium",
@@ -3784,18 +3761,6 @@
       "cluster": "method",
       "source": "cycle 2026-11-02 (19), brief-rules-in-skill's gap table (G5, G6): both did work in cycles 16-17",
       "since": 19
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "brief-rules-partial",
-      "title": "Rules the shipped text holds only in part (cycle 19's gap table, P1-P5, such as the author's right to dispute a finding with a reason), and the code reviewer's description still lists its inputs without the task's node: that line loads in every session",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-11-02 (19), brief-rules-in-skill's gap table and review row c19-t1-code-r1-04",
-      "since": 19,
-      "gate": "beside"
     },
     {
       "status": "planned",
@@ -4972,17 +4937,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "worktrees-folder-key",
-      "title": "A config key names the folder that holds a cycle's worktrees, read by the cycle's briefs and by init's sandbox allowWrite; today init asks for the folder and nothing reads the answer back",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-11-08 (27), T2 round 1 code review (c27-t2-code-r1-04)",
-      "since": 27
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "leftovers-ignore-rules-from-start",
       "title": "ennyn leftovers reads ignore rules at the closing, so a file the cycle hides by .git/info/exclude, a core.excludesFile it sets, or a .gitignore it writes or changes in the tree is invisible; read the start's rules",
       "value": "medium",
@@ -5975,17 +5929,6 @@
       "status": "planned",
       "needs": [],
       "since": 36,
-      "id": "no-bypass-block-covers-cycle",
-      "value": "medium",
-      "cost": "M",
-      "cluster": "security",
-      "title": "Init's no-bypass block lets a cycle's own steps run without a prompt: Read of the plugin root, writes to the state dir under the git dir and to the lock folder, a temp folder, api.osv.dev when deps runs online; the closing report lists every kind of refused call. S7 measured 30 refused calls in claude -p (each a prompt interactively) and the report named 2 kinds. Absorbs the lock-folder sandbox finding; done together with worktrees-folder-key. Gate: S7 rerun in claude -p with no denial on Ennyn's own steps, or docs/agent-mode.md names each one left",
-      "source": "acceptance run of 2026-11-15 on 98d82ae (docs/acceptance.md S1-S8 on a small public npm library, fresh install, shipped text alone), triaged by Fable the same day"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 36,
       "id": "uninstall-says-what-goes",
       "value": "medium",
       "cost": "S",
@@ -6836,17 +6779,6 @@
       "status": "planned",
       "needs": [],
       "since": 56,
-      "id": "no-ready-node-rule",
-      "title": "A cycle with fewer ready core nodes than core slots says so and invents no task. Today ennyn core prints 'No ready core node.' at exit 0 for four different states and skills/cycle/SKILL.md section 1 has no rule for it; init asks where the work comes from once. (a) ennyn core says why none is ready, in text and --json: no open node, closed gates (ids), held questions, needs that wait behind a gate or a held node, each with its count. (b) With none ready the cycle does not start: it reports what the graph holds and asks init's question 5 again, with at most five candidates read from evidence, each naming it: roadmap files changed since the graph was written, open issues, leftover defects in the findings ledger that no node carries, the convergence report's most recurring class, gated nodes the user could open, held nodes' questions. Each candidate is a proposal: it enters the graph only on the user's yes, through the Verdicts rule (report-formats.md), never as a task of this cycle on the session's own word. Nobody to ask (a runner in a terminal): it stops and says why, and writes nothing. (c) With some ready but fewer than the slots, the cycle runs those and the audit, and the plan names the empty slots. (d) Before empty: a closing that leaves fewer ready core nodes than the next cycle's core slots (two, three when no mechanization node is ready) ends its report with that count and the same candidates, so the answer can come between cycles; the threshold is the slot count, no config key (e) Every closing, thin graph or not, lists the nodes that wait on the user (a closed user gate, a held question), oldest first, each with the cycle it has waited since and how many open nodes need it, and names those whose wait looks over. Measured 2026-11-26: 16 open nodes carry the user gate, the oldest since cycles 6, 8 and 13, and five describe steps the handoff records as made.",
-      "value": "high",
-      "cost": "M",
-      "cluster": "plan",
-      "source": "the user, 2026-11-25: a request"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 56,
       "id": "project-footprint",
       "title": "ennyn footprint reads what the project already holds on disk and how it got there, and only reports: no deletion, no git gc or prune, no history rewrite, no project code run. Nothing reads this today: every disk node measures what a cycle adds from now on. Git and Node only, by argv with a time limit. (a) Git: count-objects (pack, loose, garbage), the ten largest blobs any ref reaches with path, the date of the commit that added each and whether HEAD still holds it, the LFS store's size under the git dir with the paths .gitattributes sends there (no git lfs call), and tracked files an ignore rule matches (output that was committed). A shallow or partial clone is said and nothing is fetched. (b) Work tree: each top-level ignored or untracked directory and large file (git ls-files --others, with and without --ignored, --directory) with allocated bytes, entry count, newest change date and a kind by name (dependencies, build output, cache, coverage, logs, database files, virtual environments, temp). (c) Worktrees: each linked worktree's size, its dependency folders, whether git calls it prunable and whether its branch is merged; Ennyn's own state folder. The walk uses lstat only, follows no link, stays inside the root and on its device, counts a hard link once and counts allocated blocks, not length (measured 2026-11-25: a sparse VM disk of 100 GiB nominal size held 1.6 GB; where the platform gives no block count, the length, said); past an entry cap or the time limit the rest is unmeasured, never none. Output is names and sizes through the report's escaping, never a file's content. Where it runs: init-scan --json carries it as footprint and init's report gets one line (the total and the three largest); the legacy audit runs it once and lists under the lean group each row that is new or grew since the last record. A row whose cause the project can fix (committed output, a large blob added lately, dependency copies per worktree) is proposed as a node on the user's yes; plain stock is a line. Tests build their repositories in temporary folders",
       "value": "high",
@@ -7136,13 +7068,13 @@
     },
     {
       "id": "budget-cap-per-file",
-      "title": "ennyn budget measures the always-loaded text and repeated lines but caps no file: each always-loaded file gets a ceiling in bytes, a test fails a file past it, and raising a ceiling is a loosening (DESIGN.md principle 4 says such text only shrinks); brief it with skill-size-codex-cap, which uses the same ceiling",
+      "title": "ennyn budget measures the always-loaded text and repeated lines but caps no file: each always-loaded file gets a ceiling in bytes, a test fails a file past it, and raising a ceiling is a loosening (DESIGN.md principle 4 says such text only shrinks); brief it with skill-size-codex-cap, which uses the same ceiling Absorbs budget-growth: the every-session text went from 1,681 to 3,258 bytes (2026-10-19 to 2026-11-30, .ennyn/metrics.jsonl); the ceilings are set at the sizes left after one cut pass, and the task's report gives the reason for the growth.",
       "status": "planned",
       "value": "medium",
       "cost": "S",
       "cluster": "method",
       "needs": [],
-      "source": "review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved",
+      "source": "review of caveman (Apache-2.0, e74a11c, v4.2.0), 2026-11-28; the user, 2026-11-28: approved; the user, 2026-12-06: a request",
       "since": 62
     },
     {
@@ -7754,15 +7686,14 @@
     },
     {
       "id": "lessons-design-decision",
-      "value": "low",
-      "cost": "S",
+      "value": "medium",
+      "cost": "M",
       "cluster": "method",
-      "source": "cycle 2026-12-01 (68) lesson-reaches-product, review",
-      "title": "Design decision for lessons.md (report-formats.md is at the fix-loop brake, cycle 68): one rule for where a lesson lives and who weighs it, instead of patches. Open cases: c68-t2-code-r1-03, the project's own lesson file is not among the sources weighed; c68-t2-code-r1-04, a lesson's declined line and the user-decided Verdicts decline share a word; c68-t2-code-r2-01, linked worktrees share one lessons.md, so one worktree's closing weighs another open cycle's lines; c68-t2-code-r2-02, the ### Lessons template names only lessons the cycle met, not carried-over lines; c68-t2-sec-r2-01, uninstall-hook removes the state dir with unweighed lessons.md and does not list it. Likely shape to measure: a journal lesson event per worktree that status and the closing list",
+      "source": "cycle 2026-12-01 (68) lesson-reaches-product, review; the user, 2026-12-06: a request",
+      "title": "Design decision for lessons.md (report-formats.md is at the fix-loop brake, cycle 68): one rule for where a lesson lives and who weighs it, instead of patches. Open cases: c68-t2-code-r1-03, the project's own lesson file is not among the sources weighed; c68-t2-code-r1-04, a lesson's declined line and the user-decided Verdicts decline share a word; c68-t2-code-r2-01, linked worktrees share one lessons.md, so one worktree's closing weighs another open cycle's lines; c68-t2-code-r2-02, the ### Lessons template names only lessons the cycle met, not carried-over lines; c68-t2-sec-r2-01, uninstall-hook removes the state dir with unweighed lessons.md and does not list it. Likely shape to measure: a journal lesson event per worktree that status and the closing list Decided shape (Fable, 2026-12-06): a lesson is a candidate, never a rule, until Verdicts says go. `ennyn lesson add` writes it to the state dir with a fingerprint (folded as the ledger folds) and a count; met again, its count rises and no second line is written. The closing prints `ennyn lessons`: each candidate with its count. A correction of the user's, or an incident that lost or exposed something, is proposed in Verdicts at its first sighting; any other waits for its second. Only a go makes a node, and only that node's task writes rule text into a skill, an agent or an every-session file; a candidate still at count 1 after five closings leaves with a declined line. Gate: tests of the command (count, fold, both paths), and at the fifth closing after it lands the report gives, beside the five closings before it, the bytes added per cycle to plugin/skills and plugin/agents (from git), the every-session bytes (budget) and the lesson-made nodes opened and declined; baseline: skill text 139,559 -> 160,121 bytes over cycles 68-88. Out: the agent host's memory notes (the Memory-notes read stays as it is), any hook on instruction-file edits.",
       "status": "planned",
       "needs": [],
-      "since": 68,
-      "gate": "beside"
+      "since": 68
     },
     {
       "id": "siblings-design-decision",
@@ -8662,13 +8593,13 @@
     },
     {
       "id": "surface-settled-after-decision",
-      "title": "One -design-decision node per file, then the file is settled: a new node for it is refused, its leftovers are declined with a stated-limit line, and lows nobody saw in use are declined by default (a re-find from use in two later cycles becomes a node); a settled file reopens on a user report. Step 1 (S): the cycle skill says it; step 2 (M): ennyn core and the closing check it",
+      "title": "One -design-decision node per file, then the file is settled: a new node for it is refused, its leftovers are declined with a stated-limit line, and lows nobody saw in use are declined by default (a re-find from use in two later cycles becomes a node); a settled file reopens on a user report. Step 1 (S): the cycle skill says it; step 2 (M): ennyn core and the closing check it Step 2 also: with planner.goal set, convergence prints the open nodes at the cycle's start and now, read from the graph at both commits, and exits 1 when now is higher by more than the nodes critical or high ledger rows made; the Verdicts line pastes it.",
       "status": "planned",
       "value": "high",
       "cost": "M",
       "cluster": "method",
       "needs": [],
-      "source": "the user, 2026-12-04: a request",
+      "source": "the user, 2026-12-04: a request; the user, 2026-12-06: a request",
       "since": 86
     },
     {
@@ -8680,10 +8611,7 @@
       "cluster": "distribution",
       "needs": [
         "public-flip",
-        "impact-language-aware",
-        "no-bypass-block-covers-cycle",
-        "worktrees-folder-key",
-        "no-ready-node-rule"
+        "impact-language-aware"
       ],
       "source": "the user, 2026-12-04: a request",
       "since": 86
@@ -8825,6 +8753,51 @@
       "needs": [],
       "source": "cycle 88 T2 author: fast run under load",
       "since": 88
+    },
+    {
+      "id": "ask-three-parts",
+      "title": "A node that waits on the user (the user gate, or the clarification marker) carries its ask as three fields a command reads, not as prose: `meanwhile` (the choice the cycles go on with until an answer, or `waits`; always `waits` for a loosening, a push or a release step), `recommend` (one answer) and `flips` (the fact or source conflict that would change it). `ennyn core` and the closing's waiting list (core --waiting) print the three per node, so one word answers each; doctor names a waiting node that lacks one (a warning for a node older than the fields, exit 1 for one made after). The answer rewrites the node's ask and its source takes the approved form, as the clarification rule says. Gate: plan and doctor tests for the fields and the printed list, and the 16 nodes under the user gate today are filled or closed in the same task. Out: a second contract file with id'd lines (the graph's ids, the config's keys and the declined list are that record), a shipped template for asking a stronger model, any edit of report-formats.md (settled)",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "plan",
+      "needs": [],
+      "source": "the user, 2026-12-06: a request",
+      "since": 89
+    },
+    {
+      "id": "security-audit-89-lows",
+      "title": "Security audit of cycle 89, lows: a link HEAD does not hold, made in a marked worktree that lies inside the main copy, counts as a dependency link and goes with --remove (c89-t3-audit-r0-01); a target inside the worktree itself should not count as into the main copy, and a test should place a worktree inside it",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "needs": [],
+      "source": "cycle 2026-12-06 (89) security audit, c89-t3-audit-r0-01",
+      "since": 89,
+      "gate": "beside"
+    },
+    {
+      "id": "no-bypass-block-recorded",
+      "title": "Re-record test/reference's settings-no-bypass-block cell with the widened block (three allowWrite entries, the allow list) and rerun acceptance S7 in claude -p: Claude Code keeps the block whole, the Read and Edit allow rules remove the prompts in acceptEdits, a sandboxed mkdir of a missing ~/.ennyn-lock works on macOS, and no denial hits Ennyn's own steps",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "init",
+      "needs": [],
+      "source": "cycle 89 T2 author: unmeasured without a paid claude -p run",
+      "since": 89
+    },
+    {
+      "id": "init-creates-sandbox-folders",
+      "title": "Init creates cycle.folder and the lock folder before it writes the no-bypass block: on Linux and WSL2 an allowWrite entry for a folder that does not exist yet has no effect (Claude Code settings docs), so the first cycle's writes there are refused",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "init",
+      "needs": [],
+      "source": "cycle 89 T2 author, Claude Code sandboxing docs",
+      "since": 89
     }
   ],
   "done": [
@@ -10754,6 +10727,27 @@
       "status": "done",
       "finished": "2026-12-05",
       "cluster": "plan"
+    },
+    {
+      "id": "no-ready-node-rule",
+      "title": "Closed in cycle 89 (a72f7e8): ennyn core says why no core node is ready (gated, held, waiting behind a gated, held or mechanization node, each counted; under a goal without repeating the all-gated line); core --candidates sets ready core nodes against the next cycle's slots and, when short, proposes at most five candidates from evidence (roadmap files, open issues via gh, ledger rows no node carries, the recurring class, gated nodes, held questions), outside text quoted as data; core --waiting lists nodes waiting on the user, oldest first, with no verdict on whether a wait is over; skills/cycle/thin-graph.md stops a cycle with none ready and runs both after the closing's security checks.",
+      "status": "done",
+      "finished": "2026-12-06",
+      "cluster": "plan"
+    },
+    {
+      "id": "worktrees-folder-key",
+      "title": "Closed in cycle 89 (0c5d6c4): config key cycle.folder (default ~/.ennyn-cycles; only a ~/.ennyn... folder loads) holds a cycle's kept folder, worktrees and labs; the task brief and init's no-bypass block read it.",
+      "status": "done",
+      "finished": "2026-12-06",
+      "cluster": "method"
+    },
+    {
+      "id": "no-bypass-block-covers-cycle",
+      "title": "Closed in cycle 89 (0c5d6c4): init's no-bypass block allows writes to cycle.folder, the lock folder and the state dir, reads of the plugin root, and the hosts ennyn deps asks (proposalHosts names those the config added, shown before the yes); test/no-bypass-coverage.test.mjs runs a cycle's steps and fails on a write the block neither allows nor agent-mode.md names (Claude Code's protected paths kept apart); the end-of-cycle report lists refused calls. The S7 claude -p rerun is node no-bypass-block-recorded.",
+      "status": "done",
+      "finished": "2026-12-06",
+      "cluster": "security"
     }
   ],
   "declined": [
@@ -11346,6 +11340,44 @@
       "source": "the user, 2026-12-04: a request",
       "since": 86,
       "reason": "Premise refuted in cycle 86 (T1 lab, Claude Code 2.1.310): the hard limit is the model's (1M less 23K) whatever autoCompactWindow says, so a ceiling read from the configured window would only make the hook pass sooner; the threshold rule already reads the window to decide whether to hold."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "brief-rules-partial",
+      "title": "Rules the shipped text holds only in part (cycle 19's gap table, P1-P5, such as the author's right to dispute a finding with a reason), and the code reviewer's description still lists its inputs without the task's node: that line loads in every session",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-11-02 (19), brief-rules-in-skill's gap table and review row c19-t1-code-r1-04",
+      "since": 19,
+      "gate": "beside",
+      "reason": "Declined 2026-12-06 (Fable, paying for ask-three-parts): a low nobody saw in use since cycle 19; the closing's Briefs read brings back any hand-brief rule that matters."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "mutate-markdown-check",
+      "title": "A text-only task gets 0/0 from ennyn mutate with no --check: ship a Markdown table check for method text",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "source": "cycle 2026-11-02 (18), task-gate-after-round-two",
+      "since": 18,
+      "gate": "beside",
+      "reason": "Declined 2026-12-06 (Fable): step 6 now says a text-only task has no mutation pass; method text is held by the pinned-sentence tests and later by skill-eval-baseline."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "budget-growth",
+      "title": "The every-session instruction text grew from 1681 to 1875 bytes since 2026-10-19 (.ennyn/metrics.jsonl) while README and DESIGN say it should only shrink: cut it back or say why it grew",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "outside-eye review, verified in .ennyn/metrics.jsonl, 2026-10-27",
+      "since": 13,
+      "reason": "Merged into budget-cap-per-file (Fable, 2026-12-06)."
     }
   ]
 }
