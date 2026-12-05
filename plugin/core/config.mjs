@@ -149,6 +149,10 @@ export const DEFAULTS = Object.freeze({
   // What the closing does for the next cycle's context: fresh names /clear or a new chat, compact names /compact
   // (skills/cycle/handover.md). Read by the closing and doctor; never mid-cycle.
   context: { afterCycle: "fresh" },
+  // The folder that holds each cycle's kept folder (its worktrees, briefs, labs and rows), outside the project: `~/…` or
+  // absolute. The task briefs name their worktrees under it, and /ennyn:init's no-bypass block lets sandboxed commands
+  // write there (setup/secret-setup.mjs noBypassBlock). No gate reads it.
+  cycle: { folder: "~/.ennyn-cycles" },
   impact: {
     referenceCommand: null,
     // Seconds the reference command may run before it is stopped and S1's references are unmeasured.
@@ -213,6 +217,28 @@ export const STRING_LISTS = new Set([
   "impact.fakeGlobs",
   "impact.fixtureGlobs",
 ]);
+
+/**
+ * Why a `cycle.folder` value is refused, or null. It becomes a sandbox write grant and an Edit allow rule
+ * (setup/secret-setup.mjs noBypassBlock), and a commit can set it, so it is allowed, never denied: `~/` and a folder of
+ * the home folder whose name starts with `.ennyn` (`~/.ennyn-cycles`), or a folder below one; every segment a name (no
+ * empty, `.` or `..` segment, no trailing slash), no character a sandbox path or a permission rule reads as a pattern or
+ * a bracket (`*`, `?`, `[`, `]`, `(`, `)`, `\`), no control character. Any other home folder and every absolute path is
+ * refused: the folders that load code or hold credentials are an open set. A project that keeps its cycles elsewhere
+ * writes the block by hand (skills/init/agent-mode.md).
+ * @param {unknown} value
+ */
+export function folderProblem(value) {
+  if (typeof value !== "string") return "must be a string";
+  const elsewhere = "a project that keeps its cycles elsewhere writes init's no-bypass block by hand";
+  if (!value.startsWith("~/")) return `must start with ~/ and a folder whose name starts with .ennyn (~/.ennyn-cycles); ${elsewhere}`;
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1f\x7f*?[\]()\\]/.test(value)) return "holds a control character or one of * ? [ ] ( ) \\, which a sandbox path or a permission rule reads as a pattern";
+  const parts = value.slice(2).split("/");
+  if (parts.some((p) => p === "" || p === "." || p === "..")) return "must name a folder, each segment a name (no empty, . or .. segment, no trailing slash)";
+  if (!parts[0].startsWith(".ennyn")) return `must be a folder of the home folder whose name starts with .ennyn (~/.ennyn-cycles), or one below it; ${elsewhere}`;
+  return null;
+}
 
 export class ConfigError extends Error {
   /** @param {string[]} problems */
@@ -455,6 +481,8 @@ export function configFrom(text, { cwd, configPath, override }) {
   if (typeof timeout === "number" && !(timeout >= 1 && timeout <= 3600)) problems.push(`"impact.referenceTimeout" must be seconds from 1 to 3600`);
   const style = /** @type {any} */ (cfg).conversation.style;
   if (!CONVERSATION_STYLES.includes(style)) problems.push(`"conversation.style" must be ${CONVERSATION_STYLES.map((s) => `"${s}"`).join(", ")}`);
+  const folder = folderProblem(/** @type {any} */ (cfg).cycle.folder);
+  if (folder) problems.push(`"cycle.folder": ${JSON.stringify(/** @type {any} */ (cfg).cycle.folder)} ${folder}`);
   if (!AFTER_CYCLE.includes(/** @type {any} */ (cfg).context.afterCycle)) problems.push(`"context.afterCycle" must be ${AFTER_CYCLE.map((s) => `"${s}"`).join(" or ")}`);
   if (!PUSH_MODES.includes(/** @type {any} */ (cfg).push.mode)) problems.push(`"push.mode" must be ${PUSH_MODES.map((s) => `"${s}"`).join(" or ")}`);
   // A type is the word before "(scope):" or ":"; spaces, colons and brackets would never match a subject.

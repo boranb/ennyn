@@ -59,32 +59,79 @@ const firstLine = (e) => String(/** @type {Error} */ (e)?.message ?? e).split("\
 export const configDir = (env) => env.CLAUDE_CONFIG_DIR || join(env.HOME || homedir(), ".claude");
 
 /**
- * The block the no-bypass mode writes, exact: every value one Claude Code keeps the file with (measured). `credentials`
- * holds `deny` entries only: a project file's `mask` entries are not honored (Claude Code docs, sandboxing).
- * `worktrees` is the folder the user names for the cycle's worktrees; init-scan gives null, and init asks for it: no
- * setting or file of the cycle names that folder (proposed node `worktrees-folder-key`).
- * @param {{ worktrees: string | null, hosts: readonly string[], vars: readonly string[] }} facts
+ * The block the no-bypass mode writes, exact: every key and value kind one Claude Code keeps the file with, measured
+ * on 2.1.310 (`test/reference/claude-code.json`, its cell `settings-no-bypass-block`) for one allowWrite entry
+ * and no allow list; lists of strings in `allowWrite` and `permissions.allow` are kinds it keeps; this block whole is
+ * not recorded. `credentials` holds `deny` entries only:
+ * a project file's `mask` entries are not honored (Claude Code docs, sandboxing).
+ *
+ * What a cycle's own steps need beyond what the sandbox allows anyway (the working directory, with its `.git` but for
+ * `hooks` and `config`, and the per-user temp folder whose path Claude Code puts in TMPDIR for sandboxed commands, docs
+ * of 2.1.332 (not by a test: no record)): writes to `folder` (`cycle.folder`: the cycle's worktrees, briefs and labs), to the lock folder (`lock`,
+ * heavy-lock.mjs lockDir) and to the state dir (`stateDir`, absolute: a git dir outside the work tree is no part of the
+ * working directory); Edit and Write in `folder` (an `Edit` allow rule: outside the working directories acceptEdits
+ * asks); Read of the plugin's own files (`pluginRoot`, a `Read` allow rule, absolute; skipped when it is no POSIX path
+ * or holds a pattern character); the hosts the project's commands reach (hostSources). What it cannot cover is named
+ * in skills/init/agent-mode.md, and test/no-bypass-coverage.test.mjs holds every command a cycle runs to this block.
+ * @param {{ folder: string | null, hosts: readonly string[], vars: readonly string[], lock?: string | null, stateDir?: string | null, pluginRoot?: string | null }} facts
  */
-export function noBypassBlock({ worktrees, hosts, vars }) {
+export function noBypassBlock({ folder, hosts, vars, lock = null, stateDir = null, pluginRoot = null }) {
+  const root = pluginRoot?.replace(/\/+$/, "") ?? "";
+  const allow = [
+    ...(root.startsWith("/") && !/[*?[\]()]/.test(root) ? [`Read(/${root}/**)`] : []),
+    ...(folder !== null ? [`Edit(${folder.startsWith("/") ? "/" : ""}${folder}/**)`] : []),
+  ];
   return {
     sandbox: {
       enabled: true,
       failIfUnavailable: true,
       autoAllowBashIfSandboxed: true,
-      filesystem: { allowWrite: worktrees === null ? [] : [worktrees] },
+      filesystem: { allowWrite: [...new Set([folder, lock, stateDir].filter((p) => p !== null))] },
       network: { allowedDomains: [...hosts] },
       credentials: { files: CREDENTIAL_FILES.map((path) => ({ path, mode: "deny" })), envVars: vars.map((name) => ({ name, mode: "deny" })) },
     },
-    permissions: { defaultMode: "acceptEdits", disableBypassPermissionsMode: "disable", deny: READ_DENY.map((r) => r.rule) },
+    permissions: { defaultMode: "acceptEdits", disableBypassPermissionsMode: "disable", ...(allow.length ? { allow } : {}), deny: READ_DENY.map((r) => r.rule) },
   };
 }
 
 /**
- * The hosts the project's own commands reach: the npm registry with a package.json; for each GitHub host a remote
- * names, that host and the API host gh sends to (githubHosts), each once. Others the user names.
- * @param {{ npm: boolean, github: readonly string[] }} has `github`: the GitHub hosts of the remotes (remotesByHost)
+ * The hosts the project's own commands reach, each once with where it came from: `package`, the npm registry with a
+ * package.json; `github`, for each GitHub host a remote names, that host and the API host gh sends to (githubHosts);
+ * with `deps` (security.deps, when the project has a lock file its paths match and `online` is on) the host of each
+ * registry and of its downloads API, and of `advisories`, as `ennyn deps` contacts them: `default` for a host Ennyn's
+ * own defaults name (`defaults`, DEFAULTS.security.deps), `config` for one only the project's config names, which a
+ * commit can set, so init shows it as the config's. A value that is no URL gives none. Others the user names.
+ * @param {{ npm: boolean, github: readonly string[], deps?: DepsHosts | null, defaults?: DepsHosts | null }} has `github`: the GitHub hosts of the remotes (remotesByHost)
+ * @returns {{ host: string, from: "package" | "github" | "default" | "config" }[]}
  */
-export const neededHosts = ({ npm, github }) => [...new Set([...(npm ? ["registry.npmjs.org"] : []), ...github.flatMap(githubHosts)])];
+export function hostSources({ npm, github, deps = null, defaults = null }) {
+  const own = new Set(defaults ? depsHosts(defaults) : []);
+  /** @type {{ host: string, from: "package" | "github" | "default" | "config" }[]} */
+  const out = [];
+  const add = (/** @type {string} */ host, /** @type {"package" | "github" | "default" | "config"} */ from) => {
+    if (!out.some((h) => h.host === host)) out.push({ host, from });
+  };
+  if (npm) add("registry.npmjs.org", "package");
+  for (const h of github.flatMap(githubHosts)) add(h, "github");
+  if (deps) for (const h of depsHosts(deps)) add(h, own.has(h) ? "default" : "config");
+  return out;
+}
+
+/** @typedef {{ registries: Record<string, string | null>, advisories: string }} DepsHosts */
+
+/** The hosts `ennyn deps` asks under a deps config. @param {DepsHosts} deps */
+const depsHosts = (deps) => [...Object.entries(deps.registries).flat(), deps.advisories].flatMap(hostOf);
+
+/** A URL's host as allowedDomains takes it (brackets kept on an IPv6 address); none for "", null or no URL. @param {unknown} url */
+function hostOf(url) {
+  if (typeof url !== "string" || url === "") return [];
+  try {
+    const host = new URL(url).hostname;
+    return host ? [host] : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * What the files and the environment hold. `pf` reads the project's own files (setup/scan.mjs projectFiles); the

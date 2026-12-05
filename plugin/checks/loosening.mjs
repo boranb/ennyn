@@ -138,6 +138,8 @@ const NO_GATE = new Set([
   "sideCopy.maxInjectBytes",
   "compaction.defer",
   "context.afterCycle",
+  // Read by the task briefs and by /ennyn:init's block, which writes nothing without the user's yes.
+  "cycle.folder",
   ...["referenceCommand", "referenceTimeout", "twins", "ceilingRegistry", "fakeGlobs", "fixtureGlobs"].map((k) => `impact.${k}`),
   ...["fixSubject", "excludeRe", "testRe", "minLines", "minShare", "moveSubject"].map((k) => `metrics.${k}`),
 ]);

@@ -14,12 +14,14 @@ import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { gone, present, readIfThere } from "../core/files.mjs";
 import { dirname, join, relative, resolve, posix, sep } from "node:path";
 import { homedir } from "node:os";
-import { git, gitError, gitMaybe, gitRun, headCommit, headFile, rawLog, repoPath } from "../core/git.mjs";
+import { fileURLToPath } from "node:url";
+import { git, gitError, gitMaybe, gitRun, headCommit, headFile, rawLog, repoPath, resolveStateDir } from "../core/git.mjs";
 import { loadConfig, ConfigError, DEFAULTS } from "../core/config.mjs";
-import { literalGlob } from "../core/glob.mjs";
+import { literalGlob, matchAny } from "../core/glob.mjs";
 import { clipped, ends } from "../core/i18n.mjs";
 import { LEAVES, keptPaths, loadPathScopedRules, markdownFiles, reasonText, splitFrontMatter, parsePaths } from "../adapters/claude-code/rules-index.mjs";
-import { CREDENTIAL_VARS, neededHosts, noBypassBlock, secretSetup } from "./secret-setup.mjs";
+import { CREDENTIAL_VARS, hostSources, noBypassBlock, secretSetup } from "./secret-setup.mjs";
+import { LOCK_FOLDER, lockDir } from "../core/heavy-lock.mjs";
 import { askRules, ghApplies, isGithubHost, OFFERED, outwardCommands, readSettings, SETTINGS, SETTINGS_LIMIT, urlHost, urlParts } from "./permissions.mjs";
 
 /** Fewer commits than this and a share says little: the default stays. */
@@ -1247,6 +1249,19 @@ export function newProject(cwd, { repo, files, from, env = process.env, ceiling 
   return verdict();
 }
 
+/** The plugin's own folder, whose files a cycle reads (skills, agents, the CLI): the parent of setup/. */
+const PLUGIN_ROOT = fileURLToPath(new URL("..", import.meta.url));
+
+/**
+ * What `ennyn deps` contacts, for the block's hosts: security.deps when it runs online and a tracked file matches its
+ * paths (a lock file it reads); null otherwise, as it then contacts nothing.
+ * @param {any} config @param {readonly string[]} files
+ */
+const depsOnline = (config, files) => {
+  const deps = config.security.deps;
+  return deps.online && files.some((f) => matchAny(f, deps.paths)) ? deps : null;
+};
+
 /**
  * @param {{ cwd: string, env?: NodeJS.ProcessEnv, from?: string, ceiling?: string }} opts `from`: the folder the command started
  *   in, at or below `cwd` (the project's top); a work tree that tracks nothing there is no project of its own (newProject).
@@ -1289,12 +1304,19 @@ export function scanProject({ cwd, env = process.env, from = cwd, ceiling }) {
   const offered = { destroys: notHeld(OFFERED.destroys), installs: notHeld(OFFERED.installs) };
   // The agent's secret setup, and the block the no-bypass mode would write (skills/init/agent-mode.md).
   const found = secretSetup({ env, pf });
+  // Every host the block lets through, with where it came from: init shows them, the config's named as such.
+  const hosts = hostSources({ npm: files.some((f) => /(^|\/)package\.json$/.test(f)) || pf.present("package.json"), github: remotes.hosts, deps: depsOnline(config, files), defaults: DEFAULTS.security.deps });
   const secrets = {
     ...found,
+    proposalHosts: hosts,
     proposal: noBypassBlock({
-      worktrees: null,
-      hosts: neededHosts({ npm: files.some((f) => /(^|\/)package\.json$/.test(f)) || pf.present("package.json"), github: remotes.hosts }),
+      folder: config.cycle.folder,
+      hosts: hosts.map((h) => h.host),
       vars: CREDENTIAL_VARS.filter((n) => env[n]),
+      // Spelled from the home folder when ENNYN_LOCK_DIR names none, as the docs' `~/` prefix reads it.
+      lock: env.ENNYN_LOCK_DIR ? lockDir(env) : `~/${LOCK_FOLDER}`,
+      stateDir: repo ? resolveStateDir(cwd, config.paths.stateDir) : null,
+      pluginRoot: PLUGIN_ROOT,
     }),
   };
   const declared = projectCommands(cwd);

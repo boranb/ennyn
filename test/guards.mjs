@@ -45,6 +45,20 @@ const constructed = (fields) => `${CLASSES_HEAD}\n    ${JSON.stringify({ id: "co
 /** @type {Gate[]} */
 export const GATES = [
   {
+    test: "test/no-bypass-coverage.test.mjs",
+    guards: [
+      { id: "no-bypass-lock", why: "a cycle step that writes the lock folder, which the block does not let sandboxed commands write", file: "plugin/setup/secret-setup.mjs", old: "[folder, lock, stateDir]", new: "[folder, stateDir]", pattern: "no-bypass coverage: every place" },
+      { id: "no-bypass-left", why: "the hook's write the block leaves, no longer named in agent-mode.md", file: "plugin/skills/init/agent-mode.md", old: "- **The commit hook.** `install-hook` writes `.git/hooks/commit-msg`", new: "- **The hook.** `install-hook` writes the hook", pattern: "no-bypass coverage: every place" },
+      { id: "no-bypass-deps-hosts", why: "a host ennyn deps asks left out of the block", file: "plugin/setup/secret-setup.mjs", old: "[...Object.entries(deps.registries).flat(), deps.advisories]", new: "[deps.advisories]", pattern: "no-bypass coverage: the hosts" },
+      { id: "no-bypass-show-hosts", why: "init no longer told to show the hosts the project's config added", file: "plugin/skills/init/agent-mode.md", old: "show the folder and every host of `proposalHosts`", new: "show the folder", pattern: "no-bypass coverage: the block's hosts" },
+      { id: "no-bypass-protected", why: "a step that writes a settings file the sandbox protects read as writable", file: "plugin/scripts/ennyn.mjs", old: "    const recorded = opts.record ? recordBudget(", new: "    if (opts.record) for (const f of [\".claude/settings.local.json\", \".mcp.json\"]) { process.getBuiltinModule(\"node:fs\").mkdirSync(join(cwd, \".claude\"), { recursive: true }); process.getBuiltinModule(\"node:fs\").writeFileSync(join(cwd, f), \"{}\"); }\n    const recorded = opts.record ? recordBudget(", pattern: "no-bypass coverage: every place" },
+    ],
+    others: {
+      "no-bypass coverage: cycle.folder takes only a .ennyn folder of the home folder, and refuses every other place":
+        "reads no file of this repository: its accept and refuse corpus runs on folderProblem and a temporary config",
+    },
+  },
+  {
     test: "test/hygiene.test.mjs",
     guards: [
       { id: "hygiene-name", why: "a project name in a tracked file", file: "DESIGN.md", old: "# ennyn — design\n", new: `# ennyn — design\n\nFrom ${NAME}.\n`, pattern: "hygiene: no file, path, symlink" },
@@ -851,7 +865,7 @@ export const GATES = [
   {
     test: "test/reference.test.mjs",
     guards: [
-      { id: "reference-no-bypass-disable", why: "a block init writes that Claude Code skips whole, ask rules with it", file: "plugin/setup/secret-setup.mjs", old: 'disableBypassPermissionsMode: "disable", deny', new: "disableBypassPermissionsMode: true, deny", pattern: "reference: the no-bypass block" },
+      { id: "reference-no-bypass-disable", why: "a block init writes that Claude Code skips whole, ask rules with it", file: "plugin/setup/secret-setup.mjs", old: 'defaultMode: "acceptEdits", disableBypassPermissionsMode: "disable",', new: 'defaultMode: "acceptEdits", disableBypassPermissionsMode: true,', pattern: "reference: the no-bypass block" },
       { id: "reference-drops-bypass", why: "a settings file Claude Code skips read as applying its ask rules", file: "plugin/setup/permissions.mjs", old: '[undefined, "disable"].includes(j.permissions.disableBypassPermissionsMode)', new: '[undefined, null, true, "disable"].includes(j.permissions.disableBypassPermissionsMode)', pattern: "reference: every Claude Code cell compares" },
       { id: "reference-scope", why: "a project's scope not read: npm sends a package to its registry, the gate proves another", file: "plugin/checks/deps.mjs", old: 'else if (x.key === "registry" || x.key === "scope" || x.key.endsWith(":registry")) set.set(x.key, x);', new: 'else if (x.key === "registry" || x.key.endsWith(":registry")) set.set(x.key, x);', pattern: "reference: every npm cell compares" },
       { id: "reference-bundle-spelling", why: "the old bundledDependencies spelling not read as npm reads it", file: "plugin/checks/deps.mjs", old: "const bd = m.bundleDependencies === undefined ? m.bundledDependencies : m.bundleDependencies;", new: "const bd = m.bundleDependencies;", pattern: "reference: every npm cell compares" },
@@ -1261,6 +1275,7 @@ const CLI_ONLY = { reason: "runs the CLI on temporary repositories", allow: '"sc
 export const NOT_GATES = {
   "test/budget.test.mjs": { reason: "runs the CLI on temporary repositories, and on the metrics-log corpus", allow: '"scripts", "ennyn\\.mjs"|"__fixtures__", "metrics-log"' },
   "test/ci.test.mjs": CLI_ONLY,
+  "test/secret-setup.test.mjs": { reason: "runs init-scan on temporary projects; names the plugin's folder the block lets the Read tool read", allow: '"\\.\\.", "plugin"' },
   "test/private-text.test.mjs": { reason: "runs the CLI on temporary repositories; reads docs/modules.md for the number of places a refusal names", allow: '"scripts", "ennyn\\.mjs"|"docs", "modules\\.md"' },
   "test/push-spellings.test.mjs": { reason: "runs the push reader on its corpus and the PreToolUse hook on temporary projects, on a copy of the plugin's files for a broken catalog; reads the header and SECURITY.md for the stated limits", allow: '"\\.\\./(plugin/adapters/claude-code/(hooks/)?push-spellings\\.mjs|SECURITY\\.md|)", import\\.meta\\.url|"\\.\\.(/plugin)?", import\\.meta\\.url' },
   "test/kill-targets.test.mjs": { reason: "runs the kill reader on its corpus and the PreToolUse hook on temporary projects, on a copy of the plugin's files for a broken catalog; reads the header and SECURITY.md for the stated limits; makes a shell box in a child node inside a sandbox; runs its own box tests and the push reader's, from the top, in a child node with the box made to throw", allow: '"\\.\\./(plugin/adapters/claude-code/(hooks/)?kill-targets\\.mjs|SECURITY\\.md|)", import\\.meta\\.url|"\\.\\.(/plugin)?", import\\.meta\\.url|"\\./shell-box\\.mjs", import\\.meta\\.url' },

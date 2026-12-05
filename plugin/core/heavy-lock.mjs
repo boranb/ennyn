@@ -241,8 +241,11 @@ export function judgeRoom(room, t) {
   return { text: [...parts, ...unmeasured.map((u) => `${u}: unmeasured`)].join(", "), short, unmeasured };
 }
 
+/** The lock folder's name in the home folder, when ENNYN_LOCK_DIR names none. */
+export const LOCK_FOLDER = ".ennyn-lock";
+
 /** The lock folder. @param {NodeJS.ProcessEnv} [env] */
-export const lockDir = (env = process.env) => resolve(env.ENNYN_LOCK_DIR || join(homedir(), ".ennyn-lock"));
+export const lockDir = (env = process.env) => resolve(env.ENNYN_LOCK_DIR || join(homedir(), LOCK_FOLDER));
 
 /**
  * A process's start, so a pid given again reads as another process; null once it is gone or a zombie. Linux: clock

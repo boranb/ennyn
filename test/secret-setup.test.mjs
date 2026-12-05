@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { git } from "../plugin/core/git.mjs";
 import { t } from "../plugin/core/i18n.mjs";
 import { parseSettings } from "../plugin/setup/permissions.mjs";
@@ -39,7 +40,7 @@ function lines(p) {
   return out;
 }
 
-const BLOCK = { worktrees: "~/.ennyn-p", hosts: ["registry.npmjs.org"], vars: ["GH_TOKEN"] };
+const BLOCK = { folder: "~/.ennyn-p", hosts: ["registry.npmjs.org"], vars: ["GH_TOKEN"] };
 
 test("secret setup: the no-bypass block is exact, every value one Claude Code keeps the file with", () => {
   // The values test/reference/claude-code.json records Claude Code keeping a file with (settings-no-bypass-block):
@@ -53,9 +54,23 @@ test("secret setup: the no-bypass block is exact, every value one Claude Code ke
       network: { allowedDomains: ["registry.npmjs.org"] },
       credentials: { files: [{ path: "~/.ssh", mode: "deny" }, { path: "~/.aws", mode: "deny" }], envVars: [{ name: "GH_TOKEN", mode: "deny" }] },
     },
-    permissions: { defaultMode: "acceptEdits", disableBypassPermissionsMode: "disable", deny: ["Read(.env*)", "Read(~/.ssh/**)", "Read(~/.aws/**)"] },
+    permissions: { defaultMode: "acceptEdits", disableBypassPermissionsMode: "disable", allow: ["Edit(~/.ennyn-p/**)"], deny: ["Read(.env*)", "Read(~/.ssh/**)", "Read(~/.aws/**)"] },
   });
   assert.ok("json" in parseSettings(JSON.stringify(noBypassBlock(BLOCK)), "p"), "the shared reader keeps the block");
+});
+
+test("secret setup: the block lets a cycle's own steps write the lock folder, the state dir and the cycle folder, edit there and read the plugin", () => {
+  const block = noBypassBlock({ ...BLOCK, folder: "/srv/cycles", lock: "~/.ennyn-lock", stateDir: "/r/p/.git/ennyn", pluginRoot: "/h/.claude/plugins/cache/m/ennyn/1.0.0/" });
+  assert.deepEqual(block.sandbox.filesystem.allowWrite, ["/srv/cycles", "~/.ennyn-lock", "/r/p/.git/ennyn"]);
+  // Permission rules spell an absolute path with two slashes; one slash is the settings file's own folder.
+  assert.deepEqual(block.permissions.allow, ["Read(//h/.claude/plugins/cache/m/ennyn/1.0.0/**)", "Edit(//srv/cycles/**)"]);
+  // One entry once; a plugin root that is no POSIX path, the root itself, or a path with a pattern character gives no rule.
+  assert.deepEqual(noBypassBlock({ ...BLOCK, lock: "~/.ennyn-p" }).sandbox.filesystem.allowWrite, ["~/.ennyn-p"]);
+  for (const pluginRoot of ["C:\\p\\ennyn", "/", "/a/[x]", "/a/*", "/a/(b)", "rel/p"]) assert.deepEqual(noBypassBlock({ ...BLOCK, pluginRoot }).permissions.allow, ["Edit(~/.ennyn-p/**)"], pluginRoot);
+  // No folder and no plugin: no allow list at all, the shape test/reference/claude-code.json records Claude Code keeping.
+  assert.equal("allow" in noBypassBlock({ ...BLOCK, folder: null }).permissions, false);
+  assert.deepEqual(noBypassBlock({ ...BLOCK, folder: null }).sandbox.filesystem.allowWrite, []);
+  assert.ok("json" in parseSettings(JSON.stringify(block), "p"), "the shared reader keeps the block");
 });
 
 test("secret setup: for the keys it reads, only a kind measured kept is read; any other value leaves the file unread", () => {
@@ -342,15 +357,39 @@ test("secret setup: a 2 MB .mcp.json of 85,000 escaped strings is read in one pa
   assert.ok(took < 15000, `${Math.round(took)} ms`);
 });
 
-test("secret setup: init-scan gives the setup and the block, no worktrees folder (init asks for it) and its hosts from the project", () => {
+test("secret setup: init-scan gives the setup and the block: cycle.folder, the lock folder, the state dir, the plugin, its hosts from the project", () => {
   const p = place();
   git(["init", "-q"], { cwd: p.dir });
   put(p.dir, { "package.json": "{}" });
   const scan = scanProject({ cwd: p.dir, env: { ...p.env, NPM_TOKEN: "x" } });
   const secrets = scan.agentSetup.secrets;
   assert.equal(secrets.mode, "asIs");
-  assert.deepEqual(secrets.proposal, noBypassBlock({ worktrees: null, hosts: ["registry.npmjs.org"], vars: ["NPM_TOKEN"] }));
-  assert.deepEqual(secrets.proposal.sandbox.filesystem.allowWrite, []);
+  const plugin = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin");
+  const state = join(p.dir, ".git", "ennyn");
+  assert.deepEqual(secrets.proposal, noBypassBlock({ folder: "~/.ennyn-cycles", hosts: ["registry.npmjs.org"], vars: ["NPM_TOKEN"], lock: "~/.ennyn-lock", stateDir: state, pluginRoot: plugin }));
+  assert.deepEqual(secrets.proposal.sandbox.filesystem.allowWrite, ["~/.ennyn-cycles", "~/.ennyn-lock", state]);
+  assert.deepEqual(secrets.proposal.permissions.allow, [`Read(/${plugin}/**)`, "Edit(~/.ennyn-cycles/**)"]);
+  // ENNYN_LOCK_DIR names the folder by its absolute path; a folder the config names replaces the default.
+  put(p.dir, { ".ennyn/config.json": JSON.stringify({ cycle: { folder: "~/.ennyn-work/cycles" } }) });
+  const moved = scanProject({ cwd: p.dir, env: { ...p.env, ENNYN_LOCK_DIR: join(p.home, "q") } }).agentSetup.secrets.proposal;
+  assert.deepEqual(moved.sandbox.filesystem.allowWrite, ["~/.ennyn-work/cycles", join(p.home, "q"), state]);
+  // No lock file, so `ennyn deps` contacts nothing: only the registry the package.json brings.
+  assert.deepEqual(moved.sandbox.network.allowedDomains, ["registry.npmjs.org"]);
+  // A tracked lock file with deps online brings each host deps asks; offline or with no advisories, fewer.
+  put(p.dir, { "package-lock.json": JSON.stringify({ lockfileVersion: 3, packages: {} }) });
+  git(["add", "-A"], { cwd: p.dir, env: p.env });
+  const hosts = (/** @type {object} */ deps) => {
+    put(p.dir, { ".ennyn/config.json": JSON.stringify({ security: { deps } }) });
+    return scanProject({ cwd: p.dir, env: p.env }).agentSetup.secrets.proposal.sandbox.network.allowedDomains;
+  };
+  assert.deepEqual(hosts({}), ["registry.npmjs.org", "api.npmjs.org", "api.osv.dev"]);
+  assert.deepEqual(hosts({ online: false }), ["registry.npmjs.org"]);
+  assert.deepEqual(hosts({ advisories: "" }), ["registry.npmjs.org", "api.npmjs.org"]);
+  assert.deepEqual(hosts({ paths: [] }), ["registry.npmjs.org"]);
+  assert.deepEqual(hosts({ registries: { "https://npm.example.test/r": null } }), ["registry.npmjs.org", "npm.example.test", "api.osv.dev"]);
+  // Outside a repository there is no state dir to name.
+  const bare = place();
+  assert.deepEqual(scanProject({ cwd: bare.dir, env: bare.env }).agentSetup.secrets.proposal.sandbox.filesystem.allowWrite, ["~/.ennyn-cycles", "~/.ennyn-lock"]);
   // A package.json below the top, tracked, brings the registry too (scan audit 54).
   const nested = place();
   git(["init", "-q"], { cwd: nested.dir });

@@ -37,6 +37,7 @@ The plan lists at most four graph nodes (a split's step counts as one) and names
 ### Audit           → feature or security audit / why chosen / result / lean items / next candidate
 ### Convergence     → format below
 ### Stopped         → none, or each stopped or refuted task's line
+### Refused calls   → under the plan's agent mode line of no bypass: every call the mode refused or asked about, by kind (a sandboxed write, a file tool's write, a read, a host, a shell form), each with its count, the step it stopped and whether [../init/agent-mode.md](../init/agent-mode.md) names it among what the block leaves; a kind it does not name is said as new; not in the mode: not applicable
 ### Briefs          → each rule the cycle's hand-written briefs gave that did work, read against the skill's text: the file that holds it, the node that brings it in, or the project's own (its paths, its machine, its own ceilings); none when no brief was written
 ### Lessons         → each lesson the cycle met (**Lessons for the product**, below): the node that names the shipped file or command it changes, or a declined line: why it stays local; none when none was met
 ### Verdicts        → each proposed node of the batch: go, clarify with its question for the user, or decline with its one reason; nodes declined this cycle: N, from doctor's declined count at the start and now; none when no batch was read; open nodes at the start and now

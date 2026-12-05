@@ -434,7 +434,12 @@ test("reference: the no-bypass block /ennyn:init writes is the one Claude Code k
   // A value Claude Code rejects makes it skip the file whole (the settings-bypass-*, settings-sandbox-* and
   // settings-credentials-* cells): the block init writes is held to the recorded one, in either file.
   const rec = cc.readRecord();
-  const block = noBypassBlock({ worktrees: "~/en-probe-worktrees", hosts: ["registry.npmjs.org"], vars: ["EN_PROBE_TOKEN"] });
+  // The record holds the block as it was measured, before its allow list: the list's kind (strings) is recorded kept
+  // (settings-allow-webfetch, rv-settings-allow-nonstring), the block with it is not recorded.
+  const { allow, ...recorded } = noBypassBlock({ folder: "~/en-probe-worktrees", hosts: ["registry.npmjs.org"], vars: ["EN_PROBE_TOKEN"] }).permissions;
+  assert.deepEqual(allow, ["Edit(~/en-probe-worktrees/**)"]);
+  const whole = noBypassBlock({ folder: "~/en-probe-worktrees", hosts: ["registry.npmjs.org"], vars: ["EN_PROBE_TOKEN"] });
+  const block = { ...whole, permissions: recorded };
   const shared = rec.cells.find((c) => c.id === "settings-no-bypass-block");
   const local = rec.cells.find((c) => c.id === "settings-no-bypass-block-local");
   assert.deepEqual(JSON.parse(String(shared?.files[".claude/settings.json"])), { ...block, permissions: { ...block.permissions, ask: ["Bash(git push *)"] } });

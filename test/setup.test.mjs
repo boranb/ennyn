@@ -3676,7 +3676,7 @@ function sandboxPush(url, files = {}) {
 
 test("push.mode after-closing: doctor says when the sandbox is on and the push goes over SSH, where the closing's push waits on a prompt", async () => {
   const { noBypassBlock } = await import("../plugin/setup/secret-setup.mjs");
-  const block = JSON.stringify(noBypassBlock({ worktrees: null, hosts: [], vars: [] }));
+  const block = JSON.stringify(noBypassBlock({ folder: null, hosts: [], vars: [] }));
   const after = ["ok", "doctor.pushModeAfter", {}];
   const sandboxSsh = ["warn", "doctor.pushModeSandboxSsh", { remote: ["origin"] }];
   // init's block in the team's file, an ssh:// URL and scp's form: said.
@@ -3767,7 +3767,7 @@ test("push.mode after-closing: hostCovered matches a sandbox network entry as Cl
 
 test("push.mode after-closing: doctor says when the sandbox is on and the push goes over HTTP(S) to a host its lists do not let through", async () => {
   const { noBypassBlock } = await import("../plugin/setup/secret-setup.mjs");
-  const blockFor = (/** @type {string[]} */ hosts) => JSON.stringify(noBypassBlock({ worktrees: null, hosts, vars: [] }));
+  const blockFor = (/** @type {string[]} */ hosts) => JSON.stringify(noBypassBlock({ folder: null, hosts, vars: [] }));
   const after = ["ok", "doctor.pushModeAfter", {}];
   const host = (/** @type {string} */ h) => ["warn", "doctor.pushModeSandboxHost", { remote: ["origin"], host: [h] }];
   // init's block without the host: said, for https, http and a scheme in capitals, the host as URL gives it (no user, no token, no port).
