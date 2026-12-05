@@ -578,6 +578,82 @@ function worktreesReport(cwd, add) {
   else add("ok", "doctor.worktreesIgnored", vars);
 }
 
+/**
+ * A path as a line of an ignore file: anchored with a leading /, and `\ * ? [` escaped, as is a trailing space.
+ * @param {string} rel the path from the ignore file's base (its folder; the top for .git/info/exclude and a global file)
+ */
+const ignoreLine = (rel) => `/${rel.replace(/[\\*?[]/g, "\\$&").replace(/ $/, "\\ ")}`;
+
+/**
+ * The files Ennyn keeps in the project that git ignores, so `git add` refuses them and no commit holds them: the
+ * config, and each file `paths` names but the state dir (in .git/, never committed). Asked of the real repository
+ * with check-ignore, every ignore source this clone reads (a tracked path reads as not ignored: git commits its
+ * changes). `folder`: the topmost folder above it that a rule ignores; git re-includes no file below an ignored
+ * folder, so a negation for the file alone does not help; git names the folder's rule for a file below it, not a
+ * later line that names the file (`test/setup.test.mjs` "doctor: each fix it prints"). The fix goes in the file
+ * that holds the rule, at its end (after every line there that names the file), as git reads that file: a .gitignore of the work tree reads a pattern from its own
+ * folder (`repo`: a file to commit); .git/info/exclude and a global excludes file read from the top and are this
+ * clone's or this machine's own. `negation` is the line that brings the file back; `folderLine` the line that
+ * replaces the folder's, so it ignores what the folder holds and not the folder. A path outside the top (a config
+ * ENNYN_CONFIG names elsewhere) is not asked. A git that fails (128: one path beyond a symbolic link fails the whole
+ * call) throws.
+ * @param {string} cwd the repository's top @param {any} config @param {NodeJS.ProcessEnv} env doctor's: only ENNYN_CONFIG is read
+ * @returns {{ key: string, path: string, rule: IgnoreRule, folder: string | null, repo: boolean, negation: string, folderLine: string | null }[]}
+ */
+export function ignoredFiles(cwd, config, env) {
+  const inTop = (/** @type {string} */ p) => {
+    const rel = relative(cwd, resolve(cwd, p)).split(sep).join("/");
+    return rel && !rel.startsWith("../") && rel !== ".." && !isAbsolute(rel) ? rel : null;
+  };
+  const configPath = config.configPath ?? (env.ENNYN_CONFIG ? null : ".ennyn/config.json");
+  const asked = [
+    ["config", configPath ? inTop(configPath) : null],
+    ...Object.entries(config.paths).filter(([k]) => k !== "stateDir").map(([k, v]) => [`paths.${k}`, inTop(String(v))]),
+  ].filter((e) => e[1] !== null);
+  const paths = /** @type {string[]} */ (asked.map((e) => e[1]));
+  const ignored = (/** @type {IgnoreRule} */ r) => r.pattern !== "" && !r.pattern.startsWith("!");
+  const rules = ignoreRules(cwd, paths);
+  const hit = paths.flatMap((path, i) => (ignored(rules[i]) ? [{ key: String(asked[i][0]), path, rule: rules[i] }] : []));
+  if (!hit.length) return [];
+  // Each folder above a file, as a directory (the / has git read a pattern for directories), topmost first.
+  const above = (/** @type {string} */ path) => path.split("/").slice(0, -1).map((_, i, parts) => `${parts.slice(0, i + 1).join("/")}/`);
+  const folders = [...new Set(hit.flatMap((h) => above(h.path)))];
+  const folderRules = folders.length ? ignoreRules(cwd, folders) : [];
+  return hit.map((h) => {
+    const folder = above(h.path).find((f) => ignored(folderRules[folders.indexOf(f)])) ?? null;
+    // A .gitignore of the work tree, as check-ignore names it: relative (a global excludes file is named absolute, and
+    // may be called .gitignore too). Anything else (.git/info/exclude, a global file) reads from the top.
+    const { rule } = h;
+    const repo = !isAbsolute(rule.source) && (rule.source === ".gitignore" || rule.source.endsWith("/.gitignore"));
+    const base = repo ? rule.source.slice(0, -".gitignore".length) : "";
+    const from = (/** @type {string} */ p) => p.slice(base.length);
+    return { ...h, folder, repo, negation: `!${ignoreLine(from(h.path))}`, folderLine: folder ? `${ignoreLine(from(folder))}*` : null };
+  });
+}
+
+/**
+ * The ignored-files lines: a warning for each file Ennyn keeps that git ignores. Each one is committed: commit-check and
+ * push-check read the config as a commit holds it, and the setup commit and every closing commit the graph, the logs,
+ * the ledgers and the handoff, a `git add` that names an ignored one failing whole. Never a ✗: nothing fails today, the
+ * next `git add` does.
+ * @param {string} cwd @param {any} config @param {NodeJS.ProcessEnv} env
+ * @param {(level: DoctorItem["level"], key: string, vars?: DoctorItem["vars"]) => void} add
+ */
+function ignoredReport(cwd, config, env, add) {
+  /** @type {ReturnType<typeof ignoredFiles>} */
+  let found;
+  try {
+    found = ignoredFiles(cwd, config, env);
+  } catch (e) {
+    return add("unmeasured", "doctor.ignoredUnmeasured", { error: oneLine(e) });
+  }
+  for (const f of found) {
+    const vars = { key: f.key, path: [f.path], source: [f.rule.source], line: f.rule.line, pattern: [f.rule.pattern], folder: [f.folder ?? ""], negation: [f.negation], folderLine: [f.folderLine ?? ""] };
+    if (f.folder) add("warn", f.repo ? "doctor.ignoredFolder" : "doctor.ignoredFolderHere", vars);
+    else add("warn", f.repo ? "doctor.ignored" : "doctor.ignoredHere", vars);
+  }
+}
+
 /** The Ennyn root this doctor runs from. */
 const OWN_ROOT = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
 
@@ -1012,6 +1088,7 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
     }
     askReport(cwd, files, add, { configured: Boolean(config.configPath), pushMode: push.mode, env, ...(managed === undefined ? {} : { managed }) });
     worktreesReport(cwd, add);
+    ignoredReport(cwd, config, env, add);
     secretReport(cwd, env, add);
     /** @type {ReturnType<typeof instructionBudget> | null} */
     let b = null;

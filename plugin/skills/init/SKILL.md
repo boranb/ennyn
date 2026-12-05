@@ -64,9 +64,12 @@ Only when `handoff.exists` is false, to `paths.handoff` (an existing handoff get
 - where the graph is;
 - "Next: run the cycle skill".
 
-## 7. Check and report
+## 7. Check, commit, report
 
-When the config sets a rule only the commit-msg hook checks (doctor names them), offer `ennyn install-hook --plugin-data "${CLAUDE_PLUGIN_DATA}"`: the rule becomes a gate ([gates.md](gates.md)). Then run `ennyn doctor` and fix every ✗ in the files you wrote. Two kinds are not yours alone: the machine's git older than the floor (tell the user both versions; change nothing on their machine), and the items of a roadmap the graph module reads ([graph.md](graph.md), "When doctor fails on the items"). A `!` stays only when the user has seen and accepted it, like the fix-label majority. Agent worktrees: [worktrees.md](worktrees.md).
+1. **The hook.** When the config sets a rule only the commit-msg hook checks, offer `ennyn install-hook --plugin-data "${CLAUDE_PLUGIN_DATA}"`: the rule becomes a gate ([gates.md](gates.md)).
+2. **Doctor.** Run `ennyn doctor` and fix every ✗ in the files you wrote. Two kinds are not yours alone: the machine's git older than the floor (tell the user both versions; change nothing on their machine), and the items of a roadmap the graph module reads ([graph.md](graph.md), "When doctor fails on the items"). A `!` stays only when the user has seen and accepted it, like the fix-label majority. Worktrees, ignored files: [worktrees.md](worktrees.md).
+3. **The setup commit** of the files you wrote, with the hook from step 1 in place.
+4. **The agent's mode.** On a plain "without bypass", write the block ([agent-mode.md](agent-mode.md)); doctor again.
 
 Report in at most thirteen lines:
 

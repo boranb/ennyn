@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync, mkdirSync, symlinkSync, chmodSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname, delimiter, relative, sep } from "node:path";
+import { join, dirname, delimiter, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { git, parseVersion, versionAtLeast, GIT_FLOOR } from "../plugin/core/git.mjs";
 import { DEFAULTS, loadConfig } from "../plugin/core/config.mjs";
@@ -22,7 +22,7 @@ import {
   commitStyle,
   scanProject,
 } from "../plugin/setup/scan.mjs";
-import { askReport, checkSetup, pipes, processSession, sessionHooks, sessionRecord, worktreesIgnored } from "../plugin/setup/doctor.mjs";
+import { askReport, checkSetup, ignoredFiles, pipes, processSession, sessionHooks, sessionRecord, worktreesIgnored } from "../plugin/setup/doctor.mjs";
 import { pidSpace, sessionFile } from "../plugin/setup/hook.mjs";
 import { processStart } from "../plugin/core/heavy-lock.mjs";
 import { shown, t, tShown } from "../plugin/core/i18n.mjs";
@@ -4558,4 +4558,151 @@ test("scan design decision: the history a new project is judged by counts empty 
   assert.deepEqual(newVerdict(imported([readme, ...many(NEW_HISTORY - 1, () => "")])), NEW);
   // A submodule the history added and removed is no file, but its path is one the project held.
   assert.deepEqual(newVerdict(imported([readme, `M 160000 ${"1".repeat(40)} lib/sub\n`, "D lib/sub\n"])), notNew(["lib/"]));
+});
+
+/** Doctor's ignored-files lines, as `level key name path source:line:pattern folder`. @param {Awaited<ReturnType<typeof checkSetup>>} res */
+const ignoredLines = (res) =>
+  res.items.filter((i) => i.key.startsWith("doctor.ignored")).map((i) => {
+    const one = (/** @type {unknown} */ v) => String(Array.isArray(v) ? v[0] : (v ?? ""));
+    return `${i.level} ${i.key} ${one(i.vars.key)} ${one(i.vars.path)} ${one(i.vars.source)}:${one(i.vars.line)}:${one(i.vars.pattern)} ${one(i.vars.folder)}`.trim();
+  });
+
+/**
+ * Doctor's fix for each ignored file, applied as its line says: in the file that holds the rule (relative to the top,
+ * or absolute), the folder's line replaced when there is one, the negation added at the file's end.
+ * @param {string} dir @param {Awaited<ReturnType<typeof checkSetup>>} res
+ */
+function applyFixes(dir, res) {
+  const one = (/** @type {unknown} */ v) => String(Array.isArray(v) ? v[0] : v);
+  const items = res.items.filter((i) => /^doctor\.ignored(Folder)?(Here)?$/.test(i.key));
+  for (const i of items) {
+    const file = isAbsolute(one(i.vars.source)) ? one(i.vars.source) : join(dir, one(i.vars.source));
+    const lines = readFileSync(file, "utf8").split("\n");
+    const at = Number(i.vars.line);
+    // The same rule may hold for several files: its line is changed once.
+    if (i.key.startsWith("doctor.ignoredFolder") && lines[at - 1] === one(i.vars.pattern)) lines[at - 1] = one(i.vars.folderLine);
+    if (lines.at(-1) === "") lines.pop();
+    lines.push(one(i.vars.negation), "");
+    writeFileSync(file, lines.join("\n"));
+  }
+  return items.map((i) => one(i.vars.path));
+}
+
+test("doctor: says each file Ennyn keeps that git ignores, by the rule check-ignore names, the handoff too (config-ignored-said)", async () => {
+  // The origin trial's shape: an unanchored config.json rule, a *.jsonl one, and an ignored handoff: the setup commit
+  // and every closing name it to git add, which then fails whole.
+  const r = setup({}, { nodes: [{ id: "a" }] });
+  put(r.dir, { ".gitignore": "config.json\n*.jsonl\nHANDOFF.md\n", ".ennyn/config.json": "{}\n", "HANDOFF.md": "x\n" });
+  git(["rm", "-q", "--cached", ".ennyn/config.json"], { cwd: r.dir });
+  r.commit("chore: ignore rules");
+  assert.deepEqual(ignoredLines(await checkSetup({ cwd: r.dir, env: {} })), [
+    "warn doctor.ignored config .ennyn/config.json .gitignore:1:config.json",
+    "warn doctor.ignored paths.handoff HANDOFF.md .gitignore:3:HANDOFF.md",
+    "warn doctor.ignored paths.metricsLog .ennyn/metrics.jsonl .gitignore:2:*.jsonl",
+    "warn doctor.ignored paths.findings .ennyn/findings.jsonl .gitignore:2:*.jsonl",
+  ]);
+  assert.throws(() => git(["add", "--", ".ennyn/config.json", "HANDOFF.md"], { cwd: r.dir }), "a git add naming an ignored file fails");
+  // The text names the file, the rule and the fix.
+  const item = (await checkSetup({ cwd: r.dir, env: {} })).items.find((i) => i.key === "doctor.ignored");
+  assert.ok(item);
+  assert.equal(tShown(item.key, item.vars, "en"), "config: git ignores .ennyn/config.json, by .gitignore:1 (config.json), so git add refuses it and no commit holds it; add the line !/.ennyn/config.json at the end of .gitignore, after every rule there that names it, and commit .gitignore");
+  // A tracked file is no ignored one: git commits its changes whatever a rule says.
+  git(["add", "-f", ".ennyn/config.json"], { cwd: r.dir });
+  assert.ok(!ignoredLines(await checkSetup({ cwd: r.dir, env: {} })).some((l) => l.includes(" config ")));
+});
+
+test("doctor: each fix it prints, applied where it says, lets git add take the file, wherever the rule is (config-ignored-said)", async () => {
+  // Each shape: the ignore files, the config, the lines doctor says, the files whose fix is in a file not committed.
+  /** @type {[string, Record<string, string>, Record<string, unknown>, string[], ((dir: string) => void)?][]} */
+  const shapes = [
+    ["unanchored at the top", { ".gitignore": "config.json\n" }, {}, ["warn doctor.ignored config .ennyn/config.json .gitignore:1:config.json"]],
+    ["a glob at the top", { ".gitignore": "*.json\n" }, {}, ["warn doctor.ignored config .ennyn/config.json .gitignore:1:*.json", "warn doctor.ignored paths.graph .ennyn/graph.json .gitignore:1:*.json", "warn doctor.ignored paths.classes .ennyn/classes.json .gitignore:1:*.json"]],
+    ["the folder at the top", { ".gitignore": ".ennyn/\n" }, { paths: { handoff: ".ennyn/handoff.md" } }, [
+      "warn doctor.ignoredFolder config .ennyn/config.json .gitignore:1:.ennyn/ .ennyn/",
+      "warn doctor.ignoredFolder paths.handoff .ennyn/handoff.md .gitignore:1:.ennyn/ .ennyn/",
+      "warn doctor.ignoredFolder paths.graph .ennyn/graph.json .gitignore:1:.ennyn/ .ennyn/",
+      "warn doctor.ignoredFolder paths.metricsLog .ennyn/metrics.jsonl .gitignore:1:.ennyn/ .ennyn/",
+      "warn doctor.ignoredFolder paths.classes .ennyn/classes.json .gitignore:1:.ennyn/ .ennyn/",
+      "warn doctor.ignoredFolder paths.findings .ennyn/findings.jsonl .gitignore:1:.ennyn/ .ennyn/",
+    ]],
+    // A pattern in a nested file reads from that file's folder: the negation is written from there, in that file.
+    ["a nested ignore file", { ".ennyn/.gitignore": "config.json\n" }, {}, ["warn doctor.ignored config .ennyn/config.json .ennyn/.gitignore:1:config.json"]],
+    ["a folder in a nested ignore file", { "data/.gitignore": "ennyn/\n" }, { paths: { graph: "data/ennyn/graph.json" } }, ["warn doctor.ignoredFolder paths.graph data/ennyn/graph.json data/.gitignore:1:ennyn/ data/ennyn/"]],
+    ["this clone's exclude file", {}, {}, ["warn doctor.ignoredHere paths.metricsLog .ennyn/metrics.jsonl .git/info/exclude:7:*.jsonl", "warn doctor.ignoredHere paths.findings .ennyn/findings.jsonl .git/info/exclude:7:*.jsonl"], (dir) => writeFileSync(join(dir, ".git", "info", "exclude"), `${readFileSync(join(dir, ".git", "info", "exclude"), "utf8")}*.jsonl\n`)],
+    ["a folder in this clone's exclude file", {}, {}, ["config", "paths.graph", "paths.metricsLog", "paths.classes", "paths.findings"].map((k) => `warn doctor.ignoredFolderHere ${k} .ennyn/${{ config: "config.json", "paths.graph": "graph.json", "paths.metricsLog": "metrics.jsonl", "paths.classes": "classes.json", "paths.findings": "findings.jsonl" }[k]} .git/info/exclude:7:.ennyn/ .ennyn/`), (dir) => writeFileSync(join(dir, ".git", "info", "exclude"), `${readFileSync(join(dir, ".git", "info", "exclude"), "utf8")}.ennyn/\n`)],
+    // git names the folder's rule for a file below it, not a later line that names the file.
+    ["a folder and a later glob", { ".gitignore": ".ennyn/\n*.json\n" }, { paths: { metricsLog: ".ennyn/m.jsonl", findings: ".ennyn/f.jsonl" } }, ["config", "paths.graph", "paths.metricsLog", "paths.classes", "paths.findings"].map((k) => `warn doctor.ignoredFolder ${k} .ennyn/${{ config: "config.json", "paths.graph": "graph.json", "paths.metricsLog": "m.jsonl", "paths.classes": "classes.json", "paths.findings": "f.jsonl" }[k]} .gitignore:1:.ennyn/ .ennyn/`)],
+  ];
+  for (const [name, files, config, said, extra] of shapes) {
+    const r = repo();
+    put(r.dir, { ...files, ".ennyn/config.json": JSON.stringify(config) });
+    extra?.(r.dir);
+    const res = await checkSetup({ cwd: r.dir, env: {} });
+    assert.deepEqual(ignoredLines(res), said, name);
+    const paths = applyFixes(r.dir, res);
+    for (const p of paths) put(r.dir, { [p]: p.endsWith(".json") ? "{}\n" : "\n" });
+    put(r.dir, { ".ennyn/config.json": JSON.stringify(config) });
+    git(["add", "--", ...paths], { cwd: r.dir });
+    assert.deepEqual(ignoredLines(await checkSetup({ cwd: r.dir, env: {} })), [], `${name}: after the fix`);
+  }
+  // A global excludes file (core.excludesFile) reads from the top too, and is named by its own path, which may end in
+  // .gitignore as a work tree's file does.
+  const r = repo();
+  const global = join(mkdtempSync(join(tmpdir(), "en-excludes-")), ".gitignore");
+  writeFileSync(global, "config.json\n");
+  git(["config", "core.excludesFile", global], { cwd: r.dir });
+  put(r.dir, { ".ennyn/config.json": "{}\n" });
+  const res = await checkSetup({ cwd: r.dir, env: {} });
+  assert.deepEqual(ignoredLines(res), [`warn doctor.ignoredHere config .ennyn/config.json ${global}:1:config.json`]);
+  const item = res.items.find((i) => i.key === "doctor.ignoredHere");
+  assert.ok(item);
+  assert.match(tShown(item.key, item.vars, "en"), /add the line !\/\.ennyn\/config\.json at the end of .*\.gitignore, after every rule there that names it: that file is this clone's or this machine's own, not committed/);
+  git(["add", "--", ...applyFixes(r.dir, res)], { cwd: r.dir });
+  // A path holding a glob character is written escaped, so the negation names that file alone.
+  const g = repo();
+  // A trailing space is kept: git drops an unescaped one from a pattern.
+  put(g.dir, { ".gitignore": "*.json\nnotes*\n", ".ennyn/config.json": JSON.stringify({ paths: { graph: "a[1]*.json", handoff: "notes " } }), "a[1]*.json": "{}\n", "notes ": "\n" });
+  const gres = await checkSetup({ cwd: g.dir, env: {} });
+  const negations = gres.items.filter((i) => i.key.startsWith("doctor.ignored")).map((i) => i.vars.negation?.[0]);
+  assert.ok(negations.includes("!/a\\[1]\\*.json") && negations.includes("!/notes\\ "), JSON.stringify(negations));
+  const gpaths = applyFixes(g.dir, gres);
+  for (const p of gpaths) if (!existsSync(join(g.dir, p))) put(g.dir, { [p]: "{}\n" });
+  git(["add", "--", ...gpaths], { cwd: g.dir });
+  assert.deepEqual(ignoredLines(await checkSetup({ cwd: g.dir, env: {} })), []);
+  // A folder two levels up is named, the topmost first.
+  const deep = setup({ paths: { graph: "a/b/graph.json" } }, undefined);
+  put(deep.dir, { ".gitignore": "a/\n" });
+  assert.deepEqual(ignoredFiles(deep.dir, loadConfig({ cwd: deep.dir, env: {} }), {}).map((f) => `${f.path} ${f.folder}`), ["a/b/graph.json a/"]);
+});
+
+test("doctor: nothing ignored says nothing, a config outside the top is not asked, and a git that fails is unmeasured, never clean (config-ignored-said)", async () => {
+  const r = setup({}, { nodes: [{ id: "a" }] });
+  assert.deepEqual(ignoredLines(await checkSetup({ cwd: r.dir, env: {} })), []);
+  // A negation that decides the file is no rule that ignores it, and the state dir is never asked: it is in .git/,
+  // which no commit holds, though check-ignore answers for it (`ennyn` reads as ignoring .git/ennyn).
+  const neg = repo();
+  put(neg.dir, { ".gitignore": "*.json\n!.ennyn/config.json\n!.ennyn/graph.json\n!.ennyn/classes.json\nennyn\n" });
+  assert.match(git(["--no-literal-pathspecs", "check-ignore", "-v", ".git/ennyn"], { cwd: neg.dir }), /ennyn/);
+  assert.deepEqual(ignoredFiles(neg.dir, loadConfig({ cwd: neg.dir, env: {} }), {}), []);
+  // No config file: the place one would go is asked, as init writes it there.
+  const bare = repo();
+  put(bare.dir, { ".gitignore": "*.json\n" });
+  assert.deepEqual(ignoredFiles(bare.dir, loadConfig({ cwd: bare.dir, env: {} }), {}).map((f) => f.key), ["config", "paths.graph", "paths.classes"]);
+  // ENNYN_CONFIG names a file outside the repository: check-ignore would fail the whole call (128); it is left out.
+  const outside = join(mkdtempSync(join(tmpdir(), "en-cfg-")), "config.json");
+  writeFileSync(outside, "{}\n");
+  const env = { ENNYN_CONFIG: outside };
+  assert.deepEqual(ignoredFiles(bare.dir, loadConfig({ cwd: bare.dir, env }), env).map((f) => f.key), ["paths.graph", "paths.classes"]);
+  // One path beyond a symbolic link: git exits 128 for the whole call, said as unmeasured.
+  mkdirSync(join(r.dir, "real"));
+  symlinkSync("real", join(r.dir, "lnk"));
+  writeFileSync(join(r.dir, ".ennyn", "config.json"), JSON.stringify({ paths: { handoff: "lnk/h.md" } }));
+  assert.throws(() => ignoredFiles(r.dir, loadConfig({ cwd: r.dir, env: {} }), {}), /beyond a symbolic link/);
+  const said = (await checkSetup({ cwd: r.dir, env: {} })).items.filter((i) => i.key.startsWith("doctor.ignored"));
+  assert.deepEqual(said.map((i) => `${i.level} ${i.key}`), ["unmeasured doctor.ignoredUnmeasured"]);
+  // Outside a repository doctor asks nothing: the call is made only where git reads one.
+  const none = mkdtempSync(join(tmpdir(), "en-norepo-"));
+  writeFileSync(join(none, "x"), "");
+  assert.throws(() => ignoredFiles(none, loadConfig({ cwd: none, env: {} }), {}));
+  assert.deepEqual(ignoredLines(await checkSetup({ cwd: none, env: {} })), []);
 });

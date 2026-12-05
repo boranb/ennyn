@@ -689,6 +689,32 @@ test("plugin: /ennyn:init's first commit sets npm's release age by the installed
   for (const words of ["pnpm 12.16.1", "`minimumReleaseAge`", "`allowBuilds`", "`strictDepBuilds`", "`exclude-newer`", "not measured", "only on the user's yes"]) assert.ok(step.includes(words), words);
 });
 
+test("plugin: /ennyn:init installs the hook and makes the setup commit before it writes the no-bypass block, whose sandbox refuses a write into .git/hooks (init-hook-before-sandbox)", () => {
+  // Section 7's numbered steps, in the order the skill gives them.
+  const section = read("skills/init/SKILL.md").split("\n## 7. ")[1]?.split("\n## ")[0] ?? "";
+  const steps = section.split("\n").filter((l) => /^\d+\. /.test(l));
+  // Numbered as they stand, so the order read is the order said.
+  steps.forEach((s, i) => assert.ok(s.startsWith(`${i + 1}. `), s));
+  const at = (/** @type {string} */ words) => steps.findIndex((s) => s.includes(words));
+  const hook = at("`ennyn install-hook --plugin-data \"${CLAUDE_PLUGIN_DATA}\"`");
+  const commit = at("**The setup commit** of the files you wrote");
+  const block = at("write the block ([agent-mode.md](agent-mode.md))");
+  assert.ok(hook >= 0 && commit >= 0 && block >= 0, `section 7's steps: ${steps.join(" | ")}`);
+  assert.ok(hook < commit && commit < block, `the hook (step ${hook + 1}), the setup commit (step ${commit + 1}), then the block (step ${block + 1})`);
+  assert.ok(steps[block].startsWith(`${block + 1}. **The agent's mode.**`), steps[block]);
+  assert.ok(steps[commit].includes("with the hook from step 1 in place"), steps[commit]);
+  // The block's own page sends the agent to that step, and nowhere earlier: not when question 4 is answered.
+  const writing = read("skills/init/agent-mode.md").split("## Writing the block\n\n")[1] ?? "";
+  assert.ok(writing.startsWith(`Last of all: at SKILL.md's section 7, step ${block + 1}, after the hook is installed and the setup commit made, never when question 4 is answered.`), writing.slice(0, 200));
+  // No commit runs after the block: it goes to the local file, which no commit holds, and never to the team file.
+  const mode = read("skills/init/agent-mode.md");
+  assert.ok(mode.includes("The block goes to `.claude/settings.local.json`, this person's file, which no commit holds."), "the local file");
+  assert.ok(writing.includes("No commit follows it"), "no commit after the block");
+  assert.ok(mode.includes("into `.claude/settings.local.json`, keeping every other key"), "written there");
+  assert.doesNotMatch(mode, /`\.claude\/settings\.json` for the team|into the chosen file/, "no file choice that leads to a commit in the sandbox");
+  for (const [n, text] of read("skills/init/SKILL.md").split("\n## 7. ")[0].split("\n## ").entries()) assert.doesNotMatch(text, /write the block|writes? the no-bypass block/i, `section before 7, part ${n}`);
+});
+
 test("plugin: /ennyn:init offers what destroys or installs apart, writes none unasked, and its report says what these rules cannot do", () => {
   const gates = read("skills/init/gates.md");
   assert.ok(read("skills/init/SKILL.md").includes("`agentSetup.offered`"), "the skill sends init to the list");
