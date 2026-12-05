@@ -89,3 +89,4 @@
 {"kind":"budget","date":"2026-12-04","commit":"0a22facf2b0d610880c243aa40045096ce215253","always":3258,"onDemand":0,"repeatedLines":0}
 {"kind":"budget","date":"2026-12-05","commit":"da952ab8d7726bad8429eecad33e3ffc3addd92d","always":3258,"onDemand":0,"repeatedLines":0,"securityAudit":true,"covers":["71b2e450fc8b02cb","4c7cc73ff73ca44c"],"goal":{"id":"release-0-1-x","open":12}}
 {"kind":"budget","date":"2026-12-05","commit":"917e9096813089ab6e689869c0d8cd37b2583cda","always":3258,"onDemand":0,"repeatedLines":0,"goal":{"id":"release-0-1-x","open":8}}
+{"kind":"budget","date":"2026-12-05","commit":"177404b9e3680a887c0f769ad5d131a448ec2b2b","always":3258,"onDemand":0,"repeatedLines":0,"goal":{"id":"release-0-1-x","open":5}}

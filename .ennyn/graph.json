@@ -2288,17 +2288,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "deps-other-ecosystems-said",
-      "title": "ennyn deps, the cycle's closing checks and README say that only npm lock files are read: in a Python project deps answered \"no lock file\" without saying the dependencies were not measured",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "source": "second-project trial, cycle 1, 2026-10-29; second-project trial, cycle 3, 2026-10-29: a hash-pinned pip requirements.txt was not counted as a lock file (\"lock files: none\")",
-      "since": 15
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "hook-no-node-visible",
       "title": "The commit-msg hook's \"node not found, not checked\" reaches only stderr: a GUI git client without node on PATH turns the scan off with nothing the user sees; say it where such clients show it, or let the config make it a refusal",
       "value": "low",
@@ -4202,22 +4191,7 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "worktrees-filemode"
-      ],
-      "id": "worktree-dependency-links",
-      "title": "Tests in a worktree need the main copy's installed dependencies: the method says how to link them (a symlink on POSIX, a junction on Windows) and how to unlink them, and ennyn worktrees --remove recognizes a link that leads to the main copy and removes only the link, never entering it, measured on a junction, a symlink and a folder of ignored build files (__pycache__) that today make it keep the worktree",
-      "value": "high",
-      "cost": "M",
-      "cluster": "plan",
-      "source": "a report from another project's cycle run on Windows, 2026-11-05: .venv and node_modules linked into worktrees with New-Item -ItemType Junction; --remove rightly refused, first for the junction, then for __pycache__; by hand: [System.IO.Directory]::Delete(path, $false), git clean -fdX, then --remove; the main copy's .venv file count was the same before and after; this machine, 2026-11-05: a WSL worktree had no node_modules and typecheck failed until one was linked; deletion: the most careful of the four; cycle 2026-11-05 (22) legacy audit, measured on Git for Windows 2.47.1: git worktree remove deletes through a junction in the worktree, without --force too (an ignored node_modules junction emptied its target); since 431ca4c ennyn worktrees --remove deletes with Node, which unlinks a junction and never enters it, so what is left is the method text for linking and unlinking dependencies",
-      "since": 21
-    },
-    {
-      "status": "planned",
-      "needs": [
-        "worktree-dependency-links"
-      ],
+      "needs": [],
       "id": "worktrees-unmarked",
       "title": "ennyn worktrees --unmarked lists linked worktrees that carry no ennyn:<cycle> lock mark (made by an earlier version or by hand): whether the branch is merged, what each holds that a removal would lose, which hold links to the main copy, and offers to mark them; today they are invisible to the command and are left on disk or removed by hand",
       "value": "medium",
@@ -5709,17 +5683,6 @@
       "gate": "beside",
       "title": "short-runner-passes-stops: low findings left. stop-test-cleanup: the stop test's failure path SIGKILLs only the script, leaving its node --test and the test file it runs (c34-t4-code-r1-01)",
       "source": "review of cycle 2026-11-14 (34)"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 34,
-      "id": "push-check-exit-pipe",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "cycle",
-      "title": "skills/cycle/push.md step 4 reads push-check's exit, but a pipe (push-check | tail) hands the pipe's last command's exit: say the command runs unpiped, or read the may-push line, and a guard that no skill text pipes push-check",
-      "source": "T1 security review, cycle 2026-11-14 (34)"
     },
     {
       "status": "planned",
@@ -8717,9 +8680,6 @@
       "cluster": "distribution",
       "needs": [
         "public-flip",
-        "worktree-dependency-links",
-        "push-check-exit-pipe",
-        "deps-other-ecosystems-said",
         "impact-language-aware",
         "no-bypass-block-covers-cycle",
         "worktrees-folder-key",
@@ -8831,6 +8791,40 @@
       "needs": [],
       "source": "cycle 87 orchestration: both tasks carried two nodes each",
       "since": 87
+    },
+    {
+      "id": "deps-fixture-mark",
+      "title": "ennyn deps counts another ecosystem's manifests under test or fixture folders as unmeasured, so Ennyn's own deps exits 1 at every closing (test/reference/actions-yaml) and the exit no longer tells an advisory from a clean npm side; give a way to mark a path as measured elsewhere or not installed, written as a loosening the user approves (User-Approved-Loosening), and name each marked path in the report",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "needs": [],
+      "source": "cycle 88 T1 review: c88-t1-code-r1-01",
+      "since": 88
+    },
+    {
+      "id": "deps-pipe-lows",
+      "title": "Lows of deps and the pipe guard (cycle 88): a pyproject.toml or Cargo.toml with no dependencies is said unmeasured (r1-04); and the pipe guard reads only code spans and fences, not 4-space indented blocks or <code> (r1-05, declined: a writer-only shape)",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "needs": [],
+      "source": "cycle 88 T1 review: c88-t1-code-r1-04, r1-05",
+      "since": 88,
+      "gate": "beside"
+    },
+    {
+      "id": "fault-diff-held-timing",
+      "title": "test/fault-injection.test.mjs 'a diff that stops after its output is read again whole' failed once under load in a fast run and passed alone (cycle 88, T2's fast run): find what it times and make it hold under load",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 88 T2 author: fast run under load",
+      "since": 88
     }
   ],
   "done": [
@@ -10739,6 +10733,27 @@
       "status": "done",
       "finished": "2026-12-05",
       "cluster": "gates"
+    },
+    {
+      "id": "push-check-exit-pipe",
+      "title": "Closed in cycle 88 (177404b): push.md says to run push-check with no pipe after it, as for every command whose exit a step reads; test/plugin.test.mjs fails on any shipped text (plugin markdown, i18n catalogs) that pipes an Ennyn command unless a statement-start set -o pipefail is the last pipefail setting before it.",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "cycle"
+    },
+    {
+      "id": "deps-other-ecosystems-said",
+      "title": "Closed in cycle 88 (177404b): ennyn deps names every tracked manifest or lock file of another ecosystem (Python, Go, Rust, Ruby, Java, .NET, PHP, Scala, C/C++, Haskell, Julia, R, Clojure, Nix and more) as unmeasured and exits 1, those under test, fixtures, examples or vendor folders on a line of their own and counted the same; the closing, help, DESIGN.md and both READMEs say only npm lock files are read.",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "security"
+    },
+    {
+      "id": "worktree-dependency-links",
+      "title": "Closed in cycle 88 (86d1156): the task brief says how to link node_modules or .venv into a worktree (ln -s; a junction on Windows, unmeasured), to exclude /node_modules without the slash, and to unlink, never rm -r with the slash; ennyn worktrees --remove takes untracked links into the main copy (unlinked, never entered) and ignored folders HEAD does not hold that their tool marked (CACHEDIR.TAG with the signature, a __pycache__ of .pyc files, pyvenv.cfg), names each in its output, and keeps every other ignored file (ignoredUnmarked).",
+      "status": "done",
+      "finished": "2026-12-05",
+      "cluster": "plan"
     }
   ],
   "declined": [

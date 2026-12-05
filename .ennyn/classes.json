@@ -801,6 +801,8 @@
       "says": "A decision rests on a stand-in for the fact it needs (an estimate, a sum, a marker, a last-seen value, a time, a spelling), and the two part on some input. A stand-in the input can set on purpose is input-steers-its-check; reading a program's text is text-reading-stands-in.",
       "state": "open",
       "linked": [
+        "new: test data read as project dependencies",
+        "new: manifest with no dependencies said unmeasured",
         "new: ceiling judged on a stale size",
         "new: verdict measures a narrower set than the work it judges",
         "new: text merge read as behaviour unchanged",
