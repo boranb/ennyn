@@ -66,6 +66,51 @@ export function lockPath(path, paths) {
   return matchAny(path, paths) || matchAny(path.toLowerCase(), paths.map((g) => g.toLowerCase()));
 }
 
+/**
+ * Manifests and lock files of ecosystems the check does not read, by file name: deps reads npm's lock files only,
+ * so the dependencies these hold are unmeasured, never clean.
+ * @type {[string, RegExp][]}
+ */
+export const OTHER_MANIFESTS = [
+  ["Python", /^(?:[^/]*(?:requirements|constraints)[^/]*\.(?:txt|in)|pyproject\.toml|setup\.py|setup\.cfg|Pipfile|Pipfile\.lock|poetry\.lock|uv\.lock|pdm\.lock|environment\.ya?ml)$/],
+  ["Go", /^go\.(?:mod|sum)$/],
+  ["Rust", /^Cargo\.(?:toml|lock)$/],
+  ["Ruby", /^(?:Gemfile(?:\.lock)?|gems\.locked|[^/]+\.gemspec)$/],
+  ["PHP", /^composer\.(?:json|lock)$/],
+  ["Java", /^(?:pom\.xml|(?:build|settings)\.gradle(?:\.kts)?|gradle\.lockfile|libs\.versions\.toml)$/],
+  ["Scala", /^build\.sbt$/],
+  [".NET", /^(?:packages\.config|packages\.lock\.json|Directory\.Packages\.props|paket\.lock|[^/]+\.(?:cs|fs|vb)proj)$/],
+  ["C/C++", /^(?:conanfile\.(?:txt|py)|vcpkg\.json)$/],
+  ["Haskell", /^(?:[^/]+\.cabal|stack\.yaml)$/],
+  ["Julia", /^(?:Project|Manifest)\.toml$/],
+  ["R", /^renv\.lock$/],
+  ["Clojure", /^deps\.edn$/],
+  ["Nix", /^flake\.lock$/],
+  ["Dart", /^pubspec\.(?:yaml|lock)$/],
+  ["Elixir", /^mix\.(?:exs|lock)$/],
+  ["Swift", /^(?:Package\.swift|Package\.resolved|Podfile(?:\.lock)?)$/],
+];
+
+/** Folder names whose manifests are test data or vendored code, not the project's dependencies: said apart, not counted. */
+export const SET_APART_DIRS = ["test", "tests", "fixtures", "__fixtures__", "testdata", "examples", "vendor"];
+
+/** Whether a folder on `path`'s way (not its file name) is one SET_APART_DIRS names, in any case. @param {string} path */
+export const setApart = (path) => path.split("/").slice(0, -1).some((d) => SET_APART_DIRS.includes(d.toLowerCase()));
+
+/**
+ * The ecosystem whose manifest or lock file `path` is, among those the check does not read, or null. A path under
+ * node_modules is a package's own file, skipped as the package.json folders are; a `.txt` in a `requirements` folder is
+ * pip's too.
+ * @param {string} path a repository path, `/` between folders
+ */
+export function otherManifest(path) {
+  const parts = path.split("/");
+  if (parts.includes("node_modules")) return null;
+  const name = /** @type {string} */ (parts.at(-1));
+  if (parts.at(-2) === "requirements" && name.endsWith(".txt")) return "Python";
+  return OTHER_MANIFESTS.find(([, re]) => re.test(name))?.[0] ?? null;
+}
+
 /** An `.npmrc`, in any case: the caller decides which ones npm reads for the project. @param {string} path */
 export const npmrcPath = (path) => /(^|\/)\.npmrc$/i.test(path);
 

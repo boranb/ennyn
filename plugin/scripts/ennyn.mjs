@@ -17,7 +17,7 @@ import { matchAny } from "../core/glob.mjs";
 import { foldTarget, forbiddenResult, nameShown, secretErrors, shapeOf, storedMessage, hookCommitMode } from "../checks/commit-shape.mjs";
 import { anyTextRule, lineHits, listMissing, listShown, literalEntry, literalsPath, newLines, privateErrors, privateShown, readLiterals, sourceHits, textRules } from "../checks/private-text.mjs";
 import { ciCallees, ciMessages } from "../checks/ci.mjs";
-import { advisoriesOf, depsMessages, dirOf, judgeEntry, judgeLock, lockEntries, lockPath, lockText, npmrcFindings, npmrcPath, pkgJson, pkgJsonPath, pkgPathOf, reasonText, registryOf, registryResolver } from "../checks/deps.mjs";
+import { advisoriesOf, depsMessages, dirOf, otherManifest, setApart, judgeEntry, judgeLock, lockEntries, lockPath, lockText, npmrcFindings, npmrcPath, pkgJson, pkgJsonPath, pkgPathOf, reasonText, registryOf, registryResolver } from "../checks/deps.mjs";
 import { READ_LIMIT, readBytesIfThere, readIfThere, readRegular, writeState } from "../core/files.mjs";
 import { SecretScanner, masked, secretsOff } from "../checks/secrets.mjs";
 import { ConfigPicked, ConfigUnread, LOOSENING_LINE, commitConfig, looseningErrors } from "../checks/loosening.mjs";
@@ -69,7 +69,8 @@ Commands:
                                                     commits.* rule
   private-text add [--exact]                        add the words on stdin, one a line, to this clone's private list (hashed, in the state dir): commit-check
                                                     refuses them in added lines, added names and the message; a word matches in any case unless --exact
-  deps [--json]                                     known advisories (OSV), install scripts and unlisted sources of the lock files; exit 1 unless all measured clean
+  deps [--json]                                     known advisories (OSV), install scripts and unlisted sources of npm's lock files; another ecosystem's
+                                                    manifests it names as unmeasured; exit 1 unless all measured clean
   impact --symbol <s> [--files a,b]                 five-row impact table (markdown)
   siblings --symbol <s> --file <path> [--line <n>] [--all]
                                                     S1 by what a site decides: every function and constant sharing the rare literals, regex parts and
@@ -1771,6 +1772,27 @@ const COMMANDS = {
     const lockDirs = new Set(locks.map(dirOf));
     const npmrcs = off ? [] : [...new Set([...tracked, ...near].filter((f) => npmrcPath(f) && (dirOf(f) === "" || lockDirs.has(dirOf(f)))))].sort();
     const untracked = inRepo ? [...locks, ...npmrcs].filter((f) => !tracked.includes(f)) : [];
+    // Dependencies of another ecosystem, named by their files (tracked; outside a repository the top folder's): none of
+    // them is read, so each is unmeasured, never clean.
+    const topNames = () => {
+      try {
+        return readdirSync(cwd);
+      } catch {
+        return [];
+      }
+    };
+    // Under a test, fixtures, examples or vendor folder they may be test data, vendored code or what CI installs: named
+    // apart, and counted unmeasured all the same, since a folder's name does not say which.
+    /** @type {Map<string, string[]>} */
+    const others = new Map();
+    /** @type {Map<string, string[]>} */
+    const othersApart = new Map();
+    for (const f of off ? [] : inRepo ? tracked : topNames()) {
+      const kind = otherManifest(f);
+      const into = setApart(f) ? othersApart : others;
+      if (kind) into.set(kind, [...(into.get(kind) ?? []), f]);
+    }
+    const otherFiles = [...others.values(), ...othersApart.values()].flat().length;
     /** @type {(import("../checks/deps.mjs").LockEntry & { path: string })[]} */
     const entries = [];
     /** @type {(import("../checks/deps.mjs").LockEntry & { path: string })[]} */
@@ -1921,13 +1943,13 @@ const COMMANDS = {
       }
     };
     const lockless = pkgDirs.filter((d) => ![...lockDirs].some((l) => l === "" || l === d || d.startsWith(`${l}/`)) && hasDeps(d));
-    const unchecked = found.unread.length + unreadFiles.length + npmrcLines.filter((l) => l.reason).length + lockless.length + unmeasuredHere.length;
+    const unchecked = found.unread.length + unreadFiles.length + npmrcLines.filter((l) => l.reason).length + lockless.length + unmeasuredHere.length + otherFiles;
     const problems = found.advisories.length + scripts.length + mismatched.length + refusedSources.length + npmrcLines.filter((l) => !l.reason).length;
     const clean = !problems && !unchecked;
     const summary = t("deps.summary", { files: locks.length, entries: entries.length, advisories: found.advisories.length, scripts: scripts.length, refused: mismatched.length + refusedSources.length, unchecked }, lang);
     if (opts.json) {
       const text = (/** @type {import("../checks/deps.mjs").Reason} */ r) => ({ code: r.key, reason: reasonText(r, lang) });
-      out(jsonShown({ files: locks, npmrc: npmrcs, untracked, npmrcChanged, lockless: lockless.map((d) => (d ? `${d}/package.json` : "package.json")), entries: entries.length, advisories: found.advisories.map((a) => ({ ...a, entries: [...new Set(a.entries.map(where))], ...(a.unread ? { unread: text(a.unread) } : {}) })), scripts: scripts.map(where), mismatched: mismatched.map((m) => ({ entry: where(m.entry), ...text(m.reason) })), refused: refusedSources.map((r) => ({ entry: where(r.entry), kind: r.kind, ...text(r.reason) })), npmrcLines: npmrcLines.map((l) => ({ path: l.path, line: l.line, ...(l.reason ? text(l.reason) : { refused: true }) })), unchecked: [...found.unread.map((u) => ({ entry: where(u.entry), ...text(u.reason) })), ...unmeasuredHere.map((u) => ({ entry: where(u.entry), ...text(u.reason) }))], unread: unreadFiles.map((u) => ({ path: u.path, ...text(u.reason) })), clean }));
+      out(jsonShown({ files: locks, npmrc: npmrcs, untracked, npmrcChanged, lockless: lockless.map((d) => (d ? `${d}/package.json` : "package.json")), otherManifests: [...others].map(([ecosystem, paths]) => ({ ecosystem, paths })), otherManifestsApart: [...othersApart].map(([ecosystem, paths]) => ({ ecosystem, paths })), entries: entries.length, advisories: found.advisories.map((a) => ({ ...a, entries: [...new Set(a.entries.map(where))], ...(a.unread ? { unread: text(a.unread) } : {}) })), scripts: scripts.map(where), mismatched: mismatched.map((m) => ({ entry: where(m.entry), ...text(m.reason) })), refused: refusedSources.map((r) => ({ entry: where(r.entry), kind: r.kind, ...text(r.reason) })), npmrcLines: npmrcLines.map((l) => ({ path: l.path, line: l.line, ...(l.reason ? text(l.reason) : { refused: true }) })), unchecked: [...found.unread.map((u) => ({ entry: where(u.entry), ...text(u.reason) })), ...unmeasuredHere.map((u) => ({ entry: where(u.entry), ...text(u.reason) }))], unread: unreadFiles.map((u) => ({ path: u.path, ...text(u.reason) })), clean }));
       // The exit code says it; so does a line on stderr, for a reader of the JSON who only sees the failure.
       if (!clean) err(summary);
       return clean ? 0 : 1;
@@ -1935,6 +1957,8 @@ const COMMANDS = {
     if (off) out(t("deps.checkOff", {}, lang));
     else if (!locks.length && !lockless.length) out(t("deps.noLock", {}, lang));
     for (const d of lockless) out(`? ${tShown("deps.noneMeasured", { path: [d ? `${d}/package.json` : "package.json"] }, lang)}`);
+    for (const [ecosystem, paths] of others) out(`? ${tShown("deps.otherEcosystem", { ecosystem, path: paths }, lang)}`);
+    for (const [ecosystem, paths] of othersApart) out(`? ${tShown("deps.otherEcosystemApart", { ecosystem, path: paths }, lang)}`);
     for (const f of untracked) out(`! ${tShown("deps.untracked", { path: [f] }, lang)}`);
     for (const f of npmrcChanged) out(`! ${tShown("deps.npmrcChanged", { path: [f] }, lang)}`);
     if (!inRepo && locks.length) out(`! ${t("deps.workTree", {}, lang)}`);

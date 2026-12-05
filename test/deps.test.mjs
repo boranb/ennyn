@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ANSWER_LIMIT, HELD_LIMIT, advisoriesOf, depsMessages, fetchJson, judgeLock, lockEntries, lockPath, newEntries, npmrcEntries, npmrcFindings, scriptsGuardDropped, judgeEntry, pathInside, pkgJson, pkgPathOf, folderKeys, reasonText, registryOf, registryResolver, registryVerdicts, shownSource, sourceForm, specSource, thresholdPercent } from "../plugin/checks/deps.mjs";
+import { ANSWER_LIMIT, HELD_LIMIT, OTHER_MANIFESTS, SET_APART_DIRS, advisoriesOf, otherManifest, setApart, depsMessages, fetchJson, judgeLock, lockEntries, lockPath, newEntries, npmrcEntries, npmrcFindings, scriptsGuardDropped, judgeEntry, pathInside, pkgJson, pkgPathOf, folderKeys, reasonText, registryOf, registryResolver, registryVerdicts, shownSource, sourceForm, specSource, thresholdPercent } from "../plugin/checks/deps.mjs";
 import { git, indexKinds } from "../plugin/core/git.mjs";
 import { loadConfig, ConfigError } from "../plugin/core/config.mjs";
 import { catalog } from "../plugin/core/i18n.mjs";
@@ -1746,6 +1746,104 @@ test("deps command: the lock beside each package.json is read, tracked or not; d
   }
 });
 
+test("deps other ecosystems: each manifest and lock file of an ecosystem the check does not read is named by its file name; npm's own files, lookalikes and a package's files under node_modules are not", () => {
+  const ACCEPT = {
+    Python: ["requirements.txt", "requirements-dev.txt", "api/requirements_test.txt", "dev-requirements.txt", "test-requirements.txt", "my-requirements.txt", "requirements.in", "dev-requirements.in", "constraints.txt", "requirements/base.txt", "pyproject.toml", "setup.py", "setup.cfg", "Pipfile", "Pipfile.lock", "poetry.lock", "uv.lock", "pdm.lock", "environment.yml", "conda/environment.yaml"],
+    Go: ["go.mod", "svc/go.sum"],
+    Rust: ["Cargo.toml", "crates/a/Cargo.lock"],
+    Ruby: ["Gemfile", "Gemfile.lock", "gems.locked", "demo.gemspec"],
+    PHP: ["composer.json", "composer.lock"],
+    Java: ["pom.xml", "build.gradle", "app/build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.lockfile", "gradle/libs.versions.toml"],
+    Scala: ["build.sbt"],
+    ".NET": ["packages.config", "packages.lock.json", "src/App.csproj", "Lib.fsproj", "Old.vbproj", "Directory.Packages.props", "paket.lock"],
+    "C/C++": ["conanfile.txt", "conanfile.py", "vcpkg.json"],
+    Haskell: ["demo.cabal", "stack.yaml"],
+    Julia: ["Project.toml", "Manifest.toml"],
+    R: ["renv.lock"],
+    Clojure: ["deps.edn"],
+    Nix: ["flake.lock"],
+    Dart: ["pubspec.yaml", "pubspec.lock"],
+    Elixir: ["mix.exs", "mix.lock"],
+    Swift: ["Package.swift", "Package.resolved", "Podfile", "Podfile.lock"],
+  };
+  assert.deepEqual(Object.keys(ACCEPT), OTHER_MANIFESTS.map(([k]) => k), "every ecosystem has its corpus");
+  const got = Object.fromEntries(Object.entries(ACCEPT).map(([k, list]) => [k, list.filter((f) => otherManifest(f) === k)]));
+  assert.deepEqual(got, ACCEPT);
+  const REJECT = ["package.json", "package-lock.json", "npm-shrinkwrap.json", ".npmrc", "requirements.md", "requirements.txt.bak", "requirements.inc", "requirements/README.md", "docs/requirements/x/notes.txt", "pyproject.toml.orig", "setup.cfg.bak", "environment.json", "my-environment.yml", "environment.yml.bak", "go.mod.tmp", "xgo.mod", "Cargo.toml~", "gemfile", "Gemfile.local", "gems.lock", ".gemspec", "demo.gemspec.bak", "composer.phar", "pom.xml.bak", "mybuild.gradle", "settings.gradle.bak", "gradle.lockfiles", "libs.versions.json", "build.sbt.old", "App.csproj.user", ".csproj", ".csproj/x", "Lib.fsproj.user", "Directory.Build.props", "paket.dependencies.bak", "paket.locked", "conanfile.ini", "vcpkg-configuration.json", ".cabal", "demo.cabal.bak", "stack.yml", "project.toml", "Manifest.tom", "renv.lock.bak", "deps.edn.bak", "flake.nix.lock", "myflake.lock", "Podfile.txt", "node_modules/x/Cargo.lock", "web/node_modules/y/requirements.txt", "node_modules/requirements/a.txt", "a/go.mod/b"];
+  assert.deepEqual(REJECT.filter((f) => otherManifest(f) !== null), []);
+});
+
+test("deps other ecosystems: a manifest under a test, fixtures, examples or vendor folder, in any case, is set apart; a name that only holds one of those words, or the file's own name, is not", () => {
+  const APART = ["test/reference/actions-yaml/Test.csproj", "tests/go.mod", "a/fixtures/Cargo.lock", "src/__fixtures__/x/Gemfile", "pkg/testdata/go.sum", "examples/app/pom.xml", "vendor/github.com/x/go.mod", "src/Tests/Cargo.toml", "Vendor/composer.json"];
+  assert.deepEqual(SET_APART_DIRS, ["test", "tests", "fixtures", "__fixtures__", "testdata", "examples", "vendor"]);
+  // Each name has a path of its own, holding no other: a path with two would keep a lost one apart.
+  const names = APART.map((p) => p.toLowerCase().split("/").slice(0, -1).filter((x) => SET_APART_DIRS.includes(x)));
+  assert.ok(names.every((n) => n.length === 1), JSON.stringify(names));
+  assert.deepEqual(SET_APART_DIRS.filter((d) => !names.some(([n]) => n === d)), [], "each folder name has its case");
+  assert.deepEqual(APART.filter((p) => !setApart(p)), []);
+  const KEPT = ["Cargo.toml", "test", "contest/Cargo.toml", "test.d/go.mod", "my-tests/go.mod", "example/pom.xml", "vendors/go.mod", "src/testing/go.mod", "fixture/Gemfile", "app/test.csproj"];
+  assert.deepEqual(KEPT.filter((p) => setApart(p)), []);
+});
+
+test("deps command: another ecosystem's dependencies are named with their files and unmeasured, never clean, beside or without npm's; off reads and names nothing", async () => {
+  const osv = await osvServer();
+  try {
+    const py = repo(osv.origin);
+    py.put({ "requirements.txt": "requests==2.0\n", "svc/pyproject.toml": "[project]\n", "go.sum": "", "web/node_modules/x/Cargo.lock": "" });
+    const run = await cli(["deps"], py.dir);
+    assert.equal(run.status, 1, run.stdout);
+    assert.deepEqual(run.stdout.split("\n").filter((l) => l.startsWith("?")), [
+      "? Go dependencies are unmeasured: the check reads npm lock files only, not go.sum",
+      "? Python dependencies are unmeasured: the check reads npm lock files only, not requirements.txt, svc/pyproject.toml",
+    ]);
+    assert.match(run.stdout, /^lock files: none$/m);
+    assert.match(run.stdout, /unmeasured: 3$/m);
+    const json = await cli(["deps", "--json"], py.dir);
+    assert.equal(json.status, 1);
+    const parsed = JSON.parse(json.stdout);
+    assert.deepEqual([parsed.otherManifests, parsed.clean], [[{ ecosystem: "Go", paths: ["go.sum"] }, { ecosystem: "Python", paths: ["requirements.txt", "svc/pyproject.toml"] }], false]);
+    // Beside a clean npm lock the run is still unmeasured; an untracked manifest is not looked for.
+    const both = repo(osv.origin);
+    both.put({ "package.json": JSON.stringify({ dependencies: { minimist: "1.2.8" } }), "package-lock.json": lock(entry(osv.origin, "minimist", "1.2.8")) });
+    assert.equal((await cli(["deps"], both.dir)).status, 0, "the npm side alone is clean");
+    writeFileSync(join(both.dir, "Gemfile"), "source 'https://rubygems.example'\n");
+    assert.equal((await cli(["deps"], both.dir)).status, 0, "a file git does not track is not read for this");
+    both.put({});
+    const ruby = await cli(["deps"], both.dir);
+    assert.equal(ruby.status, 1);
+    assert.match(ruby.stdout, /^\? Ruby dependencies are unmeasured: the check reads npm lock files only, not Gemfile$/m);
+    const off = repo(osv.origin, { paths: [] });
+    off.put({ "Cargo.lock": "" });
+    const quiet = await cli(["deps"], off.dir);
+    assert.deepEqual([quiet.status, quiet.stdout.split("\n")[0], /Rust/.test(quiet.stdout)], [0, "security.deps.paths is empty: no lock file is read", false]);
+    // Test data, vendored code and what CI installs from a tests folder are named apart, and counted unmeasured all the
+    // same: a folder's name does not say which, and tests/requirements.txt is often installed.
+    const fixtures = repo(osv.origin);
+    fixtures.put({ "test/reference/x/Test.csproj": "", "test/reference/x/packages.lock.json": "", "vendor/m/go.mod": "", "tests/requirements.txt": "" });
+    const apart = await cli(["deps"], fixtures.dir);
+    assert.equal(apart.status, 1, apart.stdout);
+    assert.deepEqual(apart.stdout.split("\n").filter((l) => l.startsWith("?")), [
+      "? .NET files under a test, fixtures, examples or vendor folder are unmeasured too, whether test data, vendored code or what CI installs: the check reads npm lock files only, not test/reference/x/Test.csproj, test/reference/x/packages.lock.json",
+      "? Python files under a test, fixtures, examples or vendor folder are unmeasured too, whether test data, vendored code or what CI installs: the check reads npm lock files only, not tests/requirements.txt",
+      "? Go files under a test, fixtures, examples or vendor folder are unmeasured too, whether test data, vendored code or what CI installs: the check reads npm lock files only, not vendor/m/go.mod",
+    ]);
+    assert.match(apart.stdout, /unmeasured: 4$/m);
+    fixtures.put({ "go.mod": "module x\n" });
+    const mixed = JSON.parse((await cli(["deps", "--json"], fixtures.dir)).stdout);
+    assert.deepEqual([mixed.otherManifests, mixed.otherManifestsApart, mixed.clean], [[{ ecosystem: "Go", paths: ["go.mod"] }], [{ ecosystem: ".NET", paths: ["test/reference/x/Test.csproj", "test/reference/x/packages.lock.json"] }, { ecosystem: "Python", paths: ["tests/requirements.txt"] }, { ecosystem: "Go", paths: ["vendor/m/go.mod"] }], false]);
+    // Outside a repository the top folder's names stand for the tracked list.
+    const dir = mkdtempSync(join(tmpdir(), "en-deps-other-out-"));
+    mkdirSync(join(dir, ".ennyn"));
+    writeFileSync(join(dir, ".ennyn", "config.json"), JSON.stringify({ security: { deps: { advisories: "" } } }));
+    writeFileSync(join(dir, "mix.lock"), "");
+    const outside = await cli(["deps"], dir);
+    assert.equal(outside.status, 1, outside.stdout);
+    assert.match(outside.stdout, /^\? Elixir dependencies are unmeasured: the check reads npm lock files only, not mix\.lock$/m);
+  } finally {
+    await osv.close();
+  }
+});
+
 test("deps command: OSV hears only of packages from a public registry; a bundled one, whose version the lock cannot prove, is said", async () => {
   const osv = await osvServer();
   try {
@@ -2103,7 +2201,7 @@ const NOT_ENTRY = {
   "deps.reason.unlisted": "registryOf of an entry judgeEntry did not prove: the hook asks the registry only of proven ones; advisoriesOf says it",
   "deps.more": "a part of another message",
   "deps.daysOld": "a part of another message",
-  ...Object.fromEntries(["noLock", "noneMeasured", "untracked", "advisory", "recordUnread", "mismatchEntry", "scriptEntry", "unchecked", "summary", "unlistedEntry", "gitEntry", "npmrcChanged", "workTree", "entryUnread", "checkOff"].map((k) => [`deps.${k}`, "ennyn deps's report, not the commit-msg hook"])),
+  ...Object.fromEntries(["noLock", "noneMeasured", "untracked", "advisory", "recordUnread", "mismatchEntry", "scriptEntry", "unchecked", "summary", "unlistedEntry", "gitEntry", "npmrcChanged", "workTree", "entryUnread", "checkOff", "otherEcosystem", "otherEcosystemApart"].map((k) => [`deps.${k}`, "ennyn deps's report, not the commit-msg hook"])),
 };
 
 test("deps said: every key a new lock entry is said with is on the allowed list with why npm fetches nothing unproven there, and every deps key is reached or named", async (t) => {

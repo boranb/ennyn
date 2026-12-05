@@ -286,6 +286,8 @@
   "deps.more": "ve {n} tane daha",
   "deps.noLock": "kilit dosyaları: yok",
   "deps.noneMeasured": "{path} bağımlılık tanımlıyor ama yanında da üstünde de kilit dosyası yok: orada npm'in ne kuracağı ölçülmedi",
+  "deps.otherEcosystem": "{ecosystem} bağımlılıkları ölçülmedi: denetim yalnız npm kilit dosyalarını okur, {path} dosyalarını okumaz",
+  "deps.otherEcosystemApart": "test, fixtures, examples ya da vendor klasöründeki {ecosystem} dosyaları da ölçülmedi; test verisi, vendor kodu ya da CI'ın kurduğu şey olabilirler: denetim yalnız npm kilit dosyalarını okur, {path} dosyalarını okumaz",
   "deps.untracked": "{path} okundu ama izlenmiyor: kurulan, commit'lenen değil",
   "deps.advisory": "{id} ({severity}; {aliases}): {summary}: {where}",
   "deps.recordUnread": "kaydı okunamadı ({reason})",

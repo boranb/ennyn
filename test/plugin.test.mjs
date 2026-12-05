@@ -17,6 +17,7 @@ import { hookProjectDir, projectConfig } from "../plugin/adapters/claude-code/pr
 import { FILE_TOOLS } from "../plugin/adapters/claude-code/hooks/side-copy-rules.mjs";
 import { askRules, OFFERED, outwardCommands } from "../plugin/setup/permissions.mjs";
 import { projectFiles } from "../plugin/setup/scan.mjs";
+import { pipes } from "../plugin/setup/doctor.mjs";
 import { formatConvergence } from "../plugin/metrics/convergence.mjs";
 import { killTarget } from "../plugin/adapters/claude-code/kill-targets.mjs";
 
@@ -923,6 +924,107 @@ test("docs: no table cell holds an unescaped | inside code (GitHub splits the ro
       });
   }
   assert.deepEqual(bad, []);
+});
+
+/** An Ennyn command in any spelling: `ennyn deps`, `ennyn.mjs push-check`, `node "$R/scripts/ennyn.mjs" test whole`, `npx ennyn bypass`. */
+const ENNYN_RUN = /(?<![\w.-])ennyn(?:\.mjs)?(?=["'\s])/;
+/**
+ * What keeps a pipe's first status: bash's pipefail, on at the Ennyn command: the last `set -o pipefail` or `set +o
+ * pipefail` (any option cluster ending in o, `set -euo pipefail`) that starts a statement before it, at the text's start or
+ * after `;` or `&&`, is the minus one. A set inside parentheses, quotes or `bash -c` sets nothing in this shell. The status
+ * array is not: zsh, Claude Code's shell here, names it `pipestatus`, from 1.
+ */
+const PIPEFAIL_SET = /(?:^|;|&&)\s*set\s+(?:-[A-Za-z]+\s+)*([-+])[A-Za-z]*o\s+pipefail\b/g;
+/** @param {string} before the command text before the Ennyn command */
+const exitKept = (before) => [...before.matchAll(PIPEFAIL_SET)].at(-1)?.[1] === "-";
+
+/**
+ * The commands of a text that pipe an Ennyn command's output into another program with nothing keeping its exit: the
+ * shell's status is then the pipe's last program's, so `ennyn.mjs push-check | tail` reads 0 for a refused push. A
+ * command is a code span, or a line of a fenced block with its `\` continuations; `json` reads each catalog string as
+ * one. In a table row GitHub reads `\|` as `|`.
+ * @param {string} text @param {{ json?: boolean }} [opts]
+ */
+function pipedEnnyn(text, { json = false } = {}) {
+  /** @type {string[]} */
+  const commands = [];
+  if (json) commands.push(...Object.values(JSON.parse(text)).filter((v) => typeof v === "string"));
+  else {
+    let fence = "";
+    for (const line of text.replace(/\\\n/g, " ").split("\n")) {
+      const f = /^ *(```|~~~)/.exec(line)?.[1];
+      if (f && (!fence || f === fence)) fence = fence ? "" : f;
+      else if (fence) commands.push(line);
+      else for (const span of line.match(/`[^`\n]+`/g) ?? []) commands.push(line.startsWith("|") ? span.slice(1, -1).replace(/\\\|/g, "|") : span.slice(1, -1));
+    }
+  }
+  return commands.filter((c) => {
+    const at = ENNYN_RUN.exec(c);
+    if (at === null) return false;
+    // Read from the start of the word that runs it, so a quote around its path opens and closes there.
+    const start = c.slice(0, at.index).search(/[^\s;&|(]*$/);
+    return pipes(c.slice(start)) && !exitKept(c.slice(0, start));
+  });
+}
+
+test("plugin: no text the plugin ships pipes an Ennyn command whose exit a step reads (push-check, test, deps, leftovers, bypass, convergence, agents, watch, core), unless pipefail is set before it", () => {
+  const PIPED = [
+    "`ennyn.mjs push-check | tail -5`",
+    "`node scripts/ennyn.mjs push-check 2>&1 | tail`",
+    "`ennyn push-check|tail`",
+    "`npx ennyn deps | grep advisory`",
+    '`node "$ROOT/scripts/ennyn.mjs" test whole |& tee log`',
+    "`cd app && ennyn.mjs leftovers | head`",
+    "| step | `ennyn.mjs bypass --from @{upstream} \\| cat` |",
+    "```sh\nennyn.mjs convergence --cycle 3 \\\n  | tail -3\n```",
+    "~~~\nnode ../ennyn/scripts/ennyn.mjs agents --json | jq .\n~~~",
+    "`'ennyn' watch 5 30 wt lab | head`",
+    "`ennyn.mjs push-check | grep pipefail`",
+    "~~~md\n```\nennyn.mjs deps | tail\n~~~",
+    "`ennyn.mjs push-check | tail; echo ${PIPESTATUS[0]}`",
+    "`ennyn.mjs push-check | tail; set -o pipefail`",
+    "`ennyn.mjs test whole | tee log; echo ${pipestatus[1]}`",
+    "`echo ${PIPESTATUS[0]}; ennyn.mjs deps | tail`",
+    "`echo $pipestatus; ennyn.mjs deps | tail`",
+    "`grep pipefail notes; ennyn.mjs deps | tail`",
+    "`set +o pipefail; ennyn.mjs push-check | tail`",
+    "`set -o pipefail; set +o pipefail; ennyn.mjs push-check | tail`",
+    "`(set -o pipefail); ennyn.mjs push-check | tail`",
+    "`bash -c 'set -o pipefail'; ennyn.mjs push-check | tail`",
+    '`echo "set -o pipefail"; ennyn.mjs push-check | tail`',
+  ];
+  const KEPT = [
+    "`ennyn.mjs push-check`",
+    "`ennyn.mjs push-check || echo refused`",
+    "`ennyn.mjs push-check >| log`",
+    "`ennyn.mjs push-check > log 2>&1`",
+    "`set -o pipefail; ennyn.mjs push-check | tail`",
+    "`set -euo pipefail && ennyn deps | tee log`",
+    "`set +o pipefail; set -o pipefail; ennyn.mjs push-check | tail`",
+    "`set -e -o pipefail; ennyn.mjs push-check | tail`",
+    "`git log --oneline | head`",
+    "`cat list.json | ennyn.mjs mutate -`",
+    '`ennyn.mjs core --json "a|b"`',
+    "`.ennyn/handoff.md | x`",
+    "`/ennyn:init | x`",
+    "| `ennyn.mjs deps` | `a \\| b` |",
+    "```sh\nennyn.mjs deps\ngit log | head\n```",
+    "`my_ennyn run | tail`",
+    "`ennyn.mjs deps \\| x`",
+  ];
+  assert.deepEqual(PIPED.filter((t) => pipedEnnyn(t).length !== 1), [], "each piped spelling is found");
+  assert.deepEqual(KEPT.flatMap((t) => pipedEnnyn(t)), [], "nothing else is");
+  assert.deepEqual(pipedEnnyn(JSON.stringify({ a: "run ennyn.mjs push-check | tail", b: "ennyn deps reads | npm" }), { json: true }), ["run ennyn.mjs push-check | tail", "ennyn deps reads | npm"]);
+  // Every text the plugin ships: skills, agents and styles, and the catalogs its commands print from.
+  const shipped = markdownFiles("plugin");
+  assert.ok(["plugin/skills/cycle/push.md", "plugin/skills/cycle/SKILL.md", "plugin/agents/code-reviewer.md", "plugin/styles/terse.en.md"].every((f) => shipped.includes(f)), `files read: ${shipped.length}`);
+  const bad = [
+    ...shipped.flatMap((f) => pipedEnnyn(read(`/${f}`)).map((c) => `${f}: ${c}`)),
+    ...readdirSync(join(ROOT, "i18n")).flatMap((f) => pipedEnnyn(read(`i18n/${f}`), { json: true }).map((c) => `plugin/i18n/${f}: ${c}`)),
+  ];
+  assert.deepEqual(bad, []);
+  // The step that reads push-check's exit says to run it with no pipe.
+  assert.ok(read("skills/cycle/push.md").includes("\n2. Run `ennyn.mjs push-check` with no pipe after it"), "push.md step 2");
 });
 
 test("plugin: the convergence block in report-formats.md is the one the formatter prints, label by label", () => {

@@ -286,6 +286,8 @@
   "deps.more": "and {n} more",
   "deps.noLock": "lock files: none",
   "deps.noneMeasured": "{path} has dependencies, and no lock file beside it or above it: what npm installs there is unmeasured",
+  "deps.otherEcosystem": "{ecosystem} dependencies are unmeasured: the check reads npm lock files only, not {path}",
+  "deps.otherEcosystemApart": "{ecosystem} files under a test, fixtures, examples or vendor folder are unmeasured too, whether test data, vendored code or what CI installs: the check reads npm lock files only, not {path}",
   "deps.untracked": "{path} is read, but not tracked: what is installed is not what is committed",
   "deps.advisory": "{id} ({severity}; {aliases}): {summary}: {where}",
   "deps.recordUnread": "its record was not read ({reason})",
