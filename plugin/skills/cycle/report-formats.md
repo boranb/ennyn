@@ -7,6 +7,7 @@ Write reports in the project's `language`.
 ```md
 **Discovery:** oldest: [`core`'s pick, its value and cost; the step written if it said split] · by score: [3-5 of its list, with score and cluster] | mechanization slot: [node or "none ready → third core task"]
 **Tasks:** [at once: N, as `ennyn.mjs lock --stats` gives it]
+**Empty slots:** [none, or each slot no ready node fills and the count `ennyn.mjs core --candidates` gives ([thin-graph.md](thin-graph.md))]
 1-2. [core tasks: the oldest pick, then one by score] — impact table: [path, for the smallest-change row; the five rows required/not needed + why] — checks: [tests, mutation, reviewers]
 3. [mechanization: node] — class it turns into a gate: [registry id]
 4. [legacy audit: feature, or the security audit `ennyn.mjs audit` did not rule out] — chosen because: [rule]
@@ -41,7 +42,9 @@ The plan lists at most four graph nodes (a split's step counts as one) and names
 ### Briefs          → each rule the cycle's hand-written briefs gave that did work, read against the skill's text: the file that holds it, the node that brings it in, or the project's own (its paths, its machine, its own ceilings); none when no brief was written
 ### Lessons         → each lesson the cycle met (**Lessons for the product**, below): the node that names the shipped file or command it changes, or a declined line: why it stays local; none when none was met
 ### Verdicts        → each proposed node of the batch: go, clarify with its question for the user, or decline with its one reason; nodes declined this cycle: N, from doctor's declined count at the start and now; none when no batch was read; open nodes at the start and now
+### Waiting on the user → `ennyn.mjs core --waiting`, pasted, and which nodes look over, each checked against the handoff ([thin-graph.md](thin-graph.md))
 ### Remaining risks → none, or each risk with its permanent home (a file that never rotates, never the handoff)
+### Next slots      → `ennyn.mjs core --candidates`: the ready core count against the next cycle's slots; fewer: its candidates, pasted, each a proposal for the user
 ### Push            → N commits waiting, up to HEAD's hash; `push.mode`; the push made by after-closing (remote, branch, hash), or under `ask` the question, asked last: after the context step, the turn's last words, nothing pushed or waiting on it ([push.md](push.md)), or inside a run of cycles the question held for the run's end, with the count and hash
 ```
 

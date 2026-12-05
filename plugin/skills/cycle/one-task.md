@@ -30,6 +30,6 @@ Asked for one task alone, the cycle takes it under the same protocol and closes 
 
 **Budget:** `ennyn.mjs budget --record` without `--security-audit`: the run has no audit slot. The record counts as a cycle toward `security.everyCycles`, so work done brings the security audit nearer; when `ennyn.mjs audit` says it is due, the report says the next cycle of four holds it.
 
-**Left out:** section 1's slots (core, mechanization, legacy audit), the picks that fill them, and the cycle plan's `**Discovery:**` and `**Tasks:**` lines.
+**Left out:** section 1's slots (core, mechanization, legacy audit), the picks that fill them, and the cycle plan's `**Discovery:**`, `**Tasks:**` and `**Empty slots:**` lines.
 
 **Report:** as [report-formats.md](report-formats.md) gives a cycle's: `**Task 1 done:**` or `**Task 1 stopped:**`, then `## Cycle complete` with `### Done` holding result 1 and `### Audit` reading `none: one task`, with the security audit's answer when it is due.

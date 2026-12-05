@@ -439,7 +439,7 @@ test("cli: core names the oldest node of the highest value and the best of the r
   assert.match(twice.stderr, /^✗ work graph: duplicate ids: G1$/m);
   assert.match(twice.stderr, /nothing is picked from it/);
   write({ nodes: [{ id: "M", mechanization: true }, { id: "G", gate: "user" }], done: [] });
-  assert.deepEqual([run(p.dir, "core").code, run(p.dir, "core").stdout.trim()], [0, "No ready core node."]);
+  assert.deepEqual([run(p.dir, "core").code, run(p.dir, "core").stdout], [0, "No ready core node.\n  closed gate: 1: G\n"]);
   // The large old node, said to be split first; then the rest by score: five, every node that ties with the
   // fifth (at most ten), the rest counted; each with its score and its cluster when it has one.
   const small = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, value: "high", cost: "S", ...(i % 2 ? { cluster: "c" } : {}) }));
@@ -505,11 +505,11 @@ test("cli: core and mechanization name each held node of their slot with its que
   // Only held nodes left: nothing picked, each still named.
   write({ nodes: [{ id: "h", value: "high", title: "Export [NEEDS CLARIFICATION: which file?]" }, { id: "m", mechanization: true, source: "[NEEDS CLARIFICATION: ]" }], done: [] });
   const none = run(p.dir, "core");
-  assert.deepEqual([none.code, none.stdout, lines(none.stderr)], [0, "No ready core node.\n", [h]]);
+  assert.deepEqual([none.code, none.stdout, lines(none.stderr)], [0, "No ready core node.\n  held by a question (named on stderr): 1: h\n", [h]]);
   const mnone = run(p.dir, "mechanization");
   assert.deepEqual([mnone.code, mnone.stdout, lines(mnone.stderr)], [0, "No ready mechanization node.\n", [m]]);
   // Nothing picked: the JSON still carries the held list, beside a node of null.
-  assert.deepEqual(JSON.parse(run(p.dir, "core", "--json").stdout), { oldest: null, byScore: [], more: 0, held: [{ id: "h", question: "which file?" }] });
+  assert.deepEqual(JSON.parse(run(p.dir, "core", "--json").stdout), { oldest: null, byScore: [], more: 0, held: [{ id: "h", question: "which file?" }], none: { open: 1, gated: [], held: [{ id: "h", question: "which file?" }], waiting: [] } });
   assert.deepEqual(JSON.parse(run(p.dir, "mechanization", "--json").stdout), { node: null, score: null, count: null, cycles: null, held: [{ id: "m", question: "" }] });
   assert.match(run(p.dir, "doctor").stdout, /^! ready: no open node can start \(each is done, gated, held or waiting on needs\); a cycle has nothing to pick$/m);
   // A near spelling holds too, and doctor names it to be written as the marker; a held id that is a number is a string.

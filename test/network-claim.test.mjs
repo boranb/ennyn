@@ -100,7 +100,8 @@ const WORD = /(?:[^\s"']+|"(?:\\.|[^"\\])*(?:"|$)|'[^']*(?:'|$))+/g;
  * asks GitHub). A skill step that runs one maps to its claim.
  * @type {Record<string, keyof typeof CLAIMS>}
  */
-const ENNYN_NET = { deps: "osv", "commit-check": "registry", "push-check": "pushCheck", "clone-setup": "cloneSetup" };
+/** `core` reaches the network only with `--candidates` (`gh issue list`): that form is a key of its own. */
+const ENNYN_NET = { deps: "osv", "commit-check": "registry", "push-check": "pushCheck", "clone-setup": "cloneSetup", "core --candidates": "coreIssues" };
 /** Where a command line breaks into commands. */
 const SEPARATORS = /&&|\|\||[;|&()]|\$\(/;
 /** A code span on one line: its backticks, then its text. */
@@ -294,6 +295,7 @@ const CLAIMS = {
   cloneSetup: { readme: ["`ennyn clone-setup`", "`api.github.com`"], en: ["signing keys"], tr: ["imzalama anahtarlarını"], security: ["`clone-setup`, with `commits.signed` set and a GitHub login, asks `api.github.com`"] },
   closingPush: { readme: ["`push.mode`", "`after-closing`"], en: ["the agent pushes there"], tr: ["agent da oraya push eder"], security: ["then a `git push` to the branch's upstream"] },
   initIssues: { readme: ["`/ennyn:init`", "`gh`"], en: ["GitHub issues"], tr: ["GitHub issue'larınızı"], security: ["`/ennyn:init` reads the open issues with `gh issue list`"] },
+  coreIssues: { readme: ["`ennyn core --candidates`", "`gh`"], en: ["ideas for what to do next"], tr: ["sıradaki işe dair fikir olarak"], security: ["`ennyn core --candidates` reads them the same way"] },
   initNpm: {
     readme: ["`npm prefix`", "`npm config get`", "`update-notifier=false`"],
     en: ["In a new project", "npm itself may ask its registry"],
@@ -352,6 +354,11 @@ const ALLOWED = [
   { file: "plugin/skills/cycle/push.md", kind: "step", key: "ennyn.mjs clone-setup", count: 1, claim: "cloneSetup", why: "prints the clone's settings; with a login it asks GitHub for keys" },
   { file: "plugin/skills/init/SKILL.md", kind: "step", key: "gh issue list --state open --limit 50 --json number,title,labels", count: 1, claim: "initIssues" },
   { file: "plugin/skills/init/SKILL.md", kind: "step", key: "gh", count: 1, claim: "initIssues", why: "the issue question's condition: gh works" },
+  { file: "plugin/plan/no-ready.mjs", kind: "word", key: "gh", count: 1, claim: "coreIssues", why: "the program core --candidates runs for the open issues, unless a test names another" },
+  { file: "plugin/plan/no-ready.mjs", kind: "program", key: "gh", count: 1, claim: "coreIssues", why: "gh issue list, only with a GitHub remote" },
+  { file: "plugin/skills/cycle/thin-graph.md", kind: "step", key: "gh", count: 1, claim: "coreIssues", why: "the issue source's condition: gh is there" },
+  { file: "plugin/skills/cycle/thin-graph.md", kind: "step", key: "ennyn.mjs core --candidates", count: 2, claim: "coreIssues", why: "the candidates on a thin graph, at the start and at the closing" },
+  { file: "plugin/skills/cycle/report-formats.md", kind: "step", key: "ennyn.mjs core --candidates", count: 2, claim: "coreIssues", why: "the plan's empty slots and the closing's next slots" },
   { file: "plugin/skills/init/new-project.md", kind: "step", key: "npm -v", count: 1, claim: "initNpm", why: "asked nothing on npm 10.9.9; claimed with init's other npm checks" },
   { file: "plugin/skills/init/new-project.md", kind: "step", key: "npm prefix", count: 1, claim: "initNpm", why: "npm 10.9.9's update check asked its registry for npm, once a cache" },
   { file: "plugin/skills/init/new-project.md", kind: "step", key: "npm config get ignore-scripts", count: 1, claim: "initNpm", why: "as npm prefix" },
@@ -454,7 +461,8 @@ function runs(words) {
     const end = words.indexOf("--", i);
     return end < 0 ? { net: false } : runs(words.slice(end + 1));
   }
-  return sub !== undefined && Object.hasOwn(ENNYN_NET, sub) ? { net: true, ennyn: sub } : { net: false };
+  const key = sub === "core" && words.slice(i + 1).includes("--candidates") ? "core --candidates" : sub;
+  return key !== undefined && Object.hasOwn(ENNYN_NET, key) ? { net: true, ennyn: key } : { net: false };
 }
 
 /**
@@ -533,7 +541,7 @@ test("network claim: every fetch, network import, child process and network word
   for (const f of ["docs/x.md", "plugin/skills/x/notes.txt", "README.md"]) assert.deepEqual(fileSites(f, "`curl u`"), [], f);
   // Each of Ennyn's network commands is one the CLI has.
   const cliText = read("plugin/scripts/ennyn.mjs");
-  for (const c of Object.keys(ENNYN_NET)) assert.match(cliText, new RegExp(String.raw`^  (?:async )?(?:"${escape(c)}"|${escape(c)})\(args\) \{$`, "m"), `ennyn ${c}`);
+  for (const c of Object.keys(ENNYN_NET).map((k) => k.split(" ")[0])) assert.match(cliText, new RegExp(String.raw`^  (?:async )?(?:"${escape(c)}"|${escape(c)})\(args\) \{$`, "m"), `ennyn ${c}`);
   // The files are git's: tracked and untracked unignored, not an ignored worktree, a nested repository or test/.
   const box = mkdtempSync(join(tmpdir(), "nc-walk-"));
   git(["init", "-q", "-b", "main"], { cwd: box });

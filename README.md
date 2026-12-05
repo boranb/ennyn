@@ -39,6 +39,7 @@ Ennyn has no runtime dependencies and no install scripts. Adding the marketplace
 - `ennyn push-check` runs `git fetch` on your branch's remote, and at the end of a cycle the agent pushes there. It asks you first unless you set `push.mode` to `after-closing`.
 - `ennyn clone-setup`, when `commits.signed` is on, reads a GitHub account's public SSH signing keys from `api.github.com`. It sends no token unless `ENNYN_GITHUB_TOKEN` holds one, and then only to `api.github.com`. The account is the one you give with `--login`, or the one named by a GitHub noreply address in `commits.addresses`.
 - During `/ennyn:init`, the agent lists your open GitHub issues with `gh`, if the repository has a GitHub remote and `gh` is set up.
+- When the work graph has fewer ready tasks than a cycle needs, `ennyn core --candidates` also lists your open GitHub issues with `gh`, under the same conditions, as ideas for what to do next.
 - In a new project, once you agree on the stack, the agent scaffolds it and installs its packages with the package manager you chose, which downloads them from that manager's registry. Before that first install, `/ennyn:init` checks where npm will install and with which settings (`npm prefix`, `npm config get`). npm itself may ask its registry whether a newer npm is out; `update-notifier=false` in your npm config turns that off.
 - In a partial clone, git itself fetches the objects it is missing from your remote, as it would for any git command.
 

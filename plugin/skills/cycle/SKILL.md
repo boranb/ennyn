@@ -5,7 +5,7 @@ description: Run one development cycle of four tasks picked from the project's w
 
 # Cycle — four tasks, measured
 
-No `.ennyn/` yet: run `/ennyn:init` first. Project settings come from `.ennyn/config.json` (`language`: the language of every report and commit message you write). `node "${CLAUDE_PLUGIN_ROOT}/scripts/ennyn.mjs" --help` lists the commands used below.
+No `.ennyn/` yet: run `/ennyn:init` first. Project settings: `.ennyn/config.json` (`language`: of each report and commit message you write). `node "${CLAUDE_PLUGIN_ROOT}/scripts/ennyn.mjs" --help` lists the commands used below.
 
 A node or fix asked for alone: [one-task.md](one-task.md).
 
@@ -15,15 +15,15 @@ Read in one turn, once `ennyn.mjs doctor` shows no ✗ (else stop: say why): the
 
 | Slot | Source | Rule |
 |---|---|---|
-| Core ×2 | `ennyn.mjs core` | One takes its oldest pick; when it says split, first write its first step as a node it `needs`, rerun, take the step. The other is one it lists by score; prefer nodes sharing a `cluster`. Verifiable, user-visible value. |
-| Mechanization ×1 | `ennyn.mjs mechanization` | A node with `mechanization: true`: turn a recurring defect class into a gate, test, type or lint, then delete the matching prose rule. None ready → the slot becomes a third core task. A graph it or `core` refuses (exit 1, reasons on stderr) is fixed first. |
+| Core ×2 | `ennyn.mjs core` | One takes its oldest pick; when it says split, first write its first step as a node it `needs`, rerun, take it. The other is one it lists by score; prefer nodes sharing a `cluster`. Verifiable, user-visible value. Too few ready: [thin-graph.md](thin-graph.md). |
+| Mechanization ×1 | `ennyn.mjs mechanization` | A node with `mechanization: true`: turn a recurring defect class into a gate, test, type or lint, then drop its prose rule. None ready → a third core task. A graph it or `core` refuses (exit 1) is fixed first. |
 | Legacy audit ×1 | `ennyn.mjs audit`: the security audit unless it answers not due; else the audit queue (oldest / never audited / hit by a shared change) | Security audit: every path it lists, with a path table (every way to reach what each protects). Else re-check a feature: invalid/empty/max input, permission denied, network failure, repeated action, refresh, stale data, then [lean items](lean-audit.md). Findings: [finding-schema.md](finding-schema.md), Outcome. |
 
 A critical problem (crash, data loss, auth break, blocker) may replace one core slot. Write the plan as [report-formats.md](report-formats.md) shows. Do not wait for approval between tasks; push only on the user's yes in the same exchange.
 
 ## 2. Task protocol (every task, in order)
 
-The orchestrator (this session) keeps the plan, step 7's verdicts and the landing. Each task runs in a fresh agent on a written brief, not a fork. Briefs, worktrees, no subagents: [task-brief.md](task-brief.md); task states: [journal.md](journal.md).
+The orchestrator (the session) keeps the plan, step 7's verdicts and the landing. Each task runs in a fresh agent on a written brief, not a fork. Briefs, worktrees, no subagents: [task-brief.md](task-brief.md); task states: [journal.md](journal.md).
 
 1. **Read** only the relevant files, independent reads in the **same turn**.
 2. **Design brief** for UI work: [design-brief.md](design-brief.md).
@@ -34,7 +34,7 @@ The orchestrator (this session) keeps the plan, step 7's verdicts and the landin
 7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). `ennyn.mjs findings quotes` passes each Quote before the author sees it. **Two rounds**; after them a failing test or the gate rerun, never another reader. A reviewer whose call fails, times out or brings no report is retried once, then recorded as not run, its round not clean (finding-schema.md, Rounds). For security work the path table replaces the round limit: list every way to reach the protected state first.
 8. **A fix is a new write:** a row it changes is updated, and round two gets the delta.
 9. **Record findings** as you write them: [ledger-row.md](ledger-row.md), class and source per [finding-schema.md](finding-schema.md), and its Outcome.
-10. **Sweep** the same pattern project-wide; update the documents the change affects.
+10. **Sweep** the same pattern project-wide; update the documents it affects.
 11. **Commit** one task per commit, in Ennyn's convention: it replaces any commit rule in the project's instructions. Subject `type(scope): text` with a type from `commitMsg.types` when they are set; a repair of an earlier commit uses `commitMsg.fixType` and nothing else does. Text in `commitMsg.language` (else `language`). Detail goes to the graph node. Body lines: `Impact: …` · `Review-Rounds: N` · `Mutation: first a/b · last c/d`. Loosening a gate: ask the user; `User-Approved-Loosening: <key>` only on their plain yes for that key; a task agent stops and reports the keys.
 
 Never report an unrun test, command or check as done: write `not applicable`. A task sent back, restarted or stopped: task-brief.md, The failure count.
@@ -47,6 +47,6 @@ Never report an unrun test, command or check as done: write `not applicable`. A 
 3. **Convergence:** first append each kept rows file to `paths.findings`. `ennyn.mjs findings close --cycle <N> <files>` does it, or appends nothing and says why; before it, each `new:` class joins the registry or links to an entry, per [report-formats.md](report-formats.md). Run `ennyn.mjs convergence --cycle <N> --from <HEAD noted at the start>`; paste what it prints, unchanged. The most recurring class becomes a graph node with `mechanization: true` and its class id; none: say why.
    Show the user what `ennyn.mjs bypass --from <that HEAD>` lists (at a run's end `@{upstream}`). One that recurs is a gate to fix.
 4. **Retire lessons:** [report-formats.md](report-formats.md).
-5. **Security checks:** `ennyn.mjs deps` (npm lock files only), doctor's CI line (none: no CI file), and after step 6's commit `ennyn.mjs leftovers` and the handoff's leftover command (none: unmeasured); each is reported as found, clean or unmeasured, never clean by default. A finding is fixed now or becomes a graph node.
+5. **Security checks:** `ennyn.mjs deps` (npm lock files only), doctor's CI line (none: no CI file), and after step 6's commit `ennyn.mjs leftovers` and the handoff's leftover command (none: unmeasured); each is reported as found, clean or unmeasured, never clean by default. A finding is fixed now or becomes a graph node. Then [thin-graph.md](thin-graph.md).
 6. **Budget:** after the cycle's last edit, `ennyn.mjs budget --record`; add `--security-audit` only when this cycle ran the security audit. Commit the metrics log with the graph and the handoff; its report line: [report-formats.md](report-formats.md).
 7. **Push:** `ennyn.mjs worktrees --remove`; `ennyn.mjs test whole`, once (red: task-brief.md's Landing row); `ennyn.mjs push-check`; [handover.md](handover.md); under `ask` the closing ends first, the push question its last words ([push.md](push.md)), or held for a run's end.
