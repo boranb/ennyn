@@ -52,6 +52,236 @@ const CODE_EXT_RE = /\.(?:[mc]?[jt]sx?)$/;
 const LIST_COMMAND = "git ls-files --cached --others --exclude-standard";
 
 /**
+ * A Python test by the default names of the two runners: unittest's discovery pattern `test*.py` (`python -m unittest`,
+ * Django's runner: `tests.py`, `test_x.py`) and pytest's `python_files`, `test_*.py` and `*_test.py`.
+ */
+const PY_TEST_FILE_RE = /(?:^|\/)(?:test[^/]*|[^/]*_test)\.py$/;
+/** A Python file under a tests folder: a test under a project's own `python_files`, or a helper. A candidate only. */
+const PY_TESTS_DIR_RE = /(?:^|\/)tests?\/(?:[^/]+\/)*[^/]+\.py$/;
+/** pytest's shared fixtures and fakes. */
+const PY_CONFTEST_RE = /(?:^|\/)conftest\.py$/;
+const PY_EXCEPT_RE = /^[ \t]*except\b/gm;
+const PY_FALLBACK_RETURN_RE = /\breturn[ \t]+(?:None|\[[ \t]*\]|\{[ \t]*\}|\([ \t]*\)|0|""|'')[ \t]*(?:#.*)?$/gm;
+/** `from <dots><module> import <names>` (names in parentheses may span lines), and `import a.b, c as d`. */
+const PY_FROM_RE = /^[ \t]*from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+(\([^)]*\)|[^\n#;]*)/gm;
+const PY_IMPORT_RE = /^[ \t]*import[ \t]+([\w.]+(?:[ \t]+as[ \t]+\w+)?(?:[ \t]*,[ \t]*[\w.]+(?:[ \t]+as[ \t]+\w+)?)*)/gm;
+/** A patch target named as a string: patch("a.b.f"), mocker.patch("a.b"), monkeypatch.setattr("a.b.f", v). */
+const PY_PATCH_RE = /\b(?:patch|setattr)[ \t]*\([ \t]*(["'])([\w.]+)\1/g;
+const PY_FAKE_RE = /\b(?:Mock|MagicMock|AsyncMock|NonCallableMock|PropertyMock|create_autospec)[ \t]*\(|\bpatch(?:\.object|\.dict|\.multiple)?[ \t]*\(|\bmonkeypatch\.|\bmocker\./;
+/** Go's error checks: `if err != nil`, `if err := f(); err != nil`. */
+const GO_ERR_CHECK_RE = /\berr[ \t]*!=[ \t]*nil\b/g;
+/** A zero value returned with a nil error: the failure read as an empty answer (`return nil, nil`, `return 0, nil`). */
+const GO_FALLBACK_RETURN_RE = /\breturn[ \t]+(?:nil|0|""|false|[\w.[\]*]*\{[ \t]*\})[ \t]*,[ \t]*nil[ \t]*(?:$|[;}]|\/\/)/gm;
+
+/**
+ * What the rows search in a file of one language. A file of a language this table does not hold is unmeasured in each
+ * row for that file, never counted with another language's words.
+ * @typedef {{
+ *   id: "js" | "py" | "go",
+ *   catchRe: RegExp, returnRe: RegExp, fallbacks: string, grep: string,
+ *   isTest: (p: string) => boolean,
+ * }} Language
+ */
+/** @type {Record<"js" | "py" | "go", Language>} */
+const LANGUAGES = {
+  js: {
+    id: "js",
+    catchRe: CATCH_RE,
+    returnRe: FALLBACK_RETURN_RE,
+    fallbacks: "impact.s4.fallbacks",
+    grep: "grep -nE '\\bcatch\\b|return (\\[\\]|null|0)'",
+    // metrics.testRe and impact.fakeGlobs hold JavaScript's own test names.
+    isTest: () => false,
+  },
+  py: {
+    id: "py",
+    catchRe: PY_EXCEPT_RE,
+    returnRe: PY_FALLBACK_RETURN_RE,
+    fallbacks: "impact.s4.fallbacksPython",
+    grep: "grep -nE '^[[:space:]]*except\\b|return (None|\\[\\]|\\{\\}|0)'",
+    isTest: (p) => PY_TEST_FILE_RE.test(p) || PY_CONFTEST_RE.test(p) || PY_TESTS_DIR_RE.test(p),
+  },
+  go: {
+    id: "go",
+    catchRe: GO_ERR_CHECK_RE,
+    returnRe: GO_FALLBACK_RETURN_RE,
+    fallbacks: "impact.s4.fallbacksGo",
+    grep: "grep -nE 'err != nil|return .*, nil$'",
+    isTest: (p) => /_test\.go$/.test(p),
+  },
+};
+/** Extensions to a language and the name a row says. */
+const BY_EXTENSION = /** @type {Record<string, [Language | null, string]>} */ ({
+  js: [LANGUAGES.js, "JavaScript"],
+  mjs: [LANGUAGES.js, "JavaScript"],
+  cjs: [LANGUAGES.js, "JavaScript"],
+  jsx: [LANGUAGES.js, "JavaScript"],
+  vue: [LANGUAGES.js, "JavaScript"],
+  svelte: [LANGUAGES.js, "JavaScript"],
+  ts: [LANGUAGES.js, "TypeScript"],
+  mts: [LANGUAGES.js, "TypeScript"],
+  cts: [LANGUAGES.js, "TypeScript"],
+  tsx: [LANGUAGES.js, "TypeScript"],
+  py: [LANGUAGES.py, "Python"],
+  pyi: [LANGUAGES.py, "Python"],
+  go: [LANGUAGES.go, "Go"],
+  // Named, with no search here.
+  rs: [null, "Rust"],
+  rb: [null, "Ruby"],
+  java: [null, "Java"],
+  kt: [null, "Kotlin"],
+  swift: [null, "Swift"],
+  c: [null, "C"],
+  h: [null, "C"],
+  cc: [null, "C++"],
+  cpp: [null, "C++"],
+  hpp: [null, "C++"],
+  cs: [null, "C#"],
+  php: [null, "PHP"],
+  scala: [null, "Scala"],
+  sh: [null, "shell"],
+  bash: [null, "shell"],
+});
+
+/**
+ * The language of a script with no extension, from the program its `#!` line names (`/usr/bin/env -S node` too).
+ * @param {string | null} text @returns {[Language | null, string] | null}
+ */
+function byShebang(text) {
+  const m = /^#![ \t]*(\S+)(?:[ \t]+(.*))?/.exec(text ?? "");
+  if (!m) return null;
+  let program = m[1].slice(m[1].lastIndexOf("/") + 1);
+  if (program === "env") program = (m[2] ?? "").split(/[ \t]+/).find((a) => a && !a.startsWith("-")) ?? "";
+  if (/^(?:node|nodejs|deno|bun)$/.test(program)) return [LANGUAGES.js, "JavaScript"];
+  if (/^(?:ts-node|tsx)$/.test(program)) return [LANGUAGES.js, "TypeScript"];
+  if (/^(?:python|pypy)[\d.]*$/.test(program)) return [LANGUAGES.py, "Python"];
+  if (/^(?:sh|bash|zsh|dash|ksh)$/.test(program)) return [null, "shell"];
+  if (program === "ruby") return [null, "Ruby"];
+  if (program === "perl") return [null, "Perl"];
+  return null;
+}
+
+/**
+ * A file's language and the name a row gives its kind: by its extension, else by its `#!` line, else its extension
+ * (`.json`) or "extensionless" as the kind, with no language.
+ * @param {string} p @param {() => string | null} head the file's text, read only for a file with no extension
+ * @param {string} lang @returns {{ language: Language | null, kind: string }}
+ */
+export function languageOf(p, head, lang = "en") {
+  const ext = /\.([^./]+)$/.exec(base(p))?.[1];
+  if (ext !== undefined) {
+    const known = BY_EXTENSION[ext.toLowerCase()];
+    return known ? { language: known[0], kind: known[1] } : { language: null, kind: `.${ext}` };
+  }
+  let text = null;
+  try {
+    text = head();
+  } catch {
+    // Unreadable: no `#!` line read, the kind stays unknown.
+  }
+  const found = byShebang(text);
+  return found ? { language: found[0], kind: found[1] } : { language: null, kind: t("impact.lang.noExtension", {}, lang) };
+}
+
+/**
+ * The imports a Python file holds, each as its leading dots (relative), the module it names and, for `from a import b,
+ * c`, the names it takes from it (b and c may be modules a.b and a.c, or names a's `__init__.py` defines).
+ * @param {string} src @returns {{ dots: number, name: string, names: string[] }[]}
+ */
+function pyImports(src) {
+  /** @param {string} list */
+  const names = (list) =>
+    list
+      .replace(/[()]/g, "")
+      .split(",")
+      .map((s) => s.trim().split(/\s+as\s+/)[0].trim())
+      .filter((n) => /^[\w.]+$/.test(n));
+  const out = [];
+  for (const m of src.matchAll(PY_FROM_RE)) out.push({ dots: m[1].length, name: m[2], names: names(m[3]) });
+  for (const m of src.matchAll(PY_IMPORT_RE)) for (const n of names(m[1])) out.push({ dots: 0, name: n, names: [] });
+  return out;
+}
+
+/**
+ * The files a Python module name written in `fromFile` may be, among `known`: `a/b.py` or `a/b/__init__.py`. A relative
+ * name (leading dots) resolves from `fromFile`'s folder, one up for each dot past the first. An absolute name resolves
+ * first from the roots pytest's default import mode puts on the path: the first folder upward from the test with no
+ * `__init__.py` (its rootdir insertion), the top and `src/` at the top. A name also found from another folder above
+ * the test (a runner started there, a pythonpath setting this does not read) is never sure: the list then holds both
+ * and ANCESTOR_ONLY, so each reads as a candidate, never as tested nor as untested; `import logging` in `src/shop/tests/` resolving to `src/shop/logging.py`
+ * that way is most likely the standard library. More than one file means the name cannot be pinned to one.
+ * @param {string} name @param {number} dots @param {string} fromFile @param {Set<string>} known @returns {string[]}
+ */
+export function pyResolve(name, dots, fromFile, known) {
+  const parts = name.split(".").filter(Boolean);
+  /** @param {string[]} at */
+  const files = (at) => {
+    const stem = at.join("/");
+    return stem ? [`${stem}.py`, `${stem}/__init__.py`].filter((f) => known.has(f)) : [];
+  };
+  const from = dirOf(fromFile).split("/").filter(Boolean);
+  if (dots > 0) return dots - 1 > from.length ? [] : files([...from.slice(0, from.length - (dots - 1)), ...parts]);
+  if (!parts.length) return [];
+  let base = from.length;
+  while (base > 0 && known.has(`${from.slice(0, base).join("/")}/__init__.py`)) base--;
+  const strong = [...new Set([from.slice(0, base), [], ["src"]].flatMap((root) => files([...root, ...parts])))];
+  const weak = [...new Set(from.map((_, i) => from.slice(0, from.length - i)).flatMap((root) => files([...root, ...parts])))].filter((f) => !strong.includes(f));
+  return weak.length ? [...strong, ...weak, ANCESTOR_ONLY] : strong;
+}
+
+/** The mark pyResolve adds to a name found only from a folder above the test that pytest would not put on the path. */
+export const ANCESTOR_ONLY = "\0ancestor-only";
+
+/**
+ * How sure a name is to name `file`: "yes" when it resolves to that file alone, "maybe" when to it and another, else
+ * "no". @param {string[]} resolved @param {string} file @returns {"yes" | "maybe" | "no"}
+ */
+const sureOf = (resolved, file) => (!resolved.includes(file) ? "no" : resolved.length > 1 ? "maybe" : "yes");
+
+/** The surer of two answers. @param {("yes" | "maybe" | "no")[]} all */
+const surest = (all) => (all.includes("yes") ? "yes" : all.includes("maybe") ? "maybe" : "no");
+
+/**
+ * Whether a Python test patches the module `file`: a patch target string (`pkg.mod.f`) whose longest leading part that
+ * is a module names it, so `pkg.mod.f` patches pkg/mod.py and not pkg/__init__.py.
+ * @param {string} src @param {string} test @param {string} file @param {Set<string>} known
+ */
+function pyPatches(src, test, file, known) {
+  return surest(
+    [...src.matchAll(PY_PATCH_RE)].map((m) => {
+      const parts = m[2].split(".");
+      for (let i = parts.length; i > 0; i--) {
+        const resolved = pyResolve(parts.slice(0, i).join("."), 0, test, known);
+        if (resolved.length) return sureOf(resolved, file);
+      }
+      return "no";
+    }),
+  );
+}
+
+/**
+ * Whether a Python file imports the module `file`: `import a.b` names a.b; `from a import b` names the module a.b when
+ * there is one, else a itself (a package's `__init__.py`, whose name b is).
+ * @param {string} src @param {string} test @param {string} file @param {Set<string>} known
+ */
+function pyImportsFile(src, test, file, known) {
+  /** @param {string} name @param {number} dots */
+  const join = (name, dots) => pyResolve(name, dots, test, known);
+  return surest(
+    pyImports(src).flatMap((m) => {
+      if (!m.names.length) return [sureOf(join(m.name, m.dots), file)];
+      return m.names.map((n) => {
+        const sub = join(m.name ? `${m.name}.${n}` : n, m.dots);
+        return sureOf(sub.length ? sub : join(m.name, m.dots), file);
+      });
+    }),
+  );
+}
+
+/** @param {string} src @param {RegExp} re */
+const count = (src, re) => src.match(re)?.length ?? 0;
+
+/**
  * @param {string} p
  */
 const normPath = (p) => p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
@@ -251,11 +481,31 @@ class Context {
     this._refs = undefined;
     /** @type {string} */
     this.refsError = "";
+    /** @type {Map<string, { language: Language | null, kind: string }>} */
+    this._languages = new Map();
+    /** @type {Set<string> | undefined} */
+    this._pyKnown = undefined;
   }
 
-  /** @param {string} p */
+  /** A test or test support by the config's patterns or by a language's own (Python's tests/, Go's _test.go). @param {string} p */
   isTest(p) {
-    return this.testRe.test(p) || matchAny(p, this.config.impact.fakeGlobs);
+    return this.testRe.test(p) || matchAny(p, this.config.impact.fakeGlobs) || Object.values(LANGUAGES).some((l) => l.isTest(p));
+  }
+
+  /** The Python files a module name can resolve to: tracked() and the input files. Call after tracked(). */
+  pyKnown() {
+    this._pyKnown ??= new Set([...(this._tracked ?? []), ...this.files].filter((p) => p.endsWith(".py")));
+    return this._pyKnown;
+  }
+
+  /** An input file's language, its `#!` line read once when it has no extension. @param {string} p */
+  languageOf(p) {
+    let found = this._languages.get(p);
+    if (!found) {
+      found = languageOf(p, () => textOf(this.cwd, p), this.lang);
+      this._languages.set(p, found);
+    }
+    return found;
   }
 
   /** @returns {string | null} error when this is not a usable git repository */
@@ -530,31 +780,49 @@ function rowS3(c) {
   if (repoErr) return un(t("impact.reason.gitFailed", { error: repoErr }, lang));
   const tracked = /** @type {string[]} */ (c.tracked());
   const found = new Set();
+  /** @type {Set<string>} tests that may be of an input file and may not: said as candidates */
+  const maybe = new Set();
+  /** @type {string[]} Go's package tests, one line per input file */
+  const packages = [];
+  /** @type {string[]} input files whose language has no test search here */
+  const unsearched = [];
   for (const file of c.files) {
     const dir = dirOf(file);
-    const stem = stripExt(base(file));
-    const near = tracked.filter((p) => {
-      if (c.files.includes(p)) return false;
-      if (dir && !p.startsWith(dir + "/")) return false;
-      const rest = dir ? p.slice(dir.length + 1) : p;
-      const adjacent = !rest.includes("/") || /^(?:__fixtures__|__tests__|tests?)\//.test(rest);
-      // A sibling test counts only when it is about this file (named after it, or importing it);
-      // a neighbour's test would make an untested file look covered.
-      if (!adjacent || !/\.(?:test|spec)\./.test(base(p))) return false;
-      if (base(p).startsWith(stem + ".")) return true;
-      const src = textOf(c.cwd, p);
-      return src !== null && specifiers(SPECIFIER_RE, src).some((sp) => specifierRefersTo(sp, p, file));
-    });
-    // A test elsewhere (a top-level test/ directory) counts when an import statement names the file by a
-    // relative path; an alias ("@/x") there may be another package's own file.
-    for (const p of tracked) {
-      if (near.includes(p) || c.files.includes(p) || !TEST_FILE_RE.test(p) || !CODE_EXT_RE.test(p)) continue;
-      const src = textOf(c.cwd, p);
-      if (src !== null && specifiers(STATEMENT_RE, src).some((sp) => sp.startsWith(".") && specifierRefersTo(sp, p, file))) near.push(p);
-    }
+    const { language, kind } = c.languageOf(file);
+    const stem = language?.id === "py" ? base(file).replace(/\.pyi?$/, "") : language?.id === "go" ? base(file).replace(/\.go$/, "") : stripExt(base(file));
+    /** @type {string[]} */
+    let near = [];
+    /** @type {string[]} */
+    let pkg = [];
+    if (!language) unsearched.push(`${file} (${kind})`);
+    else if (language.id === "py") {
+      // The runners' default test names beside the file or in its tests/ folder, or any Python test that imports the
+      // module. A file under a tests folder with another name, or an import that may name another file too, is a
+      // candidate: said, never counted as this file's test.
+      const known = c.pyKnown();
+      for (const p of tracked) {
+        if (c.files.includes(p)) continue;
+        const test = PY_TEST_FILE_RE.test(p);
+        if (!test && !(PY_TESTS_DIR_RE.test(p) && !PY_CONFTEST_RE.test(p))) continue;
+        const named = base(p) === `test_${stem}.py` || base(p) === `${stem}_test.py`;
+        const beside = [dir, dir ? `${dir}/tests` : "tests", dir ? `${dir}/test` : "test"].includes(dirOf(p));
+        if (test && named && beside) {
+          near.push(p);
+          continue;
+        }
+        const src = textOf(c.cwd, p);
+        const sure = src === null ? "no" : pyImportsFile(src, p, file, known);
+        if (sure === "yes" && test) near.push(p);
+        else if (sure !== "no") maybe.add(p);
+      }
+    } else if (language.id === "go") {
+      // go test builds every _test.go of the folder into the package's tests: they are the package's, not this file's.
+      pkg = tracked.filter((p) => dirOf(p) === dir && p.endsWith("_test.go") && !c.files.includes(p)).sort();
+      if (pkg.length) packages.push(t("impact.s3.goPackage", { file, list: capList(pkg, lang) }, lang));
+    } else near = jsTests(c, tracked, file, dir, stem);
     // Fixtures and corpora near the file count when named after it or cited by one of its tests;
     // a shared __fixtures__/ directory holds other modules' recordings too.
-    const cited = near.map((p) => textOf(c.cwd, p) ?? "");
+    const cited = [...near, ...pkg].map((p) => textOf(c.cwd, p) ?? "");
     const ofStem = stemPart(stem);
     for (const p of tracked) {
       if (c.files.includes(p) || (dir && !p.startsWith(dir + "/"))) continue;
@@ -566,11 +834,46 @@ function rowS3(c) {
       if (ofStem.test(base(p)) || rest.split("/").slice(0, -1).includes(stem) || cited.some((src) => src.includes(base(p)) && named.test(src))) near.push(p);
     }
     // Tests named after the file first.
-    near.sort((x, y) => Number(!base(x).startsWith(stem)) - Number(!base(y).startsWith(stem)) || (x < y ? -1 : x > y ? 1 : 0));
+    const own = (/** @type {string} */ p) => Number(!base(p).startsWith(stem) && !base(p).startsWith(`test_${stem}`));
+    near.sort((x, y) => own(x) - own(y) || (x < y ? -1 : x > y ? 1 : 0));
     for (const p of near) found.add(p);
   }
-  const answer = found.size ? `${t("impact.s3.found", {}, lang)} ${capList([...found], lang)}` : t("impact.s3.buildCorpus", {}, lang);
-  return { id: "S3", question, answer, commands: [LIST_COMMAND] };
+  // A file whose language has no test search is unmeasured, never "no test": the others' answer stands beside it.
+  const searched = unsearched.length < c.files.length;
+  // A file with only candidates or package tests is not "no test" either.
+  const candidates = [...maybe].filter((p) => !found.has(p)).sort();
+  const any = found.size || candidates.length || packages.length;
+  const said = found.size ? `${t("impact.s3.found", {}, lang)} ${capList([...found], lang)}` : searched && !any ? t("impact.s3.buildCorpus", {}, lang) : "";
+  const unsure = candidates.length ? t("impact.s3.candidates", { list: capList(candidates, lang) }, lang) : "";
+  const none = unsearched.length ? t("impact.unmeasured", { reason: t("impact.reason.noTestSearch", { list: capList(unsearched, lang) }, lang) }, lang) : "";
+  return { id: "S3", question, answer: [said, ...packages, unsure, none].filter(Boolean).join("\n"), commands: [LIST_COMMAND] };
+}
+
+/**
+ * The JavaScript tests of a file: beside it (named after it, or importing it), and elsewhere (a top-level test/
+ * directory) when an import statement names it by a relative path.
+ * @param {Context} c @param {string[]} tracked @param {string} file @param {string} dir @param {string} stem
+ */
+function jsTests(c, tracked, file, dir, stem) {
+  const near = tracked.filter((p) => {
+    if (c.files.includes(p)) return false;
+    if (dir && !p.startsWith(dir + "/")) return false;
+    const rest = dir ? p.slice(dir.length + 1) : p;
+    const adjacent = !rest.includes("/") || /^(?:__fixtures__|__tests__|tests?)\//.test(rest);
+    // A sibling test counts only when it is about this file (named after it, or importing it);
+    // a neighbour's test would make an untested file look covered.
+    if (!adjacent || !/\.(?:test|spec)\./.test(base(p))) return false;
+    if (base(p).startsWith(stem + ".")) return true;
+    const src = textOf(c.cwd, p);
+    return src !== null && specifiers(SPECIFIER_RE, src).some((sp) => specifierRefersTo(sp, p, file));
+  });
+  // An alias ("@/x") in a test elsewhere may be another package's own file.
+  for (const p of tracked) {
+    if (near.includes(p) || c.files.includes(p) || !TEST_FILE_RE.test(p) || !CODE_EXT_RE.test(p)) continue;
+    const src = textOf(c.cwd, p);
+    if (src !== null && specifiers(STATEMENT_RE, src).some((sp) => sp.startsWith(".") && specifierRefersTo(sp, p, file))) near.push(p);
+  }
+  return near;
 }
 
 /**
@@ -653,15 +956,43 @@ function rowS4(c) {
   const fbLabel = t("impact.part.fallbacks", {}, lang);
   if (!c.files.length) parts.push({ label: fbLabel, text: t("impact.reason.noFiles", {}, lang), measured: false });
   else {
-    commands.push(`grep -nE '\\bcatch\\b|return (\\[\\]|null|0)' ${c.files.join(" ")}`);
+    // Each file is searched with its own language's words; one of no language here is unmeasured, never "0 catch".
+    /** @type {Map<string, { language: Language | null, n: number, catches: number, returns: number }>} */
+    const kinds = new Map();
+    /** @type {Map<Language, string[]>} */
+    const greps = new Map();
+    let measured = false;
     const lines = c.files.map((file) => {
       const src = textOf(c.cwd, file);
-      if (src === null) return t("impact.s4.fileMissing", { file }, lang);
-      const catches = src.match(CATCH_RE)?.length ?? 0;
-      const returns = src.match(FALLBACK_RETURN_RE)?.length ?? 0;
-      return t("impact.s4.fallbacks", { file, catches, returns }, lang);
+      if (src === null) {
+        measured = true;
+        return t("impact.s4.fileMissing", { file }, lang);
+      }
+      const { language, kind } = c.languageOf(file);
+      const sum = kinds.get(kind) ?? { language, n: 0, catches: 0, returns: 0 };
+      kinds.set(kind, sum);
+      sum.n += 1;
+      if (!language) return { file, reason: t("impact.reason.noFallbackSearch", { kind }, lang) };
+      measured = true;
+      greps.set(language, [...(greps.get(language) ?? []), file]);
+      const catches = count(src, language.catchRe);
+      const returns = count(src, language.returnRe);
+      sum.catches += catches;
+      sum.returns += returns;
+      return t(language.fallbacks, { file, catches, returns }, lang);
     });
-    parts.push({ label: fbLabel, text: lines.join("; "), measured: true });
+    for (const [language, files] of greps) commands.push(`${language.grep} ${files.join(" ")}`);
+    // Files of more than one kind: what each kind's count covered, first.
+    const covered =
+      kinds.size > 1
+        ? [...kinds].map(([kind, sum]) => {
+            const files = t("impact.lang.files", { kind, n: sum.n }, lang);
+            return sum.language ? t(sum.language.fallbacks, { file: files, catches: sum.catches, returns: sum.returns }, lang) : `${files}: ${t("impact.unmeasured", { reason: t("impact.reason.noFallbackSearch", { kind }, lang) }, lang)}`;
+          })
+        : [];
+    // In a measured part a file of no language says its own "unmeasured"; in an unmeasured one the part says it once.
+    const said = lines.map((l) => (typeof l === "string" ? l : `${l.file}: ${measured ? t("impact.unmeasured", { reason: l.reason }, lang) : l.reason}`));
+    parts.push({ label: fbLabel, text: [...covered, ...said].join("; "), measured });
   }
 
   return { id: "S4", question, answer: answerFrom(parts, lang), commands };
@@ -706,8 +1037,23 @@ function rowS5(c) {
   const repoErr = c.repoError() ?? (c.tracked() ? null : c.trackedError);
   if (repoErr) return un(t("impact.reason.gitFailed", { error: repoErr }, lang));
 
+  // Each input file is looked for in the tests of its own language: JavaScript's by impact.fakeGlobs, Python's by
+  // pytest's names and conftest.py. One of another language (Go's fakes, Rust) is unmeasured, never "no test".
+  /** @type {Record<string, string[]>} */
+  const byLanguage = { js: [], py: [] };
+  const unsearched = [];
+  for (const file of c.files) {
+    const { language, kind } = c.languageOf(file);
+    if (language && language.id in byLanguage) byLanguage[language.id].push(file);
+    else unsearched.push(`${file} (${kind})`);
+  }
+  const none = unsearched.length ? t("impact.unmeasured", { reason: t("impact.reason.noFakeSearch", { list: capList(unsearched, lang) }, lang) }, lang) : "";
+  if (unsearched.length === c.files.length) return { id: "S5", question, answer: none, commands: [] };
+
   const tracked = /** @type {string[]} */ (c.tracked());
-  const tests = tracked.filter((p) => matchAny(p, config.impact.fakeGlobs) && !c.files.includes(p));
+  // Python: the runners' default test names, conftest.py, and any other file under a tests folder as a candidate.
+  const isPy = (/** @type {string} */ p) => PY_TEST_FILE_RE.test(p) || PY_CONFTEST_RE.test(p) || PY_TESTS_DIR_RE.test(p);
+  const tests = tracked.filter((p) => !c.files.includes(p) && ((byLanguage.py.length && isPy(p)) || (byLanguage.js.length && !isPy(p) && matchAny(p, config.impact.fakeGlobs))));
   const fixtures = tracked.filter((p) => matchAny(p, config.impact.fixtureGlobs)).map((fx) => ({ fx, named: wholeName(base(fx)) }));
   const lines = [];
   const unsourced = [];
@@ -715,23 +1061,32 @@ function rowS5(c) {
   for (const test of tests) {
     const src = textOf(c.cwd, test);
     if (src === null) continue;
-    const mocks = specifiers(MOCK_CALL_RE, src).some((s) => c.files.some((f) => specifierRefersTo(s, test, f)));
-    const imports = specifiers(SPECIFIER_RE, src).some((s) => c.files.some((f) => specifierRefersTo(s, test, f)));
+    const py = isPy(test);
+    // A Python name that may be another file's too, or a file that may be no test, is said as a candidate.
+    const sureMocks = py ? surest(byLanguage.py.map((f) => pyPatches(src, test, f, c.pyKnown()))) : "no";
+    const sureImports = py ? surest(byLanguage.py.map((f) => pyImportsFile(src, test, f, c.pyKnown()))) : "no";
+    const mocks = py ? sureMocks !== "no" : specifiers(MOCK_CALL_RE, src).some((s) => byLanguage.js.some((f) => specifierRefersTo(s, test, f)));
+    const imports = py ? sureImports !== "no" : specifiers(SPECIFIER_RE, src).some((s) => byLanguage.js.some((f) => specifierRefersTo(s, test, f)));
     if (!mocks && !imports) continue;
-    const fakes = mocks || FAKE_RE.test(src);
+    const unsure = py && (surest([sureMocks, sureImports]) === "maybe" || !(PY_TEST_FILE_RE.test(test) || PY_CONFTEST_RE.test(test)));
+    const fakes = mocks || (py ? PY_FAKE_RE : FAKE_RE).test(src);
     const cited = fixtures.filter(({ fx, named }) => src.includes(base(fx)) && named.test(src)).map(({ fx }) => fx);
     const kind = mocks ? "impact.s5.mocks" : fakes ? "impact.s5.importsWithFakes" : "impact.s5.imports";
     const source = cited.length ? t("impact.s5.fixture", { list: capList(cited, lang) }, lang) : t("impact.s5.noFixture", {}, lang);
-    lines.push(`${t(kind, { test }, lang)} — ${source}`);
+    lines.push(`${t(kind, { test }, lang)} — ${source}${unsure ? ` ${t("impact.s5.candidate", {}, lang)}` : ""}`);
     if (fakes) fakeTests += 1;
     if (fakes && !cited.length) unsourced.push(test);
   }
-  const commands = [LIST_COMMAND, `grep -lE 'mock\\(|import|require' ${config.impact.fakeGlobs.join(" ")}`];
-  if (!lines.length) return { id: "S5", question, answer: t("impact.s5.none", {}, lang), commands };
+  const commands = [
+    LIST_COMMAND,
+    ...(byLanguage.js.length ? [`grep -lE 'mock\\(|import|require' ${config.impact.fakeGlobs.join(" ")}`] : []),
+    ...(byLanguage.py.length ? ["git grep -lE 'patch|Mock|monkeypatch|mocker|import' -- '*test*.py' '*_test.py' '*conftest.py' '*tests/*.py' '*test/*.py'"] : []),
+  ];
+  if (!lines.length) return { id: "S5", question, answer: [t("impact.s5.none", {}, lang), none].filter(Boolean).join("\n"), commands };
   const tail = unsourced.length
     ? t("impact.s5.unsourced", { list: capList(unsourced, lang) }, lang)
     : t(fakeTests ? "impact.s5.allSourced" : "impact.s5.noFakes", {}, lang);
-  return { id: "S5", question, answer: [...lines.slice(0, LIST_MAX), tail].join("\n"), commands };
+  return { id: "S5", question, answer: [...lines.slice(0, LIST_MAX), tail, none].filter(Boolean).join("\n"), commands };
 }
 
 /**

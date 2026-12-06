@@ -7,7 +7,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { loadConfig } from "../plugin/core/config.mjs";
 import { git } from "../plugin/core/git.mjs";
-import { buildImpactTable, formatImpactTable, specifierRefersTo } from "../plugin/impact/table.mjs";
+import { buildImpactTable, formatImpactTable, ANCESTOR_ONLY, languageOf, pyResolve, specifierRefersTo } from "../plugin/impact/table.mjs";
 
 const cfg = (override = {}) => loadConfig({ cwd: mkdtempSync(join(tmpdir(), "pl-i-")), env: {}, override });
 
@@ -513,4 +513,281 @@ test("impact audit: an input file whose stem is empty claims no corpus or fixtur
   const dir = fixtureRepo();
   commit(dir, { "src/lib/engine/.js": "export {};\n", "src/lib/engine/__fixtures__/_x.json": "{}\n" }, "feat: dot file");
   assert.match(buildImpactTable({ cwd: dir, config: cfg(), files: ["src/lib/engine/.js"] }).rows[2].answer, /^no test or corpus of the input files/);
+});
+
+/** A repository of the given files, one commit. @param {Record<string, string>} files */
+function repoOf(files) {
+  const dir = mkdtempSync(join(tmpdir(), "pl-impact-lang-"));
+  git(["init", "-q", "-b", "main"], { cwd: dir });
+  commit(dir, files, "feat: initial");
+  return dir;
+}
+
+const PY_MOD = [
+  "import json",
+  "",
+  "def load(path):",
+  "    try:",
+  "        return json.loads(open(path).read())",
+  "    except FileNotFoundError:",
+  "        return None",
+  "    except (ValueError, OSError) as err:",
+  "        return {}  # unreadable",
+  "",
+  "def names(rows):",
+  "    if not rows:",
+  "        return []",
+  "    return [r for r in rows]  # not a fallback",
+  "",
+].join("\n");
+
+test("impact language: a Python file is searched with Python's words: except, its pytest tests, their patches and fakes", () => {
+  const dir = repoOf({
+    "src/pkg/__init__.py": "",
+    "src/pkg/store.py": PY_MOD,
+    "src/pkg/cli.py": "from pkg.store import load\nload('x')\n",
+    // Beside the file by pytest's name, importing nothing of it.
+    "src/pkg/test_store.py": "def test_nothing():\n    assert True\n",
+    // Elsewhere, importing the module by its dotted name and patching it.
+    "tests/test_loading.py": 'from unittest import mock\nfrom pkg.store import load\n\n@mock.patch("pkg.store.json")\ndef test_load(j):\n    load("x")\n',
+    // A relative import from inside the package's own tests folder, with fakes.
+    "src/pkg/tests/store_test.py": "from unittest.mock import MagicMock\nfrom .. import store\n\ndef test_names():\n    store.names(MagicMock())\n",
+    // pytest's shared fixtures, patching through monkeypatch with a string target.
+    "tests/conftest.py": 'import pytest\n\n@pytest.fixture\ndef no_disk(monkeypatch):\n    monkeypatch.setattr("pkg.store.open", lambda p: None)\n',
+    // A one-part import names another package's module of the same name: not this file.
+    "tests/test_other.py": "import store\nfrom json import loads\n",
+    // A neighbour's test.
+    "tests/test_cli.py": "from pkg.cli import main\n",
+  });
+  const rows = buildImpactTable({ cwd: dir, config: cfg(), symbol: "load", files: ["src/pkg/store.py"] }).rows.map((r) => r.answer);
+  // S1: the tests that name load are tests, not readers.
+  assert.match(rows[0], /^references: 2 references in 1 files .*: src\/pkg\/cli\.py:1,2$/m);
+  // S3: named beside it, importing it by a dotted or a relative name; not the one-part name, not the neighbour's.
+  assert.match(rows[2], /^tests and corpora of the input files \(next to them, or importing them\): src\/pkg\/test_store\.py, src\/pkg\/tests\/store_test\.py, tests\/test_loading\.py$/);
+  // S4: except and Python's empty returns, never JavaScript's catch.
+  assert.match(rows[3], /fallback paths: src\/pkg\/store\.py: 2 except, 3 fallback returns \(return None\/\[\]\/\{\}\/0\)$/);
+  assert.ok(rows.every((r) => !/unmeasured: (?!no ceiling registry|no twin)/.test(r)), rows.join("\n"));
+  // S5: the patch, the conftest's string target, the relative import with fakes.
+  assert.match(rows[4], /^tests\/test_loading\.py mocks the module — no recorded fixture$/m);
+  assert.match(rows[4], /^tests\/conftest\.py mocks the module — no recorded fixture$/m);
+  assert.match(rows[4], /^src\/pkg\/tests\/store_test\.py imports the module and builds fakes — no recorded fixture$/m);
+  assert.doesNotMatch(rows[4], /test_other|test_cli|test_store\.py/);
+  const s5Commands = buildImpactTable({ cwd: dir, config: cfg(), files: ["src/pkg/store.py"] }).rows[4].commands;
+  assert.ok(s5Commands.some((x) => x.startsWith("git grep -lE 'patch")), s5Commands.join("\n"));
+  assert.ok(!s5Commands.some((x) => x.includes("*.test.*")), "no JavaScript test search for a Python file");
+  // Beside a file of a kind with no search, the found tests stand and that file is said unmeasured after them.
+  const mixed = buildImpactTable({ cwd: dir, config: cfg(), files: ["src/pkg/store.py", "native/fast.rs"] }).rows[4].answer;
+  assert.match(mixed, /^tests\/test_loading\.py mocks the module — no recorded fixture$/m);
+  assert.match(mixed, /\nfakes without a recorded source: .*\nunmeasured: no fake search for the language of native\/fast\.rs \(Rust\)$/);
+});
+
+test("impact language: a Go file is searched with Go's words: its _test.go, err != nil, a zero returned with a nil error; its fakes are unmeasured", () => {
+  const dir = repoOf({
+    "store/store.go": [
+      "package store",
+      "",
+      "func Load(p string) (*Row, error) {",
+      "\tb, err := read(p)",
+      "\tif err != nil {",
+      "\t\treturn nil, nil",
+      "\t}",
+      "\tif err := check(b); err != nil {",
+      "\t\treturn nil, err",
+      "\t}",
+      '\treturn &Row{}, nil',
+      "}",
+      "",
+      "func Count() (int, error) { return 0, nil }",
+      "",
+    ].join("\n"),
+    "store/store_test.go": "package store\n\nfunc TestLoad(t *testing.T) { Load(\"x\") }\n",
+    "store/other_test.go": "package store\n",
+    "cmd/main.go": "package main\n\nfunc main() { store.Load(\"x\") }\n",
+  });
+  const rows = buildImpactTable({ cwd: dir, config: cfg(), symbol: "Load", files: ["store/store.go"] }).rows.map((r) => r.answer);
+  assert.match(rows[0], /^references: 1 references in 1 files .*: cmd\/main\.go:3$/m);
+  // go test builds every _test.go of the folder into the package: the package's tests, never matched to the file.
+  assert.equal(rows[2], "package tests of store/store.go (go test builds every _test.go of its folder into one package; not matched to the file itself): store/other_test.go, store/store_test.go");
+  const cache = buildImpactTable({ cwd: dir, config: cfg(), files: ["cmd/main.go"] }).rows[2].answer;
+  assert.equal(cache, "no test or corpus of the input files: build an accept + reject corpus and a failing test first");
+  assert.match(rows[3], /store\/store\.go: 2 error checks \(err != nil\), 2 zero returns with a nil error/);
+  assert.equal(rows[4], "unmeasured: no fake search for the language of store/store.go (Go)");
+});
+
+test("impact language: files of several kinds say what each count covered, and a kind with no search is unmeasured, never 0 or no test", () => {
+  const dir = repoOf({
+    "a.js": "try { f(); } catch (e) { g(); }\nexport const x = () => { return null; };\n",
+    "b.ts": "export function y() { try { return 1; } catch { return 0; } }\n",
+    "m.py": "try:\n    pass\nexcept Exception:\n    pass\n",
+    "lib.rs": "fn main() { match x { Err(_) => {}, Ok(_) => {} } } // catch (\n",
+    "data.json": '{"catch": "return null"}\n',
+    "bin/tool": "#!/usr/bin/env python3\ntry:\n    pass\nexcept OSError:\n    pass\n",
+    "bin/run": "echo catch (x) { }\n",
+  });
+  const files = ["a.js", "b.ts", "m.py", "lib.rs", "data.json", "bin/tool", "bin/run"];
+  const rows = buildImpactTable({ cwd: dir, config: cfg(), files }).rows.map((r) => r.answer);
+  const fallbacks = rows[3].split("\n").find((l) => l.startsWith("fallback paths: ")) ?? "";
+  assert.equal(
+    fallbacks,
+    "fallback paths: " +
+      [
+        "JavaScript files (1): 1 catch, 1 fallback returns (return []/null/0)",
+        "TypeScript files (1): 1 catch, 1 fallback returns (return []/null/0)",
+        "Python files (2): 2 except, 0 fallback returns (return None/[]/{}/0)",
+        "Rust files (1): unmeasured: no catch or fallback search for Rust files",
+        ".json files (1): unmeasured: no catch or fallback search for .json files",
+        "extensionless files (1): unmeasured: no catch or fallback search for extensionless files",
+        "a.js: 1 catch, 1 fallback returns (return []/null/0)",
+        "b.ts: 1 catch, 1 fallback returns (return []/null/0)",
+        "m.py: 1 except, 0 fallback returns (return None/[]/{}/0)",
+        "lib.rs: unmeasured: no catch or fallback search for Rust files",
+        "data.json: unmeasured: no catch or fallback search for .json files",
+        "bin/tool: 1 except, 0 fallback returns (return None/[]/{}/0)",
+        "bin/run: unmeasured: no catch or fallback search for extensionless files",
+      ].join("; "),
+  );
+  const unsearched = "lib.rs (Rust), data.json (.json), bin/run (extensionless)";
+  assert.equal(rows[2], `no test or corpus of the input files: build an accept + reject corpus and a failing test first\nunmeasured: no test search for the language of ${unsearched}`);
+  assert.equal(rows[4], `no test mocks or imports the input files\nunmeasured: no fake search for the language of ${unsearched}`);
+  // One kind alone: no summary, and the file's own line.
+  const one = buildImpactTable({ cwd: dir, config: cfg(), files: ["m.py"] }).rows[3].answer;
+  assert.match(one, /fallback paths: m\.py: 1 except, 0 fallback returns \(return None\/\[\]\/\{\}\/0\)$/);
+  // Every file of a kind with no search: each row says unmeasured, never a count.
+  const none = buildImpactTable({ cwd: dir, config: cfg(), files: ["lib.rs"] }).rows.map((r) => r.answer);
+  assert.equal(none[2], "unmeasured: no test search for the language of lib.rs (Rust)");
+  assert.equal(none[3], "unmeasured: ceiling registry: no ceiling registry configured (impact.ceilingRegistry); fallback paths: lib.rs: no catch or fallback search for Rust files");
+  assert.equal(none[4], "unmeasured: no fake search for the language of lib.rs (Rust)");
+  // In Turkish too.
+  const tr = buildImpactTable({ cwd: dir, config: cfg({ language: "tr" }), files: ["m.py", "lib.rs"] }).rows.map((r) => r.answer);
+  assert.match(tr[3], /geri dönüş yolları: Python dosyaları \(1\): 1 except, 0 geri dönüş .*; Rust dosyaları \(1\): ölçülmedi: Rust dosyaları için catch ya da geri dönüş araması yok; m\.py: /);
+  assert.match(tr[2], /ölçülmedi: şu dosyaların dili için test araması yok: lib\.rs \(Rust\)$/);
+});
+
+test("impact language: a file's language comes from its extension, else from its #! line, else it has none", () => {
+  const no = () => assert.fail("an extension decides without reading the file");
+  /** @param {string} p @param {string | null} [text] */
+  const of = (p, text) => {
+    const r = languageOf(p, text === undefined ? no : () => text);
+    return `${r.language?.id ?? "-"} ${r.kind}`;
+  };
+  assert.equal(of("a/b.mjs"), "js JavaScript");
+  assert.equal(of("a/b.tsx"), "js TypeScript");
+  assert.equal(of("a/b.vue"), "js JavaScript");
+  assert.equal(of("a/B.PY"), "py Python");
+  assert.equal(of("a/b.pyi"), "py Python");
+  assert.equal(of("a/b.go"), "go Go");
+  assert.equal(of("a/b.rs"), "- Rust");
+  assert.equal(of("a/b.yaml"), "- .yaml");
+  assert.equal(of("a/.js"), "js JavaScript");
+  assert.equal(of("bin/x", "#!/usr/bin/env -S node --no-warnings\n"), "js JavaScript");
+  assert.equal(of("bin/x", "#!/usr/local/bin/python3.12\n"), "py Python");
+  assert.equal(of("bin/x", "#! /usr/bin/env tsx\n"), "js TypeScript");
+  assert.equal(of("bin/x", "#!/bin/bash\n"), "- shell");
+  assert.equal(of("bin/x", "#!/usr/bin/awk -f\n"), "- extensionless");
+  assert.equal(of("bin/x", "print('no #! line')\n"), "- extensionless");
+  assert.equal(of("bin/x", null), "- extensionless");
+  const unreadable = languageOf("bin/x", () => {
+    throw new Error("EISDIR");
+  });
+  assert.deepEqual([unreadable.language, unreadable.kind], [null, "extensionless"]);
+});
+
+test("impact language: a Python module name resolves from the roots its test can import from, and names every file it may be", () => {
+  const known = new Set(["src/pkg/store.py", "src/pkg/__init__.py", "app/pkg/__init__.py", "store.py", "services/users/app/models.py", "services/orders/app/models.py", "app/models.py"]);
+  /** @param {string} name @param {number} dots @param {string} from */
+  const r = (name, dots, from) => pyResolve(name, dots, from, known).map((f) => (f === ANCESTOR_ONLY ? "(ancestor)" : f)).join(" ");
+  // From pytest's default roots (the first folder up from the test with no __init__.py, the top, src/ at the top);
+  // a name also found from another folder above the test is marked, so it reads as a candidate.
+  assert.equal(r("pkg.store", 0, "tests/test_a.py"), "src/pkg/store.py");
+  assert.equal(r("src.pkg.store", 0, "tests/test_a.py"), "src/pkg/store.py");
+  assert.equal(r("pkg.storex", 0, "tests/test_a.py"), "");
+  assert.equal(r("x.src.pkg.store", 0, "tests/test_a.py"), "");
+  // A one-part name: the top's store.py from tests/; from inside the package src/pkg, Python 3 has no implicit
+  // relative import, so src/pkg/store.py is only a candidate beside the top's (`import logging` there is most likely
+  // the standard library's).
+  assert.equal(r("store", 0, "tests/test_a.py"), "store.py");
+  assert.equal(r("store", 0, "src/pkg/test_a.py"), "store.py src/pkg/store.py (ancestor)");
+  // A package is its __init__.py.
+  assert.equal(r("app.pkg", 0, "tests/test_a.py"), "app/pkg/__init__.py");
+  assert.equal(r("pkg", 0, "tests/test_a.py"), "src/pkg/__init__.py");
+  // Another service's module of the same dotted name is under none of the test's roots; one under two roots is both.
+  assert.equal(r("app.models", 0, "services/orders/tests/test_m.py"), "app/models.py services/orders/app/models.py (ancestor)");
+  assert.equal(r("app.models", 0, "services/users/test_m.py"), "services/users/app/models.py app/models.py");
+  // Relative: one dot is the test's own folder, each more one up.
+  assert.equal(r("store", 1, "src/pkg/test_a.py"), "src/pkg/store.py");
+  assert.equal(r("store", 2, "src/pkg/tests/test_a.py"), "src/pkg/store.py");
+  assert.equal(r("pkg.store", 2, "src/pkg/test_a.py"), "src/pkg/store.py");
+  assert.equal(r("", 1, "src/pkg/test_a.py"), "src/pkg/__init__.py");
+  assert.equal(r("store", 1, "src/other/test_a.py"), "");
+  assert.equal(r("store", 9, "src/pkg/test_a.py"), "");
+  assert.equal(r("", 0, "src/pkg/test_a.py"), "");
+});
+
+const CANDIDATES = "candidates, not sure to test the input files (a file under a tests folder with no default test name, or an import that names more than one file): ";
+
+/** S3 and S5 of one file. @param {string} dir @param {string} f */
+const s35 = (dir, f) => {
+  const rows = buildImpactTable({ cwd: dir, config: cfg(), files: [f] }).rows;
+  return [rows[2].answer, rows[4].answer];
+};
+
+test("impact language review 1: unittest's and Django's test names count, and a tests folder's other files are candidates, never no test", () => {
+  const dir = repoOf({
+    // Django's runner and python -m unittest find test*.py: web/tests.py.
+    "web/models.py": "def total(xs):\n    return sum(xs)\n",
+    "web/tests.py": "import unittest\nfrom web.models import total\n",
+    // A file under tests/ with no default test name: a helper, or a test under the project's own names.
+    "src/shop/__init__.py": "",
+    "src/shop/store.py": "class Store:\n    pass\n",
+    "tests/check_store.py": "from shop.store import Store\n",
+  });
+  const [web3, web5] = s35(dir, "web/models.py");
+  assert.equal(web3, "tests and corpora of the input files (next to them, or importing them): web/tests.py");
+  assert.match(web5, /^web\/tests\.py imports the module \(no fakes\) — no recorded fixture$/m);
+  const [store3, store5] = s35(dir, "src/shop/store.py");
+  assert.equal(store3, `${CANDIDATES}tests/check_store.py`);
+  assert.equal(store5, "tests/check_store.py imports the module (no fakes) — no recorded fixture (candidate: not sure to be a test of the input files)\nno test builds fakes of the input files");
+});
+
+test("impact language review 1: another service's module of the same dotted name is not this file's, and a name two roots resolve is a candidate", () => {
+  const dir = repoOf({
+    "services/users/app/models.py": "class User:\n    pass\n",
+    "services/orders/app/models.py": "class Order:\n    pass\n",
+    "services/orders/tests/test_models.py": "from app.models import Order\n",
+  });
+  assert.deepEqual(s35(dir, "services/users/app/models.py"), ["no test or corpus of the input files: build an accept + reject corpus and a failing test first", "no test mocks or imports the input files"]);
+  // From services/orders/tests pytest puts only that folder on the path: its own service's app is a candidate.
+  assert.equal(s35(dir, "services/orders/app/models.py")[0], `${CANDIDATES}services/orders/tests/test_models.py`);
+  // The test's own service and the top both hold app/models.py: the name is either, so neither is said tested.
+  commit(dir, { "app/models.py": "class Order:\n    pass\n" }, "feat: a top-level app");
+  const [s3, s5] = s35(dir, "services/orders/app/models.py");
+  assert.equal(s3, `${CANDIDATES}services/orders/tests/test_models.py`);
+  assert.match(s5, /^services\/orders\/tests\/test_models\.py imports the module \(no fakes\) — no recorded fixture \(candidate: not sure to be a test of the input files\)$/m);
+});
+
+test("impact language review 2: a name a test resolves only from a package folder above it is a candidate, never a sure test (import logging in a package beside a logging.py)", () => {
+  const dir = repoOf({
+    "src/shop/__init__.py": "",
+    "src/shop/logging.py": "def log():\n    return 1\n",
+    "src/shop/tests/__init__.py": "",
+    "src/shop/tests/test_other.py": "import logging\n\ndef test_x():\n    logging.getLogger()\n",
+  });
+  // pytest's default mode puts src/ on the path (the first folder up with no __init__.py), where `logging` is the
+  // standard library's; src/shop/logging.py is only reached by a runner started in src/shop.
+  assert.equal(s35(dir, "src/shop/logging.py")[0], `${CANDIDATES}src/shop/tests/test_other.py`);
+});
+
+test("impact language review 1: a package's __init__.py is imported and patched by its package's name, and a test of one of its modules is that module's", () => {
+  const dir = repoOf({
+    "kit/__init__.py": "def make():\n    return 1\n",
+    "kit/parts.py": "X = 1\n",
+    "tests/test_kit.py": 'from unittest.mock import patch\nfrom kit import make\n\ndef test_make():\n    with patch("kit.make"):\n        make()\n',
+    "tests/test_parts.py": 'from unittest.mock import patch\nfrom kit import parts\n\ndef test_parts():\n    with patch("kit.parts.X", 2):\n        pass\n',
+  });
+  const [init3, init5] = s35(dir, "kit/__init__.py");
+  assert.equal(init3, "tests and corpora of the input files (next to them, or importing them): tests/test_kit.py");
+  assert.equal(init5, "tests/test_kit.py mocks the module — no recorded fixture\nfakes without a recorded source: tests/test_kit.py");
+  const [parts3, parts5] = s35(dir, "kit/parts.py");
+  assert.equal(parts3, "tests and corpora of the input files (next to them, or importing them): tests/test_parts.py");
+  assert.equal(parts5, "tests/test_parts.py mocks the module — no recorded fixture\nfakes without a recorded source: tests/test_parts.py");
 });

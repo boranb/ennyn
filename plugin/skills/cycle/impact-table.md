@@ -18,7 +18,7 @@ Skip when the diff can be told in one sentence and is local (text, style, a sing
 | S4 | What happens at the ceiling, or when measurement fails? | ceiling registry; `catch` branches and empty returns in the target; is "could not measure" treated as "clean"? |
 | S5 | Where do the fakes come from? | the real producer (driver, server response, recorded model output); a fake with no recorded source is listed as such |
 
-A row that cannot be answered says `unmeasured: <reason>`; an empty row is never "clean".
+A row that cannot be answered says `unmeasured: <reason>`; an empty row is never "clean". `ennyn impact` searches JavaScript, TypeScript, Python and Go files with each language's own words; a file of another language is `unmeasured` in S3-S5: answer those rows for it with that language's own search (its error handling, its test names, its mocks).
 
 ## The smallest-change row
 

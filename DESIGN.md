@@ -139,7 +139,7 @@ One file per project: `.ennyn/config.json` (override with `ENNYN_CONFIG`; `commi
 | `impact.referenceTimeout` | `120` | seconds, 1 to 3600; the command runs in a process group of its own, and at the limit the group gets SIGTERM (a wrapper such as `npm run` passes it on, a worker cleans up), then 2 s later SIGKILL; when the command itself ends first, its end and output are the result at once (its output gets 0.5 s to arrive), and what it left in its group is then stopped the same way, apart, never read as a timeout; a process that left the group is not stopped, and holds only the runner's pipe, never the table's. Windows: no group, the command's tree is stopped by taskkill at the limit, nothing after its own end (unmeasured) |
 | `impact.twins` | `[]` | pairs of roots that mirror each other, e.g. `[["src/lib/engine", "server/src/lib"]]`; an entry that is not two directories is a config error |
 | `impact.ceilingRegistry` | `null` | path to a registry of ceilings/quotas |
-| `impact.fakeGlobs` | `["**/*.test.*"]` | where fakes live |
+| `impact.fakeGlobs` | `["**/*.test.*"]` | where JavaScript and TypeScript fakes live; impact finds Python's (`test*.py`, `*_test.py`, `conftest.py`) by the runners' default names |
 | `impact.fixtureGlobs` | `["**/__fixtures__/**"]` | recorded real outputs |
 | `metrics.fixSubject` | `"^fix(\\(\|!?:)"` | a fix commit (`fix:`, `fix(scope):`, `fix!:`: every subject the commit gate admits as the fix type); if most commits match, the rate leans toward churn (the CLI says so) |
 | `metrics.excludeRe` | docs, `.md`, dot-paths, `generated/` `dist/` `build/` `vendor/`, lockfiles | paths excluded from rework attribution; generated output rewritten by ordinary commits measures churn |
