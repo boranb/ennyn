@@ -307,18 +307,6 @@
       "gate": "beside"
     },
     {
-      "id": "ci-first-run",
-      "title": "The CI workflow has never run on GitHub (the docker-based test job included): start it once by hand, or let the first public push run it; correction, 2026-11-01: not by hand. No session dispatches this workflow while the repository is private: the first public push runs it",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "gates",
-      "needs": [],
-      "gate": "user",
-      "source": "cycle 2026-10-23 (6), ci-free-quota and git-floor; user, 2026-11-01: a request. CI ran no job while private",
-      "since": 6
-    },
-    {
       "id": "fault-matrix-writes",
       "title": "The fault matrix fails reads only: writes (mkdir, append, rename, unlink, utimes), errors other than EACCES/EISDIR (EIO, ELOOP, EMFILE) and realpathSync.native are not tried; a write that fails in silence is the same class",
       "status": "planned",
@@ -1442,14 +1430,15 @@
     },
     {
       "status": "planned",
-      "needs": [],
+      "needs": [
+        "first-read"
+      ],
       "id": "npx-entry",
-      "title": "Publish the CLI to npm as ennyn at the public release (the name was free on 2026-10-27) with trusted publishing (OIDC) and provenance, from a release workflow of its own (id-token: write there only; the test workflow stays read-only), so npx ennyn@<version> rework is the README's first command with no clone. Measure first whether a marketplace entry with an npm source installs only the package's files (no tests, no development dependencies): if it does, it also settles plugin-root-dev-deps; the name was still free on 2026-10-28 (npm view: 404): publish 0.1.0 when the repository goes public. The release workflow runs on a tag push, reads the version from package.json and fails when the tag differs, keeps event fields out of run lines, and publishes from an environment with a required reviewer; before a version bump is pushed, npm view ennyn@<version> finds it, since a skill calling npx ennyn@<version> breaks for every user otherwise; the test that hook commands name existing files extends to package.json bin and main. Done in d9f171b and 17e5fc7 (v0.1.1): the package is no longer private, release.yml publishes from a v* tag in the npm environment with trusted publishing, and the engines test holds bin, files and the lock's version (d6bff8c). Left: the first publish by the owner and the trusted publisher on npmjs.com (owner's steps), then README's first command is npx ennyn@<version> rework (c52-t4-author-r0-05); the marketplace npm source is still unmeasured",
+      "title": "README's first command is npx ennyn@<version> rework, in both twins, now that the package is published with trusted publishing (v0.1.0-v0.1.2, release.yml; the owner's steps are done). Earlier text: Publish the CLI to npm as ennyn at the public release (the name was free on 2026-10-27) with trusted publishing (OIDC) and provenance, from a release workflow of its own (id-token: write there only; the test workflow stays read-only), so npx ennyn@<version> rework is the README's first command with no clone. Measure first whether a marketplace entry with an npm source installs only the package's files (no tests, no development dependencies): if it does, it also settles plugin-root-dev-deps; the name was still free on 2026-10-28 (npm view: 404): publish 0.1.0 when the repository goes public. The release workflow runs on a tag push, reads the version from package.json and fails when the tag differs, keeps event fields out of run lines, and publishes from an environment with a required reviewer; before a version bump is pushed, npm view ennyn@<version> finds it, since a skill calling npx ennyn@<version> breaks for every user otherwise; the test that hook commands name existing files extends to package.json bin and main. Done in d9f171b and 17e5fc7 (v0.1.1): the package is no longer private, release.yml publishes from a v* tag in the npm environment with trusted publishing, and the engines test holds bin, files and the lock's version (d6bff8c). Left: the first publish by the owner and the trusted publisher on npmjs.com (owner's steps), then README's first command is npx ennyn@<version> rework (c52-t4-author-r0-05); the marketplace npm source is still unmeasured",
       "value": "high",
-      "cost": "M",
+      "cost": "S",
       "cluster": "distribution",
-      "gate": "user",
-      "source": "discoverability review, 2026-10-27: package.json names bin; npx ../ennyn --help ran from a local copy; Claude Code 2.1.310 accepts npm marketplace sources (binary read); reviews of agent-reach, Scrapling and Understand-Anything, 2026-10-28: agent-reach never published to PyPI and an unrelated project holds the name; Understand-Anything's manifests say 2.9.8 with no such tag, so a URL built from the version fails; cycle 2026-11-23 (52) legacy audit of the npm package",
+      "source": "discoverability review, 2026-10-27: package.json names bin; npx ../ennyn --help ran from a local copy; Claude Code 2.1.310 accepts npm marketplace sources (binary read); reviews of agent-reach, Scrapling and Understand-Anything, 2026-10-28: agent-reach never published to PyPI and an unrelated project holds the name; Understand-Anything's manifests say 2.9.8 with no such tag, so a URL built from the version fails; cycle 2026-11-23 (52) legacy audit of the npm package; the user, 2026-12-06: a request",
       "since": 13
     },
     {
@@ -1575,7 +1564,9 @@
     },
     {
       "status": "planned",
-      "needs": [],
+      "needs": [
+        "fix-test-red-first"
+      ],
       "id": "fix-scope",
       "title": "A round-one fix stays in the lines its finding names. If a fix changes a line outside the hunks the round's findings quote, the fix report names that line (which finding needs it and why); otherwise the round is not closed. Each finding's fix size (lines added and removed, files) is recorded, so fix-introduced findings can be read against fix size. Imbue 2026-04 (SWE-bench Pro, one review-and-fix pass): given the full review, a Sonnet fixer changed 46 lines on average and 343 at most; with a summary, 19 and 160. On one task the score fell from 16/17 to 8/17. A fixer prompt that allowed skipping a finding it could not fix safely removed the worst regressions. The evidence is thin (one regressed task of 15, mean score not significantly moved): measure on Ennyn's own rounds before the gate refuses anything; the first write too: at landing the orchestrator lists the files a task changed that neither its brief nor its impact table names, and each is either justified in the report or removed. A change that works is no finding for a reviewer who asks only how it breaks",
       "value": "high",
@@ -1586,7 +1577,9 @@
     },
     {
       "status": "planned",
-      "needs": [],
+      "needs": [
+        "closing-skill-text-design-decision"
+      ],
       "id": "fix-test-red-first",
       "title": "A fix for a review finding counts as covered only by a test that fails on the code before the fix. The cycle runs the tests the fix adds or changes against the round's base (a worktree at that commit). A fix whose tests already pass there is reported as not covered. superpowers asks for the covering test, its command and its output only in prose, before re-review; it starts as information, with verdicts such as proven, weak and inconclusive (NVIDIA-NeMo Guardrails), and blocks only once its false-alarm rate is known; a base run that errored leaves the proof unmade, never passed (spiculedata/saiku, the one blocking case found); it runs at the review round, not in the commit-msg hook, since fix: covers 49 of 134 commits and the hook runs no test; the reverted fix joins test/guards as a mutant learned from a real defect",
       "value": "high",
@@ -2026,7 +2019,9 @@
     },
     {
       "status": "planned",
-      "needs": [],
+      "needs": [
+        "first-read"
+      ],
       "id": "cli-bug-exit",
       "title": "An Ennyn bug is not a failed check: an unexpected TypeError, ReferenceError, RangeError or SyntaxError in the CLI prints an 'ennyn bug' line with the first stack frame and exits with a code of its own. Today an unexpected error falls through to 'ennyn <cmd>: <message>' and exit 1 (scripts/ennyn.mjs:1492-1494), the code a failed check uses, so a cycle can report Ennyn's crash as a project finding. One exit table for every command in docs/modules.md (pass, fail, usage, not judged, bug), set before the numbers are relied on",
       "value": "medium",
@@ -2061,7 +2056,9 @@
     },
     {
       "status": "planned",
-      "needs": [],
+      "needs": [
+        "first-read"
+      ],
       "id": "config-tombstones",
       "title": "From 0.1.0, a removed or renamed config key fails with the key that replaces it (a map checked before the unknown-key error, core/config.mjs:240), with a test that every key removed since 0.1.0 stays listed; each release keeps its .ennyn/ files as a fixture the current doctor must load or name the key to change; each CHANGELOG version lists what a gate now refuses that it passed before, with the key that restores the old behaviour. Two cases cycle 18's removals opened, measured: a config already committed with a removed key turns every gate off until the key is out, the hook says so on each commit, and the commit taking the key out can carry a real loosening with no approval line (gone-lab-3); and ennyn bypass reads history under today's keys, so an old commit that held a removed key reads as an unapproved loosening until --from passes the removal. Do this before the origin project moves to the plugin",
       "value": "medium",
@@ -2739,10 +2736,11 @@
       "status": "planned",
       "needs": [
         "class-registry",
-        "findings-ledger"
+        "findings-ledger",
+        "fix-test-red-first"
       ],
       "id": "gate-replay-class",
-      "title": "'Closed' is proven and watched: a class reaches closed-gate only when its past defects put back (reverted fixes, verdict cells that carry a `class`) and at least one variant turn the gate red; each closing recounts the class and writes the exposure (lines changed in what the gate guards), a recurrence reopens the class and moves its action up a level, and zero recurrence with no exposure is no success. Run back over the 12 gates born from convergence reports. test/guards.mjs tests a gate against mutants of its own check, not against the defect class",
+      "title": "'Closed' is proven and watched: a class reaches closed-gate only when its past defects put back (reverted fixes, verdict cells that carry a `class`) and at least one variant turn the gate red; each closing recounts the class and writes the exposure (lines changed in what the gate guards), a recurrence reopens the class and moves its action up a level, and zero recurrence with no exposure is no success. Run back over the 12 gates born from convergence reports. test/guards.mjs tests a gate against mutants of its own check, not against the defect class Split before its cycle (Fable, 2026-12-06): step 1 (M) the replay runner on one class, a closed gate requiring a red replay; step 2 (M) run back over the 12 gates and recount exposure at each closing.",
       "value": "high",
       "cost": "M",
       "cluster": "gates",
@@ -3166,18 +3164,6 @@
       "cost": "M",
       "cluster": "gates",
       "source": "cycle 2026-11-01 (17), T2's lab; test/fault-injection.test.mjs lines 804-830 meet it under a 2 s limit",
-      "since": 17
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "first-run-check-cost",
-      "title": "How much suite time goes to the system check on a new file's first run, and whether a macOS setting exempts a terminal: a choice for the user, who weighs it against what the check gives",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "gate": "user",
-      "source": "cycle 2026-11-01 (17), T2's lab: 7 s behind 25 new files, 17 s behind 60; the setting is from memory, unverified; cycle 2026-11-02 (18): decided by the decision at cycle 17's push: no exemption of the macOS check, it would loosen a security check to speed tests and the control is fixed; this node stays open as a measurement only",
       "since": 17
     },
     {
@@ -3847,7 +3833,9 @@
     },
     {
       "status": "planned",
-      "needs": [],
+      "needs": [
+        "first-read"
+      ],
       "id": "hook-older-config-keys",
       "title": "A commit hook that runs an older Ennyn (the plugin's recorded root) cannot load a config key it does not know and reads the whole config as loosened (checks/loosening.mjs:389), so a commit that brings a new key with the code reading it is refused for loosening; say it is a version skew, or judge the commit's config with the commit's own reader. The pass side too (c52-t4-author-r0-02, a duplicate of c20-t2-author-r0-03 seen from the other end): once HEAD holds a key the installed Ennyn cannot load, the hook checks no commit at all and tells the user to fix the config, measured with an older installed package beside a newer project config: it names the version skew and the version that reads the key",
       "value": "medium",
@@ -5363,17 +5351,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "graph-growth-line",
-      "title": "ennyn convergence prints the open node count at the cycle's start and at its closing (the text line is in report-formats.md's Verdicts already) As a check, not a line: doctor fails when the open nodes with no gate outnumber the count recorded at the last closing, until the closing closes, merges, declines or gates as many (the origin project's roadmap review of 2026-11-11: a release scope grew faster than it closed, most of the growth from review and audit findings)",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "metrics",
-      "source": "roadmap review 2026-11-11 (decisions.md in the keep folder)",
-      "since": 32
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "graph-triage",
       "title": "After the release, triage the open nodes in batches of about 60 by cluster through node-verdict, the low/S ones first; the user decides each batch The first step needs no reading: every open node of low value gets a gate, so no cycle picks it alone; it closes beside a task that touches the same file or on a user's report. A declined node keeps a lasting reason, and a later matching proposal joins it as a prior request (doctor matches the same id only, plan/mechanization.mjs:275)",
       "value": "medium",
@@ -5673,24 +5650,15 @@
       "source": "the user, 2026-11-14: a request; Fable decisions, 2026-11-14, a kept folder outside the repository"
     },
     {
-      "status": "planned",
-      "needs": [],
-      "since": 34,
-      "id": "release-needs-all-gated",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "plan",
-      "title": "ennyn status and ennyn core say when every open need of the release node carries a gate: a cycle closes none of them, and the cycle plan asks the user before it picks",
-      "source": "the user, 2026-11-14: a request; Fable decisions, 2026-11-14, a kept folder outside the repository"
-    },
-    {
       "id": "impact-symbol-not-found",
       "title": "ennyn impact answers a symbol the repository does not hold as measured: --symbol buildImpactTabel prints S1 'no references outside tests' and S2 'none of the 0 other referencing files', exit 0 (impact/table.mjs:331). A symbol with no hit in the repository makes S1 and S2 'unmeasured: symbol not found', with a test; a symbol the task is about to add reads the same, which is true",
       "status": "planned",
       "value": "medium",
       "cost": "S",
       "cluster": "impact",
-      "needs": [],
+      "needs": [
+        "first-read"
+      ],
       "source": "read 2026-11-15 (measured on 50a6d08; graphify affected.py:88)",
       "since": 35
     },
@@ -6323,34 +6291,6 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "history-rewrite-3"
-      ],
-      "since": 46,
-      "id": "public-flip",
-      "value": "high",
-      "cost": "S",
-      "cluster": "distribution",
-      "title": "Make boranb/ennyn public on the user's own yes, then at once: rulesets on main (no force-push, no deletion, signed commits), on v* tags (no update, no deletion) and against branch and tag names of 40 or 64 hex characters; private vulnerability reporting, secret scanning and push protection on; read every ruleset back and try a refused push in a temporary clone; announce only after that. Main must be green at every push until then, since the flip publishes whatever is there. Settings to carry are recorded outside the repository (old-repo-settings.json in the release-0.1.0 keep folder). Commits made after v0.1.0 get the same checks and a full read before the flip, and the flip waits until they pass",
-      "source": "release 2026-11-18: tagged in the private repository; the flip waits for the user (Fable, post-tag decision); amended: the user, 2026-11-19: a request; release 0.1.0 preparation, 2026-11-18; amended cycle 51 (Fable, 2026-11-21): waits for history-rewrite-3, gate user",
-      "gate": "user"
-    },
-    {
-      "status": "planned",
-      "needs": [
-        "public-flip"
-      ],
-      "since": 46,
-      "id": "backup-repo-delete",
-      "value": "low",
-      "cost": "S",
-      "cluster": "distribution",
-      "title": "Delete the private backup repository 30 days after the public flip, once no install, link or clone still points at its old commits; the full bundle of the old refs and the commit map stay in the keep folder. Deleting needs the delete_repo token scope and the user's yes",
-      "source": "release 2026-11-18: the old history went to a renamed private repository (Fable, post-tag decision)",
-      "gate": "beside"
-    },
-    {
-      "status": "planned",
       "since": 46,
       "source": "the user, 2026-11-19: a request; release 0.1.0 preparation, 2026-11-18; cycle 2026-11-20 (49) replay of private-text-gate; Fable, 2026-11-20; cycle 2026-11-20 (50) security audit; Fable, 2026-11-21",
       "id": "publish-check",
@@ -6542,7 +6482,9 @@
     },
     {
       "status": "planned",
-      "needs": [],
+      "needs": [
+        "first-read"
+      ],
       "since": 53,
       "id": "remedy-runs-in-tests",
       "value": "medium",
@@ -7111,7 +7053,9 @@
       "value": "medium",
       "cost": "S",
       "cluster": "distribution",
-      "needs": [],
+      "needs": [
+        "first-read"
+      ],
       "source": "blind README reads on three models, 2026-11-28 (two flagged the uninstall order), Fable",
       "since": 62
     },
@@ -8587,21 +8531,10 @@
       "value": "high",
       "cost": "M",
       "cluster": "method",
-      "needs": [],
-      "source": "the user, 2026-12-04: a request; the user, 2026-12-06: a request",
-      "since": 86
-    },
-    {
-      "id": "release-0-1-x",
-      "title": "Release 0.1.x: what a first outside installer hits on the path install, /ennyn:init, first cycle, first push. Cycles pick only from these needs (journal start --release release-0-1-x) until goal-gated-picks makes it a config key",
-      "status": "planned",
-      "value": "high",
-      "cost": "L",
-      "cluster": "distribution",
       "needs": [
-        "public-flip"
+        "goal-picks-design-decision"
       ],
-      "source": "the user, 2026-12-04: a request",
+      "source": "the user, 2026-12-04: a request; the user, 2026-12-06: a request",
       "since": 86
     },
     {
@@ -8642,7 +8575,7 @@
     },
     {
       "id": "first-read",
-      "title": "First read of what a person or a next agent must grasp: corpus cases (.ennyn/first-read.json: id, kind, capture, paths, expect, goal); one fresh no-tool reader (plugin/agents/first-reader.md, haiku) sees only the capture's first screen and the kind's question (plugin/skills/cycle/first-read.md: CLI error, CLI report, handoff or report, docs, UI screen, API or --help) and answers What/Next/Unclear; a no-model score passes a case when Next matches expect. The author of a new surface writes its case first; the closing reads at most firstRead.perCycle (3) changed cases, goal ones first, and convergence prints first-read passed/run; a fail is a ledger finding (orange on a goal case). Later steps: init-scan proposes cases from evidence; release step 3 runs the goal's cases with 3 readers, exit 1 on a fail. ui-reviewer answers the three lines on screenshots first. Not a need of release-0-1-x: the first need of the next goal",
+      "title": "First read of what a person or a next agent must grasp: corpus cases (.ennyn/first-read.json: id, kind, capture, paths, expect, goal); one fresh no-tool reader (plugin/agents/first-reader.md, haiku) sees only the capture's first screen and the kind's question (plugin/skills/cycle/first-read.md: CLI error, CLI report, handoff or report, docs, UI screen, API or --help) and answers What/Next/Unclear; a no-model score passes a case when Next matches expect. The author of a new surface writes its case first; the closing reads at most firstRead.perCycle (3) changed cases, goal ones first, and convergence prints first-read passed/run; a fail is a ledger finding (orange on a goal case). Later steps: init-scan proposes cases from evidence; release step 3 runs the goal's cases with 3 readers, exit 1 on a fail. ui-reviewer answers the three lines on screenshots first. Not a need of release-0-1-x: the first need of the next goal As the first need of verdicts-hold, its release-step-3 run with 3 readers is inside this task; its init-scan and ui-reviewer steps are not this goal's: at its closing amend them into ui-reviewer or decline them.",
       "status": "planned",
       "value": "high",
       "cost": "M",
@@ -8749,7 +8682,9 @@
       "value": "medium",
       "cost": "M",
       "cluster": "plan",
-      "needs": [],
+      "needs": [
+        "first-read"
+      ],
       "source": "the user, 2026-12-06: a request",
       "since": 89
     },
@@ -8798,6 +8733,32 @@
       "source": "cycle 90 T1 review and author: c90-t1-code-r1-05, r2-02, r2-03, r2-04",
       "since": 90,
       "gate": "beside"
+    },
+    {
+      "id": "verdicts-hold",
+      "title": "Verdicts hold in outside use: after the first release, what Ennyn tells a person or an agent is right, readable at first sight and followable. A crash is never a failed check; a symbol the repository does not hold is never 'no references'; a fix counts as covered only by a test that was red before it; a fix that leaves its finding's lines says so; a class counts as closed only when its past defects turn its gate red; the first command, a version skew and the removal path say what happened and what to run; the graph's open count is held by a command. Reached when every need is done and, on the tree of the next release's step 3, the goal's first-read cases pass with 3 readers (exit 0), the remedy-key test names no unfollowed remedy, the 0.1.2 .ennyn fixture loads under the current doctor, and convergence's open-node line is not above the count at this goal's start. Cycles pick only from these needs (planner.goal). Not 0.2: the UI package, greenfield-trial and fresh-session-run stay outside",
+      "status": "planned",
+      "value": "high",
+      "cost": "L",
+      "cluster": "evidence",
+      "needs": [
+        "first-read",
+        "surface-settled-after-decision",
+        "cli-bug-exit",
+        "impact-symbol-not-found",
+        "fix-test-red-first",
+        "npx-entry",
+        "ask-three-parts",
+        "hook-older-config-keys",
+        "config-tombstones",
+        "fix-scope",
+        "init-creates-sandbox-folders",
+        "keep-data-hook-refuses",
+        "remedy-runs-in-tests",
+        "gate-replay-class"
+      ],
+      "source": "the user, 2026-12-06: a request; goal decided by Fable the same day",
+      "since": 91
     }
   ],
   "done": [
@@ -10755,6 +10716,34 @@
       "status": "done",
       "finished": "2026-12-06",
       "cluster": "impact"
+    },
+    {
+      "id": "public-flip",
+      "title": "Done 2026-11-22 by the owner (handoff: visibility switched by hand, rulesets set, 8 refused pushes tried, all refused); read back 2026-12-06 (Fable, read-only gh): visibility PUBLIC; rulesets main, no new branches, no new tags, release tags active; private vulnerability reporting, secret scanning and push protection on; tags v0.1.0-v0.1.2; git tag -v v0.1.2 good. The node had gone stale under its user gate.",
+      "status": "done",
+      "finished": "2026-12-06",
+      "cluster": "distribution"
+    },
+    {
+      "id": "release-0-1-x",
+      "title": "Reached at cycle 90's closing (e56664f): every need done, public-flip found done since 2026-11-22. planner.goal moves to verdicts-hold.",
+      "status": "done",
+      "finished": "2026-12-06",
+      "cluster": "distribution"
+    },
+    {
+      "id": "ci-first-run",
+      "title": "Done: public pushes run the test workflow; run 47538925553 (8487c88, 2026-12-05) succeeded.",
+      "status": "done",
+      "finished": "2026-12-06",
+      "cluster": "gates"
+    },
+    {
+      "id": "release-needs-all-gated",
+      "title": "Done through goal-gated-picks (cycle 86) and no-ready-node-rule (cycle 89): core says when every open need of the goal carries a gate and why none is ready. Stated limit: ennyn status does not repeat the line.",
+      "status": "done",
+      "finished": "2026-12-06",
+      "cluster": "plan"
     }
   ],
   "declined": [
@@ -11385,6 +11374,44 @@
       "source": "outside-eye review, verified in .ennyn/metrics.jsonl, 2026-10-27",
       "since": 13,
       "reason": "Merged into budget-cap-per-file (Fable, 2026-12-06)."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "first-run-check-cost",
+      "title": "How much suite time goes to the system check on a new file's first run, and whether a macOS setting exempts a terminal: a choice for the user, who weighs it against what the check gives",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "gate": "user",
+      "source": "cycle 2026-11-01 (17), T2's lab: 7 s behind 25 new files, 17 s behind 60; the setting is from memory, unverified; cycle 2026-11-02 (18): decided by the decision at cycle 17's push: no exemption of the macOS check, it would loosen a security check to speed tests and the control is fixed; this node stays open as a measurement only",
+      "since": 17,
+      "reason": "Declined 2026-12-06 (Fable): its own source says cycle 17's push decided no exemption."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "since": 46,
+      "id": "backup-repo-delete",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "title": "Delete the private backup repository 30 days after the public flip, once no install, link or clone still points at its old commits; the full bundle of the old refs and the commit map stay in the keep folder. Deleting needs the delete_repo token scope and the user's yes",
+      "source": "release 2026-11-18: the old history went to a renamed private repository (Fable, post-tag decision)",
+      "gate": "beside",
+      "reason": "Declined 2026-12-06 as moot (Fable): the handoff's rewrite-3 record says the owner deleted the backup repository; gh cannot resolve it."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "graph-growth-line",
+      "title": "ennyn convergence prints the open node count at the cycle's start and at its closing (the text line is in report-formats.md's Verdicts already) As a check, not a line: doctor fails when the open nodes with no gate outnumber the count recorded at the last closing, until the closing closes, merges, declines or gates as many (the origin project's roadmap review of 2026-11-11: a release scope grew faster than it closed, most of the growth from review and audit findings)",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "roadmap review 2026-11-11 (decisions.md in the keep folder)",
+      "since": 32,
+      "reason": "Merged into surface-settled-after-decision (same open-count line; its doctor variant dropped since doctor.mjs is settled), Fable 2026-12-06."
     }
   ]
 }
