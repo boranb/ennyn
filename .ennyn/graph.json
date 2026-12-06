@@ -2333,17 +2333,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "impact-language-aware",
-      "title": "impact fills its rows only with searches that hold for the files' language, and says unmeasured otherwise: in a Python project it looked for JavaScript's catch and test patterns and answered \"0 catch\" and \"no tests\", which three agents found wrong on their own and replaced with grep",
-      "value": "medium",
-      "cost": "M",
-      "cluster": "impact",
-      "source": "second-project trial, cycle 3, 2026-10-29",
-      "since": 15
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "parallel-task-merge",
       "title": "The cycle says how tasks done in parallel worktrees land: the orchestrator applies each task's patch in the main tree and commits it through the hooks (a cherry-pick runs none), and it hands out the ids the tasks share (lesson-catalog numbers, review base files) instead of letting each agent pick",
       "value": "medium",
@@ -8610,8 +8599,7 @@
       "cost": "L",
       "cluster": "distribution",
       "needs": [
-        "public-flip",
-        "impact-language-aware"
+        "public-flip"
       ],
       "source": "the user, 2026-12-04: a request",
       "since": 86
@@ -8798,6 +8786,18 @@
       "needs": [],
       "source": "cycle 89 T2 author, Claude Code sandboxing docs",
       "since": 89
+    },
+    {
+      "id": "impact-language-design-decision",
+      "title": "One decision for impact's language searches (cycle 90, plugin/impact/table.mjs at the fix-loop brake): what each language's rows may claim, decided once, or the leftovers declined with a stated limit. Today: a non-test module named test*.py (testing.py, scripts/test_connection.py) is taken as a sure test and left out of S1 (r1-05, r2-02); a .pyi stub input no longer resolves and reads no test (r2-03); a Go package tested only from another folder reads no test (r2-04); Ruby, Java, Rust and others have no searches; Go fakes (gomock, testify) are unmeasured",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "impact",
+      "needs": [],
+      "source": "cycle 90 T1 review and author: c90-t1-code-r1-05, r2-02, r2-03, r2-04",
+      "since": 90,
+      "gate": "beside"
     }
   ],
   "done": [
@@ -10748,6 +10748,13 @@
       "status": "done",
       "finished": "2026-12-06",
       "cluster": "security"
+    },
+    {
+      "id": "impact-language-aware",
+      "title": "Closed in cycle 90 (6a433ac): ennyn impact searches each input file with its own language's words: JavaScript/TypeScript as before; Python by unittest's and pytest's default test names, modules resolved from the roots pytest's default import mode uses (a name also found from another folder above the test is a candidate), except and fallback returns, patch targets; Go by its folder's package tests, err != nil and zero values with a nil error; a match it cannot be sure of is a candidate, and a file of any other kind is unmeasured in S3-S5, never 0 catch or no tests; S4 over mixed files sums each kind.",
+      "status": "done",
+      "finished": "2026-12-06",
+      "cluster": "impact"
     }
   ],
   "declined": [
