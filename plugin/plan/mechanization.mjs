@@ -563,7 +563,9 @@ export function pickOldest(graph, config) {
  * the picks cannot serve is a `problem`: no node has the id (`missing`), it is done (`done`) or declined (`declined`),
  * or none of its needs is open (`noNeeds`). `allGated`: every open need carries a gate, so no pick reaches one.
  * `served`: the open nodes it needs at any depth (goalScope of its open needs), what the core picks serve under it and
- * what convergence and the budget record count; 0 for a goal done or with no open need.
+ * what convergence and the budget record count; 0 for a goal done or with no open need. A mechanization node among them
+ * is counted though core never picks one: only the mechanization slot does, and it reads no goal. That is the decision
+ * (goal-picks-design-decision), not an oversight: the goal is reached only when such a need is done too.
  * @param {Graph} graph
  * @param {any} config
  * @param {string} id

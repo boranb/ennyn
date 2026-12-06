@@ -846,8 +846,11 @@ export async function brakePatches({ cwd, config, from, report }) {
  *   `start` and `now`: the open nodes the goal needs at any depth (plan/mechanization.mjs goalOf `served`, what the core
  *   picks serve) in the graph at the cycle's start and in
  *   the work tree, each null with its reason; `done`: the goal is done now (its count 0). `closings`: the counts the
- *   budget records of past closings hold for this goal (setup/budget.mjs, `goal: { id, open }`), oldest first, the
- *   record at HEAD aside (this closing's own, written at its step 6). `stalled`: no drop at this closing (now against
+ *   budget records of the last past closings hold for this goal (setup/budget.mjs, `goal: { id, open }`), oldest first,
+ *   the record at HEAD aside (this closing's own, written at its step 6); read back from the newest, they end at a record
+ *   that holds no count for this goal, so a closing that recorded none is never stepped over. Each record is read as
+ *   a closing: no record names its cycle, so a closing recorded twice (a follow-up commit's `budget --record`, a
+ *   one-task run's) reads as two, and a stall can be called a closing early; a stated limit (goal-picks-design-decision). `stalled`: no drop at this closing (now against
  *   the last record) nor at the one before (the last record against the one before it), and the goal not reached (now
  *   above 0: a done goal counts 0); null with fewer than two records or no count now.
  */
@@ -908,7 +911,14 @@ export async function goalTrend({ cwd, config, from, head }) {
     }
   }
   const log = readBudgets(resolve(cwd, config.paths.metricsLog), cwd);
-  trend.closings = log.records.flatMap((r) => (r.commit !== head && r.goal?.id === id && Number.isSafeInteger(r.goal?.open) && Number(r.goal?.open) >= 0 ? [Number(r.goal?.open)] : [])).slice(-GOAL_CLOSINGS);
+  // Read back from the newest past record: one that holds no count for this goal (none recorded, another goal's) ends
+  // the list, so two counts with a closing between them are never read as adjacent.
+  const past = log.records.filter((r) => r.commit !== head);
+  for (let i = past.length - 1; i >= 0 && trend.closings.length < GOAL_CLOSINGS; i--) {
+    const r = past[i];
+    if (r.goal?.id !== id || !Number.isSafeInteger(r.goal?.open) || Number(r.goal?.open) < 0) break;
+    trend.closings.unshift(Number(r.goal?.open));
+  }
   if (trend.now !== null && trend.closings.length === GOAL_CLOSINGS) {
     const [before, last] = trend.closings;
     // A goal reached is no stall, whatever came before: a done goal counts 0 too (goalOf).

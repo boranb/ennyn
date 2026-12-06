@@ -2,6 +2,19 @@
 
 Write reports in the project's `language`.
 
+## Owners
+
+Each review and closing step's rules are in the files this table names for it. Where a step has two homes, both are named, each with the part it holds; a new rule for a step goes into the file named for that part, and any other file links to it instead of saying it again. This file holds only how each step is reported, and the closing's rules below.
+
+| Step | Its rules | Its report |
+|---|---|---|
+| Section 2, steps 1 to 6 and 8 to 10: read, design brief, impact table, implement, test, mutation, a fix as a new write, record findings, sweep | [SKILL.md](SKILL.md), section 2, and the file each step links: design-brief.md, impact-table.md, ledger-row.md (with finding-schema.md, Outcome) | End of task: `Impact`, `Mutation`, `Gate`, `Checks` |
+| Section 2, step 7: review rounds, a reviewer that did not run, security work's path table | [finding-schema.md](finding-schema.md), Rounds | End of task: `Review-Rounds`, `Reviewers` |
+| Section 2, step 11: the commit | [SKILL.md](SKILL.md), step 11 (the `commitMsg` keys; the commit-msg hook and push-check check them) | End of task: `Commit` |
+| Section 3, steps 1 to 6: graph, handoff, convergence, lessons, security checks, budget | SKILL.md, section 3 (step 3 also shows the bypasses: at a run's end its form is push.md's, A run of cycles), and here: verdicts, an ask, memory notes, retiring lessons, lessons for the product, budget, convergence | End of cycle |
+| Section 3, step 7: the push, its modes, its question, a run of cycles, the yes | [push.md](push.md); SKILL.md, section 3, step 7 holds the step's order (`worktrees --remove`, the whole test once, red: task-brief.md's Landing row, push-check, the context step, the question last); handover.md, A push waiting under `ask`, holds the question at the seam and the yes in the next message | `### Push` |
+| After the closing: the seam, the wake stop, the context step | [handover.md](handover.md); the wake process's start and stop commands are task-brief.md's, The machine stays awake | the closing's last message |
+
 ## Cycle plan
 
 ```md
@@ -19,7 +32,7 @@ The plan lists at most four graph nodes (a split's step counts as one) and names
 
 ## End of task
 
-`**Task N done:** [result] | Impact: [summary or not needed — why] | Review-Rounds: [N, and ` · not run: <reviewer>` when one did not run] | Reviewers: [completed: <names> · not run: <names, or none>] | Mutation: [first a/b · last c/d] | Gate: [result · last round clean · none and why] | Checks: [passed] | Escalated: [none, or agent ids with the model asked and the model that ran, before and after] | Commit: [subject or "no commit" + why: the reason its `journal task <id> --step closed --reason` gave, as `ennyn.mjs status` prints it]`
+`**Task N done:** [result] | Impact: [summary or not needed — why] | Review-Rounds: [N, and ` · not run: <reviewer>` when one did not run] | Reviewers: [completed: <names> · not run: <names, or none>; one not run in round 1 and run in round 2 is completed, its miss said in Review-Rounds] | Mutation: [first a/b · last c/d] | Gate: [result · last round clean · none and why] | Checks: [passed] | Escalated: [none, or agent ids with the model asked and the model that ran, before and after] | Commit: [subject or "no commit" + why: the reason its `journal task <id> --step closed --reason` gave, as `ennyn.mjs status` prints it]`
 
 `**Task N stopped:** [remaining failure, or what could not run] | Failed: [count] · agents: [N] | Escalated: [as above] | Root cause: [likely] | Changed: [files] | Kept: [branch, brief] | Next: [safest step]`
 
@@ -62,7 +75,7 @@ The plan lists at most four graph nodes (a split's step counts as one) and names
 
 **Leftovers answered after the closing's commit:** what the user's answer brings (a node, a fix, a line in the handoff) goes into one follow-up commit with the graph and a fresh `ennyn.mjs budget --record`, before the push.
 
-**Convergence** — run `ennyn.mjs convergence --cycle <N> --from <cycle start>` and paste what it prints, unchanged: it counts the rows of `paths.findings` ([ledger-row.md](ledger-row.md)) of cycle N and no other, as this file says, in the project's language; its last line says what it counted, and under the block it says what it could not place and why. It exits 1 when a count reads `?`, when a name resolves to no entry, and when a start given is refused, even with every count exact. With `planner.goal` set it also prints the open nodes the goal needs at any depth at the start, now and at the last closings (`budget --record` writes them), and exits 1 when two closings in a row show no drop and the goal is not reached: say so to the user, and ask before the next plan. No repository, a bare one or no git stops it with no block. `Proposal:` is yours to add:
+**Convergence** — run `ennyn.mjs convergence --cycle <N> --from <cycle start>` and paste what it prints, unchanged: it counts the rows of `paths.findings` ([ledger-row.md](ledger-row.md)) of cycle N and no other, as this file says, in the project's language; its last line says what it counted, and under the block it says what it could not place and why. It exits 1 when a count reads `?`, when a name resolves to no entry, and when a start given is refused, even with every count exact. With `planner.goal` set it also prints the open nodes the goal needs at any depth at the start, now and at the last closings (`budget --record` writes them), and exits 1 when two closings in a row show no drop and the goal is not reached (each budget record counts as a closing: no record names its cycle, so a closing recorded twice, by a follow-up commit or a one-task run, reads as two): say so to the user, and ask before the next plan. No repository, a bare one or no git stops it with no block. `Proposal:` is yours to add:
 
 ```md
 Findings: found in review N · fix-introduced N · pre-existing N · gate-caught N · escaped past commit new N · escaped past commit old N

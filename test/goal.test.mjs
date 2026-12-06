@@ -248,6 +248,58 @@ test("goal: convergence prints the goal's open needs at the start and now, and e
   assert.match(gone.stderr, /^ennyn convergence: the goal's open needs could not be counted now$/m);
 });
 
+test("goal: a past closing whose record holds no count for the goal ends the closings read, so a stall never joins closings that are not adjacent", () => {
+  // Node goal-picks-design-decision (c86-t2-code-r1-05): 3, a closing with no count, 3, and 3 now read as a stall.
+  const p = project({ planner: { goal: "G" } });
+  const needs = ["a", "b", "c", "d"];
+  const graph = (/** @type {string[]} */ done) => p.graph([...needs.map((id) => ({ id, value: "low", cost: "S", ...(done.includes(id) ? { status: "done" } : {}) })), { id: "G", value: "high", cost: "L", needs }, { id: "G2", value: "high", cost: "L", needs: ["a"] }]);
+  graph(["d"]);
+  p.put(".ennyn/classes.json", REGISTRY);
+  p.ledger([row({})]);
+  p.commit("start");
+  const closing = (/** @type {Record<string, unknown>} */ config, /** @type {string} */ name) => {
+    p.config(config);
+    assert.equal(run(p.dir, "budget", "--record").code, 0);
+    return p.commit(name);
+  };
+  closing({ planner: { goal: "G" } }, "closing 1");
+  closing({}, "closing 2, no goal counted");
+  const from = closing({ planner: { goal: "G" } }, "closing 3");
+  p.commit("this closing");
+  const conv = (/** @type {string[]} */ ...args) => run(p.dir, "convergence", "--cycle", "16", "--from", from, ...args);
+  const r = conv();
+  assert.equal(r.code, 0, r.stdout + r.stderr);
+  assert.deepEqual(goalLinesOf(r.stdout), [
+    "goal G: open nodes it needs, at any depth, at the cycle's start 3, now 3",
+    "goal G: open nodes it needs at the last closings, oldest first: 3",
+    "goal G: 1 of 2 past closings hold its count (budget --record writes it); no verdict yet",
+  ]);
+  assert.deepEqual(JSON.parse(conv("--json").stdout).goal.closings, [3]);
+  // Two adjacent counts after the gap are read together again, and stall.
+  closing({ planner: { goal: "G" } }, "closing 4");
+  const stalled = conv();
+  assert.equal(stalled.code, 1, stalled.stdout);
+  assert.match(stalled.stdout, /^goal G: open nodes it needs at the last closings, oldest first: 3, 3$/m);
+  // A record that counts another goal ends them as well.
+  closing({ planner: { goal: "G2" } }, "closing 5, another goal");
+  p.config({ planner: { goal: "G" } });
+  assert.match(conv().stdout, /^goal G: 0 of 2 past closings hold its count/m);
+  // A count of 0 (every need done) is a count: reopened at 3 and still 3 now is no drop since.
+  graph(needs);
+  closing({ planner: { goal: "G" } }, "closing 6, all needs done");
+  graph(["d"]);
+  closing({ planner: { goal: "G" } }, "closing 7, reopened");
+  const reopened = conv("--json");
+  assert.deepEqual(JSON.parse(reopened.stdout).goal.closings, [0, 3], reopened.stderr);
+  assert.equal(reopened.code, 1);
+  // A count that is no whole number (a hand-edited log) is no count: it ends them too.
+  const logPath = join(p.dir, ".ennyn", "metrics.jsonl");
+  const lines = readFileSync(logPath, "utf8").trim().split("\n");
+  const last = JSON.parse(String(lines.at(-1)));
+  writeFileSync(logPath, [...lines.slice(0, -1), JSON.stringify({ ...last, goal: { id: "G", open: "3" } })].join("\n") + "\n");
+  assert.deepEqual(JSON.parse(conv("--json").stdout).goal.closings, []);
+});
+
 /**
  * Three closings in the cycle's order (convergence at step 3, budget --record at step 6, then the closing commit), each
  * closing one more of what the goal needs. `nodes(k)`: the graph after k closings. Returns each closing's convergence.

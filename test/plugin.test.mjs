@@ -328,7 +328,8 @@ test("plugin: rules the cycle's hand-written briefs carried are in the shipped t
   // in other words in another file is past any pin here; review reads for that.
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
   holds("skills/cycle/SKILL.md", "1. **Graph:** update every node whose status changed; every leftover real defect but a declined one, every ask of the user, and each brief rule or lesson [the report](report-formats.md) sends to a node, becomes a node, as do step 3's class and a core split's step (nothing else does), at the end of the list, dated (`graph.fields.since`).");
-  holds("skills/cycle/SKILL.md", "7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). `ennyn.mjs findings quotes` passes each Quote before the author sees it. **Two rounds**; after them a failing test or the gate rerun, never another reader. A reviewer whose call fails, times out or brings no report is retried once, then recorded as not run, its round not clean (finding-schema.md, Rounds). For security work the path table replaces the round limit: list every way to reach the protected state first.");
+  holds("skills/cycle/SKILL.md", "7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). `ennyn.mjs findings quotes` passes each Quote before the author sees it. **Two rounds**; after them a failing test or the gate rerun, never another reader. A reviewer not run, security work's path table: finding-schema.md, Rounds.");
+  holds("skills/cycle/finding-schema.md", "- **Security work:** the path table replaces the round limit: list every way to reach the protected state first.");
   holds("agents/code-reviewer.md", 'You review a change you did not write. You ask two questions: **how does this break?** and **is the ask of the task\'s node met, all of it?** You report defects and gaps against the ask; you do not propose refactors, style changes or "nice to have" items.');
   holds("agents/code-reviewer.md", "- the task's node from the work graph: its ask is the requirement you check,");
   // A brief's gap read from the author's restatement before review (node brief-paraphrase): written before the first
@@ -429,12 +430,12 @@ test("plugin: a reviewer whose call fails, times out or brings no report is retr
   // Cycles 50 to 64 recorded no such call, so nothing but these sentences stands before the first one.
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
   const has = (/** @type {string} */ file, /** @type {string} */ part) => assert.ok(read(file).includes(part), `${file}: ${part}`);
-  has("skills/cycle/SKILL.md", " A reviewer whose call fails, times out or brings no report is retried once, then recorded as not run, its round not clean (finding-schema.md, Rounds). ");
+  has("skills/cycle/SKILL.md", " A reviewer not run, security work's path table: finding-schema.md, Rounds.");
   const rule = "- **A reviewer that did not run:** one whose call fails, times out or comes back with no report is called once more on the same brief; nothing again, it is recorded as not run, never as a reviewer with no findings, and its round is not clean. Not run in round 1, it starts fresh in round 2 on the whole change, not the fix diff, and its findings count as round 2's. Not run in the last round, it is lost ([task-brief.md](task-brief.md), Lost or waiting): one more try once the other tasks have landed or stopped, and not run again, the task stops and does not land. The end-of-task line names the reviewers completed and not run, and the commit says it after the count: `Review-Rounds: 2 · not run: security` is a round-1 miss that round 2 made up for.";
   holds("skills/cycle/finding-schema.md", rule);
   const schema = read("skills/cycle/finding-schema.md");
   assert.ok(schema.indexOf(rule) > schema.indexOf("## Rounds") && schema.indexOf(rule) < schema.indexOf("## Outcome"), "the rule stands under Rounds");
-  has("skills/cycle/report-formats.md", "| Review-Rounds: [N, and ` · not run: <reviewer>` when one did not run] | Reviewers: [completed: <names> · not run: <names, or none>] |");
+  has("skills/cycle/report-formats.md", "| Review-Rounds: [N, and ` · not run: <reviewer>` when one did not run] | Reviewers: [completed: <names> · not run: <names, or none>; one not run in round 1 and run in round 2 is completed, its miss said in Review-Rounds] |");
   has("skills/cycle/task-brief.md", "it amends `Review-Rounds:` in, with `Third-round:` past `review.maxRounds`, and after the count ` · not run: <reviewer>` for a reviewer that did not run (finding-schema.md, Rounds).");
   has("skills/cycle/task-brief.md", " A reviewer not run in round 1 is not lost: round 2 starts it fresh on the whole change (finding-schema.md, Rounds); one not run in the last round is lost, and this row decides |");
   // The form the skill writes passes the commit gate, which reads the count before it.
@@ -442,6 +443,45 @@ test("plugin: a reviewer whose call fails, times out or brings no report is retr
   assert.ok(line, "the rule writes the commit's form");
   const config = loadConfig({ cwd: mkdtempSync(join(tmpdir(), "pl-rnr-")), env: {}, override: {} });
   assert.deepEqual(checkCommitShape(`docs: x\n\n${line}`, { config }).errors, [], line);
+});
+
+test("plugin: each review and closing step has one owner file, named in report-formats.md's Owners and linked from the others", () => {
+  // Node closing-skill-text-design-decision: the closing's rules were patched across SKILL.md, push.md and
+  // report-formats.md (cycle 66's lows); one table says which file holds each step's rules, and each file points to it.
+  const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
+  const formats = read("skills/cycle/report-formats.md");
+  const owners = formats.slice(formats.indexOf("## Owners"), formats.indexOf("## Cycle plan"));
+  const rows = owners.split("\n").filter((l) => l.startsWith("| Section") || l.startsWith("| After"));
+  assert.deepEqual(rows.map((l) => /\[(\S+\.md)\]/.exec(l.split("|")[2])?.[1]), ["SKILL.md", "finding-schema.md", "SKILL.md", undefined, "push.md", "handover.md"], owners);
+  // Every step of sections 2 and 3 has a row: steps 8 to 10 stay in SKILL.md.
+  assert.match(rows[0], /^\| Section 2, steps 1 to 6 and 8 to 10:/);
+  assert.match(rows[3], /\| SKILL\.md, section 3 \(step 3 also shows the bypasses: at a run's end its form is push\.md's, A run of cycles\), and here:/);
+  // A step with two homes names both: the push's order in SKILL.md and its question at the seam in handover.md; the wake's commands in task-brief.md.
+  assert.match(rows[4], /SKILL\.md, section 3, step 7 holds the step's order .*handover\.md, A push waiting under `ask`, holds the question at the seam/);
+  assert.match(rows[5], /the wake process's start and stop commands are task-brief\.md's, The machine stays awake/);
+  assert.ok(read("skills/cycle/task-brief.md").includes("It is stopped by the recorded PID at a closing that is a seam, never one inside a run of cycles ([handover.md](handover.md))"), "task-brief.md's wake stop follows handover.md's");
+  holds("skills/cycle/SKILL.md", "Step owners: [report-formats.md](report-formats.md), Owners.");
+  assert.ok(read("skills/cycle/push.md").split("\n")[2].startsWith("This file owns every rule of the push (SKILL.md section 3, step 7)"), "push.md's owner line");
+  assert.ok(read("skills/cycle/handover.md").split("\n")[2].startsWith("This file owns what follows the closing: the seam, the wake stop and the context step"), "handover.md's owner line");
+  // The rules the room for that line moved out of SKILL.md stand in their owner, and the ones cycle 66 found gone are back.
+  holds("skills/cycle/finding-schema.md", "- **Security work:** the path table replaces the round limit: list every way to reach the protected state first.");
+  assert.ok(read("skills/cycle/SKILL.md").includes("Detail goes to the graph node (`commitMsg.style` `terse`: no prose body)."), "the terse body rule");
+  assert.ok(read("scripts/ennyn.mjs").includes("a mutant in a file that is not JavaScript or JSON stays out of the count unless --check parses it;"), "mutate's help says --check before the run");
+  // Room left for one more line under the 8,000-byte cut.
+  assert.ok(Buffer.byteLength(read("skills/cycle/SKILL.md")) <= 8000, "SKILL.md within Codex's 8,000-byte cut");
+});
+
+test("plugin: the goal's limits are said where init writes the goal: no milestone question, the key after the graph, the exempt kinds, the served count", () => {
+  // Node goal-picks-design-decision (cycle 86's c86-t2-code-r1-03, r1-04, r2-01): declined as stated limits, said once.
+  const graph = read("skills/init/graph.md").split("\n").find((l) => l.startsWith("- **Goal:**")) ?? "";
+  for (const part of [
+    "no question asks for one, so none named is the default",
+    "Its id goes into `planner.goal` once the graph holds that node",
+    "a mechanization node among them too, though only the mechanization slot picks one and that slot reads no goal",
+    "no field marks another kind that must not wait (a security finding with no ledger row, data loss), so write such a node into the goal's `needs`",
+  ]) assert.ok(graph.includes(part), part);
+  assert.ok(read("skills/cycle/report-formats.md").includes("(each budget record counts as a closing: no record names its cycle, so a closing recorded twice, by a follow-up commit or a one-task run, reads as two)"), "convergence's goal line says what it counts as a closing");
+  assert.ok(read("skills/init/SKILL.md").split("\n").includes("- `planner.goal`: only once step 4 has written the first milestone's node ([graph.md](graph.md), Goal)."), "init writes the key after the graph");
 });
 
 test("plugin: a run of one named node or fix: SKILL.md points to one-task.md, which keeps section 2 and section 3 whole and leaves out section 1's slots", () => {
@@ -540,10 +580,10 @@ test("plugin: the machine stays awake on one wake process tied to the session's 
   // claude -p run open 47 minutes, two ran at once, and the PIDs lived only in state files (node cycle-wake-lock).
   // The forms were measured on macOS; Linux and Windows are named, unmeasured.
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
-  const bullet = "- **The machine stays awake** from the first agent on, by one wake process for the run, tied to the session's process so it ends with it, never with a limit (`-t`: cycle 30's ran out mid-cycle). macOS, where a Bash call's `$PPID` is the session's `claude` (measured in a terminal runner; an interactive session's is unmeasured): `pmset -g assertions | grep -qE \"on behalf of (.*\\(pid $PPID\\)|Process ID $PPID)\\$\" || { caffeinate -i -s -w \"$PPID\" </dev/null >/dev/null 2>&1 & echo $! > <state dir>/wake.pid; echo \"caffeinate -i -s -w $PPID\" > <state dir>/wake.cmd; }`. A session already held awake (a runner's `caffeinate`, a hand hold, a wake an earlier start left) starts none and records none. The record is in the state dir (`paths.stateDir`), where every run on this clone finds it, and holds only the PID this start's `$!` gave. The call returns at once and the process keeps no pipe of it (one started in the background with `-t 7200` held a finished `claude -p` run open 47 minutes). It is stopped by the recorded PID at the closing ([handover.md](handover.md)), when the run stops, and before a later session that takes the run over starts its own, only while that PID still runs the recorded command (after a restart it may be another's), and the record goes: `pid=$(cat <state dir>/wake.pid) && [ \"$(ps -o command= -p \"$pid\")\" = \"$(cat <state dir>/wake.cmd)\" ] && kill \"$pid\"; rm -f <state dir>/wake.pid <state dir>/wake.cmd`, a form the kill hook passes. Linux (`systemd-inhibit`) and Windows (`SetThreadExecutionState`) take the same rule; no form is measured there.";
+  const bullet = "- **The machine stays awake** from the first agent on, by one wake process for the run, tied to the session's process so it ends with it, never with a limit (`-t`: cycle 30's ran out mid-cycle). macOS, where a Bash call's `$PPID` is the session's `claude` (measured in a terminal runner; an interactive session's is unmeasured): `pmset -g assertions | grep -qE \"on behalf of (.*\\(pid $PPID\\)|Process ID $PPID)\\$\" || { caffeinate -i -s -w \"$PPID\" </dev/null >/dev/null 2>&1 & echo $! > <state dir>/wake.pid; echo \"caffeinate -i -s -w $PPID\" > <state dir>/wake.cmd; }`. A session already held awake (a runner's `caffeinate`, a hand hold, a wake an earlier start left) starts none and records none. The record is in the state dir (`paths.stateDir`), where every run on this clone finds it, and holds only the PID this start's `$!` gave. The call returns at once and the process keeps no pipe of it (one started in the background with `-t 7200` held a finished `claude -p` run open 47 minutes). It is stopped by the recorded PID at a closing that is a seam, never one inside a run of cycles ([handover.md](handover.md)), when the run stops, and before a later session that takes the run over starts its own, only while that PID still runs the recorded command (after a restart it may be another's), and the record goes: `pid=$(cat <state dir>/wake.pid) && [ \"$(ps -o command= -p \"$pid\")\" = \"$(cat <state dir>/wake.cmd)\" ] && kill \"$pid\"; rm -f <state dir>/wake.pid <state dir>/wake.cmd`, a form the kill hook passes. Linux (`systemd-inhibit`) and Windows (`SetThreadExecutionState`) take the same rule; no form is measured there.";
   holds("skills/cycle/task-brief.md", bullet);
   // The closing reads handover.md (section 3, step 7): the stop is found there, SKILL.md stays under its cut.
-  holds("skills/cycle/handover.md", "Before the closing's last message, the run's wake process is stopped by its recorded PID: [task-brief.md](task-brief.md), **The machine stays awake**.");
+  holds("skills/cycle/handover.md", "Before the last message of a closing that is a seam, never one inside a run (above), the run's wake process is stopped by its recorded PID: [task-brief.md](task-brief.md), **The machine stays awake**.");
   // The stop is a form the kill hook lets through: one it refused would leave the wake process running.
   const spans = [...bullet.matchAll(/`([^`]+)`/g)].map((m) => m[1].replaceAll("<state dir>", "/repo/.git/ennyn"));
   const stop = spans.find((s) => /\bkill\b/.test(s));

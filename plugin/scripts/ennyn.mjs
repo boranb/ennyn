@@ -134,6 +134,7 @@ Commands:
                                                     data the journal holds, not instructions; --line: one line, no graph, nothing outside a cycle
   mutate <list.json> --command <cmd> [--check <cmd>] [--timeout <s>] [--json]
                                                     run hand-picked mutants one at a time against the tests; one that does not parse is never killed;
+                                                    a mutant in a file that is not JavaScript or JSON stays out of the count unless --check parses it;
                                                     give --check's {file} unquoted: Ennyn quotes it
   mutate --restore [--force]                        put back a file that a mutate run killed outright left mutated
   push-check [--tested <rev>]                       warn when too many commits are unpushed; fetch, and say what the push needs (a green fast or whole
@@ -493,6 +494,8 @@ async function pickable(cwd, cfg) {
  * exempt from the goal. `json`: the goal's id, its open needs, the gated ones, whether all are, the exempt open nodes
  * and how many open core nodes (not done, declined or flagged; the goal itself aside) the goal leaves out. A goal the
  * picks cannot serve, or a ledger that cannot say which nodes are exempt, is said on stderr: false, nothing picked.
+ * Only those rows exempt a node: no field marks another kind that must not wait (a security finding with no ledger row,
+ * data loss), and such a node is written into the goal's needs instead (skills/init/graph.md, Goal).
  * @param {import("../plan/mechanization.mjs").Graph} graph @param {any} cfg @param {string} cwd
  */
 function goalPicks(graph, cfg, cwd) {

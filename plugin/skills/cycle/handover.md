@@ -1,10 +1,12 @@
 # A new context after the closing
 
+This file owns what follows the closing: the seam, the wake stop and the context step ([report-formats.md](report-formats.md), Owners).
+
 Only at a seam: after section 3's last step, or a one-task run's closing, once the state is on disk (the closing's commit made, `journal close` written: [journal.md](journal.md)) and no agent runs. Never mid-cycle, where the hold on compaction stays, and never at a share of the context used.
 
 **A run of cycles.** A run is a standing order of the user's: a number of cycles back to back, or cycles until told, with the push question held for the run's end; the session never starts one on its own. A closing inside the run, any but its last, is no seam: it ends no session's work. It keeps the wake process and its record, names no context step and asks no question; once its `journal wait` line names the commits held ([push.md](push.md), **A run of cycles**), the next cycle starts at section 1 in the closing's own turn. The run's last closing, the number reached or the run ended early, is a closing as any other: it stops the wake, names the context step, and asks the push question last.
 
-Before the closing's last message, the run's wake process is stopped by its recorded PID: [task-brief.md](task-brief.md), **The machine stays awake**.
+Before the last message of a closing that is a seam, never one inside a run (above), the run's wake process is stopped by its recorded PID: [task-brief.md](task-brief.md), **The machine stays awake**.
 
 The closing removes `words/<id>.txt` in the state dir for each node it marks done ([task-brief.md](task-brief.md), **The user's sentence**).
 
