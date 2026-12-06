@@ -153,6 +153,8 @@ export const DEFAULTS = Object.freeze({
   // absolute. The task briefs name their worktrees under it, and /ennyn:init's no-bypass block lets sandboxed commands
   // write there (setup/secret-setup.mjs noBypassBlock). No gate reads it.
   cycle: { folder: "~/.ennyn-cycles" },
+  // How many changed first-read cases a closing reads at most, the goal's first (skills/cycle/first-read.md); 0 reads none.
+  firstRead: { perCycle: 3 },
   impact: {
     referenceCommand: null,
     // Seconds the reference command may run before it is stopped and S1's references are unmeasured.
@@ -536,6 +538,8 @@ export function configFrom(text, { cwd, configPath, override }) {
   if (split !== null && !(Number.isFinite(split) && split > 0)) problems.push(`"planner.splitAbove" must be a number above 0, or null`);
   const goal = /** @type {any} */ (cfg).planner.goal;
   if (goal !== null && goal.trim() === "") problems.push(`"planner.goal" must be a graph node's id, or null`);
+  const perCycle = /** @type {any} */ (cfg).firstRead.perCycle;
+  if (!(Number.isInteger(perCycle) && perCycle >= 0 && perCycle <= 100)) problems.push(`"firstRead.perCycle" must be a whole number from 0 to 100`);
   const every = /** @type {any} */ (cfg).security.everyCycles;
   if (!(Number.isInteger(every) && every >= 0 && every <= 100)) problems.push(`"security.everyCycles" must be a whole number from 0 to 100`);
   const ci = /** @type {any} */ (cfg).security.ci;

@@ -1,0 +1,5 @@
+lock files: none
+? Python dependencies are unmeasured: the check reads npm lock files only, not r
+equirements.txt
+lock files: 0 · entries: 0 · advisories: 0 · install scripts: 0 · refused: 0 · u
+nmeasured: 1

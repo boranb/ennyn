@@ -1268,6 +1268,27 @@ export const GATES = [
       { id: "network-online", why: "a commit hook that asks the registry with security.deps.online false", file: "plugin/checks/deps.mjs", old: "if (asked.length && !rule.online) warnings.push(", new: "if (asked.length && !rule.online && false) warnings.push(", pattern: "network claim: with security.deps.online false" },
     ],
   },
+  {
+    test: "test/first-read.test.mjs",
+    guards: [
+      { id: "first-read-corpus-case", why: "a corpus case the validator refuses, its kind misspelt", file: ".ennyn/first-read.json", old: '"kind": "api-help"', new: '"kind": "api-hlp"', pattern: "first-read corpus: Ennyn's own corpus loads whole" },
+      { id: "first-read-capture-drift", why: "a capture the command no longer prints, its report line reworded", file: "plugin/i18n/en.json", old: '"core.none": "No ready core node."', new: '"core.none": "No core node is ready."', pattern: "first-read corpus: Ennyn's own corpus loads whole" },
+      { id: "first-read-stem", why: "a scorer that reads a word with * as the whole word, so a paraphrase fails", file: "plugin/metrics/first-read.mjs", old: "have[i + j].startsWith(w)", new: "have[i + j] === w", pattern: "first-read corpus: a paraphrase passes" },
+      { id: "first-read-groups", why: "a scorer that passes on any one group, so a wrong action passes", file: "plugin/metrics/first-read.mjs", old: "return expect.next.filter((group) => !group.some((w) => holds(have, w)));", new: "return expect.next.every((group) => !group.some((w) => holds(have, w))) ? expect.next : [];", pattern: "first-read corpus: a paraphrase passes" },
+      { id: "first-read-negation", why: "a scorer that passes a Next which turns the step around", file: "plugin/metrics/first-read.mjs", old: "const negation = NEGATIONS.find((w) => holds(have, w));", new: "const negation = undefined;", pattern: "first-read corpus: a paraphrase passes" },
+      { id: "first-read-salad", why: "a scorer that passes a row of the case's own words", file: "plugin/metrics/first-read.mjs", old: "if (have.length < NEXT_MIN_WORDS || taken.size > have.length * NEXT_MAX_SHARE)", new: "if (false)", pattern: "first-read corpus: a paraphrase passes" },
+      { id: "first-read-page", why: "a kind's question the skill page words otherwise than the reader is asked", file: "plugin/skills/cycle/first-read.md", old: "| `cli-error` | What went wrong, and what do you do next to get past it? |", new: "| `cli-error` | What went wrong? |", pattern: "first-read corpus: the skill page lists each kind" },
+    ],
+    others: {
+      "first-read: the validator refuses each malformed case and a corpus of the wrong shape, as the ledger refuses a row": "reads no file of this repository: its corpus is written in the test",
+      "first-read: the first screen is 24 rows of 80 columns, a long line wrapped onto the next rows": "reads no file of this repository",
+      "first-read: Next passes on a word of every group, a stem with * at a word's start, phrases in a row; never on a missing group": "reads no file of this repository",
+      "first-read: the closing picks cases changed or never read, the goal's first, the one read longest ago next, at most firstRead.perCycle": "runs the CLI on temporary repositories",
+      "first-read: the handoff case reads the lines under its heading up to the next, the newest entry first": "runs the CLI on temporary repositories",
+      "first-read: score holds the answers to the cases pick handed out and the readers asked for; --record writes passed/run and convergence prints it": "runs the CLI on temporary repositories",
+      "first-read config: firstRead.perCycle is 3 by default, takes 0 to 100, and no gate reads it": "reads no file of this repository: a temporary config",
+    },
+  },
 ];
 
 /**

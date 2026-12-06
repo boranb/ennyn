@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "id": "config-unknown-key",
+      "kind": "cli-error",
+      "capture": { "file": "test/first-read/config-unknown-key.txt" },
+      "paths": ["plugin/core/config.mjs", "plugin/scripts/ennyn.mjs"],
+      "expect": { "next": [["tpyes", "types", "typo", "misspel*", "commitmsg"], ["rename*", "correct*", "fix*", "spell*", "respell*"]] },
+      "goal": "verdicts-hold"
+    },
+    {
+      "id": "core-none-ready",
+      "kind": "cli-report",
+      "capture": { "file": "test/first-read/core-none-ready.txt" },
+      "paths": ["plugin/scripts/ennyn.mjs", "plugin/plan/no-ready.mjs", "plugin/i18n/en.json"],
+      "expect": { "next": [["login-form", "login", "gate", "design*"], ["unblock*", "lift*", "resolv*", "answer*", "sign off", "approv*", "ask*"]], "not": ["start coding", "start work", "work on ship", "pick ship"] },
+      "goal": "verdicts-hold"
+    },
+    {
+      "id": "deps-python-unmeasured",
+      "kind": "cli-report",
+      "capture": { "file": "test/first-read/deps-python-unmeasured.txt" },
+      "paths": ["plugin/scripts/ennyn.mjs", "plugin/checks/deps.mjs", "plugin/i18n/en.json"],
+      "expect": { "next": [["python", "requirements", "pip"], ["audit*", "scan*", "vulnerab*", "advisor*", "osv", "safety"]] },
+      "goal": "verdicts-hold"
+    },
+    {
+      "id": "lock-help",
+      "kind": "api-help",
+      "capture": { "file": "test/first-read/lock-help.txt" },
+      "paths": ["plugin/scripts/ennyn.mjs"],
+      "expect": { "next": [["lock"], ["limit*", "queue*", "heavy", "turn"]], "not": ["init-scan", "doctor"] },
+      "goal": "verdicts-hold"
+    }
+  ]
+}

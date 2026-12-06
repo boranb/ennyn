@@ -1,0 +1,4 @@
+No ready core node.
+  closed gate: 1: login-form
+  needs not done, behind a gated, held or mechanization node: 1: ship
+  what they wait behind: login-form

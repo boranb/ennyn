@@ -1,0 +1,2 @@
+Invalid ennyn config:
+- unknown key "commitMsg.tpyes"

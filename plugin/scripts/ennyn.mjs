@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { closeSync, constants, openSync, readFileSync, readdirSync, realpathSync, statSync, writeSync } from "node:fs";
+import { closeSync, constants, existsSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CONFIG_PATH, loadConfig, ConfigError } from "../core/config.mjs";
@@ -49,6 +49,7 @@ import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJourna
 import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs";
 import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
 import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, WHO_MAX, kindOf, lockDir, lockStats, readLockLog, roomThresholds, runLocked, whoOf } from "../core/heavy-lock.mjs";
+import { CORPUS_PATH, KINDS as READ_KINDS, RELEASE_READERS, captureScreen, changedIds, lastReads, loadCorpus, parseAnswers, parseCorpus, parsePicked, pickCases, readFirstRead, recordFirstRead, scoreAnswers } from "../metrics/first-read.mjs";
 import { READ_LINE_MAX, ALIASES, AGENT_ID, TranscriptError, agentEnd, agentUsage, claudeConfigDir, sessionTranscript, defaultSession, namedFolder, projectFolder, projectsDir } from "../adapters/claude-code/agent-usage.mjs";
 
 export const USAGE = `Usage: ennyn <command> [options]
@@ -101,6 +102,20 @@ Commands:
                                                     when it could not read or place something, or a file at the fix-loop brake got a new patch node
                                                     planner.goal set: the open nodes it needs at any depth at the start, now and at the last closings (budget --record writes
                                                     them); exit 1 when two closings in a row show no drop (a goal reached never), or when they cannot be counted now
+  first-read check                                  load .ennyn/first-read.json and name every case its validator refuses, and each whose
+                                                    capture git does not track; exit 1 on one
+  first-read pick --from <rev> | --release [--json] the cases a reader gets: with --from (the HEAD noted when the cycle began) the cases changed
+                                                    since or never read, the goal's (planner.goal) first, then the one read longest ago, at most
+                                                    firstRead.perCycle; with --release every case of
+                                                    the goal; --json gives each with its kind's question and its first screen (24 rows of 80
+                                                    columns); exit 1 when a capture could not be read or the corpus refuses a case
+  first-read score <answers> --picked <pick.json> [--readers N] [--record --cycle N] [--json]
+                                                    score the readers' recorded answers ([{ case, reader, answer }], the answer's What/Next/Unclear
+                                                    lines) against the cases pick handed out, with no model: an answer passes when its Next holds a
+                                                    word of every group of expect.next and no negation, no expect.not word and no row of keywords;
+                                                    a case passes when it has N distinct readers (default 1; 3 for a release pick, never fewer) and all pass,
+                                                    and a case with no answer or fewer readers is unmeasured; --record appends first-read:
+                                                    passed/run for cycle N to paths.metricsLog, which convergence prints; exit 1 unless all pass
   findings close --cycle N [--commit <task>=<hash>[,...]] [--dry-run] <rows file>...
                                                     the closing's append: each kept rows file of cycle N, checked whole with the ledger's own
                                                     validator before anything is written, then appended to paths.findings as LF lines;
@@ -250,6 +265,127 @@ function findingsQuotes(args) {
   out(tShown("findings.quotes.clean", { commit: short }, lang));
   return 0;
 }
+
+/**
+ * `first-read check|pick|score` (metrics/first-read.mjs, skills/cycle/first-read.md). Every verb loads the corpus
+ * first: a corpus refused whole, a case refused, or a case whose capture git does not track stops every verb with exit
+ * 1, as a ledger row refused stops the count; no case is read from a corpus with a fault.
+ * @param {string[]} args
+ */
+function firstReadCommand(args) {
+  const [verb, ...rest] = args;
+  if (verb === undefined || verb === "-h" || verb === "--help") return (out(USAGE), 0);
+  if (!["check", "pick", "score"].includes(verb)) throw new UsageError(`first-read: unknown verb ${inQuotes(verb)}`);
+  const spec = verb === "check" ? {} : verb === "pick" ? { options: ["from"], flags: ["release", "json"] } : { positional: 1, options: ["cycle", "picked", "readers"], flags: ["record", "json"] };
+  const { positional, opts, help } = parseArgs(rest, spec);
+  if (help) return (out(USAGE), 0);
+  // The command line first: a usage error is said before any file is read.
+  const from = strOpt(opts.from);
+  if (verb === "pick" && (from === null) === !opts.release) throw new UsageError("first-read pick needs --from <rev> or --release, one of them");
+  if (from !== null && from.startsWith("-")) throw new UsageError(`--from takes a revision, not ${inQuotes(from)}`);
+  if (verb === "score" && !positional.length) throw new UsageError("first-read score needs the answers file");
+  if (verb === "score" && strOpt(opts.picked) === null) throw new UsageError("first-read score needs --picked <file>, what first-read pick --json printed: the cases handed out");
+  if (opts.record && opts.cycle === undefined) throw new UsageError("first-read score --record needs --cycle");
+  const cycle = opts.cycle === undefined ? null : intOpt(opts.cycle, "cycle");
+  if (cycle !== null && !(cycle >= 1 && cycle <= CYCLE_MAX)) throw new UsageError(`--cycle must be a whole number from 1 to ${CYCLE_MAX}`);
+  const givenReaders = opts.readers === undefined ? null : intOpt(opts.readers, "readers");
+  if (givenReaders !== null && !(givenReaders >= 1 && givenReaders <= 9)) throw new UsageError("--readers must be a whole number from 1 to 9");
+  const cwd = projectDir();
+  const cfg = config(cwd);
+  const lang = cfg.language;
+  const corpus = loadCorpus(cwd);
+  if (corpus.missing) return (err(t("firstRead.missing", { path: CORPUS_PATH }, lang)), 1);
+  // A capture git does not track can be held to no test and rewritten under its case unseen: refused, as a case is.
+  const captures = corpus.cases.map((c) => ("file" in c.capture ? c.capture.file : cfg.paths.handoff));
+  const tracked = new Set(captures.length ? git(["-c", "core.quotePath=false", "ls-files", "-z", "--", ...new Set(captures)], { cwd }).split("\0").filter(Boolean) : []);
+  const untracked = corpus.cases.flatMap((c, i) => (tracked.has(captures[i]) ? [] : [{ at: `case ${c.id}`, problems: [`its capture ${captures[i]} is not tracked by git: an untracked capture is held to no test, so the case is refused`] }]));
+  const refused = [...corpus.refused, ...untracked];
+  if (corpus.whole !== null || refused.length) {
+    if (corpus.whole !== null) err(`✗ ${tShown("firstRead.whole", { path: CORPUS_PATH, why: corpus.whole }, lang)}`);
+    for (const r of refused) err(`✗ ${tShown("firstRead.refused", { at: r.at, problems: r.problems.join("; ") }, lang)}`);
+    return 1;
+  }
+  if (verb === "check") return (out(t("firstRead.checked", { n: corpus.cases.length, path: CORPUS_PATH }, lang)), 0);
+  if (verb === "pick") {
+    const goal = cfg.planner.goal;
+    let picked;
+    let left = 0;
+    if (opts.release) {
+      if (goal === null) return (err(t("firstRead.noGoal", {}, lang)), 1);
+      picked = corpus.cases.filter((c) => c.goal === goal);
+    } else {
+      const start = git(["rev-parse", "--verify", "-q", `${from}^{commit}`], { cwd });
+      const then = gitMaybe(["cat-file", "blob", `${start}:${CORPUS_PATH}`], { cwd, absent: [128] });
+      // The corpus as the cycle began: one that did not load then counts every case of now as changed.
+      const before = then === null ? null : parseCorpus(then).cases;
+      const files = git(["-c", "core.quotePath=false", "diff", "--name-only", "-z", `${start}`, "HEAD", "--"], { cwd }).split("\0").filter(Boolean);
+      // When each case was last read: a case never read is due, and the one read longest ago goes first, so the cap rotates.
+      const lastRead = lastReads(cwd, cfg.paths.metricsLog);
+      ({ picked, left } = pickCases(corpus.cases, changedIds(corpus.cases, before, files, matchAny, lastRead), goal, cfg.firstRead.perCycle, lastRead));
+    }
+    let unread = 0;
+    const shownCases = picked.map((c) => {
+      try {
+        return { id: c.id, kind: c.kind, goal: c.goal, question: READ_KINDS[c.kind], screen: captureScreen(cwd, cfg, c), error: null };
+      } catch (e) {
+        unread++;
+        return { id: c.id, kind: c.kind, goal: c.goal, question: READ_KINDS[c.kind], screen: null, error: oneLineOf(e) };
+      }
+    });
+    if (opts.json) out(jsonShown({ goal, perCycle: opts.release ? null : cfg.firstRead.perCycle, cases: shownCases, left }));
+    else {
+      for (const c of shownCases) out(c.error === null ? tShown("firstRead.picked", { id: c.id, kind: c.kind, goal: c.goal ?? "-" }, lang) : `✗ ${tShown("firstRead.unread", { id: c.id, error: c.error }, lang)}`);
+      out(t("firstRead.pickedCount", { n: shownCases.length, left }, lang));
+    }
+    return unread ? 1 : 0;
+  }
+  // score: the answers against the cases pick handed out.
+  /** @param {string} given @returns {{ text: string } | { code: number }} */
+  const readGiven = (given) => {
+    try {
+      const text = readIfThere(resolve(process.cwd(), given));
+      if (text === null) return (err(`✗ ${tShown("firstRead.answersMissing", { path: given }, lang)}`), { code: 1 });
+      return { text };
+    } catch (e) {
+      return (err(`✗ ${tShown("firstRead.answersUnread", { path: given, error: oneLineOf(e) }, lang)}`), { code: 1 });
+    }
+  };
+  const pickedFile = readGiven(/** @type {string} */ (strOpt(opts.picked)));
+  if ("code" in pickedFile) return pickedFile.code;
+  const handed = parsePicked(pickedFile.text);
+  if (handed.problem !== null) return (err(`✗ ${tShown("firstRead.answersRefused", { path: String(opts.picked), why: handed.problem }, lang)}`), 1);
+  // A release pick is scored with RELEASE_READERS readers at least: fewer would let one reader pass a release.
+  if (handed.release && givenReaders !== null && givenReaders < RELEASE_READERS) return (err(`✗ ${tShown("firstRead.answersRefused", { path: String(opts.picked), why: `a release pick needs --readers ${RELEASE_READERS} or more` }, lang)}`), 1);
+  const readers = givenReaders ?? (handed.release ? RELEASE_READERS : 1);
+  const notInCorpus = handed.ids.filter((id) => !corpus.cases.some((c) => c.id === id));
+  if (notInCorpus.length) return (err(`✗ ${tShown("firstRead.unknownCases", { list: notInCorpus }, lang)}`), 1);
+  const answersFile = readGiven(positional[0]);
+  if ("code" in answersFile) return answersFile.code;
+  const { answers, problem } = parseAnswers(answersFile.text);
+  if (problem !== null) return (err(`✗ ${tShown("firstRead.answersRefused", { path: positional[0], why: problem }, lang)}`), 1);
+  const { scores, unknown } = scoreAnswers(corpus.cases, answers, handed.ids, readers);
+  if (unknown.length) return (err(`✗ ${tShown("firstRead.unknownCases", { list: unknown }, lang)}`), 1);
+  const passed = scores.filter((s) => s.pass).length;
+  const unmeasured = scores.filter((s) => s.unmeasured !== null).length;
+  if (opts.json) out(jsonShown({ scores, passed, run: scores.length, unmeasured }));
+  else {
+    for (const s of scores) {
+      if (s.unmeasured !== null) out(`? ${tShown("firstRead.unmeasured", { id: s.id, why: s.unmeasured }, lang)}`);
+      else if (s.pass) out(tShown("firstRead.pass", { id: s.id, n: s.readers.length }, lang));
+      for (const r of s.readers.filter((x) => !x.pass)) out(`✗ ${tShown(`firstRead.${r.why}`, { id: s.id, reader: r.reader, groups: r.missed.map((g) => g.join(" | ")).join("; "), word: r.word ?? "" }, lang)}`);
+    }
+    out(firstReadLine({ passed, run: scores.length, unmeasured }, lang));
+  }
+  if (opts.record) {
+    const recorded = recordFirstRead(cwd, cfg.paths.metricsLog, { cycle: /** @type {number} */ (cycle), date: new Date().toISOString().slice(0, 10), commit: headCommit(cwd) ?? "", scores });
+    err(tShown("firstRead.recorded", { cycle: recorded.cycle, path: cfg.paths.metricsLog }, lang));
+  }
+  if (unmeasured) err(t("firstRead.unmeasuredExit", { n: unmeasured }, lang));
+  return passed === scores.length ? 0 : 1;
+}
+
+/** `first-read: passed/run`, and how many handed-out cases were not measured when any. @param {{ passed: number, run: number, unmeasured: number }} r @param {string} lang */
+const firstReadLine = (r, lang) => (r.unmeasured ? t("firstRead.lineUnmeasured", r, lang) : t("firstRead.line", r, lang));
 
 /** An error's first line: git's words when it said any. @param {unknown} e */
 const oneLineOf = (e) => String(/** @type {Error & { stderr?: unknown }} */ (e)?.stderr || /** @type {Error} */ (e)?.message || e).trim().split("\n")[0];
@@ -2910,7 +3046,14 @@ const COMMANDS = {
     await brakePatches({ cwd, config: cfg, from, report });
     // The open nodes planner.goal needs at any depth at the start, now and at the past closings; nothing is read when no goal is set.
     const goal = cfg.planner.goal === null ? null : await goalTrend({ cwd, config: cfg, from, head: headCommit(cwd) });
-    out(opts.json ? jsonShown(goal === null ? report : { ...report, goal }) : [...reportLines(report, cfg), ...goalLines(goal, cfg.language)].join("\n"));
+    // What the closing recorded of its first read (first-read score --record): never read as 0/0 when it recorded none.
+    // A project with no corpus gets no line: it does not run first reads.
+    // The metrics log is read for it only when the project keeps a corpus.
+    const readsFirst = existsSync(resolve(cwd, CORPUS_PATH));
+    const firstRead = readsFirst ? readFirstRead(cwd, cfg.paths.metricsLog, cycle) : null;
+    const firstReadLines = !readsFirst ? [] : [firstRead === null ? t("firstRead.notRecorded", { cycle }, cfg.language) : firstReadLine(firstRead, cfg.language)];
+    const shownReport = goal === null ? report : { ...report, goal };
+    out(opts.json ? jsonShown(readsFirst ? { ...shownReport, firstRead } : shownReport) : [...reportLines(report, cfg), ...goalLines(goal, cfg.language), ...firstReadLines].join("\n"));
     const ladder = report.ladder;
     const goalBad = goal !== null && (goal.nowWhy !== null || goal.stalled === true);
     if (goal?.nowWhy) err(t("goal.unmeasuredExit", {}, cfg.language));
@@ -2920,6 +3063,9 @@ const COMMANDS = {
     if (ladder?.patches.length) err(t("findings.ladder.patched", {}, cfg.language));
     else if (ladder?.unmeasured) err(t("findings.ladder.unmeasuredExit", {}, cfg.language));
     return 1;
+  },
+  "first-read"(args) {
+    return firstReadCommand(args);
   },
   findings(args) {
     const [verb, ...rest] = args;

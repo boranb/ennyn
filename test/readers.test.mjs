@@ -121,6 +121,7 @@ export const NOT_READERS = {
   "plugin/metrics/classes.mjs": `${OWN}; git's answers taken whole`,
   "plugin/metrics/convergence.mjs": OWN,
   "plugin/metrics/findings.mjs": `${OWN}; git's answers taken whole`,
+  "plugin/metrics/first-read.mjs": `${OWN} (the first-read corpus, a reader's three lines, the metrics log); a capture and a handoff section are given to a reader whole, no verdict on what a program does`,
   "plugin/metrics/gate-log.mjs": `${OWN}; git's answer taken whole`,
   "plugin/metrics/quotes.mjs": `${OWN} (a review report, finding-schema.md); git's answers taken whole`,
   "plugin/plan/mechanization.mjs": OWN,

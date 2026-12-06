@@ -1,0 +1,24 @@
+Usage: ennyn <command> [options]
+
+Commands:
+  init-scan [--json]                                survey the repository for /i
+nit: fix label, churn, tests, risky paths, work sources
+  doctor                                            check config, work graph and
+ fix label; exit 1 on a problem
+  install-hook [--plugin-data <dir>]                run commit-check as this rep
+ository's commit-msg hook (machine-local); --plugin-data
+                                                    (a plugin session gives it a
+s ENNYN_PLUGIN_DATA and ENNYN_PLUGIN_ROOT): the hook follows plugin updates
+  uninstall-hook [--plugin-data <dir>]              remove the commit-msg hook i
+nstall-hook wrote, if unchanged since, and the state dir; say what to take
+                                                    out of a hook Ennyn did not 
+write, and list what stays (config, graph, handoff, logs, ask rules)
+  budget [--json] [--record [--security-audit]]     instruction text loaded ever
+y session / by path, rule lines repeated across files; --record appends to paths
+.metricsLog, --security-audit marks the cycle's security audit
+                                                    --record with planner.goal s
+et: the open nodes the goal needs, at any depth, go into the record
+  commit-check [--hook] <message-file>              check commit message shape (
+commit-msg hook; --hook: a config that does not load warns instead of failing)
+  commit-check --range <base>..<head>               each commit head holds and b
+ase does not, oldest first, run through commit-check again as the hook

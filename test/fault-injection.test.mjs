@@ -403,6 +403,13 @@ function journal(repo, calls) {
  *   fail with a message (exit 1), never with exit 2, which Claude Code reads as blocking.
  * @type {Case[]}
  */
+/** A first-read corpus of one case, its capture, and one reader's answer that passes. */
+const FIRST_READ = {
+  ".ennyn/first-read.json": JSON.stringify({ cases: [{ id: "add", kind: "cli-report", capture: { file: "src/add.js" }, paths: ["src/*.js"], expect: { next: [["add"]] }, goal: null }] }),
+  ".git/answers.json": JSON.stringify([{ case: "add", answer: "What: a sum.\nNext: add the two numbers up by hand.\nUnclear: -" }]),
+  ".git/picked.json": JSON.stringify({ cases: [{ id: "add" }] }),
+};
+
 const CASES = [
   { args: ["init-scan"] },
   { args: ["init-scan", "--json"] },
@@ -551,6 +558,10 @@ const CASES = [
     args: ["findings", "quotes", "--commit", FIRST, ".git/report.md"],
     setup: (repo) => put(repo, { ".git/report.md": '**🟡 A finding**\n- Quote: `src/use.js:1` — `import { add } from "./add.js";`\n\nFindings: 🔴 0 · 🟠 0 · 🟡 1 · ⚪ 0\n' }),
   },
+  // The first-read corpus, its capture and a reader's answers: a git that fails is said, never an empty pick or a pass.
+  { args: ["first-read", "check"], setup: (repo) => put(repo, FIRST_READ) },
+  { args: ["first-read", "pick", "--from", FIRST, "--json"], setup: (repo) => put(repo, FIRST_READ) },
+  { args: ["first-read", "score", ".git/answers.json", "--picked", ".git/picked.json", "--record", "--cycle", "1"], writes: true, setup: (repo) => put(repo, FIRST_READ) },
   { args: ["core", "--json"] },
   // The metrics log holds one budget record with no mark: the security audit is due, and the paths are read.
   { args: ["audit"] },
