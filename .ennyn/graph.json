@@ -8677,7 +8677,7 @@
     },
     {
       "id": "ask-three-parts",
-      "title": "A node that waits on the user (the user gate, or the clarification marker) carries its ask as three fields a command reads, not as prose: `meanwhile` (the choice the cycles go on with until an answer, or `waits`; always `waits` for a loosening, a push or a release step), `recommend` (one answer) and `flips` (the fact or source conflict that would change it). `ennyn core` and the closing's waiting list (core --waiting) print the three per node, so one word answers each; doctor names a waiting node that lacks one (a warning for a node older than the fields, exit 1 for one made after). The answer rewrites the node's ask and its source takes the approved form, as the clarification rule says. Gate: plan and doctor tests for the fields and the printed list, and the 16 nodes under the user gate today are filled or closed in the same task. Out: a second contract file with id'd lines (the graph's ids, the config's keys and the declined list are that record), a shipped template for asking a stronger model, any edit of report-formats.md (settled)",
+      "title": "A node that waits on the user (the user gate, or the clarification marker) carries its ask as three fields a command reads, not as prose: `meanwhile` (the choice the cycles go on with until an answer, or `waits`; always `waits` for a loosening, a push or a release step), `recommend` (one answer) and `flips` (the fact or source conflict that would change it). `ennyn core` and the closing's waiting list (core --waiting) print the three per node, so one word answers each; doctor names a waiting node that lacks one (a warning for a node older than the fields, exit 1 for one made after). The answer rewrites the node's ask and its source takes the approved form, as the clarification rule says. Gate: plan and doctor tests for the fields and the printed list, and the 16 nodes under the user gate today are filled or closed in the same task. Out: a second contract file with id'd lines (the graph's ids, the config's keys and the declined list are that record), a shipped template for asking a stronger model, any edit of report-formats.md (settled) An answer the user did not give themselves (the session's or a stronger model's, under a choice or a standing order the user left to it) is never written as theirs: the node's source takes `the user, <date of that order>: left to the session`, never `approved`; the node carries `decidedBy` (`<who>, <YYYY-MM-DD>`); and `core --waiting` prints such nodes under a line of their own, decided for the user and not yet seen by them, until the user's own word removes the field. A decline made so carries the field in the declined list. A loosening, a push or a release step takes no such answer (`meanwhile: waits`; push.mode is the push's own record). Gate: a plan test holds a node with `decidedBy` in that printed line, and doctor exits 1 on a node that holds `decidedBy` beside an `approved` form of the same or a later date. Out: a backfill of older nodes, a config key for a delegation, any edit of report-formats.md",
       "status": "planned",
       "value": "medium",
       "cost": "M",
@@ -8685,7 +8685,7 @@
       "needs": [
         "first-read"
       ],
-      "source": "the user, 2026-12-06: a request",
+      "source": "the user, 2026-12-06: a request; the user, 2026-12-08: a request; decided by Fable the same day",
       "since": 89
     },
     {
