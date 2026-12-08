@@ -321,6 +321,7 @@
         }
       ],
       "linked": [
+        "new: fixed order starves the tail of a capped pick",
         "new: truncated input read as measured",
         "new: error text cut before the part that explains it",
         "new: quadratic step past the read limit",
@@ -477,6 +478,7 @@
       ],
       "judged": "Research of 2026-10-31, about 30% either way: each gate unproven, the code it guards has barely changed, so no recurrence is no success. Partial for the family is this reconstruction's word. Named in cycle 10.",
       "linked": [
+        "new: strict answer shape fails on the template the prompt shows",
         "new: unmeasured line off the said vocabulary",
         "new: unread file said where the runner still reads it",
         "new: heuristic position rule too wide",
@@ -520,6 +522,7 @@
       ],
       "judged": "Reconstruction of cycle 16, not the research: cycle 13's handoff called it closed; a run in cycle 16 found raw bytes through the show of the npm recorder, and of the claude-code recorder only on a hand-edited record, none through markdown and actions-yaml. No replay.",
       "linked": [
+        "new: screen width counted in code points",
         "new: report echoes a file value unmasked"
       ]
     },
@@ -563,6 +566,7 @@
         "reader-against-real-program"
       ],
       "linked": [
+        "new: keyword match refuses right answer",
         "new: a claim about another program written from reading its code and not run",
         "new: no-gate test file reads as finding the repository by a word in a string"
       ],
@@ -744,6 +748,7 @@
         }
       ],
       "linked": [
+        "new: usage checked after the files it guards",
         "new: read ordered before its source is written",
         "new: finished state read as stalled",
         "new: rule meant to bound a loop leaves one path unbounded",
@@ -921,6 +926,7 @@
       "says": "A reader of free text takes a line that only looks like the record it wants (a quoted example, an older copy, a label in prose) or runs past the record's end, and returns that as the answer. A record it fails to recognise and passes by is unreadable-shape-passes.",
       "state": "open",
       "linked": [
+        "new: keyword match accepts wrong answer",
         "new: label match not bound to its position",
         "new: first match taken without checking it is the record",
         "new: quoted example read as data",
@@ -974,6 +980,7 @@
       "says": "A test, fake or record is written from what its author assumes the code prints or keeps, not from what it does, so it fails or breaks with nothing wrong in the code. A test that passes where it cannot fail is vacuous-gate.",
       "state": "open",
       "linked": [
+        "new: tracked expectation of an untracked rewritten surface",
         "new: test assumes a helper returns raw output",
         "new: record pins a reading that varies between runs",
         "new: an assertion written to the message's shape from memory",
@@ -1194,6 +1201,7 @@
       "says": "A value of a new kind reaches code whose branches were written for the kinds before it, and an older branch takes it and decides wrong.",
       "state": "open",
       "linked": [
+        "new: new unconditional read breaks a command for projects not using the feature",
         "new: a new value kind meets an older branch for its kind",
         "new: process end race read as running",
         "new: one odd batch answer voids every entry",
@@ -1404,6 +1412,7 @@
       "gates": [],
       "nodes": [],
       "linked": [
+        "new: per-command help shows the whole usage",
         "new: remedy text not followable as written",
         "new: failure said without the path it was for",
         "new: failure reason names another cause",

@@ -92,3 +92,5 @@
 {"kind":"budget","date":"2026-12-05","commit":"177404b9e3680a887c0f769ad5d131a448ec2b2b","always":3258,"onDemand":0,"repeatedLines":0,"goal":{"id":"release-0-1-x","open":5}}
 {"kind":"budget","date":"2026-12-06","commit":"a72f7e817999cf6979bb77f127ad8b79a660ea25","always":3258,"onDemand":0,"repeatedLines":0,"securityAudit":true,"covers":["5cb4182b5b10b653","9a68f8d4c5bf2d01"],"goal":{"id":"release-0-1-x","open":2}}
 {"kind":"budget","date":"2026-12-06","commit":"6a433ac398b82c82af36518cec87789105f9d6ea","always":3258,"onDemand":0,"repeatedLines":0,"goal":{"id":"release-0-1-x","open":1}}
+{"kind":"first-read","cycle":91,"date":"2026-12-08","commit":"bcf1325f0d52a12eaf9aee064a1c1ddd9ab26b30","run":3,"passed":2,"failed":["core-none-ready"],"unmeasured":[],"read":["config-unknown-key","core-none-ready","deps-python-unmeasured"]}
+{"kind":"budget","date":"2026-12-08","commit":"bcf1325f0d52a12eaf9aee064a1c1ddd9ab26b30","always":3258,"onDemand":0,"repeatedLines":0,"goal":{"id":"verdicts-hold","open":14}}

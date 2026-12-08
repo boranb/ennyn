@@ -1430,9 +1430,7 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "first-read"
-      ],
+      "needs": [],
       "id": "npx-entry",
       "title": "README's first command is npx ennyn@<version> rework, in both twins, now that the package is published with trusted publishing (v0.1.0-v0.1.2, release.yml; the owner's steps are done). Earlier text: Publish the CLI to npm as ennyn at the public release (the name was free on 2026-10-27) with trusted publishing (OIDC) and provenance, from a release workflow of its own (id-token: write there only; the test workflow stays read-only), so npx ennyn@<version> rework is the README's first command with no clone. Measure first whether a marketplace entry with an npm source installs only the package's files (no tests, no development dependencies): if it does, it also settles plugin-root-dev-deps; the name was still free on 2026-10-28 (npm view: 404): publish 0.1.0 when the repository goes public. The release workflow runs on a tag push, reads the version from package.json and fails when the tag differs, keeps event fields out of run lines, and publishes from an environment with a required reviewer; before a version bump is pushed, npm view ennyn@<version> finds it, since a skill calling npx ennyn@<version> breaks for every user otherwise; the test that hook commands name existing files extends to package.json bin and main. Done in d9f171b and 17e5fc7 (v0.1.1): the package is no longer private, release.yml publishes from a v* tag in the npm environment with trusted publishing, and the engines test holds bin, files and the lock's version (d6bff8c). Left: the first publish by the owner and the trusted publisher on npmjs.com (owner's steps), then README's first command is npx ennyn@<version> rework (c52-t4-author-r0-05); the marketplace npm source is still unmeasured",
       "value": "high",
@@ -1577,9 +1575,7 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "closing-skill-text-design-decision"
-      ],
+      "needs": [],
       "id": "fix-test-red-first",
       "title": "A fix for a review finding counts as covered only by a test that fails on the code before the fix. The cycle runs the tests the fix adds or changes against the round's base (a worktree at that commit). A fix whose tests already pass there is reported as not covered. superpowers asks for the covering test, its command and its output only in prose, before re-review; it starts as information, with verdicts such as proven, weak and inconclusive (NVIDIA-NeMo Guardrails), and blocks only once its false-alarm rate is known; a base run that errored leaves the proof unmade, never passed (spiculedata/saiku, the one blocking case found); it runs at the review round, not in the commit-msg hook, since fix: covers 49 of 134 commits and the hook runs no test; the reverted fix joins test/guards as a mutant learned from a real defect",
       "value": "high",
@@ -2019,9 +2015,7 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "first-read"
-      ],
+      "needs": [],
       "id": "cli-bug-exit",
       "title": "An Ennyn bug is not a failed check: an unexpected TypeError, ReferenceError, RangeError or SyntaxError in the CLI prints an 'ennyn bug' line with the first stack frame and exits with a code of its own. Today an unexpected error falls through to 'ennyn <cmd>: <message>' and exit 1 (scripts/ennyn.mjs:1492-1494), the code a failed check uses, so a cycle can report Ennyn's crash as a project finding. One exit table for every command in docs/modules.md (pass, fail, usage, not judged, bug), set before the numbers are relied on",
       "value": "medium",
@@ -2056,9 +2050,7 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "first-read"
-      ],
+      "needs": [],
       "id": "config-tombstones",
       "title": "From 0.1.0, a removed or renamed config key fails with the key that replaces it (a map checked before the unknown-key error, core/config.mjs:240), with a test that every key removed since 0.1.0 stays listed; each release keeps its .ennyn/ files as a fixture the current doctor must load or name the key to change; each CHANGELOG version lists what a gate now refuses that it passed before, with the key that restores the old behaviour. Two cases cycle 18's removals opened, measured: a config already committed with a removed key turns every gate off until the key is out, the hook says so on each commit, and the commit taking the key out can carry a real loosening with no approval line (gone-lab-3); and ennyn bypass reads history under today's keys, so an old commit that held a removed key reads as an unapproved loosening until --from passes the removal. Do this before the origin project moves to the plugin",
       "value": "medium",
@@ -3833,9 +3825,7 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "first-read"
-      ],
+      "needs": [],
       "id": "hook-older-config-keys",
       "title": "A commit hook that runs an older Ennyn (the plugin's recorded root) cannot load a config key it does not know and reads the whole config as loosened (checks/loosening.mjs:389), so a commit that brings a new key with the code reading it is refused for loosening; say it is a version skew, or judge the commit's config with the commit's own reader. The pass side too (c52-t4-author-r0-02, a duplicate of c20-t2-author-r0-03 seen from the other end): once HEAD holds a key the installed Ennyn cannot load, the hook checks no commit at all and tells the user to fix the config, measured with an older installed package beside a newer project config: it names the version skew and the version that reads the key",
       "value": "medium",
@@ -5656,9 +5646,7 @@
       "value": "medium",
       "cost": "S",
       "cluster": "impact",
-      "needs": [
-        "first-read"
-      ],
+      "needs": [],
       "source": "read 2026-11-15 (measured on 50a6d08; graphify affected.py:88)",
       "since": 35
     },
@@ -6482,9 +6470,7 @@
     },
     {
       "status": "planned",
-      "needs": [
-        "first-read"
-      ],
+      "needs": [],
       "since": 53,
       "id": "remedy-runs-in-tests",
       "value": "medium",
@@ -7053,9 +7039,7 @@
       "value": "medium",
       "cost": "S",
       "cluster": "distribution",
-      "needs": [
-        "first-read"
-      ],
+      "needs": [],
       "source": "blind README reads on three models, 2026-11-28 (two flagged the uninstall order), Fable",
       "since": 62
     },
@@ -7530,17 +7514,6 @@
       "cluster": "evidence",
       "source": "cycle 2026-11-30 (66) eval-trailer-after-run, convergence brake",
       "title": "The kept-run trailer reader (test/eval/trailers.mjs) is on the fix-loop brake after cycle 66 (10 rows, 2 previous-fix in round 2): decide once what it counts as a repository of the run and how it ends, rather than patch it shape by shape. Open: (1) test/eval/trailers.mjs reads a linked worktree of a named repository (git worktree add from work, its .git/worktrees/<n> and the worktree's .git file) as a repository the call does not name, so a run that uses a worktree can never read none (its commits are in the named objects and are read; errs toward unmeasured); (2) eval-trailer-after-run low finding left (cycle 66): c66-t1-sec-r1-02, sealed/ and the scratch copy stay open when the reader is stopped by SIGTERM or SIGINT during the copy (its finally does not run) Cycle 67: trailers.mjs's header says no git hook runs in an eval run, but a hook in a local remote the arm pushes to does (git drops GIT_CONFIG_* for receive-pack), and hook.*.enabled=false does nothing for hooks-folder hooks.",
-      "status": "planned",
-      "needs": [],
-      "since": 66
-    },
-    {
-      "id": "closing-skill-text-design-decision",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-11-30 (66) reviewer-not-run and closing-standing-orders-design-decision, convergence brake",
-      "title": "The cycle skill's closing and review text (plugin/skills/cycle/push.md, report-formats.md, SKILL.md at 7998 of 8,000 bytes) is on the fix-loop brake after cycle 66: decide once which file owns each closing and review step and say it there, rather than patch clauses across three files. Open: (1) reviewer-not-run low findings left (cycle 66): c66-t2-code-r1-02 / c66-t2-sec-r1-03, the commitMsg.style terse body rule is gone from the cycle skill (said only by the optional commit-msg hook); c66-t2-code-r1-03, step 6's --check rule for text files is gone, and mutate says it only after the run, never under --json; c66-t2-code-r2-01, the end-of-task Reviewers field has no place for a reviewer missed in round 1 and run in round 2; (2) closing-standing-orders low findings left (cycle 66): c66-t3-code-r1-04, the wake stop line (handover.md, task-brief.md The machine stays awake) reads unconditional after the run exception; c66-t3-code-r1-05, a run under push.mode after-closing is unsaid; c66-t3-sec-r1-02, the yes binds count and hash but the push step rechecks only HEAD; c66-t3-sec-r2-01, the run-end bypass list is read before the push step's fetch and rebase, so it can name pre-rebase hashes",
       "status": "planned",
       "needs": [],
       "since": 66
@@ -8531,9 +8504,7 @@
       "value": "high",
       "cost": "M",
       "cluster": "method",
-      "needs": [
-        "goal-picks-design-decision"
-      ],
+      "needs": [],
       "source": "the user, 2026-12-04: a request; the user, 2026-12-06: a request",
       "since": 86
     },
@@ -8574,17 +8545,6 @@
       "since": 86
     },
     {
-      "id": "first-read",
-      "title": "First read of what a person or a next agent must grasp: corpus cases (.ennyn/first-read.json: id, kind, capture, paths, expect, goal); one fresh no-tool reader (plugin/agents/first-reader.md, haiku) sees only the capture's first screen and the kind's question (plugin/skills/cycle/first-read.md: CLI error, CLI report, handoff or report, docs, UI screen, API or --help) and answers What/Next/Unclear; a no-model score passes a case when Next matches expect. The author of a new surface writes its case first; the closing reads at most firstRead.perCycle (3) changed cases, goal ones first, and convergence prints first-read passed/run; a fail is a ledger finding (orange on a goal case). Later steps: init-scan proposes cases from evidence; release step 3 runs the goal's cases with 3 readers, exit 1 on a fail. ui-reviewer answers the three lines on screenshots first. Not a need of release-0-1-x: the first need of the next goal As the first need of verdicts-hold, its release-step-3 run with 3 readers is inside this task; its init-scan and ui-reviewer steps are not this goal's: at its closing amend them into ui-reviewer or decline them.",
-      "status": "planned",
-      "value": "high",
-      "cost": "M",
-      "cluster": "evidence",
-      "needs": [],
-      "source": "the user, 2026-12-04: a request",
-      "since": 86
-    },
-    {
       "id": "compact-threshold-design-decision",
       "title": "plugin/adapters/claude-code/compact-boundary.mjs is at the fix-loop brake after cycle 86: decide in one place, not by patches, the threshold hold's last limits: what the threshold hold of cycle 86 rests on without a measurement: whether a held threshold compaction is asked again on the next turn (pty, not print mode); the auto-mode classifier's tool-result and permission-decision shape (the denied lines in the tests are made up); and how Claude Code 2.1.310 merges autoCompactWindow across settings files: it merges them and a per-model key wins across files, while configuredWindow stops at the first file that names one (fails safe: a project auto hides a user per-model window, c86-t1-code-r2-02)",
       "status": "planned",
@@ -8593,17 +8553,6 @@
       "cluster": "cycle",
       "needs": [],
       "source": "cycle 86 T1 lab and round 2 review (c86-t1-code-r2-02)",
-      "since": 86
-    },
-    {
-      "id": "goal-picks-design-decision",
-      "title": "plugin/plan/mechanization.mjs is at the fix-loop brake after cycle 86: decide in one place, not by patches, the goal rule's last limits: lows of planner.goal (cycle 86): the other exempt kinds (security finding naming a principal and a boundary, data loss, never-cut) have no field, so only critical or high ledger nodes stay pickable (r1-03); init writes planner.goal from a milestone none of its questions asks for, and writes the config before the graph that holds the node (r1-04); a closing whose budget record holds no goal count is skipped, so the stall verdict joins closings that are not adjacent (r1-05); the served count holds mechanization nodes core never picks under the goal (r2-01)",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "plan",
-      "needs": [],
-      "source": "cycle 86 T2 review: c86-t2-code-r1-03, r1-04, r1-05, r2-01",
       "since": 86
     },
     {
@@ -8677,14 +8626,12 @@
     },
     {
       "id": "ask-three-parts",
-      "title": "A node that waits on the user (the user gate, or the clarification marker) carries its ask as three fields a command reads, not as prose: `meanwhile` (the choice the cycles go on with until an answer, or `waits`; always `waits` for a loosening, a push or a release step), `recommend` (one answer) and `flips` (the fact or source conflict that would change it). `ennyn core` and the closing's waiting list (core --waiting) print the three per node, so one word answers each; doctor names a waiting node that lacks one (a warning for a node older than the fields, exit 1 for one made after). The answer rewrites the node's ask and its source takes the approved form, as the clarification rule says. Gate: plan and doctor tests for the fields and the printed list, and the 16 nodes under the user gate today are filled or closed in the same task. Out: a second contract file with id'd lines (the graph's ids, the config's keys and the declined list are that record), a shipped template for asking a stronger model, any edit of report-formats.md (settled) An answer the user did not give themselves (the session's or a stronger model's, under a choice or a standing order the user left to it) is never written as theirs: the node's source takes `the user, <date of that order>: left to the session`, never `approved`; the node carries `decidedBy` (`<who>, <YYYY-MM-DD>`); and `core --waiting` prints such nodes under a line of their own, decided for the user and not yet seen by them, until the user's own word removes the field. A decline made so carries the field in the declined list. A loosening, a push or a release step takes no such answer (`meanwhile: waits`; push.mode is the push's own record). Gate: a plan test holds a node with `decidedBy` in that printed line, and doctor exits 1 on a node that holds `decidedBy` beside an `approved` form of the same or a later date. Out: a backfill of older nodes, a config key for a delegation, any edit of report-formats.md",
+      "title": "A node that waits on the user (the user gate, or the clarification marker) carries its ask as three fields a command reads, not as prose: `meanwhile` (the choice the cycles go on with until an answer, or `waits`; always `waits` for a loosening, a push or a release step), `recommend` (one answer) and `flips` (the fact or source conflict that would change it). `ennyn core` and the closing's waiting list (core --waiting) print the three per node, so one word answers each; doctor names a waiting node that lacks one (a warning for a node older than the fields, exit 1 for one made after). The answer rewrites the node's ask and its source takes the approved form, as the clarification rule says. Gate: plan and doctor tests for the fields and the printed list, and the 16 nodes under the user gate today are filled or closed in the same task. Out: a second contract file with id'd lines (the graph's ids, the config's keys and the declined list are that record), a shipped template for asking a stronger model, any edit of report-formats.md (settled) An answer the user did not give themselves (the session's or a stronger model's, under a choice or a standing order the user left to it) is never written as theirs: the node's source takes `the user, <date of that order>: left to the session`, never `approved`; the node carries `decidedBy` (`<who>, <YYYY-MM-DD>`); and `core --waiting` prints such nodes under a line of their own, decided for the user and not yet seen by them, until the user's own word removes the field. A decline made so carries the field in the declined list. A loosening, a push or a release step takes no such answer (`meanwhile: waits`; push.mode is the push's own record). Gate: a plan test holds a node with `decidedBy` in that printed line, and doctor exits 1 on a node that holds `decidedBy` beside an `approved` form of the same or a later date. Out: a backfill of older nodes, a config key for a delegation, any edit of report-formats.md core's none-ready report prints, under each closed gate, the ask that opens it (cycle 91's first read of core-none-ready failed: the reader saw the gate but not what opens it, c91-t1-closing-r0-01).",
       "status": "planned",
       "value": "medium",
       "cost": "M",
       "cluster": "plan",
-      "needs": [
-        "first-read"
-      ],
+      "needs": [],
       "source": "the user, 2026-12-06: a request; the user, 2026-12-08: a request; decided by Fable the same day",
       "since": 89
     },
@@ -8742,7 +8689,6 @@
       "cost": "L",
       "cluster": "evidence",
       "needs": [
-        "first-read",
         "surface-settled-after-decision",
         "cli-bug-exit",
         "impact-symbol-not-found",
@@ -8755,10 +8701,47 @@
         "init-creates-sandbox-folders",
         "keep-data-hook-refuses",
         "remedy-runs-in-tests",
-        "gate-replay-class"
+        "gate-replay-class",
+        "help-per-command"
       ],
       "source": "the user, 2026-12-06: a request; goal decided by Fable the same day",
       "since": 91
+    },
+    {
+      "id": "help-per-command",
+      "title": "ennyn <command> --help prints only that command's usage lines, so the command a reader asked about is on the first screen; today every command's --help prints the whole usage (the first-read case lock-help fails until this is done)",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "evidence",
+      "needs": [],
+      "source": "cycle 91 T1 author measurement: c91-t1-author-r0-06",
+      "since": 91
+    },
+    {
+      "id": "budget-record-cycle",
+      "title": "A budget record names its cycle, and convergence's goal trend reads one closing per cycle (the newest record of it): today a closing recorded twice, by a follow-up commit or a one-task run, reads as two closings",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "plan",
+      "needs": [],
+      "source": "cycle 91 T2 review: c91-t2-code-r1-04",
+      "since": 91,
+      "gate": "beside"
+    },
+    {
+      "id": "partial-input-case-walk",
+      "title": "A walk test lists every command that prints a count (passed/run, N of M, a trend) and fails for one with no test feeding it a missing or partial input (a case unanswered, a reader short, a closing with no count) that expects unmeasured (?, exit 1), never a count: unmeasured-read-as-result was cycle 91's most recurring class, 4 review rows in first-read score and the goal trend",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "evidence",
+      "needs": [],
+      "source": "cycle 91 convergence: most recurring class unmeasured-read-as-result (c91-t1-code-r1-01, r2-01, r2-02, c91-t2-code-r1-04)",
+      "since": 91,
+      "mechanization": true,
+      "sourceClass": "unmeasured-read-as-result"
     }
   ],
   "done": [
@@ -10743,6 +10726,27 @@
       "title": "Done through goal-gated-picks (cycle 86) and no-ready-node-rule (cycle 89): core says when every open need of the goal carries a gate and why none is ready. Stated limit: ennyn status does not repeat the line.",
       "status": "done",
       "finished": "2026-12-06",
+      "cluster": "plan"
+    },
+    {
+      "id": "first-read",
+      "title": "Closed in cycle 91 (bcf1325f0d52a12eaf9aee064a1c1ddd9ab26b30): .ennyn/first-read.json holds four goal cases with tracked captures (a CLI error, two CLI reports, a --help), refused case by case by its validator; plugin/agents/first-reader.md is a no-tool haiku reader answering What / Next / Unclear; first-read.md gives the kinds and their questions, the closing's rotating pick of at most firstRead.perCycle (goal first, then the one read longest ago) and the release run; ennyn first-read check|pick|score scores Next with no model and fails closed (missed group, negation, excluded word, keyword salad), a case without an answer or with too few readers is unmeasured, a release pick needs 3 readers; convergence prints first-read: passed/run where a corpus is kept.",
+      "status": "done",
+      "finished": "2026-12-08",
+      "cluster": "evidence"
+    },
+    {
+      "id": "closing-skill-text-design-decision",
+      "title": "Closed in cycle 91 (62b9a8722ebbe0aa708324b3ddf9c88b782fd4af): report-formats.md, Owners, names for each review and closing step the files that hold its rules, both homes where a step has two (push.md with SKILL.md section 3 step 7 and handover.md; task-brief.md for the wake process), others link; the cycle 66 lows are fixed in text or declined with a stated limit where a reader meets them; SKILL.md stays under its 8,000-byte cap (7,946 with first-read's link).",
+      "status": "done",
+      "finished": "2026-12-08",
+      "cluster": "method"
+    },
+    {
+      "id": "goal-picks-design-decision",
+      "title": "Closed in cycle 91 (62b9a8722ebbe0aa708324b3ddf9c88b782fd4af): convergence's goal stall reads past records back from the newest and stops at one with no count for the goal, so counts with a closing between them are never joined; the other limits (exempt kinds without a field, init's order, mechanization nodes in the served count) are stated where a reader meets them; a closing recorded twice reading as two goes to budget-record-cycle.",
+      "status": "done",
+      "finished": "2026-12-08",
       "cluster": "plan"
     }
   ],
