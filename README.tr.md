@@ -49,14 +49,14 @@ Ennyn'in tasarımının gerekçeleri [docs/evidence.md](docs/evidence.md) dosyas
 
 ## Kurmadan deneyin
 
-Aşağıdaki iki komut config olmadan da her git reposunda çalışır. Ennyn'i projenizin yanına, aynı üst klasöre klonlayın, sonra projenizin kök klasöründen şunları çalıştırın:
+Aşağıdaki iki komut config olmadan da her git reposunda çalışır. Projenizin kök klasöründen çalıştırın; npx, `ennyn` paketini ilk seferde npm'den indirir:
 
 ```sh
-node ../ennyn/scripts/ennyn.mjs rework
-node ../ennyn/scripts/ennyn.mjs budget
+npx ennyn@0.1.2 rework
+npx ennyn@0.1.2 budget
 ```
 
-`rework`, satırları 7 gün içinde bir fix commit'iyle değişen commit'lerin oranını verir. `budget` ise agent'ınızın her oturumda yüklediği talimat metninin (CLAUDE.md, kurallar, skill ve agent açıklamaları) boyutunu ölçer. README'nin geri kalanında geçen `ennyn`, projenizin içinden çalıştırılan `node <ennyn clone>/scripts/ennyn.mjs` komutunun kısaltmasıdır.
+`rework`, satırları 7 gün içinde bir fix commit'iyle değişen commit'lerin oranını verir. `budget` ise agent'ınızın her oturumda yüklediği talimat metninin (CLAUDE.md, kurallar, skill ve agent açıklamaları) boyutunu ölçer. README'nin geri kalanında geçen `ennyn`, projenizin içinden çalıştırılan `npx ennyn@0.1.2` komutunun, klonla çalışıyorsanız da `node <ennyn clone>/scripts/ennyn.mjs` komutunun kısaltmasıdır.
 
 ## Kurulum (Claude Code)
 
@@ -67,7 +67,7 @@ claude plugin install ennyn@ennyn
 
 Sonra projenizde `/ennyn:init` çalıştırın. Komut repoyu tarar, birkaç soru sorar ve `.ennyn/` klasörünü hazırlar. Bitince `/ennyn:cycle` çalıştırın: döngü iş grafından dört görev seçer. Tek bir görevi çalıştırmak için id'sini verin: `/ennyn:cycle <task id>`. Diğer projelerinizde plugin'in hook'ları, plugin'in sürümünü kendi klasörüne not edip oturuma bildirmek dışında hiçbir şey yapmaz.
 
-Ennyn'i yalnızca `github.com/boranb/ennyn` adresinden kurun: yukarıdaki komutlarla ya da bir klondan. Asıl Ennyn'de çalıştırılabilir dosya, çalışma zamanı bağımlılığı ya da kurulum script'i yoktur.
+Ennyn'i yalnızca `github.com/boranb/ennyn` adresinden ya da npm'deki `ennyn` paketinden kurun: yukarıdaki komutlarla ya da bir klondan. Asıl Ennyn'de çalıştırılabilir dosya, çalışma zamanı bağımlılığı ya da kurulum script'i yoktur.
 
 ### Güncelleme
 
@@ -91,7 +91,7 @@ claude plugin marketplace remove ennyn
 
 Plugin'i kaldırmak, kendi veri klasörünü de siler. Bir projede kalmış hook bundan sonra her commit'i bir notla geçirir; klondan çalıştırılan `uninstall-hook` onu yine de siler. `--keep-data` kullansanız da önce hook'ları kaldırın: geride kalan hook, Claude Code eski plugin sürümünü 14 gün sonra silince her commit'i reddeder.
 
-`plugin/skills/cycle/` klasöründeki, döngüyü yürüten cycle skill'i [Agent Skills](https://agentskills.io) formatındadır ama CLI'yi `${CLAUDE_PLUGIN_ROOT}` üzerinden çağırır; bu değişkeni yalnızca Claude Code tanımlar. Başka bir agent'la kullanmak için `CLAUDE_PLUGIN_ROOT` değişkenini bir Ennyn klonunun `plugin` klasörünün path'ine ayarlayın. CLI, Node 22 ya da üstünü ve git 2.34 ya da üstünü ister, bağımlılığı yoktur. Ennyn klonunun içinden `node scripts/ennyn.mjs --help` komutların listesini verir.
+`plugin/skills/cycle/` klasöründeki, döngüyü yürüten cycle skill'i [Agent Skills](https://agentskills.io) formatındadır ama CLI'yi `${CLAUDE_PLUGIN_ROOT}` üzerinden çağırır; bu değişkeni yalnızca Claude Code tanımlar. Başka bir agent'la kullanmak için `CLAUDE_PLUGIN_ROOT` değişkenini bir Ennyn klonunun `plugin` klasörünün path'ine ayarlayın. CLI, Node 22 ya da üstünü ve git 2.34 ya da üstünü ister, bağımlılığı yoktur. Ennyn klonunun içinden `node scripts/ennyn.mjs --help` komutların listesini verir; bir komuttan sonra yazılan `--help` ise yalnız o komutu gösterir.
 
 Ennyn Linux'ta ve macOS'ta, Windows'ta da WSL üzerinden çalışır; test takımının tamamı orada en son 2026-11-09'da, `c5d7b70` commit'inde geçti (Ubuntu 22.04, git 2.34.1). macOS 27.2'de (Node 22.23.4, git 2.56.0) takımın tamamı en son 2026-11-28'de, `v0.1.2`'de geçti; Linux'ta da aynı gün, alt sınırdaki kapsayıcıda (Node 22.0.0, git 2.34.1) ve Node 24.22.1'de (git 2.39.5). Doğrudan Windows'ta (Git for Windows 2.47.1, Git Bash, PowerShell 7) push hook'u, commit-msg hook'u ve plugin'in sürüm kaydı en son 2026-11-05'te, `41cfa37` commit'inde ölçüldü ve tutuyor, [SECURITY.md](SECURITY.md)'nin söylediği gibi; test takımı orada geçmez, sıkıştırma hook'u yalnız bir test projesinde denendi, diğer hook'lar ölçülmedi.
 

@@ -49,14 +49,14 @@ The reasoning behind Ennyn's design is in [docs/evidence.md](docs/evidence.md). 
 
 ## Try it without installing
 
-Two commands work in any git repository without a config. Clone Ennyn next to your project, then run these from your project's root:
+Two commands work in any git repository without a config. Run these from your project's root; npx fetches the `ennyn` package from npm the first time:
 
 ```sh
-node ../ennyn/scripts/ennyn.mjs rework
-node ../ennyn/scripts/ennyn.mjs budget
+npx ennyn@0.1.2 rework
+npx ennyn@0.1.2 budget
 ```
 
-`rework` reports the share of commits whose lines a fix commit changed within 7 days. `budget` measures the size of the instruction text (CLAUDE.md, rules, and skill and agent descriptions) your agent loads in every session. Elsewhere in this README, `ennyn` is short for `node <ennyn clone>/scripts/ennyn.mjs`, run from your project.
+`rework` reports the share of commits whose lines a fix commit changed within 7 days. `budget` measures the size of the instruction text (CLAUDE.md, rules, and skill and agent descriptions) your agent loads in every session. Elsewhere in this README, `ennyn` is short for `npx ennyn@0.1.2`, or for `node <ennyn clone>/scripts/ennyn.mjs` with a clone, run from your project.
 
 ## Install (Claude Code)
 
@@ -67,7 +67,7 @@ claude plugin install ennyn@ennyn
 
 Then run `/ennyn:init` in your project. It scans the repository, asks a few questions, and sets up `.ennyn/`. When it ends, run `/ennyn:cycle`: the cycle picks four tasks from the work graph. To run one task, give its id: `/ennyn:cycle <task id>`. In your other projects, the plugin's hooks do nothing except note the plugin's version in the plugin's own folder and name it to the session.
 
-Install Ennyn only from `github.com/boranb/ennyn`, with the commands above or from a clone. The real thing has no binaries, no runtime dependencies and no install scripts.
+Install Ennyn only from `github.com/boranb/ennyn` or the `ennyn` package on npm, with the commands above or from a clone. The real thing has no binaries, no runtime dependencies and no install scripts.
 
 ### Update
 
@@ -91,7 +91,7 @@ claude plugin marketplace remove ennyn
 
 Uninstalling the plugin also deletes its data folder. A hook left behind in some project then lets every commit through with a note; `uninstall-hook` from a clone still removes it. Remove the hooks first, also if you use `--keep-data`: a hook left behind then refuses every commit once Claude Code deletes the old plugin version, 14 days later.
 
-The cycle skill in `plugin/skills/cycle/` follows the [Agent Skills](https://agentskills.io) format, but it calls the CLI through `${CLAUDE_PLUGIN_ROOT}`, which only Claude Code sets. To use it with another agent, set `CLAUDE_PLUGIN_ROOT` to the `plugin` folder of an Ennyn clone. The CLI needs Node 22 or later and git 2.34 or later, and has no dependencies. From the Ennyn clone, `node scripts/ennyn.mjs --help` lists its commands.
+The cycle skill in `plugin/skills/cycle/` follows the [Agent Skills](https://agentskills.io) format, but it calls the CLI through `${CLAUDE_PLUGIN_ROOT}`, which only Claude Code sets. To use it with another agent, set `CLAUDE_PLUGIN_ROOT` to the `plugin` folder of an Ennyn clone. The CLI needs Node 22 or later and git 2.34 or later, and has no dependencies. From the Ennyn clone, `node scripts/ennyn.mjs --help` lists its commands, and `--help` after a command shows only that command.
 
 Ennyn runs on Linux and macOS, and on Windows through WSL, where the whole test suite last passed on 2026-11-09, at commit `c5d7b70` (Ubuntu 22.04, git 2.34.1). On macOS 27.2 (Node 22.23.4, git 2.56.0) the whole suite last passed on 2026-11-28, at `v0.1.2`, and on Linux the same day in containers at the floor (Node 22.0.0, git 2.34.1) and on Node 24.22.1 (git 2.39.5). On native Windows (Git for Windows 2.47.1, Git Bash, PowerShell 7) the push hook, the commit-msg hook and the plugin's version record were last measured on 2026-11-05, at commit `41cfa37`, and hold, as [SECURITY.md](SECURITY.md) says; the test suite does not pass there, the compaction hook was only tried on a test project, and the other hooks were not measured.
 

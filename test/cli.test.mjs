@@ -76,6 +76,44 @@ test("cli: --help, no command and an unknown command", () => {
   assert.equal(unknown.stdout, "");
 });
 
+test("cli: <command> --help prints that command's lines of the usage and no other's; the whole usage stays for --help, help and -h", async () => {
+  const { USAGE, usageOf } = await import("../plugin/scripts/ennyn.mjs");
+  // A name with no entry has no lines: the command falls back to the whole usage, never an empty screen.
+  assert.deepEqual([usageOf("frobnicate"), usageOf(""), usageOf("Options:")], [null, null, null]);
+  const dir = mkdtempSync(join(tmpdir(), "pl-cli-help-"));
+  const whole = run(dir, "--help");
+  assert.deepEqual([run(dir, "help"), run(dir, "-h")], [whole, whole]);
+  assert.equal(whole.stdout, `${USAGE}\n`);
+  // The Commands block, read here on its own: an entry starts at two spaces of indent, its description goes on deeper.
+  const block = USAGE.slice(USAGE.indexOf("Commands:\n") + "Commands:\n".length, USAGE.indexOf("\n\nOptions:")).split("\n");
+  const names = [...new Set(block.filter((l) => /^ {2}\S/.test(l)).map((l) => l.trim().split(/\s/)[0]))];
+  assert.ok(names.length >= 30, `${names.length} commands`);
+  const shown = [];
+  for (const name of names) {
+    const r = run(dir, name, "--help");
+    assert.deepEqual([r.code, r.stderr], [0, ""], name);
+    const lines = r.stdout.replace(/\n$/, "").split("\n");
+    assert.ok(lines[0].startsWith(`  ${name} `) || lines[0] === `  ${name}`, `${name}: its own line first: ${lines[0]}`);
+    const heads = lines.filter((l) => /^ {2}\S/.test(l)).map((l) => l.trim().split(/\s/)[0]);
+    assert.deepEqual([...new Set(heads)], [name], `${name}: no other command's line`);
+    shown.push(...lines);
+  }
+  // Each command's lines, in the usage's order, make the whole block: none lost, none twice, none cut short.
+  assert.deepEqual(shown, block);
+  const lock = run(dir, "lock", "--help");
+  assert.match(lock.stdout, /^ {2}lock \[--limit <minutes>\] -- <command> \[args\.\.\.\] +run a heavy job/);
+  assert.match(lock.stdout, /^ {2}lock --stats \[--json\] +the lock log/m);
+  assert.doesNotMatch(lock.stdout, /init-scan|doctor|worktrees \[--remove\]|Usage: ennyn/);
+  assert.deepEqual(run(dir, "lock", "-h"), lock);
+  // A verb-taking command named alone, or with -h for its verb, prints its own lines too.
+  for (const name of ["journal", "findings", "first-read"]) {
+    const own = run(dir, name, "--help");
+    assert.deepEqual([run(dir, name), run(dir, name, "-h")], [own, own], name);
+    assert.ok(own.stdout.length < USAGE.length / 4, `${name}: ${own.stdout.length} characters`);
+  }
+  assert.match(run(dir, "findings", "quotes", "--help").stdout, /^ {2}findings close[\s\S]*^ {2}findings quotes/m);
+});
+
 test("cli: commit-check passes a good message, fails a long subject, reads staged paths", () => {
   const p = project({ review: { impactRequiredGlobs: ["src/**"] } });
   git(["add", ".ennyn/config.json"], { cwd: p.dir });

@@ -2,6 +2,10 @@
 /**
  * ennyn CLI.
  *
+ * Help: `ennyn --help`, `ennyn help` and `ennyn` alone print the whole USAGE; `ennyn <command> --help` (or `-h`, or a
+ * verb-taking command named alone) prints only that command's lines, cut from USAGE by usageOf: every Commands entry,
+ * a line at two spaces of indent with the command as its first word and the deeper-indented lines after it.
+ *
  * Exit codes: 0 ok · 1 check failed, config error or runtime error (a git call that failed included) ·
  * 2 usage error · 3 push-check's asked push, and watch's silent end · 4 watch's deadline end · 5 watch's end on an agent's API error that is a host fault, 6 on one that is not · 141 stdout closed before the output was written, as for a process ended by SIGPIPE.
  */
@@ -205,6 +209,27 @@ Options:
 
 Config: .ennyn/config.json in the repository root (override with ENNYN_CONFIG).`;
 
+/**
+ * One command's lines of USAGE, which stays the one text of the help: in its Commands block an entry starts at a line
+ * of two spaces of indent, its first word the command's name, and goes on over the lines indented deeper after it; the
+ * command's lines are those of every entry with its name (`core`'s four, `journal`'s three with their shared
+ * description), as USAGE orders them. Null when USAGE has no entry of that name.
+ * @param {string} cmd
+ */
+export function usageOf(cmd) {
+  const block = USAGE.slice(USAGE.indexOf("\nCommands:\n") + "\nCommands:\n".length, USAGE.indexOf("\n\nOptions:")).split("\n");
+  const own = [];
+  let mine = false;
+  for (const line of block) {
+    if (/^ {2}\S/.test(line)) mine = line.slice(2).split(/\s/)[0] === cmd;
+    if (mine) own.push(line);
+  }
+  return own.length ? own.join("\n") : null;
+}
+
+/** `<command> --help`: that command's lines (usageOf), the whole usage for a name it does not hold; exit 0. @param {string} cmd */
+const helpOut = (cmd) => (out(usageOf(cmd) ?? USAGE), 0);
+
 class UsageError extends Error {}
 
 /**
@@ -215,7 +240,7 @@ class UsageError extends Error {}
  */
 function findingsQuotes(args) {
   const { positional, opts, help } = parseArgs(args, { positional: Infinity, options: ["commit"] });
-  if (help) return (out(USAGE), 0);
+  if (help) return helpOut("findings");
   const rev = strOpt(opts.commit);
   if (rev === null) throw new UsageError("findings quotes needs --commit, the commit the reports reviewed");
   if (rev.startsWith("-")) throw new UsageError(`--commit takes a revision, not ${inQuotes(rev)}`);
@@ -274,11 +299,11 @@ function findingsQuotes(args) {
  */
 function firstReadCommand(args) {
   const [verb, ...rest] = args;
-  if (verb === undefined || verb === "-h" || verb === "--help") return (out(USAGE), 0);
+  if (verb === undefined || verb === "-h" || verb === "--help") return helpOut("first-read");
   if (!["check", "pick", "score"].includes(verb)) throw new UsageError(`first-read: unknown verb ${inQuotes(verb)}`);
   const spec = verb === "check" ? {} : verb === "pick" ? { options: ["from"], flags: ["release", "json"] } : { positional: 1, options: ["cycle", "picked", "readers"], flags: ["record", "json"] };
   const { positional, opts, help } = parseArgs(rest, spec);
-  if (help) return (out(USAGE), 0);
+  if (help) return helpOut("first-read");
   // The command line first: a usage error is said before any file is read.
   const from = strOpt(opts.from);
   if (verb === "pick" && (from === null) === !opts.release) throw new UsageError("first-read pick needs --from <rev> or --release, one of them");
@@ -1237,7 +1262,7 @@ function npmrcHeld(cwd, dir, env) {
 const COMMANDS = {
   "init-scan"(args) {
     const { opts, help } = parseArgs(args, { flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("init-scan");
     const cwd = projectDir();
     // Where the command started: a folder below the top that the work tree tracks nothing in is no project of its own.
     const res = scanProject({ cwd, from: process.cwd() });
@@ -1369,7 +1394,7 @@ const COMMANDS = {
 
   "install-hook"(args) {
     const { opts, help } = parseArgs(args, { options: ["plugin-data"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("install-hook");
     // An unset ${CLAUDE_PLUGIN_DATA} reaches here empty: a hook written without it would name this version only.
     const pluginData = opts["plugin-data"] === undefined ? null : strOpt(opts["plugin-data"]);
     if (opts["plugin-data"] !== undefined && (pluginData === null || !isAbsolute(pluginData))) throw new UsageError("--plugin-data needs the plugin's data directory as an absolute path (${CLAUDE_PLUGIN_DATA})");
@@ -1406,7 +1431,7 @@ const COMMANDS = {
 
   "uninstall-hook"(args) {
     const { opts, help } = parseArgs(args, { options: ["plugin-data"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("uninstall-hook");
     const pluginData = opts["plugin-data"] === undefined ? null : strOpt(opts["plugin-data"]);
     if (opts["plugin-data"] !== undefined && (pluginData === null || !isAbsolute(pluginData))) throw new UsageError("--plugin-data needs the plugin's data directory as an absolute path (${CLAUDE_PLUGIN_DATA})");
     const cwd = projectDir();
@@ -1439,7 +1464,7 @@ const COMMANDS = {
 
   async budget(args) {
     const { opts, help } = parseArgs(args, { flags: ["json", "record", "security-audit"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("budget");
     if (opts["security-audit"] && !opts.record) throw new UsageError("--security-audit marks a record: give it with --record");
     const cwd = projectDir();
     const cfg = config(cwd);
@@ -1513,7 +1538,7 @@ const COMMANDS = {
 
   audit(args) {
     const { opts, help } = parseArgs(args, { flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("audit");
     const cwd = projectDir();
     const cfg = config(cwd);
     const due = auditAnswer(cwd, cfg);
@@ -1566,7 +1591,7 @@ const COMMANDS = {
 
   async doctor(args) {
     const { help } = parseArgs(args, {});
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("doctor");
     /** @type {string} */
     let cwd;
     try {
@@ -1589,7 +1614,7 @@ const COMMANDS = {
 
   async "commit-check"(args) {
     const { positional, opts, help } = parseArgs(args, { positional: 1, flags: ["hook"], options: ["range"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("commit-check");
     if (opts.range !== undefined) {
       if (opts.hook || positional[0]) throw new UsageError("commit-check --range takes no message file and no --hook");
       return rangeCheck(String(opts.range));
@@ -1945,7 +1970,7 @@ const COMMANDS = {
 
   async deps(args) {
     const { opts, help } = parseArgs(args, { flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("deps");
     const cwd = projectDir();
     const cfg = config(cwd);
     const lang = cfg.language;
@@ -2194,7 +2219,7 @@ const COMMANDS = {
 
   impact(args) {
     const { opts, help } = parseArgs(args, { options: ["symbol", "files"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("impact");
     const cwd = projectDir();
     const cfg = config(cwd);
     const files = typeof opts.files === "string" ? opts.files.split(",").map((s) => s.trim()).filter(Boolean) : [];
@@ -2205,7 +2230,7 @@ const COMMANDS = {
 
   siblings(args) {
     const { opts, help } = parseArgs(args, { options: ["symbol", "file", "line", "literal"], flags: ["all"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("siblings");
     const literal = typeof opts.literal === "string" ? opts.literal : null;
     if (literal !== null && (opts.symbol !== undefined || opts.file !== undefined || opts.line !== undefined)) throw new UsageError("--literal goes alone, without --symbol, --file or --line");
     if (literal === "") throw new UsageError("--literal needs a value");
@@ -2243,7 +2268,7 @@ const COMMANDS = {
 
   rework(args) {
     const { opts, help } = parseArgs(args, { options: ["since", "until", "days"], flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("rework");
     const { since, until } = dateRange(opts);
     const days = opts.days === undefined ? REWORK_DAYS : intOpt(opts.days, "days");
     // Past 2^53 the number read is not the one written, and 400 digits read as Infinity. (gate-record's --start
@@ -2273,7 +2298,7 @@ const COMMANDS = {
 
   bypass(args) {
     const { opts, help } = parseArgs(args, { options: ["from", "since", "until"], flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("bypass");
     const { since, until } = dateRange(opts);
     // An empty --from (a lost cycle start) must not widen the count to the whole history.
     if (opts.from !== undefined && strOpt(opts.from) === null) throw new UsageError("--from needs a revision");
@@ -2315,7 +2340,7 @@ const COMMANDS = {
 
   leftovers(args) {
     const { opts, help } = parseArgs(args, { flags: ["start", "json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("leftovers");
     const cwd = projectDir();
     const cfg = config(cwd);
     const lang = cfg.language;
@@ -2350,7 +2375,7 @@ const COMMANDS = {
 
   journal(args) {
     const [verb, ...rest] = args;
-    if (verb === undefined || verb === "-h" || verb === "--help") return (out(USAGE), 0);
+    if (verb === undefined || verb === "-h" || verb === "--help") return helpOut("journal");
     const cwd = projectDir();
     const cfg = config(cwd);
     /** @type {Record<string, unknown>} */
@@ -2390,7 +2415,7 @@ const COMMANDS = {
 
   async status(args) {
     const { opts, help } = parseArgs(args, { flags: ["line", "json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("status");
     const cwd = projectDir();
     const cfg = config(cwd);
     const lang = cfg.language;
@@ -2461,7 +2486,7 @@ const COMMANDS = {
 
   async core(args) {
     const { opts, help } = parseArgs(args, { options: ["value"], flags: ["json", "candidates", "waiting"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("core");
     const value = opts.value === undefined ? null : strOpt(opts.value);
     if (opts.value !== undefined && value === null) throw new UsageError("--value needs a value word, such as low");
     if ([opts.value !== undefined, opts.candidates, opts.waiting].filter(Boolean).length > 1) throw new UsageError("--value, --candidates and --waiting are one each: give one of them");
@@ -2534,7 +2559,7 @@ const COMMANDS = {
 
   async mechanization(args) {
     const { opts, help } = parseArgs(args, { flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("mechanization");
     const cwd = projectDir();
     const cfg = config(cwd);
     const graph = await pickable(cwd, cfg);
@@ -2582,7 +2607,7 @@ const COMMANDS = {
 
   async mutate(args) {
     const { positional, opts, help } = parseArgs(args, { positional: 1, options: ["command", "check", "timeout"], flags: ["json", "restore", "force"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("mutate");
     if (opts.restore) {
       if (positional[0] || opts.command || opts.check || opts.timeout || opts.json) throw new UsageError("mutate --restore takes no list and no option but --force");
       const cwd = projectDir();
@@ -2647,7 +2672,7 @@ const COMMANDS = {
 
   "push-check"(args) {
     const { opts, help } = parseArgs(args, { options: ["tested"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("push-check");
     // A hash, as `git rev-parse HEAD` printed it before the whole test ran: a name could move under it.
     if (opts.tested !== undefined && !/^[0-9a-f]{7,64}$/i.test(String(opts.tested))) throw new UsageError("--tested takes the commit's hash");
     const cwd = projectDir();
@@ -2673,7 +2698,7 @@ const COMMANDS = {
 
   async "private-text"(args) {
     const { positional, opts, help } = parseArgs(args, { flags: ["exact"], positional: 1 });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("private-text");
     if (positional[0] !== "add") throw new UsageError("private-text takes add, with the words on stdin, one a line");
     const cwd = projectDir();
     const cfg = config(cwd);
@@ -2696,7 +2721,7 @@ const COMMANDS = {
 
   async "clone-setup"(args) {
     const { opts, help } = parseArgs(args, { options: ["login", "address"], flags: ["signers-path"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("clone-setup");
     // Read once and taken out of the environment, so no child this command starts (git) inherits it.
     const token = apiToken(process.env);
     delete process.env.ENNYN_GITHUB_TOKEN;
@@ -2748,7 +2773,7 @@ const COMMANDS = {
 
   test(args) {
     const { opts, positional, help } = parseArgs(args, { flags: ["again"], positional: 1 });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("test");
     const kind = positional[0];
     if (kind !== "fast" && kind !== "whole") throw new UsageError("test takes fast or whole");
     const cwd = projectDir();
@@ -2805,7 +2830,7 @@ const COMMANDS = {
   async lock(args) {
     const cut = args.indexOf("--");
     const { opts, help } = parseArgs(cut === -1 ? args : args.slice(0, cut), { options: ["limit", "who", "kind", ...Object.values(ROOM_KNOBS).map((k) => k.option)], flags: ["stats", "json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("lock");
     if (opts.stats) {
       if (cut !== -1 || Object.keys(opts).some((k) => k !== "stats" && k !== "json")) throw new UsageError("lock --stats takes only --json");
       return lockStatsShown(Boolean(opts.json));
@@ -2843,7 +2868,7 @@ const COMMANDS = {
 
   worktrees(args) {
     const { opts, positional, help } = parseArgs(args, { flags: ["remove"], positional: Infinity });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("worktrees");
     const cwd = projectDir();
     const lang = config(cwd).language;
     const say = (/** @type {string} */ key, /** @type {import("../core/i18n.mjs").Vars} */ vars = {}) => out(tShown(key, vars, lang));
@@ -2900,7 +2925,7 @@ const COMMANDS = {
 
   async watch(args) {
     const { positional, opts, help } = parseArgs(args, { positional: Infinity, options: ["agent", "session"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("watch");
     const [silent, max, ...dirs] = positional;
     if (silent === undefined || max === undefined || !dirs.length) throw new UsageError("watch takes <silentMin> <maxMin> <dir>...");
     const agent = opts.agent === undefined ? null : strOpt(opts.agent);
@@ -2980,7 +3005,7 @@ const COMMANDS = {
 
   "gate-record"(args) {
     const { opts, help } = parseArgs(args, { options: ["start", "exit", "kind", "commit", "step", "runner"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("gate-record");
     const start = intOpt(opts.start, "start");
     const exit = intOpt(opts.exit, "exit");
     const kind = strOpt(opts.kind) ?? "full";
@@ -3008,7 +3033,7 @@ const COMMANDS = {
 
   classes(args) {
     const { opts, help } = parseArgs(args, { flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("classes");
     const cwd = projectDir();
     const cfg = config(cwd);
     const lang = cfg.language;
@@ -3029,7 +3054,7 @@ const COMMANDS = {
   },
   async convergence(args) {
     const { positional, opts, help } = parseArgs(args, { positional: 1, options: ["from", "cycle"], flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("convergence");
     // As bypass takes it: an empty --from is a lost cycle start. Left out, the table reads "not noted".
     if (opts.from !== undefined && strOpt(opts.from) === null) throw new UsageError("--from needs a revision");
     // Asked for, never read from the rows: a count does not pick its own scope from the data it counts.
@@ -3069,11 +3094,11 @@ const COMMANDS = {
   },
   findings(args) {
     const [verb, ...rest] = args;
-    if (verb === undefined || verb === "-h" || verb === "--help") return (out(USAGE), 0);
+    if (verb === undefined || verb === "-h" || verb === "--help") return helpOut("findings");
     if (verb === "quotes") return findingsQuotes(rest);
     if (verb !== "close") throw new UsageError(`findings: unknown verb ${inQuotes(verb)}`);
     const { positional, opts, help } = parseArgs(rest, { positional: Infinity, options: ["cycle", "commit"], flags: ["dry-run"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("findings");
     // Asked for, as convergence asks it: a row says its cycle, and one mistyped is refused, never followed.
     const cycle = intOpt(opts.cycle, "cycle");
     if (!(cycle >= 1 && cycle <= CYCLE_MAX)) throw new UsageError(`--cycle must be a whole number from 1 to ${CYCLE_MAX}`);
@@ -3112,7 +3137,7 @@ const COMMANDS = {
   },
   agents(args) {
     const { opts, help } = parseArgs(args, { options: ["session"], flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("agents");
     const given = sessionArg(opts.session);
     const cwd = projectDir();
     const cfg = config(cwd);
@@ -3161,7 +3186,7 @@ const COMMANDS = {
   },
   "gate-stats"(args) {
     const { opts, help } = parseArgs(args, { options: ["since", "until"], flags: ["json"] });
-    if (help) return (out(USAGE), 0);
+    if (help) return helpOut("gate-stats");
     const { since, until } = dateRange(opts);
     const cwd = projectDir();
     const cfg = config(cwd);
