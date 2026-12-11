@@ -1190,7 +1190,7 @@
       "status": "planned",
       "needs": [],
       "id": "cycle-cost",
-      "title": "budget --record also records what the cycle cost: tokens (input, cache write, cache read, output), agent time and, where Claude Code wrote it, dollars, summed from this project's session transcripts since the previous record, numbers only, never text; unmeasured when no transcript is there; the cycle report gives the cost per task, per review round and per finding found in review; usage is summed once per message id: Claude Code writes one transcript line per content block and repeats the message's usage on each (this repository's last 8 sessions, version field 2.1.306: summing per line gave 1.78 to 2.61 times the per-id sum, every repeated id with the same usage); a call that timed out or returned no JSON is unmeasured, never 0 USD; an estimate is never added to a measured cost; the greenfield intake and the first cycle are recorded the same way: token and time cost is among the most-reacted complaints about spec-kit, superpowers and Kiro (spec-kit #1492: 'usage limits are typically reached in under an hour of active work.'); also hours from the cycle's start to its closing, and the count of defects found after a closing in what that cycle landed: these two numbers decide whether a cut in the loop stays; it also counts cache tokens written after a gap longer than the cache lifetime, by agent kind. Cycle 18 runs with subagentPromptCacheTtl 1h and is compared with the number below Also the billable Actions time the cycle's pushes drew, per runner OS, from the run timing endpoint (it answers with gh's default scopes, measured 2026-11-25); unmeasured when unread, never 0",
+      "title": "budget --record also records what the cycle cost: tokens (input, cache write, cache read, output), agent time and, where Claude Code wrote it, dollars, summed from this project's session transcripts since the previous record, numbers only, never text; unmeasured when no transcript is there; the cycle report gives the cost per task, per review round and per finding found in review; usage is summed once per message id: Claude Code writes one transcript line per content block and repeats the message's usage on each (this repository's last 8 sessions, version field 2.1.306: summing per line gave 1.78 to 2.61 times the per-id sum, every repeated id with the same usage); a call that timed out or returned no JSON is unmeasured, never 0 USD; an estimate is never added to a measured cost; the greenfield intake and the first cycle are recorded the same way: token and time cost is among the most-reacted complaints about spec-kit, superpowers and Kiro (spec-kit #1492: 'usage limits are typically reached in under an hour of active work.'); also hours from the cycle's start to its closing, and the count of defects found after a closing in what that cycle landed: these two numbers decide whether a cut in the loop stays; it also counts cache tokens written after a gap longer than the cache lifetime, by agent kind. Cycle 18 runs with subagentPromptCacheTtl 1h and is compared with the number below Also the billable Actions time the cycle's pushes drew, per runner OS, from the run timing endpoint (it answers with gh's default scopes, measured 2026-11-25); unmeasured when unread, never 0 It also sets cycle 92's cut against what came before: weighted tokens and calls per task and per author, over at least four two-task cycles, beside their rework, so a saving that costs quality shows; the 150K hand-over limit is kept or moved by it.",
       "value": "medium",
       "cost": "M",
       "cluster": "metrics",
@@ -1426,17 +1426,6 @@
       "cost": "M",
       "cluster": "distribution",
       "source": "discoverability review, 2026-10-27: skills/cycle/SKILL.md:8, skills/init/SKILL.md:8",
-      "since": 13
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "npx-entry",
-      "title": "README's first command is npx ennyn@<version> rework, in both twins, now that the package is published with trusted publishing (v0.1.0-v0.1.2, release.yml; the owner's steps are done). Earlier text: Publish the CLI to npm as ennyn at the public release (the name was free on 2026-10-27) with trusted publishing (OIDC) and provenance, from a release workflow of its own (id-token: write there only; the test workflow stays read-only), so npx ennyn@<version> rework is the README's first command with no clone. Measure first whether a marketplace entry with an npm source installs only the package's files (no tests, no development dependencies): if it does, it also settles plugin-root-dev-deps; the name was still free on 2026-10-28 (npm view: 404): publish 0.1.0 when the repository goes public. The release workflow runs on a tag push, reads the version from package.json and fails when the tag differs, keeps event fields out of run lines, and publishes from an environment with a required reviewer; before a version bump is pushed, npm view ennyn@<version> finds it, since a skill calling npx ennyn@<version> breaks for every user otherwise; the test that hook commands name existing files extends to package.json bin and main. Done in d9f171b and 17e5fc7 (v0.1.1): the package is no longer private, release.yml publishes from a v* tag in the npm environment with trusted publishing, and the engines test holds bin, files and the lock's version (d6bff8c). Left: the first publish by the owner and the trusted publisher on npmjs.com (owner's steps), then README's first command is npx ennyn@<version> rework (c52-t4-author-r0-05); the marketplace npm source is still unmeasured",
-      "value": "high",
-      "cost": "S",
-      "cluster": "distribution",
-      "source": "discoverability review, 2026-10-27: package.json names bin; npx ../ennyn --help ran from a local copy; Claude Code 2.1.310 accepts npm marketplace sources (binary read); reviews of agent-reach, Scrapling and Understand-Anything, 2026-10-28: agent-reach never published to PyPI and an unrelated project holds the name; Understand-Anything's manifests say 2.9.8 with no such tag, so a URL built from the version fails; cycle 2026-11-23 (52) legacy audit of the npm package; the user, 2026-12-06: a request",
       "since": 13
     },
     {
@@ -8671,7 +8660,7 @@
     },
     {
       "id": "impact-language-design-decision",
-      "title": "One decision for impact's language searches (cycle 90, plugin/impact/table.mjs at the fix-loop brake): what each language's rows may claim, decided once, or the leftovers declined with a stated limit. Today: a non-test module named test*.py (testing.py, scripts/test_connection.py) is taken as a sure test and left out of S1 (r1-05, r2-02); a .pyi stub input no longer resolves and reads no test (r2-03); a Go package tested only from another folder reads no test (r2-04); Ruby, Java, Rust and others have no searches; Go fakes (gomock, testify) are unmeasured",
+      "title": "One decision for impact's language searches (cycle 90, plugin/impact/table.mjs at the fix-loop brake): what each language's rows may claim, decided once, or the leftovers declined with a stated limit. Today: a non-test module named test*.py (testing.py, scripts/test_connection.py) is taken as a sure test and left out of S1 (r1-05, r2-02); a .pyi stub input no longer resolves and reads no test (r2-03); a Go package tested only from another folder reads no test (r2-04); Ruby, Java, Rust and others have no searches; Go fakes (gomock, testify) are unmeasured; file names join the printed S1, S4 and ceiling commands unquoted, so a name with a shell character becomes part of a command an agent may copy (c92-t2-sec-r1-04); the Python import pattern takes quadratic time on crafted text",
       "status": "planned",
       "value": "low",
       "cost": "S",
@@ -8693,7 +8682,6 @@
         "cli-bug-exit",
         "impact-symbol-not-found",
         "fix-test-red-first",
-        "npx-entry",
         "ask-three-parts",
         "hook-older-config-keys",
         "config-tombstones",
@@ -8701,23 +8689,9 @@
         "init-creates-sandbox-folders",
         "keep-data-hook-refuses",
         "remedy-runs-in-tests",
-        "gate-replay-class",
-        "help-per-command",
-        "cycle-cost-cut",
-        "update-notice"
+        "gate-replay-class"
       ],
       "source": "the user, 2026-12-06: a request; goal decided by Fable the same day",
-      "since": 91
-    },
-    {
-      "id": "help-per-command",
-      "title": "ennyn <command> --help prints only that command's usage lines, so the command a reader asked about is on the first screen; today every command's --help prints the whole usage (the first-read case lock-help fails until this is done)",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "evidence",
-      "needs": [],
-      "source": "cycle 91 T1 author measurement: c91-t1-author-r0-06",
       "since": 91
     },
     {
@@ -8746,26 +8720,27 @@
       "sourceClass": "unmeasured-read-as-result"
     },
     {
-      "id": "cycle-cost-cut",
-      "title": "A cycle costs fewer tokens, by rules in the shipped brief, measured with ennyn agents before and after. Measured over 34 subagents of cycles 86 to 92, weighted input 1, cache read 0.1, one-hour cache write 2, output 5 (list-price ratios; a subscription's weighting is unknown): 11 agents with 90 or more calls took 73%, 85% was spent on calls whose context was already past 100K, and 249 calls that only waited for a job took 11%. Step 1 (S), task-brief.md: (a) the author ends its turn once the code, its own tests and the commit stand, and the long runs (fast test, mutation, Linux) are started by the orchestrator as one script whose end wakes it, so no agent polls; (b) an author past a context limit (start at 150K, set by measurement) commits, snapshots and hands over to a fresh agent by a short note; (c) a run takes two tasks by default and two runs cover today's four slots in turn (the oldest core pick and mechanization, then a core pick by score and the audit; a due security audit goes first), so the mix stays; cycle.tasks 4 gives all four in one run. No check is dropped: the reviewers, the review rounds, the mutation pass, the platform run and every gate stay as they are, and a cut that would remove one is refused. Step 2 (M): cycle-cost records the number at each closing, so a cut that costs more rework shows.",
+      "id": "readme-npx-version",
+      "title": "The version both READMEs pin in npx ennyn@<version> is held to package.json's by a test, and the release steps name it",
       "status": "planned",
-      "value": "high",
-      "cost": "S",
-      "cluster": "method",
-      "needs": [],
-      "source": "the user, 2026-12-11: a request",
-      "since": 92
-    },
-    {
-      "id": "update-notice",
-      "title": "Ennyn says when a newer version is out: ennyn doctor, which every cycle and init run first, asks the npm registry for the package's latest version at most once a day and prints one line with both versions and the commands that update this install (plugin, npx or clone), plus how to turn on the marketplace's auto-update, which Claude Code leaves off for a third-party marketplace (plugins/install.md, read 2026-12-11). It sends nothing of the project; a config key turns it off; no hook makes the call, so hooks.json's promise stands; off line or in CI it is silent and changes no exit code. The cycle's plan shows the line to the user. An install older than the release that carries this learns nothing from it.",
-      "status": "planned",
-      "value": "high",
+      "value": "medium",
       "cost": "S",
       "cluster": "distribution",
       "needs": [],
-      "source": "the user, 2026-12-11: a request",
+      "source": "cycle 92 T1 author report",
       "since": 92
+    },
+    {
+      "id": "candidates-by-cycle-tasks",
+      "title": "ennyn core --candidates counts the core slots of the whole table (two or three), so with cycle.tasks 2 it offers candidates earlier than a run needs them",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "plan",
+      "needs": [],
+      "source": "cycle 92 T3 author report",
+      "since": 92,
+      "gate": "beside"
     }
   ],
   "done": [
@@ -10772,6 +10747,34 @@
       "status": "done",
       "finished": "2026-12-08",
       "cluster": "plan"
+    },
+    {
+      "id": "help-per-command",
+      "title": "Closed in cycle 92 (93a8960a899a9388458a691edf573cadb7c6561e): ennyn <command> --help, -h and a verb-taking command named alone print only that command's lines, cut from the one usage text; ennyn --help still prints it all.",
+      "status": "done",
+      "finished": "2026-12-11",
+      "cluster": "evidence"
+    },
+    {
+      "id": "npx-entry",
+      "title": "Closed in cycle 92 (93a8960a899a9388458a691edf573cadb7c6561e): both READMEs start Try it without installing with npx and the published version, run once from npm in a lab; the marketplace's npm source stays unmeasured.",
+      "status": "done",
+      "finished": "2026-12-11",
+      "cluster": "distribution"
+    },
+    {
+      "id": "cycle-cost-cut",
+      "title": "Closed in cycle 92 (5375239ce85cea4580d31b66bb80b5bbde4478f2), step 1: the author ends its turn on its commit and the orchestrator runs the long jobs as one background script, so no agent polls; an author past 150K tokens of context hands over to a fresh one; a cycle takes two tasks by default and two cycles cover the four slots, the security audit keeping its share of the tasks; every reviewer, round, mutation pass, platform run and gate stays. The first author under it took 1.27M weighted tokens for two nodes where the 11 agents with 90 or more calls had a median of 4.13M (one sample, tasks not matched). Step 2 is cycle-cost.",
+      "status": "done",
+      "finished": "2026-12-11",
+      "cluster": "method"
+    },
+    {
+      "id": "update-notice",
+      "title": "Closed in cycle 92 (5193fc4ebfe4aed892f661424f1e233076560c0c): ennyn doctor asks npm for the latest version at most once a day and says how to update this copy (plugin, npx or clone); updates.check false turns it off; silent off line and in CI; no hook calls it.",
+      "status": "done",
+      "finished": "2026-12-11",
+      "cluster": "distribution"
     }
   ],
   "declined": [

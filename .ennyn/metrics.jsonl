@@ -94,3 +94,5 @@
 {"kind":"budget","date":"2026-12-06","commit":"6a433ac398b82c82af36518cec87789105f9d6ea","always":3258,"onDemand":0,"repeatedLines":0,"goal":{"id":"release-0-1-x","open":1}}
 {"kind":"first-read","cycle":91,"date":"2026-12-08","commit":"bcf1325f0d52a12eaf9aee064a1c1ddd9ab26b30","run":3,"passed":2,"failed":["core-none-ready"],"unmeasured":[],"read":["config-unknown-key","core-none-ready","deps-python-unmeasured"]}
 {"kind":"budget","date":"2026-12-08","commit":"bcf1325f0d52a12eaf9aee064a1c1ddd9ab26b30","always":3258,"onDemand":0,"repeatedLines":0,"goal":{"id":"verdicts-hold","open":14}}
+{"kind":"first-read","cycle":92,"date":"2026-12-11","commit":"5193fc4ebfe4aed892f661424f1e233076560c0c","run":3,"passed":1,"failed":["lock-help","core-none-ready"],"unmeasured":[],"read":["lock-help","config-unknown-key","core-none-ready"]}
+{"kind":"budget","date":"2026-12-11","commit":"9b94207d217a470c7ca1abf0d747904db1eb1c6a","always":3258,"onDemand":0,"repeatedLines":0,"goal":{"id":"verdicts-hold","open":12}}

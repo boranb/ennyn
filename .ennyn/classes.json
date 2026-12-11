@@ -36,6 +36,7 @@
         "stated-limit-names-its-node"
       ],
       "linked": [
+        "new: doc sentence left behind by a co-changed entry",
         "new: test asserts the behaviour the change replaces",
         "new: new repository read left out of the not-gate allow list",
         "new: volatile number in a durable document",
@@ -421,6 +422,7 @@
         "verdict-baseline"
       ],
       "linked": [
+        "new: counter's unit halved under its reader",
         "new: a hold on a request the requester needs to go on",
         "new: a user's configured limit treated as a default",
         "new: a rule for one kind of entry applied to every kind in a list",
@@ -926,6 +928,7 @@
       "says": "A reader of free text takes a line that only looks like the record it wants (a quoted example, an older copy, a label in prose) or runs past the record's end, and returns that as the answer. A record it fails to recognise and passes by is unreadable-shape-passes.",
       "state": "open",
       "linked": [
+        "new: foreign file replaced by its name alone",
         "new: keyword match accepts wrong answer",
         "new: label match not bound to its position",
         "new: first match taken without checking it is the record",
@@ -1066,6 +1069,7 @@
       "says": "Code no input can reach, or that changes no outcome, is written or left behind and reads as if it protected something. Code that works and no test holds is code-no-test-holds.",
       "state": "open",
       "linked": [
+        "new: equivalent mutant",
         "new: code that guards a case the input format excludes",
         "new: settings kept after the reason for them went",
         "new: a guard that repeats what the next rule already decides",
@@ -1157,6 +1161,7 @@
         "cli-gate-keys-work-tree"
       ],
       "linked": [
+        "new: second factor of a guarded limit left ungated",
         "new: gate settings read from a place the gated change does not hold",
         "new: env-named write target"
       ],
