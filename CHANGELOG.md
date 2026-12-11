@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.3 (2026-12-11)
+
+Update with `claude plugin marketplace update ennyn` and `claude plugin update ennyn@ennyn`, then restart Claude Code; from this version `ennyn doctor` says when a newer one is out.
+
 - A cycle takes two tasks by default, and two cycles cover the four slots in turn (the oldest core pick and mechanization, then a core pick by score and the audit); `cycle.tasks: 4` brings back four. The session, not the task's agent, runs the fast test, the mutation pass and the platform runs, as one background job, so no agent waits on a long job; an author past 150K tokens of context hands over to a fresh one. Every reviewer, review round, mutation pass, platform run and gate stays. In this repository the first author under these rules used about 70% fewer tokens than the median of the long authors before it (one sample).
 - The security audit keeps its share of the tasks: `security.everyCycles` now counts cycles of four tasks, so with two-task cycles one comes every six. A project whose log was written with four-task cycles reaches its next audit once a little later. Lowering `cycle.tasks` is a loosening the commit hook asks approval for.
 - `ennyn doctor` says when a newer Ennyn is out, with the commands that update this copy (plugin, npx or clone), asking the npm registry at most once a day and sending nothing of the project; silent off line and in CI; `updates.check: false` turns it off. `ennyn doctor --json`.
