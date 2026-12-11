@@ -39,7 +39,7 @@ import { STEPS, journalAt, statusOf, tasksFit, taskWord, writeEvent } from "../p
 import { gateLogPath, readAttempts, recordAttempt, summarizeAttempts, KINDS } from "../metrics/gate-log.mjs";
 import { byAge, costWeight, doneIds, goalOf, goalScope, goalView, graphProblems, heldNodes, loadGraph, needsOf, pickMechanization, pickOldest, readyMechanization, readyNodes, scoreNode, splitAt, splitFirst, GraphError } from "../plan/mechanization.mjs";
 import { CORE_SLOTS, candidates, coreSlots, readHandoff, readyCore, waitingOnUser, whyNone } from "../plan/no-ready.mjs";
-import { LINK_RULE, SUBMODULE_RULE, auditAnswer, cycleRecords, markCovers, readLog, securityDue, sensitivePaths } from "../plan/audit.mjs";
+import { LINK_RULE, SUBMODULE_RULE, auditAnswer, auditEvery, cycleRecords, markCovers, readLog, securityDue, sensitivePaths } from "../plan/audit.mjs";
 import { scanProject, MIN_HISTORY } from "../setup/scan.mjs";
 import { cannotFail, checkSetup, pipes, processSession } from "../setup/doctor.mjs";
 import { capped, ghApplies } from "../setup/permissions.mjs";
@@ -91,7 +91,7 @@ Commands:
                                                     "off goal: N", says when every open need carries a gate, and refuses (exit 1) a goal it cannot serve
                                                     none ready: why, each reason with its count (closed gates, held questions, needs behind them, no open node);
                                                     --json carries it as none: { open, gated, held, waiting }, null when a node is picked
-  core --candidates [--json]                        ready core nodes against the next cycle's core slots (2, 3 with no ready mechanization node); fewer:
+  core --candidates [--json]                        ready core nodes against the slot table's core slots (2, 3 with no ready mechanization node); fewer:
                                                     at most 5 candidates read from evidence, each naming its source, and each source that could not be read
   core --waiting [--json]                           open nodes that wait on the user (a closed gate but "beside", a held question), oldest first, with the
                                                     nodes that need them and "named in the handoff" as a hint; whether a wait is over is not read
@@ -1482,7 +1482,7 @@ const COMMANDS = {
       const records = cycleRecords(readLog(cwd, resolve(cwd, cfg.paths.metricsLog)));
       const replaced = replacedAt(records.filter((r) => r.budget), head);
       const kept = records.filter((r) => r !== replaced);
-      before = securityDue(kept, cfg.security.everyCycles);
+      before = securityDue(kept, auditEvery(cfg));
       if (before.due !== false) covers = markCovers(kept);
     }
     const refused = before?.due === false;

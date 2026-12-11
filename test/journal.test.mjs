@@ -329,6 +329,14 @@ test("journal: wordsFit counts each word with its comma and space against the li
   assert.deepEqual(wordsFit([], 10), { list: "", more: 0 });
 });
 
+test("config: cycle.tasks is 2 by default, takes 4, and refuses any other value", () => {
+  const cfg = (/** @type {Record<string, unknown>} */ override) => loadConfig({ cwd: mkdtempSync(join(tmpdir(), "en-ct-")), env: {}, override });
+  assert.equal(cfg({}).cycle.tasks, 2);
+  assert.equal(cfg({ cycle: { tasks: 4 } }).cycle.tasks, 4);
+  assert.equal(cfg({ cycle: { tasks: 2 } }).cycle.folder, "~/.ennyn-cycles", "the other key keeps its default");
+  for (const tasks of [0, 1, 3, 5, "2", null]) assert.throws(() => cfg({ cycle: { tasks } }), /cycle\.tasks/, String(tasks));
+});
+
 test("config: context.afterCycle is fresh by default, takes compact, and refuses any other value", () => {
   const cfg = (/** @type {Record<string, unknown>} */ override) => loadConfig({ cwd: mkdtempSync(join(tmpdir(), "en-ac-")), env: {}, override });
   assert.equal(cfg({}).context.afterCycle, "fresh");

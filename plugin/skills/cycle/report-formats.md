@@ -19,7 +19,7 @@ Each review and closing step's rules are in the files this table names for it. W
 
 ```md
 **Discovery:** oldest: [`core`'s pick, its value and cost; the step written if it said split] · by score: [3-5 of its list, with score and cluster] | mechanization slot: [node or "none ready → third core task"]
-**Tasks:** [at once: N, as `ennyn.mjs lock --stats` gives it]
+**Tasks:** [half A or B and the half it leaves owed, or all four (`cycle.tasks`) · at once: N, as `ennyn.mjs lock --stats` gives it]
 **Empty slots:** [none, or each slot no ready node fills and the count `ennyn.mjs core --candidates` gives ([thin-graph.md](thin-graph.md))]
 1-2. [core tasks: the oldest pick, then one by score] — impact table: [path, for the smallest-change row; the five rows required/not needed + why] — checks: [tests, mutation, reviewers]
 3. [mechanization: node] — class it turns into a gate: [registry id]
@@ -28,7 +28,7 @@ Each review and closing step's rules are in the files this table names for it. W
 **Agent mode:** [doctor's agent mode line: no bypass, as it is, or not claimed; for a session started at the repository's top only] · Ennyn's hooks: [doctor's line: on, or not seen (no record of the plugin's SessionStart hook for this process and session: a forked session reads so with its hooks on) or off (disableAllHooks), so every rm, kill and push call of this session and its agents runs unchecked, or not read (CLAUDE_PID, the session id, a record or a settings file doctor could not read); not read when doctor gives no line, outside Claude Code; said before any author starts]
 ```
 
-The plan lists at most four graph nodes (a split's step counts as one) and names the longest chain of tasks that must land in order. N comes from the machine's lock, read before `journal start` replaces the last cycle's journal: the fewest tasks at once that kept its lock busy, as `ennyn.mjs lock --stats` prints it. No more start together; the rest start as those land. Unmeasured: as many as that cycle ran.
+The plan lists at most `cycle.tasks` graph nodes (a split's step counts as one), only its half's lines at 2 (SKILL.md, section 1), and names the longest chain of tasks that must land in order. N comes from the machine's lock, read before `journal start` replaces the last cycle's journal: the fewest tasks at once that kept its lock busy, as `ennyn.mjs lock --stats` prints it. No more start together; the rest start as those land. Unmeasured: as many as that cycle ran.
 
 ## End of task
 

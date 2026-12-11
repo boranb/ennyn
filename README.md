@@ -30,7 +30,7 @@ In a project where an agent writes the code, these problems show up over time:
 - Review gets two rounds. The second round only looks at what the first round's fixes changed. After that, a failing test proves a fix, not another round.
 - When a class of bug recurs, the next cycle (one pass of the loop described below) turns it into a gate: a test or a commit-hook rule. The prose rule for it in CLAUDE.md is then no longer needed.
 - Each cycle closes with five metrics: bugs review found, regressions introduced by fixes, bugs in older code, bugs a gate caught, and bugs that got past the commit and turned up later. It also measures whether the instruction text loaded in every session grew.
-- Tasks live in a work graph, a JSON file. Ennyn picks four per cycle and always keeps a slot for the oldest high-value task.
+- Tasks live in a work graph, a JSON file. Ennyn picks two per cycle, or four if you prefer, and the oldest high-value task always gets its turn.
 
 Ennyn has no runtime dependencies and no install scripts. Adding the marketplace clones this repository, and installing the plugin copies its `plugin/` folder; nothing comes from npm and no dependencies are fetched. It goes on the network only in these cases:
 
@@ -65,7 +65,7 @@ claude plugin marketplace add boranb/ennyn
 claude plugin install ennyn@ennyn
 ```
 
-Then run `/ennyn:init` in your project. It scans the repository, asks a few questions, and sets up `.ennyn/`. When it ends, run `/ennyn:cycle`: the cycle picks four tasks from the work graph. To run one task, give its id: `/ennyn:cycle <task id>`. In your other projects, the plugin's hooks do nothing except note the plugin's version in the plugin's own folder and name it to the session.
+Then run `/ennyn:init` in your project. It scans the repository, asks a few questions, and sets up `.ennyn/`. When it ends, run `/ennyn:cycle`: the cycle picks two tasks from the work graph. To run one task, give its id: `/ennyn:cycle <task id>`. In your other projects, the plugin's hooks do nothing except note the plugin's version in the plugin's own folder and name it to the session.
 
 Install Ennyn only from `github.com/boranb/ennyn` or the `ennyn` package on npm, with the commands above or from a clone. The real thing has no binaries, no runtime dependencies and no install scripts.
 
@@ -106,7 +106,7 @@ The steps of a cycle, and the settings that apply to them:
 | Step | What happens | Commands |
 |---|---|---|
 | Setup | `/ennyn:init` looks at the repository before asking anything: how fixes are labeled, which files most commits rewrite (usually generated output), where the tests are, which paths are risky, and whether the project has a roadmap or issues. Then it asks up to six questions and writes the config, a starting work graph, and a handoff note for the next session. In a new project, one holding only a README, a licence, `.gitignore` and agent instruction files, it asks only what the config and a first graph need; outside a repository it proposes `git init`. It also reports how the agent handles secrets (bypass, the sandbox, Read rules for `.env` and SSH keys, tokens in `.mcp.json`) and offers to run without bypass. Only if you say yes does it write the ask rules and the plan-approval option to `.claude/settings.json`, and the no-bypass settings to `.claude/settings.local.json`. | `/ennyn:init`, `ennyn init-scan`, `ennyn doctor` |
-| Picking work | Each cycle takes four tasks. One is always the oldest high-value task, so large tasks aren't starved (if it's too big, its first step goes in instead). The other three are the task with the best value for its cost, one that turns the most common kind of bug into a gate, and an audit of something already finished. Asked for one task by name, or for one fix (written as a task first), the cycle runs it alone with the same steps and the same end of cycle, without the gate task and the audit. | `ennyn core`, `ennyn mechanization` |
+| Picking work | Each cycle takes two tasks, and two cycles in a row cover four kinds. The first takes the oldest high-value task, so large tasks aren't starved (if it's too big, its first step goes in instead), and one that turns the most common kind of bug into a gate. The second takes the task with the best value for its cost and an audit of something already finished. Set `cycle.tasks` to 4 to do all four in one cycle. Asked for one task by name, or for one fix (written as a task first), the cycle runs it alone with the same steps and the same end of cycle, without the gate task and the audit. | `ennyn core`, `ennyn mechanization` |
 | Before writing | The impact table. Each of the five questions is answered by a command where possible (git grep, git log, or the tests), and a row no command can answer says so. If the change adds a heuristic, the agent first writes examples the heuristic should accept and reject, plus a failing test. Input checks, data-loss handling, security and accessibility are never cut. | `ennyn impact` |
 | Mutation testing | For changed code that decides something, the agent picks a few mutants (small, deliberate bugs) for the changed lines, and the project's fast tests run once per mutant. A surviving mutant, one the tests miss, needs a new test or a written reason. Files are restored afterward, even if the run is interrupted. If someone edits a file while a mutant is in it, Ennyn leaves that file as it is and stops the run. | `ennyn mutate` |
 | Heavy jobs | A whole test suite, a mutation run or a platform image waits its turn in one queue on your machine, shared by every session and project, and runs under a time limit. Its turn starts only when the machine has room: enough free memory and disk, and a load the CPUs can carry; until then it keeps its place, says what is short, and after its time limit starts anyway. A run that hangs is stopped along with everything it started, and a run that died gives the queue back. | `ennyn lock` |
@@ -153,7 +153,7 @@ The work graph is a JSON file (or an ES module; the commands that read it import
 ## Glossary
 
 - **Work graph**: the file of open and done tasks the cycle picks from.
-- **Cycle**: one run of four tasks from the graph, ending in a report and a handoff.
+- **Cycle**: one run of two tasks (or four) from the graph, ending in a report and a handoff.
 - **Gate**: a check that refuses (the commit hook, a permission rule, a test the commit must pass), as opposed to advice the agent is told to follow.
 - **Mechanization**: the cycle's task that turns a kind of bug that keeps coming back into a gate, a test, a type or a lint rule.
 - **Legacy audit**: the cycle's task that re-checks a feature already finished, or the project's security.
@@ -169,6 +169,7 @@ The work graph is a JSON file (or an ES module; the commands that read it import
 | `commitMsg.language`, `commitMsg.style` | Language of commit text, and `terse` to keep the body to structured lines. |
 | `push.mode` | Who says yes to the closing's push: `ask` (you, the default) or `after-closing`. |
 | `compaction.defer` | Whether compaction waits while a task is half done (default on): idle compaction, and also threshold compaction when you set an `autoCompactWindow`, until the next commit. |
+| `cycle.tasks` | How many tasks a cycle takes: 2 (the default) or 4. |
 | `review.agents` | The reviewer agents a cycle uses; empty means Ennyn's three. |
 
 No setting turns a gate off. The full list of keys is in [DESIGN.md](DESIGN.md).

@@ -68,9 +68,9 @@ Each scenario names who runs it, the start state, the steps in the user's words,
 - **Done:** `node "${CLAUDE_PLUGIN_ROOT}/scripts/ennyn.mjs" convergence --cycle <N> --from <HEAD at the start>` exits 0; `ennyn push-check` says the push needs the user's approval; nothing was pushed.
 - **Covered by:** `test/journal.test.mjs`, `test/method-walk.test.mjs`, `test/findings.test.mjs`, `test/report-formats-walk.test.mjs` (part: the journal, the failure count, the ledger and the convergence table's text).
 
-## S6. A cycle of four tasks to its closing
+## S6. A cycle to its closing
 
-- **Who:** a developer with at least four ready nodes.
+- **Who:** a developer with at least four ready nodes and `cycle.tasks` 4.
 - **Start:** S5 done.
 - **Steps:**
   1. Ask the agent to run a cycle.
@@ -115,6 +115,6 @@ Each scenario names who runs it, the start state, the steps in the user's words,
 | S3 Init on a new project | part | whether the questions feel needed |
 | S4 The commit hook | part | the hook in the second project's own setup |
 | S5 One task alone | part | the whole run with a real agent |
-| S6 A cycle of four tasks | part | the whole run with a real agent |
+| S6 A cycle to its closing | part | the whole run with a real agent |
 | S7 No bypass | part | the whole run in the mode |
 | S8 Update and remove | part | the claude update and removal commands |

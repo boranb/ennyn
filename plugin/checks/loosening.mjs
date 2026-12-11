@@ -79,6 +79,8 @@ const MOVES = new Map(/** @type {[string, (a: any, b: any, before: any, after: a
   ["commands.fastTest", (a) => typeof a === "string"],
   ["commands.wholeTest", (a) => typeof a === "string"],
   ["security.everyCycles", (a, b) => b === 0 || (a !== 0 && b > a)],
+  // Fewer tasks a cycle: more cycles from one security audit to the next (plan/audit.mjs auditEvery).
+  ["cycle.tasks", down],
   ["security.ci.paths", shrinks],
   ["security.ci.except", grows],
   ["security.deps.paths", shrinks],

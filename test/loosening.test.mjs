@@ -75,6 +75,7 @@ for (const k of SIX) {
 
 /** The config a corpus case moves from: every list and number a gate reads, away from its default. */
 const BASE = {
+  cycle: { tasks: 4 },
   commitMsg: { types: ["feat", "fix"], subjectMax: 80, style: "terse", skipSubjects: ["^Merge "] },
   review: {
     maxRounds: 2,
@@ -128,7 +129,7 @@ test("loosening corpus: a tightening or neutral edit names no key", () => {
     "code globs written out as every path": (c) => (c.push = { codeGlobs: ["**"] }),
     "code globs wider": (c) => (c.push = { codeGlobs: ["**", "src/**"] }),
     "a whole test command": (c) => (c.commands = { wholeTest: "npm test" }),
-    "a key no gate reads": (c) => ((c.language = "tr"), (c.commitMsg.language = "tr"), (c.commitMsg.fixType = "feat"), (c.planner = { splitAbove: 3 }), (c.paths = { handoff: "H.md" }), (c.review.agents = ["a"]), (c.metrics = { minLines: 2 })),
+    "a key no gate reads": (c) => ((c.language = "tr"), (c.commitMsg.language = "tr"), (c.commitMsg.fixType = "feat"), (c.cycle.folder = "~/.ennyn-x"), (c.planner = { splitAbove: 3 }), (c.paths = { handoff: "H.md" }), (c.review.agents = ["a"]), (c.metrics = { minLines: 2 })),
   };
   for (const [name, change] of Object.entries(accept)) assert.deepEqual(keysOf(change), [], name);
   // From nothing to something is tighter: no list was there to widen.
@@ -173,6 +174,7 @@ test("loosening corpus: each way a value loosens names its key, and only its key
     ["push.codeGlobs", (c) => (c.push = { codeGlobs: ["**/*.mjs"] })],
     ["security.everyCycles", (c) => (c.security.everyCycles = 9)],
     ["security.everyCycles", (c) => (c.security.everyCycles = 0)],
+    ["cycle.tasks", (c) => (c.cycle.tasks = 2)],
     ["security.ci.paths", (c) => (c.security.ci.paths = [])],
     ["security.ci.paths", (c) => (c.security.ci.paths = [".github/workflows/*.yml"])],
     ["security.ci.except", (c) => c.security.ci.except.push("**")],

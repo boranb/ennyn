@@ -152,7 +152,8 @@ export const DEFAULTS = Object.freeze({
   // The folder that holds each cycle's kept folder (its worktrees, briefs, labs and rows), outside the project: `~/…` or
   // absolute. The task briefs name their worktrees under it, and /ennyn:init's no-bypass block lets sandboxed commands
   // write there (setup/secret-setup.mjs noBypassBlock). No gate reads it.
-  cycle: { folder: "~/.ennyn-cycles" },
+  // How many tasks a cycle takes: 4, the whole slot table; 2, half of it, so two cycles in turn cover it (skills/cycle/SKILL.md, section 1).
+  cycle: { folder: "~/.ennyn-cycles", tasks: 2 },
   // How many changed first-read cases a closing reads at most, the goal's first (skills/cycle/first-read.md); 0 reads none.
   firstRead: { perCycle: 3 },
   impact: {
@@ -485,6 +486,7 @@ export function configFrom(text, { cwd, configPath, override }) {
   if (!CONVERSATION_STYLES.includes(style)) problems.push(`"conversation.style" must be ${CONVERSATION_STYLES.map((s) => `"${s}"`).join(", ")}`);
   const folder = folderProblem(/** @type {any} */ (cfg).cycle.folder);
   if (folder) problems.push(`"cycle.folder": ${JSON.stringify(/** @type {any} */ (cfg).cycle.folder)} ${folder}`);
+  if (![2, 4].includes(/** @type {any} */ (cfg).cycle.tasks)) problems.push(`"cycle.tasks" must be 2 or 4`);
   if (!AFTER_CYCLE.includes(/** @type {any} */ (cfg).context.afterCycle)) problems.push(`"context.afterCycle" must be ${AFTER_CYCLE.map((s) => `"${s}"`).join(" or ")}`);
   if (!PUSH_MODES.includes(/** @type {any} */ (cfg).push.mode)) problems.push(`"push.mode" must be ${PUSH_MODES.map((s) => `"${s}"`).join(" or ")}`);
   // A type is the word before "(scope):" or ":"; spaces, colons and brackets would never match a subject.

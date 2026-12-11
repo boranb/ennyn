@@ -1,5 +1,5 @@
 /**
- * The audit slot: every `security.everyCycles` cycles it holds a security audit of the project's sensitive
+ * The audit slot: every `auditEvery` cycles it holds a security audit of the project's sensitive
  * paths, with a path table; otherwise a finished feature is audited. Whether this cycle is one comes from the
  * metrics log, not from memory: each cycle ends with one budget record (`budget --record`), and the record of a
  * cycle whose audit was the security audit carries `securityAudit: true` and `covers`, the keys of the records
@@ -132,8 +132,16 @@ export function uncovered(records) {
 }
 
 /**
+ * The cycles from one security audit to the next: `security.everyCycles` counts cycles of four slots, so where
+ * `cycle.tasks` is 2 and two cycles share the slots, twice as many. Else the security audit comes due twice as often
+ * a task and takes the audit slot from the finished features.
+ * @param {{ security: { everyCycles: number }, cycle: { tasks: number } }} config
+ */
+export const auditEvery = (config) => config.security.everyCycles * (4 / config.cycle.tasks);
+
+/**
  * @param {CycleRecord[]} records
- * @param {number} every `security.everyCycles`; 0 turns the security audit off
+ * @param {number} every `auditEvery`'s answer; 0 turns the security audit off
  * @returns {SecurityDue}
  */
 export function securityDue(records, every) {
@@ -159,11 +167,11 @@ export function readLog(root, path) {
 /**
  * The answer `ennyn audit` gives, from the project's metrics log.
  * @param {string} cwd
- * @param {{ paths: { metricsLog: string }, security: { everyCycles: number } }} config
+ * @param {{ paths: { metricsLog: string }, security: { everyCycles: number }, cycle: { tasks: number } }} config
  * @returns {SecurityDue}
  */
 export function auditAnswer(cwd, config) {
-  const every = config.security.everyCycles;
+  const every = auditEvery(config);
   let records;
   try {
     records = cycleRecords(readLog(cwd, resolve(cwd, config.paths.metricsLog)));

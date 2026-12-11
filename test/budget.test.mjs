@@ -239,6 +239,9 @@ test("budget audit (review round two): the files a repeated rule sits in are sho
 });
 
 /** A repository for the audit commands; the metrics log stays untracked, so every branch writes into one log. */
+/** Four tasks a cycle: the cadence tests count cycles of every slot. */
+const FOUR = { ".ennyn/config.json": JSON.stringify({ cycle: { tasks: 4 } }) };
+
 function auditRepo(/** @type {Record<string, string>} */ files = {}) {
   const dir = mkdtempSync(join(tmpdir(), "en-audit-cli-"));
   git(["init", "-q", "-b", "main"], { cwd: dir });
@@ -250,6 +253,21 @@ function auditRepo(/** @type {Record<string, string>} */ files = {}) {
   const json = () => JSON.parse(run("audit", "--json").stdout);
   return { dir, commit, run, json, log: join(dir, ".ennyn", "metrics.jsonl") };
 }
+
+test("cli: with two tasks a cycle the security audit comes every six, so over twelve cycles it takes two of the six audit slots, as of every six with four tasks", () => {
+  const two = auditRepo();
+  assert.equal(two.run("budget", "--record", "--security-audit").status, 0, "none recorded yet: due");
+  assert.match(two.run("audit").stdout, /^Audit slot: a finished feature\. The security audit is due in 5 cycles \(0 cycles no security audit covered; one is due every 6 cycles, by security\.everyCycles and cycle\.tasks\)\.$/m);
+  /** Runs of half a table in turn, the audit in each second one. */
+  const slots = [];
+  for (let n = 1; n <= 12; n++) {
+    two.commit(`feat: run ${n}`);
+    const due = two.json().slot === "security";
+    if (n % 2 === 0) slots.push(due);
+    assert.equal(two.run("budget", "--record", ...(n % 2 === 0 && due ? ["--security-audit"] : [])).status, 0, `run ${n}`);
+  }
+  assert.deepEqual(slots, [false, false, true, false, false, true]);
+});
 
 /** The key of one line of a log. @param {string} line */
 const keyOf = (line) => lineKey(Buffer.from(line));
@@ -297,7 +315,7 @@ test("cli: audit lists every link in the index by its mode, at any depth and in 
 
 test("cli: audit counts the cycles no mark covers; --security-audit lists the keys it covers, and records the cycle unmarked when the audit was not due", () => {
   const many = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`src/f${String(i).padStart(2, "0")}.js`, "x\n"]));
-  const { dir, commit, run, json, log } = auditRepo({ ".ennyn/config.json": JSON.stringify({ review: { impactRequiredGlobs: ["src/**"] } }), "src/a.js": "x\n", ...many });
+  const { dir, commit, run, json, log } = auditRepo({ ".ennyn/config.json": JSON.stringify({ cycle: { tasks: 4 }, review: { impactRequiredGlobs: ["src/**"] } }), "src/a.js": "x\n", ...many });
   // No log, so no audit recorded: it is due, and every path it reads is named.
   const first = run("audit");
   assert.equal(first.status, 0, first.stderr);
@@ -312,12 +330,12 @@ test("cli: audit counts the cycles no mark covers; --security-audit lists the ke
   // Appended: the second record at this commit replaces the first for every reader.
   assert.deepEqual(readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l).covers), [[], []]);
   assert.deepEqual([json().slot, json().since, json().paths], ["feature", 0, []]);
-  assert.match(run("audit").stdout, /^Audit slot: a finished feature\. The security audit is due in 2 cycles \(0 cycles no security audit covered; security\.everyCycles: 3\)\.$/m);
+  assert.match(run("audit").stdout, /^Audit slot: a finished feature\. The security audit is due in 2 cycles \(0 cycles no security audit covered; one is due every 3 cycles, by security\.everyCycles and cycle\.tasks\)\.$/m);
   commit("feat: y");
   // A mark the audit rules out: the cycle is recorded without it, exit 1, and the message says what happened.
   const refused = run("budget", "--record", "--security-audit");
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /^Recorded without the security-audit mark: ennyn audit, leaving out this cycle's own record \(the one at this commit\), says the security audit is not due \(0 cycles no security audit covered; security\.everyCycles: 3\)\. The cycle is counted; if it did hold the security audit, the audit comes back early\.$/m);
+  assert.match(refused.stderr, /^Recorded without the security-audit mark: ennyn audit, leaving out this cycle's own record \(the one at this commit\), says the security audit is not due \(0 cycles no security audit covered; one is due every 3 cycles, by security\.everyCycles and cycle\.tasks\)\. The cycle is counted; if it did hold the security audit, the audit comes back early\.$/m);
   const y = readFileSync(log, "utf8").trim().split("\n").pop() ?? "";
   assert.deepEqual([JSON.parse(y).commit, JSON.parse(y).securityAudit], [git(["rev-parse", "HEAD"], { cwd: dir }), undefined]);
   assert.deepEqual([json().due, json().since], [false, 1]);
@@ -335,7 +353,7 @@ test("cli: audit counts the cycles no mark covers; --security-audit lists the ke
   assert.deepEqual([json().due, json().since, run("audit").status], [false, 1, 0]);
   assert.equal(run("budget", "--security-audit").status, 2, "without --record the flag is a usage error");
   // A commit check turned off: its files are still listed, by the default globs, and it says so.
-  put(dir, { ".ennyn/config.json": JSON.stringify({ security: { ci: { paths: [] }, everyCycles: 1 } }), ".github/workflows/ci.yml": "on: push\n" });
+  put(dir, { ".ennyn/config.json": JSON.stringify({ security: { ci: { paths: [] }, everyCycles: 1 }, cycle: { tasks: 4 } }), ".github/workflows/ci.yml": "on: push\n" });
   git(["add", ".github/workflows/ci.yml"], { cwd: dir });
   assert.match(run("audit").stdout, /^ {2}security\.ci\.paths \(its commit check is off; the default paths\): 1 files · \.github\/workflows\/ci\.yml$/m);
   // security.everyCycles 0: the slot is off, and a mark is refused, but the cycle is still recorded.
@@ -350,7 +368,7 @@ test("cli: audit counts the cycles no mark covers; --security-audit lists the ke
 
 /** Cycles on a tracked log: each asks the audit at its start, records at its last work commit, and closes with a commit that adds the line. */
 function trackedRepo(/** @type {Record<string, string>} */ files = {}) {
-  const r = auditRepo(files);
+  const r = auditRepo({ ...FOUR, ...files });
   const close = (/** @type {string} */ m) => {
     git(["add", "-f", ".ennyn/metrics.jsonl"], { cwd: r.dir });
     r.commit(m);
@@ -409,10 +427,10 @@ test("cli: a branch's audit covers only what its log held: landed by squash or b
     assert.equal(r.cycle(1), true);
     git(["checkout", "-q", "-b", "audit"], { cwd: r.dir });
     // The branch runs its own security audit (every cycle is due there).
-    put(r.dir, { ".ennyn/config.json": JSON.stringify({ security: { everyCycles: 1 } }) });
+    put(r.dir, { ".ennyn/config.json": JSON.stringify({ cycle: { tasks: 4 }, security: { everyCycles: 1 } }) });
     r.commit("feat: branch work");
     assert.equal(r.run("budget", "--record", "--security-audit").status, 0);
-    rmSync(join(r.dir, ".ennyn", "config.json"));
+    put(r.dir, FOUR);
     r.close("chore: branch audit closed");
     git(["checkout", "-q", "main"], { cwd: r.dir });
     assert.deepEqual([r.cycle(2), r.cycle(3)], [false, false]);

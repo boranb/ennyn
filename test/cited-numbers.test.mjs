@@ -55,13 +55,10 @@ const ALLOW = [
   { file: "plugin/skills/init/graph.md", at: "5 to 15 open nodes", number: "15 open nodes", why: "a size the first graph aims at, not a measurement" },
   { file: "plugin/skills/cycle/task-brief.md", at: "a reported 0 of 8 was 4 of 8 on a rerun", number: "0 of 8", why: "a rerun's count first written in 084171f (2026-10-31); no record in the repository holds it" },
   { file: "plugin/skills/cycle/task-brief.md", at: "a reported 0 of 8 was 4 of 8 on a rerun", number: "4 of 8", why: "the same rerun as 0 of 8" },
-  { file: "plugin/skills/cycle/task-brief.md", at: "came back rejected 10 minutes after", number: "10 minutes", why: "cycle 36's loss, which the sentence names; the sentence is pinned word for word by test/plugin.test.mjs" },
-  { file: "plugin/skills/cycle/task-brief.md", at: "stopped writing about 10 minutes after", number: "10 minutes", why: "cycle 36's other loss; the sentence is pinned word for word by test/plugin.test.mjs" },
   { file: "plugin/skills/cycle/task-brief.md", at: "each under 10 minutes and bounded", number: "10 minutes", why: "a bound the rule sets, not a measurement" },
   { file: "plugin/skills/cycle/task-brief.md", at: "no new line for 30 minutes", number: "30 minutes", why: "a bound the rule sets, not a measurement" },
   { file: "plugin/skills/cycle/task-brief.md", at: "wait 1, 2 and then 4 minutes", number: "4 minutes", why: "a back-off the rule sets, not a measurement" },
   { file: "plugin/skills/cycle/task-brief.md", at: "a wake is due within 30 minutes", number: "30 minutes", why: "a bound the rule sets, not a measurement" },
-  { file: "plugin/skills/cycle/task-brief.md", at: "run open 47 minutes", number: "47 minutes", why: "a run behind node cycle-wake-lock; no file in the repository holds the count, and test/plugin.test.mjs pins the sentence word for word" },
   { file: "plugin/skills/cycle/task-brief.md", at: "258K to 540K tokens", number: "540K tokens", why: "cycles 16 to 19, which the sentence names; test/method-walk.test.mjs pins it word for word" },
 ];
 
