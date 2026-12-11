@@ -8703,7 +8703,8 @@
         "remedy-runs-in-tests",
         "gate-replay-class",
         "help-per-command",
-        "cycle-cost-cut"
+        "cycle-cost-cut",
+        "update-notice"
       ],
       "source": "the user, 2026-12-06: a request; goal decided by Fable the same day",
       "since": 91
@@ -8746,11 +8747,22 @@
     },
     {
       "id": "cycle-cost-cut",
-      "title": "A cycle costs fewer tokens, by rules in the shipped brief, measured with ennyn agents before and after. Measured over 34 subagents of cycles 86 to 92, weighted input 1, cache read 0.1, one-hour cache write 2, output 5 (list-price ratios; a subscription's weighting is unknown): 11 agents with 90 or more calls took 73%, 85% was spent on calls whose context was already past 100K, and 249 calls that only waited for a job took 11%. Step 1 (S), task-brief.md: (a) the author ends its turn once the code, its own tests and the commit stand, and the long runs (fast test, mutation, Linux) are started by the orchestrator as one script whose end wakes it, so no agent polls; (b) an author past a context limit (start at 150K, set by measurement) commits, snapshots and hands over to a fresh agent by a short note; (c) one author and one reviewer for a small task, a second round only when round one found a medium or worse. Step 2 (M): cycle-cost records the number at each closing, so a cut that costs more rework shows.",
+      "title": "A cycle costs fewer tokens, by rules in the shipped brief, measured with ennyn agents before and after. Measured over 34 subagents of cycles 86 to 92, weighted input 1, cache read 0.1, one-hour cache write 2, output 5 (list-price ratios; a subscription's weighting is unknown): 11 agents with 90 or more calls took 73%, 85% was spent on calls whose context was already past 100K, and 249 calls that only waited for a job took 11%. Step 1 (S), task-brief.md: (a) the author ends its turn once the code, its own tests and the commit stand, and the long runs (fast test, mutation, Linux) are started by the orchestrator as one script whose end wakes it, so no agent polls; (b) an author past a context limit (start at 150K, set by measurement) commits, snapshots and hands over to a fresh agent by a short note; (c) one author and one reviewer for a small task, a second round only when round one found a medium or worse. (d) the lower cost is the default, nothing for the user to set: a cycle takes two tasks unless cycle.tasks says 3 or 4. Step 2 (M): cycle-cost records the number at each closing, so a cut that costs more rework shows.",
       "status": "planned",
       "value": "high",
       "cost": "S",
       "cluster": "method",
+      "needs": [],
+      "source": "the user, 2026-12-11: a request",
+      "since": 92
+    },
+    {
+      "id": "update-notice",
+      "title": "Ennyn says when a newer version is out: ennyn doctor, which every cycle and init run first, asks the npm registry for the package's latest version at most once a day and prints one line with both versions and the commands that update this install (plugin, npx or clone), plus how to turn on the marketplace's auto-update, which Claude Code leaves off for a third-party marketplace (plugins/install.md, read 2026-12-11). It sends nothing of the project; a config key turns it off; no hook makes the call, so hooks.json's promise stands; off line or in CI it is silent and changes no exit code. The cycle's plan shows the line to the user. An install older than the release that carries this learns nothing from it.",
+      "status": "planned",
+      "value": "high",
+      "cost": "S",
+      "cluster": "distribution",
       "needs": [],
       "source": "the user, 2026-12-11: a request",
       "since": 92
