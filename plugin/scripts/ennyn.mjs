@@ -28,6 +28,7 @@ import { ConfigPicked, ConfigUnread, LOOSENING_LINE, commitConfig, looseningErro
 import { pushVerdict, saidText } from "../checks/push-mode.mjs";
 import { PUSH_REPLAY_MAX, THREW_ENV, replayRange, replayThrewFile } from "../checks/commit-replay.mjs";
 import { addressFold, commitRule, rangeRefused, rangeRule } from "../checks/commit-identity.mjs";
+import { updateNotice } from "../setup/update-notice.mjs";
 import { API, apiBase, apiToken, isAddress, isLogin, noreplyLogin, setupCommands, signersPath, signersText, signingKeys, writeSigners } from "../setup/clone-setup.mjs";
 import { cleanTree, lastRun, readRuns, recordRun, runBase, unsettled, within } from "../checks/test-runs.mjs";
 import { buildImpactTable, formatImpactTable } from "../impact/table.mjs";
@@ -60,7 +61,8 @@ export const USAGE = `Usage: ennyn <command> [options]
 
 Commands:
   init-scan [--json]                                survey the repository for /init: fix label, churn, tests, risky paths, work sources
-  doctor                                            check config, work graph and fix label; exit 1 on a problem
+  doctor [--json]                                   check config, work graph and fix label; exit 1 on a problem;
+                                                    a line when a newer Ennyn is out (npm asked at most once a day; updates.check false: never)
   install-hook [--plugin-data <dir>]                run commit-check as this repository's commit-msg hook (machine-local); --plugin-data
                                                     (a plugin session gives it as ENNYN_PLUGIN_DATA and ENNYN_PLUGIN_ROOT): the hook follows plugin updates
   uninstall-hook [--plugin-data <dir>]              remove the commit-msg hook install-hook wrote, if unchanged since, and the state dir; say what to take
@@ -1590,7 +1592,7 @@ const COMMANDS = {
   },
 
   async doctor(args) {
-    const { help } = parseArgs(args, {});
+    const { opts, help } = parseArgs(args, { flags: ["json"] });
     if (help) return helpOut("doctor");
     /** @type {string} */
     let cwd;
@@ -1602,6 +1604,18 @@ const COMMANDS = {
       cwd = process.cwd();
     }
     const res = await checkSetup({ cwd });
+    // Beside the report, never in it: no exit code and no count moves for a newer version, or for a failure to ask.
+    let check = false;
+    try {
+      check = loadConfig({ cwd }).updates.check === true;
+    } catch {
+      // A config that does not load is doctor's own line; what it says of the check is not known, so nothing is asked.
+    }
+    const update = await updateNotice({ check });
+    if (opts.json) {
+      const items = res.items.map((i) => ({ level: i.level, key: i.key, text: tShown(i.key, i.vars, res.language) }));
+      return (out(jsonShown({ ok: res.ok, items, update })), res.ok ? 0 : 1);
+    }
     const mark = { ok: "✓", warn: "!", fail: "✗", unmeasured: "?" };
     // Every value shown as one line can show it: a tracked name or a graph id could otherwise print a line of its own.
     for (const i of res.items) out(`${mark[i.level]} ${tShown(i.key, i.vars, res.language)}`);
@@ -1609,6 +1623,7 @@ const COMMANDS = {
     // A check that could not be made is no warning: counted apart, and only when there is one.
     const unmeasured = count("unmeasured") ? t("doctor.summaryUnmeasured", { n: count("unmeasured") }, res.language) : "";
     out(t("doctor.summary", { fail: count("fail"), warn: count("warn") }, res.language) + unmeasured);
+    if (update) out(tShown(`update.${update.how}`, { installed: update.installed, latest: update.latest }, res.language));
     return res.ok ? 0 : 1;
   },
 
@@ -3302,7 +3317,7 @@ if (invokedDirectly) {
     // later at most; with nothing pending it ends at once, as any other command does.
     // The timer starts once stdout and stderr have taken all that was written to them: a reader that comes late
     // still gets every line.
-    if (["commit-check", "deps"].includes(process.argv[2] ?? "")) {
+    if (["commit-check", "deps", "doctor"].includes(process.argv[2] ?? "")) {
       let open = 2;
       const drained = () => {
         if (--open === 0) setTimeout(() => process.exit(), 1000).unref();

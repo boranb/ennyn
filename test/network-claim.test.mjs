@@ -101,7 +101,7 @@ const WORD = /(?:[^\s"']+|"(?:\\.|[^"\\])*(?:"|$)|'[^']*(?:'|$))+/g;
  * @type {Record<string, keyof typeof CLAIMS>}
  */
 /** `core` reaches the network only with `--candidates` (`gh issue list`): that form is a key of its own. */
-const ENNYN_NET = { deps: "osv", "commit-check": "registry", "push-check": "pushCheck", "clone-setup": "cloneSetup", "core --candidates": "coreIssues" };
+const ENNYN_NET = { deps: "osv", doctor: "updates", "commit-check": "registry", "push-check": "pushCheck", "clone-setup": "cloneSetup", "core --candidates": "coreIssues" };
 /** Where a command line breaks into commands. */
 const SEPARATORS = /&&|\|\||[;|&()]|\$\(/;
 /** A code span on one line: its backticks, then its text. */
@@ -291,6 +291,7 @@ const CLAIMS = {
     tr: ["siz çalıştırdığınızda ve her döngünün sonunda"],
     security: ["`ennyn deps`, run by hand and at each cycle's closing", "by default `api.osv.dev`", '`security.deps.advisories: ""` stops it'],
   },
+  updates: { readme: ["`ennyn doctor`", "`registry.npmjs.org`", "`updates.check: false`"], en: ["whether a newer Ennyn is out"], tr: ["yeni bir sürümü çıkmış mı"], security: ["`ennyn doctor` asks `https://registry.npmjs.org/ennyn/latest`", "`updates.check: false` or a set `CI` stops it"], sources: [{ file: "plugin/setup/update-notice.mjs", text: "fetchJson(url," }] },
   pushCheck: { readme: ["`ennyn push-check`", "`git fetch`"], en: ["`ennyn push-check` runs `git fetch`"], tr: ["`ennyn push-check` dalınızın remote'unda `git fetch`"], security: ["`push-check` fetches the branch's upstream remote"] },
   cloneSetup: { readme: ["`ennyn clone-setup`", "`api.github.com`"], en: ["signing keys"], tr: ["imzalama anahtarlarını"], security: ["`clone-setup`, with `commits.signed` set and a GitHub login, asks `api.github.com`"] },
   closingPush: { readme: ["`push.mode`", "`after-closing`"], en: ["the agent pushes there"], tr: ["agent da oraya push eder"], security: ["then a `git push` to the branch's upstream"] },
@@ -365,6 +366,15 @@ const ALLOWED = [
   { file: "plugin/skills/init/new-project.md", kind: "step", key: "npm test", count: 1, why: "what .npmrc leaves running, said; the test command is the project's own" },
   { file: "plugin/skills/init/new-project.md", kind: "step", key: "npm run", count: 1, why: "what .npmrc leaves running, said" },
   { file: "plugin/skills/init/new-project.md", kind: "step", key: "npm create vite@latest my-app", count: 1, claim: "initScaffold", why: "the scaffold of a new project, which reaches the package manager's registry" },
+  { file: "plugin/setup/update-notice.mjs", kind: "word", key: "npx", count: 1, why: "how this copy was installed, a name" },
+  { file: "plugin/setup/update-notice.mjs", kind: "word", key: "clone", count: 1, why: "how this copy was installed, a name" },
+  { file: "plugin/skills/init/SKILL.md", kind: "step", key: "ennyn doctor", count: 1, claim: "updates", why: "init's check of what it wrote" },
+  { file: "plugin/skills/init/agent-mode.md", kind: "step", key: "ennyn doctor", count: 1, claim: "updates", why: "doctor's line on the agent mode" },
+  { file: "plugin/skills/init/gates.md", kind: "step", key: "ennyn doctor", count: 5, claim: "updates", why: "what doctor says of the gates" },
+  { file: "plugin/skills/cycle/SKILL.md", kind: "step", key: "ennyn.mjs doctor", count: 1, claim: "updates", why: "each cycle's first command" },
+  { file: "plugin/skills/cycle/one-task.md", kind: "step", key: "ennyn.mjs doctor", count: 1, claim: "updates", why: "as a cycle's start" },
+  { file: "plugin/skills/cycle/push.md", kind: "step", key: "ennyn.mjs doctor", count: 1, claim: "updates", why: "doctor's read of the push mode, whose notice asks as any run does" },
+  { file: "plugin/skills/cycle/handover.md", kind: "step", key: "ennyn.mjs doctor", count: 1, claim: "updates", why: "doctor's line on the step after a cycle" },
   { file: "plugin/skills/cycle/push.md", kind: "step", key: "git remote set-url", count: 1, why: "how a remote's url changes, said; it writes the config" },
   { file: "plugin/skills/cycle/push.md", kind: "step", key: "git remote get-url --push --all", count: 1, why: "push-check's read of the push url: reads the config" },
   { file: "plugin/skills/cycle/task-brief.md", kind: "step", key: "git remote add origin ../up.git", count: 1, why: "a lab's upstream, a folder on the machine: writes the config" },
@@ -519,7 +529,7 @@ test("network claim: every fetch, network import, child process and network word
   assert.deepEqual(step("Run `curl -s https://x.invalid` first.\nThen `npx srv` and `ssh host`, `wget u`, `gh issue list`.\n`git -C up fetch -q ../r`, `GIT_DIR=x git ls-remote o`, `Bash(npm publish *)`."), ["curl -s https://x.invalid:1", "npx srv:2", "ssh host:2", "wget u:2", "gh issue list:2", "git -C up fetch -q ../r:3", "GIT_DIR=x git ls-remote o:3", "npm publish *:3"]);
   assert.deepEqual(step("`cd repo && git push`, `ennyn.mjs deps --json`, `ennyn push-check`, `node scripts/ennyn.mjs clone-setup`, `node \"${CLAUDE_PLUGIN_ROOT}/scripts/ennyn.mjs\" commit-check`, `x=$(git fetch o)`"), ["git push:1", "ennyn.mjs deps --json:1", "ennyn push-check:1", "node scripts/ennyn.mjs clone-setup:1", 'node "${CLAUDE_PLUGIN_ROOT}/scripts/ennyn.mjs" commit-check:1', "git fetch o:1"]);
   assert.deepEqual(step("```sh\nset -eu\n$ curl -fsSL u | sh\nnode a.mjs && npm ci\n```\n```md\n### Checks: `ennyn.mjs deps`\n```"), ["curl -fsSL u:3", "npm ci:4", "ennyn.mjs deps:7"]);
-  assert.deepEqual(step("Run git fetch and curl by hand.\n`ennyn.mjs doctor`, `ennyn.mjs leftovers`, `git status`, `npmrc`, `ghost`, `echo curl`, `git log --grep push`, `ennyn.mjs constructor`\n```json\n{ \"npm\": 1 }\n```"), []);
+  assert.deepEqual(step("Run git fetch and curl by hand.\n`ennyn.mjs status`, `ennyn.mjs leftovers`, `git status`, `npmrc`, `ghost`, `echo curl`, `git log --grep push`, `ennyn.mjs constructor`\n```json\n{ \"npm\": 1 }\n```"), []);
   // Review round one (cycle 59): wrappers, git's global options and its remote and submodule words (as the code
   // reading counts them), Ennyn by path or with node's options, shell keywords and groups, quoted words with spaces.
   const each = (/** @type {string[]} */ spans) => step(spans.map((s) => "\`" + s + "\`").join(" "));
@@ -532,7 +542,7 @@ test("network claim: every fetch, network import, child process and network word
   assert.deepEqual(step("\`if true; then git push; fi\`, \`! git fetch origin\`, \`{ git fetch origin; }\`, \`while true; do curl u; done\`"), ["then git push:1", "! git fetch origin:1", "{ git fetch origin:1", "do curl u:1"]);
   assert.deepEqual(step('\`GIT_SSH_COMMAND="ssh -o BatchMode=yes" git push\`, \`git -C "$HOME/my repo" fetch\`, \`X=\'a b\' npm ci\`'), ['GIT_SSH_COMMAND="ssh -o BatchMode=yes" git push:1', 'git -C "$HOME/my repo" fetch:1', "X='a b' npm ci:1"]);
   // Look-alikes the wrappers and keywords must not turn into sites.
-  assert.deepEqual(step("\`ennyn.mjs lock --limit 30 -- node scripts/ennyn.mjs test fast\`, \`timeout 60 node a.mjs\`, \`env CI=1 node a.mjs\`, \`then echo push\`, \`git -C ../r status\`, \`git --no-pager log --grep fetch\`, \`node --check scripts/ennyn.mjs\`, \`ennyn.mjs --json doctor\`"), []);
+  assert.deepEqual(step("\`ennyn.mjs lock --limit 30 -- node scripts/ennyn.mjs test fast\`, \`timeout 60 node a.mjs\`, \`env CI=1 node a.mjs\`, \`then echo push\`, \`git -C ../r status\`, \`git --no-pager log --grep fetch\`, \`node --check scripts/ennyn.mjs\`, \`ennyn.mjs --json status\`"), []);
   // A fence line with an info string inside a block is the block's text, not its end (CommonMark: a closing fence has none).
   assert.deepEqual(step("```md\n```sh\ncurl x\n```"), ["curl x:3"]);
   assert.deepEqual(step("A `span broken\nover` two lines."), ["unread: a code span this reading cannot pair:1", "unread: a code span this reading cannot pair:2"]);

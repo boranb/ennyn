@@ -36,6 +36,7 @@ Ennyn has no runtime dependencies and no install scripts. Adding the marketplace
 
 - When a commit adds packages to a lock file, the commit hook looks each new one up on the npm registry (`registry.npmjs.org`, `api.npmjs.org`). Turn that off with `security.deps.online: false`.
 - `ennyn deps` sends the name and version of each package from the public registry to the OSV vulnerability database (`api.osv.dev`), when you run it and at the end of each cycle. Turn that off with `security.deps.advisories: ""`.
+- `ennyn doctor`, which each cycle runs first, asks the npm registry (`registry.npmjs.org`) whether a newer Ennyn is out, at most once a day, and sends nothing about you or the project. Turn that off with `updates.check: false`; it never asks in CI.
 - `ennyn push-check` runs `git fetch` on your branch's remote, and at the end of a cycle the agent pushes there. It asks you first unless you set `push.mode` to `after-closing`.
 - `ennyn clone-setup`, when `commits.signed` is on, reads a GitHub account's public SSH signing keys from `api.github.com`. It sends no token unless `ENNYN_GITHUB_TOKEN` holds one, and then only to `api.github.com`. The account is the one you give with `--login`, or the one named by a GitHub noreply address in `commits.addresses`.
 - During `/ennyn:init`, the agent lists your open GitHub issues with `gh`, if the repository has a GitHub remote and `gh` is set up.

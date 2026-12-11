@@ -142,6 +142,8 @@ const NO_GATE = new Set([
   "context.afterCycle",
   // Read by the task briefs and by /ennyn:init's block, which writes nothing without the user's yes.
   "cycle.folder",
+  // Read by doctor's line on a newer Ennyn, which no exit code counts.
+  "updates.check",
   // Read by the closing's first read (skills/cycle/first-read.md): how many cases a reader is given, no verdict of a gate.
   "firstRead.perCycle",
   ...["referenceCommand", "referenceTimeout", "twins", "ceilingRegistry", "fakeGlobs", "fixtureGlobs"].map((k) => `impact.${k}`),

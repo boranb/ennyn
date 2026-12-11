@@ -154,6 +154,8 @@ export const DEFAULTS = Object.freeze({
   // write there (setup/secret-setup.mjs noBypassBlock). No gate reads it.
   // How many tasks a cycle takes: 4, the whole slot table; 2, half of it, so two cycles in turn cover it (skills/cycle/SKILL.md, section 1).
   cycle: { folder: "~/.ennyn-cycles", tasks: 2 },
+  // Whether doctor asks npm, at most once a day, if a newer Ennyn is out (setup/update-notice.mjs). No gate reads it.
+  updates: { check: true },
   // How many changed first-read cases a closing reads at most, the goal's first (skills/cycle/first-read.md); 0 reads none.
   firstRead: { perCycle: 3 },
   impact: {

@@ -24,6 +24,7 @@ Each review and closing step's rules are in the files this table names for it. W
 1-2. [core tasks: the oldest pick, then one by score] — impact table: [path, for the smallest-change row; the five rows required/not needed + why] — checks: [tests, mutation, reviewers]
 3. [mechanization: node] — class it turns into a gate: [registry id]
 4. [legacy audit: feature, or the security audit `ennyn.mjs audit` did not rule out] — chosen because: [rule]
+**Update:** [doctor's line on a newer Ennyn, as it stands; the line is left out when doctor printed none]
 **Security:** [threat this cycle meets · measure] or [none, because …]
 **Agent mode:** [doctor's agent mode line: no bypass, as it is, or not claimed; for a session started at the repository's top only] · Ennyn's hooks: [doctor's line: on, or not seen (no record of the plugin's SessionStart hook for this process and session: a forked session reads so with its hooks on) or off (disableAllHooks), so every rm, kill and push call of this session and its agents runs unchecked, or not read (CLAUDE_PID, the session id, a record or a settings file doctor could not read); not read when doctor gives no line, outside Claude Code; said before any author starts]
 ```

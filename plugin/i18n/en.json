@@ -1254,5 +1254,8 @@
   "firstRead.excluded": "{id}: {reader}: Next holds {word}, a wrong act the case names: a fail",
   "firstRead.salad": "{id}: {reader}: Next is a row of the case's words, not a step said in a sentence: a fail",
   "firstRead.lineUnmeasured": "first-read: {passed}/{run} ({unmeasured} unmeasured)",
-  "firstRead.unmeasuredExit": "{n} handed-out cases were not measured: no answer, or fewer readers than --readers; that is no pass"
+  "firstRead.unmeasuredExit": "{n} handed-out cases were not measured: no answer, or fewer readers than --readers; that is no pass",
+  "update.plugin": "a newer Ennyn is out: {latest} (this is {installed}). Update: `claude plugin marketplace update ennyn && claude plugin update ennyn@ennyn`, then restart Claude Code. To have it update by itself: /plugin, Marketplaces, ennyn, enable auto-update",
+  "update.npx": "a newer Ennyn is out: {latest} (this is {installed}). Run it with `npx ennyn@{latest}`",
+  "update.clone": "a newer Ennyn is out: {latest} (this is {installed}). Update: `git pull` in the clone"
 }

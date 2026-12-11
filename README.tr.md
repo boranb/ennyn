@@ -36,6 +36,7 @@ Ennyn'in runtime bağımlılığı da install script'i de yok. Marketplace'i ekl
 
 - Bir commit lock dosyasına paket eklediğinde commit hook'u her yeni paketi npm registry'sinde sorgular (`registry.npmjs.org`, `api.npmjs.org`). Bunu `security.deps.online: false` ile kapatabilirsiniz.
 - `ennyn deps`, açık registry'den gelen her paketin adını ve sürümünü OSV güvenlik açığı veritabanına gönderir (`api.osv.dev`). Bunu siz çalıştırdığınızda ve her döngünün sonunda yapar; `security.deps.advisories: ""` ile kapatabilirsiniz.
+- Her döngünün ilk çalıştırdığı `ennyn doctor`, Ennyn'in yeni bir sürümü çıkmış mı diye günde en fazla bir kez npm registry'sine (`registry.npmjs.org`) sorar; siz ya da proje hakkında hiçbir şey göndermez. Bunu `updates.check: false` ile kapatabilirsiniz; CI'da hiç sormaz.
 - `ennyn push-check` dalınızın remote'unda `git fetch` çalıştırır; döngünün sonunda agent da oraya push eder. `push.mode` değerini `after-closing` yapmadıysanız önce size sorar.
 - `ennyn clone-setup`, `commits.signed` açıksa bir GitHub hesabının herkese açık SSH imzalama anahtarlarını `api.github.com` adresinden okur. `ENNYN_GITHUB_TOKEN` bir token tutmuyorsa token göndermez; tutuyorsa onu yalnız `api.github.com` adresine gönderir. Hesap, `--login` ile verdiğiniz ya da `commits.addresses` içindeki bir GitHub noreply adresinin gösterdiği hesaptır.
 - `/ennyn:init` sırasında, reponun GitHub'da bir remote'u varsa ve `gh` kuruluysa, agent açık GitHub issue'larınızı `gh` ile listeler.

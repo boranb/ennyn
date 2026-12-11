@@ -1254,5 +1254,8 @@
   "firstRead.excluded": "{id}: {reader}: Next {word} tutuyor, vakanın adlandırdığı yanlış bir eylem: düştü",
   "firstRead.salad": "{id}: {reader}: Next vakanın sözcüklerinden bir dizi, cümleyle söylenmiş bir adım değil: düştü",
   "firstRead.lineUnmeasured": "first-read: {passed}/{run} ({unmeasured} ölçülmedi)",
-  "firstRead.unmeasuredExit": "dağıtılan {n} vaka ölçülmedi: yanıt yok ya da --readers'tan az okuyucu; bu bir geçiş değil"
+  "firstRead.unmeasuredExit": "dağıtılan {n} vaka ölçülmedi: yanıt yok ya da --readers'tan az okuyucu; bu bir geçiş değil",
+  "update.plugin": "Ennyn'in yeni bir sürümü çıktı: {latest} (bu sürüm {installed}). Güncellemek için: `claude plugin marketplace update ennyn && claude plugin update ennyn@ennyn`, ardından Claude Code'u yeniden başlatın. Kendiliğinden güncellensin isterseniz: /plugin, Marketplaces, ennyn, otomatik güncellemeyi açın",
+  "update.npx": "Ennyn'in yeni bir sürümü çıktı: {latest} (bu sürüm {installed}). Çalıştırmak için: `npx ennyn@{latest}`",
+  "update.clone": "Ennyn'in yeni bir sürümü çıktı: {latest} (bu sürüm {installed}). Güncellemek için: klonda `git pull`"
 }

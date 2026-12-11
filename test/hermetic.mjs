@@ -80,6 +80,8 @@ Object.assign(process.env, {
   GIT_CEILING_DIRECTORIES: [...new Set([tmpdir(), realpathSync(tmpdir())])].join(delimiter),
   TZ: "Asia/Kolkata",
   LC_ALL: "C",
+  // doctor asks npm for a newer Ennyn except in CI: no child a test starts does. A test of the notice clears it.
+  CI: "1",
 });
 
 /** What a child's own environment must still hold; a test about the time zone or locale sets another value. */
