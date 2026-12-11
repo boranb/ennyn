@@ -92,7 +92,8 @@ test("cli: <command> --help prints that command's lines of the usage and no othe
   for (const name of names) {
     const r = run(dir, name, "--help");
     assert.deepEqual([r.code, r.stderr], [0, ""], name);
-    const lines = r.stdout.replace(/\n$/, "").split("\n");
+    const [head, gap, ...lines] = r.stdout.replace(/\n$/, "").split("\n");
+    assert.deepEqual([head, gap], [USAGE.slice(0, USAGE.indexOf("\n")), ""], `${name}: the program's name first`);
     assert.ok(lines[0].startsWith(`  ${name} `) || lines[0] === `  ${name}`, `${name}: its own line first: ${lines[0]}`);
     const heads = lines.filter((l) => /^ {2}\S/.test(l)).map((l) => l.trim().split(/\s/)[0]);
     assert.deepEqual([...new Set(heads)], [name], `${name}: no other command's line`);
@@ -101,9 +102,9 @@ test("cli: <command> --help prints that command's lines of the usage and no othe
   // Each command's lines, in the usage's order, make the whole block: none lost, none twice, none cut short.
   assert.deepEqual(shown, block);
   const lock = run(dir, "lock", "--help");
-  assert.match(lock.stdout, /^ {2}lock \[--limit <minutes>\] -- <command> \[args\.\.\.\] +run a heavy job/);
+  assert.match(lock.stdout, /^Usage: ennyn <command> \[options\]\n\n {2}lock \[--limit <minutes>\] -- <command> \[args\.\.\.\] +run a heavy job/);
   assert.match(lock.stdout, /^ {2}lock --stats \[--json\] +the lock log/m);
-  assert.doesNotMatch(lock.stdout, /init-scan|doctor|worktrees \[--remove\]|Usage: ennyn/);
+  assert.doesNotMatch(lock.stdout, /init-scan|doctor|worktrees \[--remove\]/);
   assert.deepEqual(run(dir, "lock", "-h"), lock);
   // A verb-taking command named alone, or with -h for its verb, prints its own lines too.
   for (const name of ["journal", "findings", "first-read"]) {

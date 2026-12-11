@@ -229,8 +229,15 @@ export function usageOf(cmd) {
   return own.length ? own.join("\n") : null;
 }
 
-/** `<command> --help`: that command's lines (usageOf), the whole usage for a name it does not hold; exit 0. @param {string} cmd */
-const helpOut = (cmd) => (out(usageOf(cmd) ?? USAGE), 0);
+/**
+ * `<command> --help`: the usage's first line, which names the program, then that command's lines (usageOf); the whole
+ * usage for a name it does not hold; exit 0. Without the first line a reader saw `lock ...` and could not say what to
+ * type (cycle 92's first read of lock-help). @param {string} cmd
+ */
+const helpOut = (cmd) => {
+  const own = usageOf(cmd);
+  return (out(own === null ? USAGE : `${USAGE.slice(0, USAGE.indexOf("\n"))}\n\n${own}`), 0);
+};
 
 class UsageError extends Error {}
 

@@ -1,3 +1,5 @@
+Usage: ennyn <command> [options]
+
   lock [--limit <minutes>] -- <command> [args...]   run a heavy job (a whole sui
 te, a mutation run, a lab, a platform image) when its turn
                                                     comes in this machine's one 
@@ -20,5 +22,3 @@ t runs several jobs; else read from the command), queue, start and end
 this work tree's journal holds (else the whole log): the cycle's
                                                     and others' summed wait and 
 hold, the longest holders, who waited most, and how many
-                                                    tasks at once keep the lock 
-busy (unmeasured with no task count or no hold)
