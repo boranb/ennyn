@@ -3097,7 +3097,7 @@
       "value": "high",
       "cost": "M",
       "cluster": "method",
-      "source": "cycle 2026-11-01 (17), T1: on 8 of the 12 code commits nothing is left out of test:short, mostly this rule; cycle 2026-11-02 (18): T4 needed a second private narrow-guards script; a short suite with guards back is a whole suite: it took 25 minutes at load 50, and two fault-matrix baselines failed inside guards at load 100-190 and passed narrowly; cycle 2026-11-02 (19): guards' baseline failed in T2's landing suite (verdicts' deps cell with no guard applied, in a 30-minute suite); guards alone 10/10 in 28 minutes at load ~45",
+      "source": "cycle 2026-11-01 (17), T1: on 8 of the 12 code commits nothing is left out of test:short, mostly this rule; cycle 2026-11-02 (18): T4 needed a second private narrow-guards script; a short suite with guards back is a whole suite: it took 25 minutes at load 50, and two fault-matrix baselines failed inside guards at load 100-190 and passed narrowly; cycle 2026-11-02 (19): guards' baseline failed in T2's landing suite (verdicts' deps cell with no guard applied, in a 30-minute suite); guards alone 10/10 in 28 minutes at load ~45; 2026-12-12 whole run on main (concurrency 3, niced): guards 25.2 of 85 summed test minutes (30%), the fault matrix 17.8 (21%), the other 1955 tests 42",
       "since": 17
     },
     {
@@ -8762,6 +8762,54 @@
       "cluster": "cycle",
       "needs": [],
       "source": "review of rtk-ai/rtk, 2026-12-12: test output read as failures only",
+      "since": 92
+    },
+    {
+      "id": "short-on-main-upstream",
+      "title": "test:short on main reads what changed against main's upstream (the commits a push would send, plus the work tree), as it reads a branch against its merge base, instead of running every test file (test/short.mjs:113, 'on main itself'): a graph or README change on main then runs only the files whose recording read it. No upstream, an upstream equal to HEAD with a clean tree, or one git cannot read: the whole suite, saying why, as now. push-check's fast requirement is met by such a run; the closing's whole run and the release's stay",
+      "status": "planned",
+      "value": "high",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "measured 2026-12-12: three pushes that changed only the graph and the READMEs each waited for the whole suite (79 files, about 29 minutes): on main test:short reads nothing as changed; the sector's way is test selection by what changed (Bazel, Nx affected, Jest --changedSince) with the whole suite kept at fixed points",
+      "since": 92
+    },
+    {
+      "id": "fault-matrix-auto-scoped",
+      "title": "test:short sets ENNYN_FAULT_COMMANDS itself from the CLI commands whose files the branch changed (the commands' import closure, read as impact reads it), instead of a brief naming them by hand: a change that reaches no command runs no matrix cell, one that reaches every command (core, i18n) runs the whole matrix; the closing's whole run runs it whole, as now",
+      "status": "planned",
+      "value": "high",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "measured 2026-12-12: the fault matrix took 17.8 of 85 summed test minutes in a whole run; fault-matrix-scoped gave the variable, only briefs set it",
+      "since": 92
+    },
+    {
+      "id": "landing-batch-trial",
+      "title": "Once short-on-main-upstream, guards-scoped-run and fault-matrix-auto-scoped are in and their saving measured, decide on batch landing: two tasks whose changed files and test read lists do not meet land under one fast run, and a red run lands them one at a time to find which (a merge queue's bisect, as GitHub merge queue and bors do); the rule one task per move of main stays where the lists meet",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [
+        "short-on-main-upstream",
+        "guards-scoped-run",
+        "fault-matrix-auto-scoped"
+      ],
+      "source": "sector review of test waiting, 2026-12-12 (merge queues batch and bisect)",
+      "since": 92
+    },
+    {
+      "id": "project-readiness",
+      "title": "init-scan and doctor list what an agent needs in the project that is missing, each line with why it matters and one step that fixes it, never installing anything: an instruction file (CLAUDE.md or AGENTS.md; none: propose Claude Code's /init), a test command that runs in one step, lint and typecheck, CI that runs the tests, a .gitignore that keeps env and key files out, a lock file, a dependency update tool, README, LICENSE and SECURITY.md. Init asks once and the accepted items become graph nodes; doctor says a missing item again later (a check that was there and went missing, by name). Every item is measured from the tree, unmeasured when it cannot be read, and the list is the scan's output, not the model's guess",
+      "status": "planned",
+      "value": "high",
+      "cost": "M",
+      "cluster": "init",
+      "needs": [],
+      "source": "the user, 2026-12-12: a request; sector models: GitHub's community profile checklist, OpenSSF Scorecard checks, Claude Code's /init for a missing CLAUDE.md",
       "since": 92
     }
   ],
