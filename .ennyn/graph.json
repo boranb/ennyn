@@ -8743,14 +8743,14 @@
       "since": 92
     },
     {
-      "id": "push-reader-rtk",
-      "title": "Measure what Ennyn's push and kill hooks read when rtk (rtk-ai/rtk, a command-output compressor) is installed: its Claude Code PreToolUse hook rewrites git push to rtk git push. If Ennyn's hooks can see the rewritten command, rtk is not among the wrappers they read past (WRAPS, push-spellings.mjs:133), and a push could run with no ask; then the readers read past rtk as they read past env or nice, with a test. Measure first: which command each hook gets depends on how Claude Code orders and applies two PreToolUse hooks",
+      "id": "push-reader-unknown-wrapper",
+      "title": "The push and kill readers hold without knowing the tool in front of a command: today they read past a fixed list of wrappers (WRAPS, push-spellings.mjs:133), so any program that runs the rest of its line (a command-output compressor, a profiler, a project's own runner) can carry a git push past the ask. (a) Measure how Claude Code applies two PreToolUse hooks when another hook rewrites the command (updatedInput): which command Ennyn's hook reads and which one runs. (b) Fail safe, not by name: a command whose head the reader does not know and whose later words hold a git push (or a kill) is asked, with a test over generated unknown heads; a list of named wrappers stays only for precision. (c) doctor names every other PreToolUse hook in the user's, project's and local settings that rewrites a Bash command, since Ennyn's verdict may not be on the command that runs",
       "status": "planned",
       "value": "medium",
       "cost": "S",
       "cluster": "security",
       "needs": [],
-      "source": "review of rtk-ai/rtk's README and hook files, 2026-12-12",
+      "source": "review of a command-output compressor that rewrites every Bash command through a PreToolUse hook (rtk-ai/rtk), 2026-12-12; generalized: the user, 2026-12-12: a request",
       "since": 92
     },
     {
