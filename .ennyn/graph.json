@@ -8765,26 +8765,16 @@
       "since": 92
     },
     {
-      "id": "short-on-main-upstream",
-      "title": "test:short on main reads what changed against main's upstream (the commits a push would send, plus the work tree), as it reads a branch against its merge base, instead of running every test file (test/short.mjs:113, 'on main itself'): a graph or README change on main then runs only the files whose recording read it. No upstream, an upstream equal to HEAD with a clean tree, or one git cannot read: the whole suite, saying why, as now. push-check's fast requirement is met by such a run; the closing's whole run and the release's stay",
-      "status": "planned",
-      "value": "high",
-      "cost": "S",
-      "cluster": "method",
-      "needs": [],
-      "source": "measured 2026-12-12: three pushes that changed only the graph and the READMEs each waited for the whole suite (79 files, about 29 minutes): on main test:short reads nothing as changed; the sector's way is test selection by what changed (Bazel, Nx affected, Jest --changedSince) with the whole suite kept at fixed points",
-      "since": 92
-    },
-    {
       "id": "fault-matrix-auto-scoped",
-      "title": "test:short sets ENNYN_FAULT_COMMANDS itself from the CLI commands whose files the branch changed (the commands' import closure, read as impact reads it), instead of a brief naming them by hand: a change that reaches no command runs no matrix cell, one that reaches every command (core, i18n) runs the whole matrix; the closing's whole run runs it whole, as now",
+      "title": "test:short sets ENNYN_FAULT_COMMANDS itself from the CLI commands whose files the branch changed (the commands' import closure, read as impact reads it), instead of a brief naming them by hand: a change that reaches no command runs no matrix cell, one that reaches every command (core, i18n) runs the whole matrix; the closing's whole run runs it whole, as now. Cycle 93 stopped it at its stop condition: every CLI command lives in plugin/scripts/ennyn.mjs (46 static imports, a 48-file closure), so a file-level closure read as impact reads it narrows only the hook cells (a change to plugin/plan/watch.mjs: all 97 CLI cells, 9 of 106 dropped); even by symbol the shared USAGE text reaches every command. Waits on per-command entries",
       "status": "planned",
       "value": "high",
       "cost": "S",
       "cluster": "method",
       "needs": [],
       "source": "measured 2026-12-12: the fault matrix took 17.8 of 85 summed test minutes in a whole run; fault-matrix-scoped gave the variable, only briefs set it",
-      "since": 92
+      "since": 92,
+      "gate": "fault-matrix-hook-scope"
     },
     {
       "id": "landing-batch-trial",
@@ -8811,6 +8801,40 @@
       "needs": [],
       "source": "the user, 2026-12-12: a request; sector models: GitHub's community profile checklist, OpenSSF Scorecard checks, Claude Code's /init for a missing CLAUDE.md",
       "since": 92
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "agent-plan-per-task",
+      "title": "The cycle plan sets each agent it will start, model and effort together, from the job: a table in the config (agents.plan) keyed by role (author, code/security/data reviewer, scout, summarizer) and task kind (code, gate or security code, method text, docs, audit, measurement) with the node cost (S/M/L) as a modifier, read by a CLI command (ennyn agents plan <task>) that prints the row and why; the brief gains an Effort row beside its Model row and the Agent call passes both. Shipped defaults reproduce today exactly (code, gates and security on the session model; method text and docs on sonnet; scout and summarizer on haiku; reviewers inherit the session model at high effort; no author on Fable), so the first version changes nothing it does not show; a project tunes the table. The closing reads from the transcripts which model ran for each agent (ennyn agents already does) and, once a per-agent effort field is readable there, which effort ran, and says each one that differed from the plan. The plan also splits the work: per task it says which parts go to a smaller agent (reads and quotes to scout, a long log to summarizer, a measurement or probe to a cheap agent) and which stay with the author, by a rule in the table (a part that only reads, quotes or counts goes down a model; a part that decides, writes code or judges a finding does not), since a split costs a brief and a hand-back, so a part under that cost stays inline. The closing flags oversized use from the transcripts: an agent on a large model whose calls were only reads, searches or test runs, with its tokens, so the table is corrected by what ran, not by recall. It is the mechanism effort-escalation and author-below-session-trial then set by measurement; a row that lowers a model or an effort is a loosening and takes the user approval line",
+      "value": "high",
+      "cost": "M",
+      "cluster": "method",
+      "source": "the user, 2026-12-12: a request; the Agent tool of Claude Code takes a per-call effort and model; today only the model is planned (the brief Model row) and effort is never set, so every agent runs at the session default",
+      "since": 93
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "fault-matrix-hook-scope",
+      "title": "The fault matrix can be scoped per command only once commands have entries of their own: split the CLI commands of plugin/scripts/ennyn.mjs into modules it loads lazily, one per command (or a measured grouping), so each matrix case has an import closure narrower than the whole CLI; until then test:short may scope the hook cells alone by their hook files closure. Measure the split first: CLI start time before and after, and how many cells a typical landing would drop",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "method",
+      "source": "cycle 93 T2 stop measurement: one entry file, 48-file closure shared by all 97 CLI cells",
+      "since": 93
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "reads-list-recorded-at-closing",
+      "title": "test/reads.json is recorded at every closing and its staleness is said: it was last recorded at cycle 85 (15a2a80), misses 4 newer test files and holds an old code hash, so test:short never narrows a no-code change by recorded reads (a graph-only change on main selected 76 of 79 files where a fresh list gives about 22). The closing step that records it gets a check that it ran (ennyn status or push-check says the list is stale, naming the files it misses), not a prose rule",
+      "value": "high",
+      "cost": "S",
+      "cluster": "method",
+      "mechanization": true,
+      "source": "cycle 93 T1 measurement: readList answered recorded on other test files",
+      "since": 93
     }
   ],
   "done": [
@@ -10852,6 +10876,13 @@
       "status": "done",
       "finished": "2026-12-12",
       "cluster": "distribution"
+    },
+    {
+      "id": "short-on-main-upstream",
+      "title": "Closed 2026-12-12 (cycle 93, 809c8eb): on main, test:short reads what changed against the merge base of HEAD with main's upstream, plus tree, index and untracked files, and selects as on a branch; no upstream, an upstream no ref holds, or nothing changed: the whole suite, saying why. The base it reads is the one ennyn test fast records on main, so push-check already takes such a run for a text push. The narrowing by recorded reads needs a fresh test/reads.json (reads-list-recorded-at-closing).",
+      "status": "done",
+      "finished": "2026-12-12",
+      "cluster": "method"
     }
   ],
   "declined": [

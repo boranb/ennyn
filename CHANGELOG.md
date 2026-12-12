@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The READMEs' first commands say `npx ennyn@latest` instead of a pinned version, so they never point at an older release.
+- `npm run test:short` on main reads what changed against main's upstream (what a push would send) and picks test files as it does on a branch; with no upstream, an upstream no ref holds, or nothing changed against it, it still runs every test file and says why.
 
 ## 0.1.3 (2026-12-11)
 
