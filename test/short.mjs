@@ -11,9 +11,12 @@
  * matches every code change would make this the whole suite. Each one names what its file guards. With guards left
  * out, its one test that needs no mutant (ACCOUNTING) still runs: seconds, against minutes for the rest.
  *
- * When what changed cannot be read (no repository, a tree that is not the repository's top, no main branch, a git
- * that fails or answers with nothing), or on the main branch itself, or on no branch, it runs every test file and says
- * why: a skipped gate is never silent. The files left out are printed before the run and again after it, then one
+ * On the main branch itself what changed is read the same way against main's upstream (the merge base of HEAD with
+ * it: what a push would send, and the base `ennyn test fast` records, checks/test-runs.mjs runBase), so a push of
+ * text only runs what that text reaches. When what changed cannot be read (no repository, a tree that is not the
+ * repository's top, no main branch, a git that fails or answers with nothing), on main with no upstream, an upstream
+ * no ref holds, or nothing changed against it, or on no branch, it runs every test file and says why: a skipped gate
+ * is never silent. The files left out are printed before the run and again after it, then one
  * line per run, and the last line says passed or failed.
  *
  * The reading trusts git's index and the name `main`: an edit an index flag or a filter hides, a change a reverted
@@ -96,11 +99,12 @@ export function testFiles(root) {
 }
 
 /**
- * What the branch changed against the main branch: the tree and the index against their merge base, and untracked
- * files by the repository's own .gitignore files (a machine's ignore or .git/info/exclude can hide anything). `unread`
- * says why there is no answer.
+ * What the branch changed against the main branch, and the main branch against its upstream: the tree and the index
+ * against their merge base, and untracked files by the repository's own .gitignore files (a machine's ignore or
+ * .git/info/exclude can hide anything). `against` names what the base was read against; `unread` says why there is
+ * no answer.
  * @param {string} cwd @param {NodeJS.ProcessEnv} [env]
- * @returns {{ paths: string[], added: string[], base: string, branch: string } | { unread: string }}
+ * @returns {{ paths: string[], added: string[], base: string, against: string, branch: string } | { unread: string }}
  */
 export function whatChanged(cwd, env = process.env) {
   try {
@@ -110,9 +114,17 @@ export function whatChanged(cwd, env = process.env) {
     // The full name: --short prints heads/main when a tag is called main too.
     const ref = gitMaybe(["symbolic-ref", "--quiet", "HEAD"], { cwd, env, absent: [1] });
     if (ref === null) return { unread: "HEAD is on no branch" };
-    if (ref === `refs/heads/${MAIN}`) return { unread: `on ${MAIN} itself` };
     if (!/^refs\/heads\/./.test(ref)) return { unread: `HEAD names ${JSON.stringify(ref)}, no branch` };
-    const base = git(["merge-base", "HEAD", `refs/heads/${MAIN}`], { cwd, env });
+    const onMain = ref === `refs/heads/${MAIN}`;
+    let other = `refs/heads/${MAIN}`;
+    if (onMain) {
+      // As checks/test-runs.mjs reads it: @{upstream} fails alike for no upstream and for a broken git, for-each-ref prints nothing for the first.
+      other = git(["for-each-ref", "--format=%(upstream)", ref], { cwd, env });
+      if (!other) return { unread: `on ${MAIN} itself, which has no upstream` };
+      if (!gitMaybe(["rev-parse", "--verify", "-q", `${other}^{commit}`], { cwd, env, absent: [1] })) return { unread: `on ${MAIN} itself, whose upstream ${other} no ref holds` };
+    }
+    const against = other.replace(/^refs\/(?:heads|remotes)\//, "");
+    const base = git(["merge-base", "HEAD", other], { cwd, env });
     if (!/^[0-9a-f]{40,64}$/.test(base)) return { unread: `git named ${JSON.stringify(base)} as the merge base` };
     const diff = (/** @type {string[]} */ ...how) => git(["diff", ...how, "--name-status", "--no-renames", "-z", base, "--"], { cwd, env, walk: true }).split("\0").filter(Boolean);
     const fields = [...diff(), ...diff("--cached")];
@@ -123,7 +135,9 @@ export function whatChanged(cwd, env = process.env) {
       paths.add(fields[i + 1]);
       if (fields[i] === "A") added.add(fields[i + 1]);
     }
-    return { paths: [...paths], added: [...added], base, branch: ref.replace("refs/heads/", "") };
+    // Nothing a push would send and nothing uncommitted: no change to choose by, and the suite runs whole.
+    if (onMain && paths.size === 0) return { unread: `on ${MAIN} itself, with nothing changed since its upstream ${against} at ${base.slice(0, 7)}` };
+    return { paths: [...paths], added: [...added], base, against, branch: ref.replace("refs/heads/", "") };
   } catch (err) {
     return { unread: `git could not say what changed (${/** @type {Error} */ (err).message})` };
   }
@@ -166,7 +180,7 @@ export function reasons({ paths, added }, read, gates = GATES) {
 
 /**
  * The files to run for these changes, whether guards' accounting test runs too, and what to say about them.
- * @param {string[]} all @param {{ paths: string[], added: string[], base: string, branch: string }} changed
+ * @param {string[]} all @param {{ paths: string[], added: string[], base: string, against?: string, branch: string }} changed
  * @param {(file: string) => string | null} read
  * @returns {{ files: string[], accounting: boolean, says: string[] }}
  */
@@ -207,7 +221,7 @@ export function choose(all, changed, read, list = { why: `${READS} was not read`
     files,
     accounting: left.includes(GUARDS),
     says: [
-      `short suite, ${files.length} of ${all.length} test files (changed on ${changed.branch} since ${MAIN} at ${changed.base.slice(0, 7)}: ${changed.paths.length})`,
+      `short suite, ${files.length} of ${all.length} test files (changed on ${changed.branch} since ${changed.against ?? MAIN} at ${changed.base.slice(0, 7)}: ${changed.paths.length})`,
       `read list: ${mode}`,
       ...files.flatMap((file) => (back.get(file) ?? []).map((why) => `added ${file}: ${why}`)),
       ...narrowed,

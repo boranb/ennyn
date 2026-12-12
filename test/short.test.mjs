@@ -128,7 +128,7 @@ test("short: what the branch changed is read against the merge base: committed, 
 
   // A branch that changed nothing has nothing to say, and that is an answer, not a failed read.
   const clean = repo({ "a.txt": "a\n" });
-  assert.deepEqual({ ...whatChanged(clean), base: "" }, { paths: [], added: [], base: "", branch: "work" });
+  assert.deepEqual({ ...whatChanged(clean), base: "" }, { paths: [], added: [], base: "", against: "main", branch: "work" });
 });
 
 /** [what changed, paths, added, the slow files that come back] @type {[string, string[], string[], string[]][]} */
@@ -243,6 +243,30 @@ test("short: every failed read of what changed runs everything and says so", () 
     process.chdir(started);
   }
 
+  // On main with an upstream: two more calls, its name and whether a ref holds it; nothing read is nothing changed there.
+  const onMain = repo({ ...SUITE, "notes.md": "one\n" });
+  git(["checkout", "-q", "main"], { cwd: onMain });
+  upstream(onMain);
+  put(onMain, { "notes.md": "two\n" });
+  commit(onMain, "text");
+  writeFileSync(count, "0\n");
+  assert.ok(!("unread" in whatChanged(onMain, env(0, "exit"))), "no fault on main: a real answer");
+  const mainCalls = Number(readFileSync(count, "utf8"));
+  assert.equal(mainCalls, 8, "the top, HEAD, the upstream, its ref, the merge base, two diffs, the untracked list");
+  // Silent from the work tree's diff on, nothing is read; from the staged diff on, that diff has already named the commit.
+  for (const how of ["exit", "kill", "silent"]) {
+    for (let at = 1; at <= (how === "silent" ? 6 : mainCalls); at++) {
+      writeFileSync(count, "0\n");
+      const { files, says } = decide(onMain, env(at, how));
+      assert.deepEqual(files, testFiles(onMain), `main, call ${at} of ${mainCalls} (${how}): everything runs`);
+      assert.match(says[0], /^whole suite, 4 test files: /, `main, call ${at} (${how})`);
+    }
+  }
+  for (const at of [1, 2, 3, 5]) {
+    writeFileSync(count, "0\n");
+    assert.deepEqual(decide(onMain, env(at, "junk")).files, testFiles(onMain), `main, call ${at} (junk)`);
+  }
+
   const noGit = mkdtempSync(join(tmpdir(), "en-short-nogit-"));
   const missing = decide(dir, { ...process.env, PATH: noGit });
   assert.deepEqual(missing.files, all, "no git at all");
@@ -288,6 +312,79 @@ test("short: outside a repository, on the main branch, on no branch, with no mai
   git(["init", "-q", "-b", "work"], { cwd: unborn });
   put(unborn, SUITE);
   everything(unborn, /git could not say what changed/);
+});
+
+/**
+ * Gives `dir`'s main an upstream, origin/main, at `at`, fetched from a bare repository (no push).
+ * @param {string} dir @param {string} [at]
+ */
+function upstream(dir, at = "main") {
+  const up = mkdtempSync(join(tmpdir(), "en-short-up-"));
+  git(["init", "-q", "--bare", "-b", "main"], { cwd: up });
+  // By --git-dir: git here runs with safe.bareRepository=explicit (plugin/core/git.mjs).
+  git(["--git-dir", up, "fetch", "-q", dir, `${git(["rev-parse", at], { cwd: dir })}:refs/heads/main`], { cwd: up });
+  git(["remote", "add", "origin", up], { cwd: dir });
+  git(["fetch", "-q", "origin"], { cwd: dir });
+  git(["branch", "-q", "-u", "origin/main", "main"], { cwd: dir });
+  return up;
+}
+
+test("short: on main what changed is read against its upstream, as runBase records it; no upstream, one no ref holds or nothing changed runs everything; a branch still reads main", async () => {
+  const { runBase } = await import("../plugin/checks/test-runs.mjs");
+  const dir = repo({ ...SUITE, "notes.md": "one\n" });
+  git(["checkout", "-q", "main"], { cwd: dir });
+  /** @param {RegExp} why */
+  const whole = (why) => {
+    const { files, says } = decide(dir);
+    assert.deepEqual(files, testFiles(dir));
+    assert.equal(says.length, 1, says.join("\n"));
+    assert.match(says[0], /^whole suite, 4 test files: /);
+    assert.match(says[0], why);
+  };
+  whole(/on main itself, which has no upstream$/);
+  // Configured, never fetched: git names the ref and no ref holds it.
+  git(["config", "branch.main.remote", "origin"], { cwd: dir });
+  git(["config", "branch.main.merge", "refs/heads/main"], { cwd: dir });
+  git(["config", "remote.origin.url", mkdtempSync(join(tmpdir(), "en-short-none-"))], { cwd: dir });
+  git(["config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"], { cwd: dir });
+  whole(/on main itself, whose upstream refs\/remotes\/origin\/main no ref holds$/);
+  git(["remote", "remove", "origin"], { cwd: dir });
+  upstream(dir);
+  const at = git(["rev-parse", "HEAD"], { cwd: dir });
+  whole(new RegExp(`on main itself, with nothing changed since its upstream origin/main at ${at.slice(0, 7)}$`));
+
+  // A text commit a push would send: the short set, read against the upstream, and the base the record takes.
+  put(dir, { "notes.md": "two\n" });
+  commit(dir, "text");
+  const text = decide(dir);
+  assert.deepEqual(text.files, ["test/a.test.mjs"]);
+  assert.equal(text.accounting, true);
+  assert.equal(text.says[0], `short suite, 1 of 4 test files (changed on main since origin/main at ${at.slice(0, 7)}: 1)`);
+  const changed = whatChanged(dir);
+  assert.ok(!("unread" in changed));
+  assert.deepEqual(changed.paths, ["notes.md"]);
+  assert.equal(changed.base, at);
+  assert.equal(runBase(dir), changed.base, "the base a fast run on main records is the one its files were chosen against");
+  // An uncommitted change counts too: a slow file's path brings it back.
+  put(dir, { "plugin/core/config.mjs": "new\n" });
+  assert.deepEqual(decide(dir).files, ["test/a.test.mjs", FAULT]);
+  rmSync(join(dir, "plugin"), { recursive: true });
+  // Behind the upstream with nothing of its own: nothing to send, everything runs.
+  git(["update-ref", "refs/remotes/origin/main", "HEAD"], { cwd: dir });
+  git(["reset", "-q", "--hard", "HEAD~1"], { cwd: dir });
+  assert.equal(git(["rev-list", "--count", "HEAD..origin/main"], { cwd: dir }), "1");
+  whole(/with nothing changed since its upstream origin\/main/);
+
+  // A branch with an upstream of its own still reads its merge base with main.
+  git(["checkout", "-q", "-b", "side"], { cwd: dir });
+  put(dir, { "notes.md": "three\n" });
+  commit(dir, "side");
+  git(["update-ref", "refs/remotes/origin/side", "HEAD"], { cwd: dir });
+  git(["branch", "-q", "-u", "origin/side"], { cwd: dir });
+  const side = whatChanged(dir);
+  assert.ok(!("unread" in side));
+  assert.equal(side.base, git(["rev-parse", "main"], { cwd: dir }));
+  assert.match(decide(dir).says[0], /^short suite, 1 of 4 test files \(changed on side since main at [0-9a-f]{7}: 1\)$/);
 });
 
 test("short: a tree that is not the repository's top runs everything and says so; a link to the top is the top", () => {
