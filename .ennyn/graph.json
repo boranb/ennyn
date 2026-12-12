@@ -1188,17 +1188,6 @@
     },
     {
       "status": "planned",
-      "needs": [],
-      "id": "cycle-cost",
-      "title": "budget --record also records what the cycle cost: tokens (input, cache write, cache read, output), agent time and, where Claude Code wrote it, dollars, summed from this project's session transcripts since the previous record, numbers only, never text; unmeasured when no transcript is there; the cycle report gives the cost per task, per review round and per finding found in review; usage is summed once per message id: Claude Code writes one transcript line per content block and repeats the message's usage on each (this repository's last 8 sessions, version field 2.1.306: summing per line gave 1.78 to 2.61 times the per-id sum, every repeated id with the same usage); a call that timed out or returned no JSON is unmeasured, never 0 USD; an estimate is never added to a measured cost; the greenfield intake and the first cycle are recorded the same way: token and time cost is among the most-reacted complaints about spec-kit, superpowers and Kiro (spec-kit #1492: 'usage limits are typically reached in under an hour of active work.'); also hours from the cycle's start to its closing, and the count of defects found after a closing in what that cycle landed: these two numbers decide whether a cut in the loop stays; it also counts cache tokens written after a gap longer than the cache lifetime, by agent kind. Cycle 18 runs with subagentPromptCacheTtl 1h and is compared with the number below Also the billable Actions time the cycle's pushes drew, per runner OS, from the run timing endpoint (it answers with gh's default scopes, measured 2026-11-25); unmeasured when unread, never 0 It also sets cycle 92's cut against what came before: weighted tokens and calls per task and per author, over at least four two-task cycles, beside their rework, so a saving that costs quality shows; the 150K hand-over limit is kept or moved by it. The closing report shows the user, in its first lines, the cycle's weighted tokens beside the previous cycle's and the costliest agent with its share, so a user sees what a cycle drew from their limit before they wonder (users report Ennyn uses much of their subscription limit; a command-output compressor's savings line, 2026-12-12, is the model of a number shown, not kept in notes).",
-      "value": "high",
-      "cost": "M",
-      "cluster": "metrics",
-      "source": "review of ponytail (an open-source agent skill, MIT), 2026-10-25: its band reads Claude Code session transcripts for cost, agent time and tokens per task, and leaves a cost empty rather than guess it (an unknown model, fast mode); Ennyn counts defects per cycle but not what a cycle or a review round costs; third-party cost scripts read 2026-10-29: a failed call recorded as a zero cost, and a missing estimate added in as 0; measured 2026-11-01 over 8 days: subagents wrote 242.8M cache tokens, 99.98% at the five-minute lifetime, 183.7M of them after a gap over five minutes (after a resume message 38%, a test run 35%, another shell command 27%); 171.0M of those gaps were under an hour. At list ratios a one-hour lifetime would save about 17% of subagent token cost; a subscription's weighting is unknown, and task-short-suite lowers the same number",
-      "since": 11
-    },
-    {
-      "status": "planned",
       "needs": [
         "eval-arm-reads-home",
         "eval-keychain-exec"
@@ -3653,7 +3642,7 @@
       "status": "planned",
       "needs": [],
       "id": "git-copy-races-maintenance",
-      "title": "A test that copies or deletes a repository races the commit's detached git maintenance: set gc.auto=0 and maintenance.auto=false in the tests' repositories. Candidates: test/input-shapes.test.mjs (ENOTEMPTY at landing), test/fault-injection.test.mjs:478, test/side-copy.test.mjs:90, 418, 926 (cp ENOENT at start)",
+      "title": "A test that copies or deletes a repository races the commit's detached git maintenance: set gc.auto=0 and maintenance.auto=false in the tests' repositories. Candidates: test/input-shapes.test.mjs (ENOTEMPTY at landing), test/fault-injection.test.mjs:478, test/side-copy.test.mjs:90, 418, 926 (cp ENOENT at start) Cycle 94: test/eval-push.test.mjs failed once in a landing fast run (a missing ref deleted: objects/maintenance.lock appeared in the remote, exit 0) and passed alone 5/5: another candidate.",
       "value": "medium",
       "cost": "S",
       "cluster": "gates",
@@ -8805,17 +8794,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "agent-plan-per-task",
-      "title": "The cycle plan sets each agent it will start, model and effort together, from the job: a table in the config (agents.plan) keyed by role (author, code/security/data reviewer, scout, summarizer) and task kind (code, gate or security code, method text, docs, audit, measurement) with the node cost (S/M/L) as a modifier, read by a CLI command (ennyn agents plan <task>) that prints the row and why; the brief gains an Effort row beside its Model row and the Agent call passes both. Shipped defaults reproduce today exactly (code, gates and security on the session model; method text and docs on sonnet; scout and summarizer on haiku; reviewers inherit the session model at high effort; no author on Fable), so the first version changes nothing it does not show; a project tunes the table. The closing reads from the transcripts which model ran for each agent (ennyn agents already does) and, once a per-agent effort field is readable there, which effort ran, and says each one that differed from the plan. The plan also splits the work: per task it says which parts go to a smaller agent (reads and quotes to scout, a long log to summarizer, a measurement or probe to a cheap agent) and which stay with the author, by a rule in the table (a part that only reads, quotes or counts goes down a model; a part that decides, writes code or judges a finding does not), since a split costs a brief and a hand-back, so a part under that cost stays inline. The closing flags oversized use from the transcripts: an agent on a large model whose calls were only reads, searches or test runs, with its tokens, so the table is corrected by what ran, not by recall. It is the mechanism effort-escalation and author-below-session-trial then set by measurement; a row that lowers a model or an effort is a loosening and takes the user approval line",
-      "value": "high",
-      "cost": "M",
-      "cluster": "method",
-      "source": "the user, 2026-12-12: a request; the Agent tool of Claude Code takes a per-call effort and model; today only the model is planned (the brief Model row) and effort is never set, so every agent runs at the session default",
-      "since": 93
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "fault-matrix-hook-scope",
       "title": "The fault matrix can be scoped per command only once commands have entries of their own: split the CLI commands of plugin/scripts/ennyn.mjs into modules it loads lazily, one per command (or a measured grouping), so each matrix case has an import closure narrower than the whole CLI; until then test:short may scope the hook cells alone by their hook files closure. Measure the split first: CLI start time before and after, and how many cells a typical landing would drop",
       "value": "medium",
@@ -8835,6 +8813,185 @@
       "mechanization": true,
       "source": "cycle 93 T1 measurement: readList answered recorded on other test files",
       "since": 93
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "cycle-cost-per-task",
+      "title": "The closing report gives cost per task, per review round and per finding found in review, from the cycle cost record and the journal",
+      "value": "high",
+      "cost": "M",
+      "cluster": "metrics",
+      "source": "cycle 94 split of cycle-cost (first step landed 73de818)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "cycle-cost-hours",
+      "title": "budget --record also records hours from the cycle start to its closing and, later, defects found after a closing in what that cycle landed: the two numbers that decide whether a cut in the loop stays",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 split of cycle-cost (first step landed 73de818)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "cycle-cost-cache-gaps",
+      "title": "The cycle cost counts cache tokens written after a gap longer than the cache lifetime, by agent kind (6,413 of 6,418 usage objects held one-hour writes in cycle 94)",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 split of cycle-cost (first step landed 73de818)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "cycle-cost-actions",
+      "title": "The cycle cost adds the billable Actions time its pushes drew, per runner OS, from the run timing endpoint; unmeasured when unread, never 0",
+      "value": "low",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 split of cycle-cost (first step landed 73de818)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "cycle-cost-cut-check",
+      "title": "Set cycle 92 cut against what came before: weighted tokens and calls per task and per author over at least four two-task cycles beside their rework; keeps or moves the 150K hand-over size",
+      "value": "high",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 split of cycle-cost (first step landed 73de818)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "cycle-cost-usd",
+      "title": "Dollars in the cycle cost once a Claude Code version writes a cost field (0 of 22,848 lines in cycle 94); never an estimate",
+      "value": "low",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 split of cycle-cost (first step landed 73de818)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "cycle-cost-greenfield",
+      "title": "The greenfield intake and a project first cycle are recorded by budget --record the same way",
+      "value": "low",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 split of cycle-cost (first step landed 73de818)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "cycle-cost-lows",
+      "title": "Cycle 94 review lows of cycle-cost: cache read weight 0.1 while the models Ennyn runs read at 0.05 or less; the window is closed at both ends so a line at a record exact time counts twice; one unreadable subagent folder makes the whole cost unmeasured instead of counting it; the weights are written again in the printed line",
+      "value": "low",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 review rows c94-t1-code-r1-02..04 (r1-05 declined: writer only)",
+      "since": 94,
+      "gate": "beside"
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "agent-plan-oversized-use",
+      "title": "The closing flags an agent on a large model whose calls were only reads, searches or test runs, with its tokens, from the transcripts",
+      "value": "high",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 94 split of agent-plan-per-task (first step)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "agents-effort-shown",
+      "title": "ennyn agents shows each agent asked effort (the effort key of its meta record, measured on Claude Code 2.1.332) beside the plan",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 94 split of agent-plan-per-task (first step)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "agent-plan-session-model",
+      "title": "ennyn agents plan reads or is given the session model, so the rule opus under a Fable session is computed, not only written",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 94 split of agent-plan-per-task (first step)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "agent-plan-cost-effect",
+      "title": "cycle-cost measures what a plan row change saved or cost, per role, before a lowering becomes a default",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 split of agent-plan-per-task (first step)",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "agent-plan-design-decision",
+      "title": "plugin/checks/loosening.mjs and plugin/skills/cycle/task-brief.md reached the fix-loop brake in cycle 94 (round 2 previous-fix rows on the agent plan): decide in one place, no patches, on the top two rungs: (1) how an agents.plan change is judged, a lowering of a model or an effort asks for the approval line, a raise or the same plan in another order (rows or keys) does not, read from the rows meaning, not their text; (2) what model escalation and restart measure an author against when the session is on Fable (the escalation target, opus, not the session model; and a sonnet author whose call model was dropped and ran on Fable); (3) whether reviewer rows of the plan are passed on the Agent call or refused, since today the plan prints them and the brief passes nothing for reviewers. Or write each as a limit and decline the rest",
+      "value": "high",
+      "cost": "M",
+      "cluster": "method",
+      "source": "cycle 94 rows c94-t2-code-r1-03, c94-t2-code-r2-02, c94-t2-code-r2-01, c94-t2-author-r0-04, c94-t2-code-r1-04",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "cycle-cost-session-design-decision",
+      "title": "plugin/scripts/ennyn.mjs reached the fix-loop brake in cycle 94 (a round-2 previous-fix row on the cost line): decide once how the cycle cost tells a session transcript from a subagent (today by type name, so a subagent type named session counts as one), e.g. a field cycleCost sets only for session transcripts, and whether the record sessions count is the window sessions; or write the limit",
+      "value": "low",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 row c94-t1-code-r2-01",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "rule-one-home-check",
+      "title": "A check finds a rule of the method text stated in more than one place with different words: the brief rule lines of plugin/skills/cycle/*.md that name the same object (a model, a key, a command) and an act, compared by test, so a change to one place fails until the others follow or point to it (cycle 94: the author model rule in the Model row, Restart, Escalation and the Landing fix author disagreed under a Fable session; a meta-record path named twice); test/plugin.test.mjs already refuses one path named twice, this widens it to rules",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "method",
+      "mechanization": true,
+      "sourceClass": "one-question-several-places",
+      "source": "cycle 94 convergence: one-question-several-places 4 rows (review 3, test 1), the most recurring class with procedure-leaves-case-open",
+      "since": 94
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "first-read-answer-language",
+      "title": "The first reader answers in the language its expect words are written in: in cycle 94 two of three haiku readers drifted (one Next line in German, one whole answer in Turkish), and the Turkish one failed core-none-ready on words it said in Turkish (resolve as cozmek); the reader brief names the answer language (the corpus language, English for Ennyn own) and the score says a reply in another language as unmeasured, not as a fail",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "metrics",
+      "source": "cycle 94 closing first-read: 2/3, the fail a language drift",
+      "since": 94
     }
   ],
   "done": [
@@ -10880,6 +11037,20 @@
     {
       "id": "short-on-main-upstream",
       "title": "Closed 2026-12-12 (cycle 93, 809c8eb): on main, test:short reads what changed against the merge base of HEAD with main's upstream, plus tree, index and untracked files, and selects as on a branch; no upstream, an upstream no ref holds, or nothing changed: the whole suite, saying why. The base it reads is the one ennyn test fast records on main, so push-check already takes such a run for a text push. The narrowing by recorded reads needs a fresh test/reads.json (reads-list-recorded-at-closing).",
+      "status": "done",
+      "finished": "2026-12-12",
+      "cluster": "method"
+    },
+    {
+      "id": "cycle-cost",
+      "title": "Closed 2026-12-12 (cycle 94, 73de818), first step: budget --record records what the cycle drew from this project folder transcripts since the previous record (tokens of four kinds once per message id, per agent and in total, agent time, weighted tokens by fixed price ratios, dollars unmeasured: no transcript line holds a cost) and budget prints it first beside the previous record with the costliest agent and the number of sessions summed. The other parts of the old title are the cycle-cost-* nodes.",
+      "status": "done",
+      "finished": "2026-12-12",
+      "cluster": "metrics"
+    },
+    {
+      "id": "agent-plan-per-task",
+      "title": "Closed 2026-12-12 (cycle 94), first step: agents.plan config rows (role, task kind, cost) give each agent model and effort; shipped rows keep the old split and set no effort; an author on Fable or inherit is refused; any change of the key is a gate loosening until its direction is read; ennyn agents plan --kind prints the plan; task-brief.md has an Effort row, a work-split paragraph, and opus under a Fable session on every author path. The other parts are the agent-plan-* nodes.",
       "status": "done",
       "finished": "2026-12-12",
       "cluster": "method"
