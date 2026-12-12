@@ -13,7 +13,8 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, utimesSync, writeFil
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BUILT_IN, READ_LINE_MAX, agentEnd, agentFileFields, context, folderName, hostFault, lastTurn, modelMatches, namedFolder } from "../plugin/adapters/claude-code/agent-usage.mjs";
+import { BUILT_IN, READ_LINE_MAX, agentEnd, agentFileFields, context, cycleCost, folderName, hostFault, lastTurn, modelMatches, namedFolder } from "../plugin/adapters/claude-code/agent-usage.mjs";
+import { readIfThere } from "../plugin/core/files.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
 /** Text a transcript holds that the output must never show. */
@@ -536,4 +537,55 @@ const CORPUS = /** @type {const} */ ([
 test("agents: a model that ran matches the one asked by its alias as a whole word, by its id, or by the parent's for inherit", () => {
   const wrong = CORPUS.filter(([asked, ran, parent, want]) => modelMatches(asked, ran, parent) !== want);
   assert.deepEqual(wrong, []);
+});
+
+test("agents: cycleCost sums each message once across a project's transcripts, inside the window, and counts what it cannot read", () => {
+  const folder = mkdtempSync(join(tmpdir(), "en-cost-"));
+  const at = (/** @type {string} */ hm) => `2026-12-01T${hm}:00.000Z`;
+  /** @param {string} id @param {string} when @param {Record<string, unknown> | null} u @param {string} [model] */
+  const line = (id, when, u, model = "claude-opus-5-5") => ({ type: "assistant", timestamp: at(when), message: { id, model, ...(u ? { usage: u } : {}), content: [{ type: "text", text: SECRET }] } });
+  const u = (/** @type {number} */ i, /** @type {number} */ w, /** @type {number} */ r, /** @type {number} */ o, /** @type {number} */ h) => ({ input_tokens: i, cache_creation_input_tokens: w, cache_read_input_tokens: r, output_tokens: o, cache_creation: { ephemeral_1h_input_tokens: h, ephemeral_5m_input_tokens: w - h } });
+  lines(join(folder, "s1.jsonl"), [
+    // Before the window: left out.
+    line("old", "09:59", u(1000, 1000, 1000, 1000, 0)),
+    { type: "user", timestamp: at("10:00"), message: { content: SECRET } },
+    // One message on three lines, its usage repeated and growing: counted once, each field at its largest.
+    line("m1", "10:01", u(10, 100, 1000, 5, 100)),
+    line("m1", "10:01", u(10, 100, 1000, 20, 100)),
+    line("m1", "10:01", u(10, 100, 1000, 20, 100)),
+    // No usage: a message counted as unmeasured, never as 0 tokens of a measured sum.
+    line("m2", "10:02", null),
+    line("syn", "10:02", u(7, 7, 7, 7, 0), "<synthetic>"),
+    "{ cut",
+    { type: "assistant", message: { id: "nt", model: "claude-opus-5-5", usage: u(1, 1, 1, 1, 0) } },
+    { type: "user", timestamp: at("10:10"), message: { content: SECRET } },
+    // After the window: left out.
+    line("late", "11:00", u(1000, 1000, 1000, 1000, 0)),
+  ]);
+  const sub = join(folder, "s1", "subagents");
+  put(join(sub, "agent-a1.meta.json"), JSON.stringify({ agentType: "general-purpose", description: SECRET }));
+  lines(join(sub, "agent-a1.jsonl"), [
+    // A fork's first line is a copy of its parent's: the parent keeps it, and the copy changes none of its numbers.
+    line("m1", "10:03", u(10, 100, 1000, 99, 100)),
+    line("a", "10:04", { input_tokens: 1, cache_creation_input_tokens: 40, cache_read_input_tokens: 0, output_tokens: 2 }, "claude-sonnet-5-5"),
+    line("b", "10:05", { input_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: "x", output_tokens: 2 }, "claude-sonnet-5-5"),
+    line("a", "10:05", { input_tokens: 1, cache_creation_input_tokens: 40, cache_read_input_tokens: 0, output_tokens: 2 }, "claude-sonnet-5-5"),
+  ]);
+  const fifo = spawnSync("mkfifo", [join(sub, "agent-a2.jsonl")]);
+  assert.equal(fifo.status, 0, String(fifo.stderr));
+  const c = cycleCost({ folder, from: Date.parse(at("10:00")), to: Date.parse(at("10:30")), read: readIfThere });
+  assert.ok(c);
+  assert.deepEqual(
+    { ...c, agents: undefined },
+    { sessions: 1, files: 2, unread: 1, skipped: 1, untimed: 1, messages: 4, usageMissing: 2, total: { input: 11, cacheWrite: 140, cacheWrite1h: 100, cacheRead: 1000, output: 22 }, agents: undefined },
+  );
+  assert.deepEqual(c.agents, [
+    { id: "s1", type: "session", model: "claude-opus-5-5", messages: 2, usageMissing: 1, input: 10, cacheWrite: 100, cacheWrite1h: 100, cacheRead: 1000, output: 20, seconds: 600 },
+    { id: "a1", type: "general-purpose", model: "claude-sonnet-5-5", messages: 2, usageMissing: 1, input: 1, cacheWrite: 40, cacheWrite1h: 0, cacheRead: 0, output: 2, seconds: 120 },
+  ]);
+  assert.ok(!JSON.stringify(c).includes(SECRET));
+  // A window no line falls in: nothing read, nothing summed.
+  const none = cycleCost({ folder, from: Date.parse(at("12:00")), to: Date.parse(at("13:00")), read: readIfThere });
+  assert.equal(none?.messages, 0);
+  assert.equal(cycleCost({ folder: join(folder, "absent"), from: 0, to: 1, read: readIfThere }), null);
 });

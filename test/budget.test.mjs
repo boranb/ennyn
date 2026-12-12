@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { git, indexEntries } from "../plugin/core/git.mjs";
-import { ruleKey, instructionBudget, readBudgets, recordBudget, previousBudget } from "../plugin/setup/budget.mjs";
+import { ruleKey, instructionBudget, readBudgets, recordBudget, previousBudget, weightedTokens } from "../plugin/setup/budget.mjs";
+import { folderName } from "../plugin/adapters/claude-code/agent-usage.mjs";
 import { importsOf } from "../plugin/setup/scan.mjs";
 import { lineKey } from "../plugin/plan/audit.mjs";
 import { checkSetup } from "../plugin/setup/doctor.mjs";
@@ -970,4 +971,93 @@ test("budget audit (review): the log is only appended to; a record at a commit t
     assert.deepEqual([r.status, /metrics\.jsonl was not written: .*EACCES/.test(r.stderr)], [1, true], r.stderr);
   }
   assert.ok(readFileSync(log).equals(kept));
+});
+
+test("budget: weighted tokens are input 1, a five-minute cache write 1.25, a one-hour one 2, a cache read 0.1, output 5", () => {
+  assert.equal(weightedTokens({ input: 10, cacheWrite: 300, cacheWrite1h: 100, cacheRead: 1000, output: 20 }), 10 + 250 + 200 + 100 + 100);
+  assert.equal(weightedTokens({ input: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, output: 0 }), 0);
+});
+
+test("cli: budget --record records what the cycle drew since the previous record, shows it first beside the previous one, never a transcript's text", () => {
+  const box = realpathSync(mkdtempSync(join(tmpdir(), "en-budget-cost-")));
+  const dir = join(box, "repo");
+  mkdirSync(dir);
+  git(["init", "-q", "-b", "main"], { cwd: dir });
+  put(dir, { "CLAUDE.md": `${RULE}\n`, ".ennyn/config.json": JSON.stringify({ language: "en" }) });
+  const commit = (/** @type {string} */ m) => (git(["add", "-A"], { cwd: dir }), git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", m], { cwd: dir }));
+  commit("feat: x");
+  const config = join(box, "cfg");
+  const folder = join(config, "projects", folderName(dir));
+  mkdirSync(folder, { recursive: true });
+  const SECRET = "words-of-a-conversation";
+  const { CLAUDE_CODE_SESSION_ID: _, ...outer } = process.env;
+  const run = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [CLI, "budget", ...args], { cwd: dir, encoding: "utf8", env: { ...outer, CLAUDE_CONFIG_DIR: config } });
+  /** @param {string} id @param {number} when @param {Record<string, unknown>} usage */
+  const said = (id, when, usage) => JSON.stringify({ type: "assistant", timestamp: new Date(when).toISOString(), message: { id, model: "claude-opus-5-5", usage, content: [{ type: "text", text: SECRET }] } });
+  const log = join(dir, ".ennyn", "metrics.jsonl");
+  const records = () => readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+
+  // No previous record: nothing to start from.
+  const first = run("--record");
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.stdout.split("\n")[0], "Cycle cost: unmeasured, no previous record to start from.");
+  const made = records()[0];
+  assert.deepEqual(made.cost, { unmeasured: "noPrevious" });
+  assert.ok(Math.abs(Date.parse(made.at) - Date.now()) < 60_000, "at: when the record was made");
+  // The record moved ten minutes back, so this cycle's lines stand between it and now.
+  const r1 = { ...made, at: new Date(Date.now() - 600_000).toISOString() };
+  writeFileSync(log, `${JSON.stringify(r1)}\n`);
+  const from = Date.parse(r1.at);
+
+  // A line before the previous record is the earlier cycle's; one after it is this cycle's, summed once per message id.
+  writeFileSync(join(folder, "s1.jsonl"), [
+    said("old", from - 60_000, { input_tokens: 9999, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 9999 }),
+    said("m1", from + 1000, { input_tokens: 10, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 20, cache_creation: { ephemeral_1h_input_tokens: 100 } }),
+    said("m1", from + 1000, { input_tokens: 10, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 20, cache_creation: { ephemeral_1h_input_tokens: 100 } }),
+  ].join("\n") + "\n");
+  put(folder, { "s1/subagents/agent-a1.meta.json": JSON.stringify({ agentType: "general-purpose", description: SECRET }) });
+  writeFileSync(join(folder, "s1", "subagents", "agent-a1.jsonl"), [
+    said("a", from + 2000, { input_tokens: 1, cache_creation_input_tokens: 40, cache_read_input_tokens: 0, output_tokens: 2 }),
+    said("b", from + 3000, { input_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }),
+  ].join("\n") + "\n");
+  writeFileSync(join(dir, "CLAUDE.md"), `${RULE}\nanother rule line that makes this a new commit to record at\n`);
+  commit("feat: y");
+  const second = run("--record");
+  assert.equal(second.status, 0, second.stderr);
+  // 10 + 100*2 + 1000*0.1 + 20*5 = 410 for the session; 1 + 40*1.25 + 2*5 = 61 for the agent; 87% of 471.
+  assert.equal(second.stdout.split("\n")[0], `Cycle cost: 471 weighted tokens since ${r1.at} (the previous record), summed over 1 Claude Code sessions of this project folder (any other session run there counts too) and their agents; the cycle before: not recorded; costliest agent s1 (session, claude-opus-5-5) with 87%. Weights: input 1, cache write 1.25 (one-hour 2), cache read 0.1, output 5: a weight, not a price; dollars unmeasured.`);
+  assert.equal(second.stdout.split("\n")[1], "Not in the cycle cost: 0 transcripts that could not be read, 0 lines that do not parse, 0 assistant lines with no time, 1 messages with no usage.");
+  const r2 = records()[1];
+  assert.equal(r2.cost.weighted, 471);
+  assert.equal(r2.cost.usd, "unmeasured");
+  assert.equal(r2.cost.fromKind, "record");
+  assert.deepEqual(r2.cost.total, { input: 11, cacheWrite: 140, cacheWrite1h: 100, cacheRead: 1000, output: 22 });
+  assert.deepEqual(r2.cost.agents.map((/** @type {any} */ a) => [a.id, a.type, a.weighted, a.messages, a.usageMissing]), [["s1", "session", 410, 1, 0], ["a1", "general-purpose", 61, 2, 1]]);
+  assert.ok(!readFileSync(log, "utf8").includes(SECRET));
+
+  // Plain budget reads the last record's cost; --json gives it with the one before.
+  assert.match(run().stdout.split("\n")[0], /^Cycle cost: 471 weighted tokens since /);
+  const json = JSON.parse(run("--json").stdout);
+  assert.equal(json.cost.weighted, 471);
+  assert.deepEqual(json.previousCost, { unmeasured: "noPrevious" });
+
+  // A previous record written before `at`: the window starts at the metrics log's last commit, and says so.
+  const old = { kind: "budget", date: "2026-10-01", commit: git(["rev-parse", "HEAD"], { cwd: dir }), always: 1, onDemand: 0, repeatedLines: 0 };
+  writeFileSync(log, `${JSON.stringify(old)}\n`);
+  commit("chore: the log as an older version wrote it");
+  writeFileSync(join(dir, "CLAUDE.md"), `${RULE}\n`);
+  commit("feat: z");
+  const third = run("--record");
+  assert.equal(third.status, 0, third.stderr);
+  const since = git(["log", "-1", "--format=%cI", "--", ".ennyn/metrics.jsonl"], { cwd: dir });
+  assert.equal(records()[1].cost.from, since);
+  assert.match(third.stdout.split("\n")[0], /\(the metrics log's last commit: the previous record holds no time\), summed over 0 Claude Code sessions of this project folder \(any other session run there counts too\) and their agents; the cycle before: not recorded; /);
+
+  // The next cycle's line names the previous record's weighted tokens.
+  writeFileSync(join(dir, "CLAUDE.md"), `${RULE}\nonce more\n`);
+  commit("feat: w");
+  const fourth = run("--record");
+  assert.equal(fourth.status, 0, fourth.stderr);
+  assert.equal(records()[1].cost.weighted, 0, "no line after the log's commit");
+  assert.match(fourth.stdout.split("\n")[0], /\(the previous record\), summed over 0 Claude Code sessions of this project folder \(any other session run there counts too\) and their agents; the cycle before: 0; no agent drew tokens\. /);
 });

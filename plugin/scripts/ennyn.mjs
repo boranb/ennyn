@@ -49,13 +49,13 @@ import { CYCLE_MAX, GOAL_CLOSINGS, appendClose, brakePatches, closeRows, complet
 import { checkQuotes, commitOf, readReport, reportOf } from "../metrics/quotes.mjs";
 import { RecordError, bareWorkTree, installHook, sessionOf } from "../setup/hook.mjs";
 import { recordWrite, uninstall, writtenPath } from "../setup/uninstall.mjs";
-import { instructionBudget, readBudgets, recordBudget, previousBudget, replacedAt } from "../setup/budget.mjs";
+import { costRecord, instructionBudget, readBudgets, recordBudget, recordedAt, previousBudget, replacedAt } from "../setup/budget.mjs";
 import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJournal, runMutants, summarizeMutants } from "../metrics/mutation.mjs";
 import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs";
 import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
 import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, WHO_MAX, kindOf, lockDir, lockStats, readLockLog, roomThresholds, runLocked, whoOf } from "../core/heavy-lock.mjs";
 import { CORPUS_PATH, KINDS as READ_KINDS, RELEASE_READERS, captureScreen, changedIds, lastReads, loadCorpus, parseAnswers, parseCorpus, parsePicked, pickCases, readFirstRead, recordFirstRead, scoreAnswers } from "../metrics/first-read.mjs";
-import { READ_LINE_MAX, ALIASES, AGENT_ID, TranscriptError, agentEnd, agentUsage, claudeConfigDir, sessionTranscript, defaultSession, namedFolder, projectFolder, projectsDir } from "../adapters/claude-code/agent-usage.mjs";
+import { READ_LINE_MAX, ALIASES, AGENT_ID, TranscriptError, agentEnd, agentUsage, claudeConfigDir, cycleCost, sessionTranscript, defaultSession, namedFolder, projectFolder, projectsDir } from "../adapters/claude-code/agent-usage.mjs";
 
 export const USAGE = `Usage: ennyn <command> [options]
 
@@ -67,7 +67,8 @@ Commands:
                                                     (a plugin session gives it as ENNYN_PLUGIN_DATA and ENNYN_PLUGIN_ROOT): the hook follows plugin updates
   uninstall-hook [--plugin-data <dir>]              remove the commit-msg hook install-hook wrote, if unchanged since, and the state dir; say what to take
                                                     out of a hook Ennyn did not write, and list what stays (config, graph, handoff, logs, ask rules)
-  budget [--json] [--record [--security-audit]]     instruction text loaded every session / by path, rule lines repeated across files; --record appends to paths.metricsLog, --security-audit marks the cycle's security audit
+  budget [--json] [--record [--security-audit]]     instruction text loaded every session / by path, rule lines repeated across files; --record appends to paths.metricsLog, --security-audit marks the cycle's security audit;
+                                                    first, what the cycle drew in weighted tokens, from this project's Claude Code transcripts since the previous record
                                                     --record with planner.goal set: the open nodes the goal needs, at any depth, go into the record
   commit-check [--hook] <message-file>              check commit message shape (commit-msg hook; --hook: a config that does not load warns instead of failing)
   commit-check --range <base>..<head>               each commit head holds and base does not, oldest first, run through commit-check again as the hook
@@ -478,6 +479,71 @@ function findSession(given, cwd) {
   if (d.chosen === "missing") return { missing: "agents.noRunning" };
   if (d.transcript === null) return { missing: "agents.noFolder" };
   return { transcript: d.transcript, chosen: d.chosen, why: d.why, tops, asPath: false };
+}
+
+/**
+ * What a cycle drew (budget.mjs CycleCost), read from this project's transcripts (agent-usage.mjs cycleCost) from
+ * the previous record's `at` to `now`; a previous record written before `at` starts the window at the last commit
+ * of the metrics log, which holds that record. Unmeasured, with why, when there is no previous record, no time to
+ * start from, no transcript folder of this project, or one that cannot be read.
+ * @param {string} cwd @param {string} metricsLog @param {import("../setup/budget.mjs").BudgetRecord | null} previous @param {Date} now
+ * @returns {import("../setup/budget.mjs").CycleCost}
+ */
+function budgetCost(cwd, metricsLog, previous, now) {
+  if (!previous) return { unmeasured: "noPrevious" };
+  /** @type {"record" | "log-commit"} */
+  let fromKind = "record";
+  let from = recordedAt(previous);
+  if (from === null) {
+    fromKind = "log-commit";
+    // No commit yet (git exits 128): no time to start from.
+    const time = gitMaybe(["log", "-1", "--format=%cI", "--", metricsLog], { cwd, absent: [128] });
+    from = time && !Number.isNaN(Date.parse(time.trim())) ? time.trim() : null;
+  }
+  if (from === null) return { unmeasured: "noStart" };
+  let real = cwd;
+  try {
+    real = realpathSync(cwd);
+  } catch {
+    // The spelling git gave is the one tried.
+  }
+  try {
+    const folder = projectFolder(projectsDir(), [...new Set([cwd, real])], namedFolder());
+    const c = folder === null ? null : cycleCost({ folder, from: Date.parse(from), to: now.getTime(), read: (path) => readIfThere(path) });
+    if (c === null) return { unmeasured: "noTranscripts" };
+    return costRecord(c, { from, fromKind, to: now.toISOString() });
+  } catch (e) {
+    if (e instanceof TranscriptError) return { unmeasured: "unreadable" };
+    throw e;
+  }
+}
+
+/** A token count in few characters: 12.3M, 4.5K. @param {number} n */
+const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
+
+/**
+ * The cost lines `ennyn budget` prints first: a record's weighted tokens beside the record before it, its costliest
+ * agent and that agent's share; then what was not counted, when anything was not.
+ * @param {any} record @param {any} before @param {string} lang
+ * @returns {string[]}
+ */
+function costLines(record, before, lang) {
+  if (!record) return [];
+  const c = record.cost;
+  if (!c || typeof c !== "object") return [t("budget.costNone", {}, lang)];
+  if (typeof c.unmeasured === "string") return [t("budget.costUnmeasured", { why: t(`budget.costWhy.${c.unmeasured}`, {}, lang) }, lang)];
+  if (!Number.isSafeInteger(c.weighted)) return [t("budget.costNone", {}, lang)];
+  const b = before?.cost;
+  const was = b && Number.isSafeInteger(b.weighted) ? tokens(b.weighted) : t("budget.costWasNone", {}, lang);
+  const top = Array.isArray(c.agents) ? c.agents[0] : null;
+  const costliest = top && c.weighted > 0
+    ? t("budget.costTop", { id: String(top.id), type: String(top.type ?? "?"), model: String(top.model ?? "?"), share: Math.round((100 * top.weighted) / c.weighted) }, lang)
+    : t("budget.costTopNone", {}, lang);
+  // Every session of this project folder in the window is summed, the cycle's and any other one run there.
+  const sessions = Array.isArray(c.agents) ? c.agents.filter((/** @type {any} */ a) => a.type === "session").length : 0;
+  const lines = [t("budget.costLine", { weighted: tokens(c.weighted), sessions, was, costliest, from: String(c.from), since: t(c.fromKind === "log-commit" ? "budget.costFromCommit" : "budget.costFromRecord", {}, lang) }, lang)];
+  if (c.unread || c.skipped || c.untimed || c.usageMissing) lines.push(t("budget.costGaps", { unread: c.unread ?? 0, skipped: c.skipped ?? 0, untimed: c.untimed ?? 0, missing: c.usageMissing ?? 0 }, lang));
+  return lines;
 }
 
 /** An API error's kind and status as one short text: `server_error, HTTP 500`; a kind not read is `kind unknown`. @param {{ kind: string | null, status: number | null }} e */
@@ -1513,13 +1579,20 @@ const COMMANDS = {
         goalWhy = oneLineOf(e);
       }
     }
-    const recorded = opts.record ? recordBudget(cwd, cfg.paths.metricsLog, b, { date: today, commit: head, covers, goal }) : null;
+    // What the cycle drew, from this project's transcripts since the previous record (budgetCost).
+    const now = new Date();
+    const cost = opts.record ? budgetCost(cwd, cfg.paths.metricsLog, previous, now) : undefined;
+    const recorded = opts.record ? recordBudget(cwd, cfg.paths.metricsLog, b, { date: today, commit: head, covers, goal, at: now.toISOString(), cost }) : null;
+    // The cost shown: the one just recorded, else the last record's, beside the record before it.
+    const shown = recorded ? recorded.entry : log.records.at(-1);
+    const shownBefore = recorded ? previous : shown ? previousBudget(log.records, shown.commit) : null;
     if (goalWhy) err(tShown("budget.goalUnread", { id: String(cfg.planner.goal), error: goalWhy }, cfg.language));
     const why = before?.reason === "off" ? t("budget.markOff", {}, cfg.language) : t("budget.markSince", { since: before?.since ?? 0, every: before?.every ?? 0 }, cfg.language);
     // A refused mark still records the cycle: the record is what counts it.
     if (refused) err(t("budget.markRefused", { why }, cfg.language));
-    if (opts.json) return (out(jsonShown({ ...b, previous, skipped: log.skipped, unusable: log.unusable, recorded: recorded ? { ...recorded.entry, replaced: recorded.replaced } : null, markRefused: refused })), refused ? 1 : 0);
+    if (opts.json) return (out(jsonShown({ ...b, previous, skipped: log.skipped, unusable: log.unusable, recorded: recorded ? { ...recorded.entry, replaced: recorded.replaced } : null, markRefused: refused, cost: shown?.cost ?? null, previousCost: shownBefore?.cost ?? null })), refused ? 1 : 0);
     const lang = cfg.language;
+    for (const line of costLines(shown, shownBefore, lang)) out(line);
     const delta = previous
       ? t("budget.delta", { d: signedKb(b.always - previous.always), bytes: b.always - previous.always, commit: previous.commit.slice(0, 10) || "—" }, lang)
       : t(recorded ? "budget.first" : "budget.none", {}, lang);

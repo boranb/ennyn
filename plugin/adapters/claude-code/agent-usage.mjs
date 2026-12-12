@@ -632,3 +632,151 @@ const same = (a, b) => {
   const n = (/** @type {string} */ p) => p.normalize("NFC").replace(/[\\/]+$/, "");
   return n(a) === n(b);
 };
+
+/**
+ * @typedef {{ input: number, cacheWrite: number, cacheWrite1h: number, cacheRead: number, output: number }} Tokens
+ *   `cacheWrite`: every cache write, `cacheWrite1h` the part of it written to the one-hour cache
+ * @typedef {Tokens & { id: string, type: string | null, model: string | null, messages: number, usageMissing: number,
+ *   seconds: number }} CostAgent `type`: `session` for a session's own transcript, else its record's agent type;
+ *   `model`: the model that ran most of its messages
+ */
+
+/** The fields of Tokens, each with the usage field it is read from. */
+const KINDS = /** @type {const} */ ([["input", "input_tokens"], ["cacheWrite", "cache_creation_input_tokens"], ["cacheRead", "cache_read_input_tokens"], ["output", "output_tokens"]]);
+
+/**
+ * What every session of a project folder and each of its subagents drew between `from` and `to`, by the lines'
+ * timestamps: tokens of each kind, summed once per message id across all the folder's transcripts (Claude Code
+ * writes a line per content block and repeats the message's usage on each: per line gave 1.74 to 1.95 times the
+ * per-id sum on this repository's newest three sessions with subagents (not by a test: cycle 94); each field taken
+ * at its largest, as agentUsage does), and each transcript's time from its first to its last line in the window. A message id met in
+ * two files (a fork's transcript starts with its parent's line) belongs to the file whose first line in the window
+ * is older. A file not changed since `from` holds no line in the window and is not opened. Counted apart, never as
+ * 0: a file that cannot be read (`unread`), a line that does not parse or is too long (`skipped`), an assistant line
+ * with no timestamp (`untimed`, left out: none in 22,848 lines (not by a test: cycle 94)), a message with no usage or with a field
+ * that is no count (`usageMissing`, none of its tokens added). Nothing of a transcript's text is returned: ids,
+ * agent types and model names, each held to its shape. null when the folder is not there.
+ * @param {{ folder: string, from: number, to: number, read: (path: string) => string | null }} o times in
+ *   milliseconds; `read`: a file's text, null when not there
+ * @returns {{ sessions: number, files: number, unread: number, skipped: number, untimed: number, messages: number,
+ *   usageMissing: number, total: Tokens, agents: CostAgent[] } | null}
+ */
+export function cycleCost({ folder, from, to, read }) {
+  let entries;
+  try {
+    entries = readdirSync(folder, { withFileTypes: true });
+  } catch (e) {
+    if (gone(e)) return null;
+    throw unreadable(e, "the project folder");
+  }
+  /** @type {{ path: string, id: string, type: string | null, meta?: string }[]} */
+  const files = [];
+  let sessions = 0;
+  for (const e of entries) {
+    if (!e.isFile() || !e.name.endsWith(".jsonl") || !name(e.name.slice(0, -6))) continue;
+    const transcript = join(folder, e.name);
+    sessions++;
+    files.push({ path: transcript, id: e.name.slice(0, -6), type: "session" });
+    for (const [id, f] of subagentFiles(transcript)) if (f.jsonl) files.push({ path: f.jsonl, id, type: null, meta: f.meta });
+  }
+  let unread = 0;
+  let skipped = 0;
+  let untimed = 0;
+  /** @typedef {{ key: string, model: string | null, u: any }} Said */
+  /** @type {{ file: typeof files[number], first: number, last: number, said: Said[] }[]} */
+  const inWindow = [];
+  for (const f of files) {
+    try {
+      if (statSync(f.path).mtimeMs < from) continue;
+    } catch (e) {
+      if (!gone(e)) unread++;
+      continue;
+    }
+    let first = Infinity;
+    let last = -Infinity;
+    let line = 0;
+    /** @type {Said[]} */
+    const said = [];
+    let r;
+    try {
+      r = eachLine(f.path, "a transcript", (o) => {
+        line++;
+        const at = typeof o.timestamp === "string" ? Date.parse(o.timestamp) : NaN;
+        if (Number.isNaN(at)) {
+          if (o.type === "assistant") untimed++;
+          return;
+        }
+        if (at < from || at > to) return;
+        first = Math.min(first, at);
+        last = Math.max(last, at);
+        if (o.type !== "assistant" || !o.message || typeof o.message !== "object" || o.message.model === "<synthetic>") return;
+        const mid = typeof o.message.id === "string" ? o.message.id : null;
+        said.push({ key: mid === null ? `line:${f.path}:${line}` : `id:${mid}`, model: model(o.message.model), u: o.message.usage && typeof o.message.usage === "object" ? o.message.usage : null });
+      });
+    } catch (e) {
+      if (!(e instanceof TranscriptError)) throw e;
+      unread++;
+      continue;
+    }
+    if (r === null) continue;
+    skipped += r.skipped;
+    if (first !== Infinity) inWindow.push({ file: f, first, last, said });
+  }
+  inWindow.sort((a, b) => a.first - b.first || (a.file.path < b.file.path ? -1 : 1));
+
+  /** Each message once: the agent it belongs to, and each usage field at its largest (null: never a count). @type {Map<string, { agent: CostAgent, u: Record<keyof Tokens, number | null> | null }>} */
+  const messages = new Map();
+  /** @type {CostAgent[]} */
+  const agents = [];
+  for (const { file, first, last, said } of inWindow) {
+    let type = file.type;
+    if (type === null && file.meta) {
+      try {
+        type = name(JSON.parse(read(file.meta) ?? "null")?.agentType);
+      } catch {
+        type = null;
+      }
+    }
+    /** @type {CostAgent} */
+    const agent = { id: file.id, type, model: null, messages: 0, usageMissing: 0, input: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, output: 0, seconds: Math.round((last - first) / 1000) };
+    /** @type {Map<string, number>} */
+    const ran = new Map();
+    for (const s of said) {
+      let m = messages.get(s.key);
+      if (m && m.agent !== agent) continue;
+      if (!m) {
+        m = { agent, u: null };
+        messages.set(s.key, m);
+        agent.messages++;
+        if (s.model) ran.set(s.model, (ran.get(s.model) ?? 0) + 1);
+      }
+      if (!s.u) continue;
+      const u = (m.u ??= { input: null, cacheWrite: null, cacheWrite1h: null, cacheRead: null, output: null });
+      /** @param {keyof Tokens} k @param {unknown} v */
+      const take = (k, v) => {
+        const n = count(v);
+        if (n !== null) u[k] = Math.max(u[k] ?? 0, n);
+      };
+      for (const [k, field] of KINDS) take(k, s.u[field]);
+      // With no split every write reads as a five-minute one.
+      const split = s.u.cache_creation;
+      take("cacheWrite1h", split && typeof split === "object" ? (split.ephemeral_1h_input_tokens ?? 0) : 0);
+    }
+    agent.model = [...ran].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1))[0]?.[0] ?? null;
+    agents.push(agent);
+  }
+  const total = { input: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, output: 0 };
+  let usageMissing = 0;
+  for (const { agent, u } of messages.values()) {
+    if (!u || Object.values(u).includes(null)) {
+      agent.usageMissing++;
+      usageMissing++;
+      continue;
+    }
+    for (const k of /** @type {(keyof Tokens)[]} */ (Object.keys(total))) {
+      agent[k] += /** @type {number} */ (u[k]);
+      total[k] += /** @type {number} */ (u[k]);
+    }
+  }
+  return { sessions, files: inWindow.length, unread, skipped, untimed, messages: messages.size, usageMissing, total, agents };
+}

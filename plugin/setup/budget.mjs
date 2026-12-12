@@ -150,8 +150,58 @@ export function instructionBudget(cwd, files) {
 /**
  * One a cycle: `securityAudit` marks a cycle whose audit slot was the security audit, and `covers` lists the keys of
  * the records it covers (plan/audit.mjs counts the cycles no mark covers).
- * @typedef {{ kind: "budget", date: string, commit: string, always: number, onDemand: number, repeatedLines: number, replaces?: string, securityAudit?: true, covers?: string[], goal?: { id: string, open: number } }} BudgetRecord
+ * @typedef {{ kind: "budget", date: string, commit: string, always: number, onDemand: number, repeatedLines: number, replaces?: string, securityAudit?: true, covers?: string[], goal?: { id: string, open: number }, at?: string, cost?: CycleCost }} BudgetRecord
+ *   `at`: when it was recorded (ISO 8601), where the next record's cost window starts; `cost`: what the cycle drew
  */
+
+/**
+ * The weight of each token kind in one number: Anthropic's published price ratios to a model's base input price
+ * (docs.claude.com/en/docs/about-claude/pricing, read 2026-12-12: a five-minute cache write 1.25x, a one-hour cache
+ * write 2x, a cache read 0.1x on most models (0.05x on Opus 5.5 and Sonnet 5.5, 0.025x on Fable 5.1 and 5.2), output
+ * 5x on every model listed). A weight that makes cycles comparable, not a price: the base price differs by model,
+ * and a subscription's own weighting is not published.
+ */
+export const WEIGHTS = Object.freeze({ input: 1, cacheWrite5m: 1.25, cacheWrite1h: 2, cacheRead: 0.1, output: 5 });
+
+/**
+ * Weighted tokens (WEIGHTS), rounded to a whole number.
+ * @param {import("../adapters/claude-code/agent-usage.mjs").Tokens} t
+ */
+export function weightedTokens(t) {
+  const w = WEIGHTS;
+  return Math.round(t.input * w.input + (t.cacheWrite - t.cacheWrite1h) * w.cacheWrite5m + t.cacheWrite1h * w.cacheWrite1h + t.cacheRead * w.cacheRead + t.output * w.output);
+}
+
+/**
+ * What a cycle drew, as a record holds it: `unmeasured` names why nothing was read; else the window (`from`, `to`,
+ * ISO 8601; `fromKind`: `record`, the previous record's `at`, or `log-commit`, the time of the last commit of the
+ * metrics log, for a previous record written before `at`), the counts cycleCost gives, weighted tokens per agent
+ * and in total, and `usd`: `unmeasured` (no transcript line holds a cost: 0 of 22,848 lines (not by a test: cycle 94)). Agents costliest first.
+ * @typedef {{ unmeasured: string } | { from: string, fromKind: "record" | "log-commit", to: string, sessions: number,
+ *   files: number, unread: number, skipped: number, untimed: number, messages: number, usageMissing: number,
+ *   weighted: number, usd: "unmeasured", total: import("../adapters/claude-code/agent-usage.mjs").Tokens,
+ *   agents: (import("../adapters/claude-code/agent-usage.mjs").CostAgent & { weighted: number })[] }} CycleCost
+ */
+
+/**
+ * A cycleCost result as a record holds it (CycleCost).
+ * @param {NonNullable<ReturnType<typeof import("../adapters/claude-code/agent-usage.mjs").cycleCost>>} c
+ * @param {{ from: string, fromKind: "record" | "log-commit", to: string }} window
+ * @returns {CycleCost}
+ */
+export function costRecord(c, window) {
+  const agents = c.agents.map((a) => ({ ...a, weighted: weightedTokens(a) })).sort((a, b) => b.weighted - a.weighted || (a.id < b.id ? -1 : 1));
+  const { total, agents: _, ...counts } = c;
+  return { ...window, ...counts, weighted: agents.reduce((n, a) => n + a.weighted, 0), usd: "unmeasured", total, agents };
+}
+
+/**
+ * The time a record's cost window starts from: its `at` when it holds a time, else null.
+ * @param {any} record
+ */
+export function recordedAt(record) {
+  return typeof record?.at === "string" && !Number.isNaN(Date.parse(record.at)) ? record.at : null;
+}
 
 /** A key as a mark lists it, and as a record names the one it replaces: the first 16 hex digits of the line's SHA-256. */
 export const KEY = /^[0-9a-f]{16}$/;
@@ -271,8 +321,9 @@ export function replacedAt(current, commit) {
  * @param {string} cwd project directory
  * @param {string} metricsLog `paths.metricsLog`
  * @param {{ always: number, onDemand: number, repeatedLines: number }} budget
- * @param {{ date: string, commit: string, covers?: string[], goal?: { id: string, open: number } }} at `covers`: given for a mark, the keys it
- *   covers; `goal`: planner.goal and its open needs at this closing, which convergence reads at the next ones
+ * @param {{ date: string, commit: string, covers?: string[], goal?: { id: string, open: number }, at?: string, cost?: CycleCost }} at `covers`: given for a mark, the keys it
+ *   covers; `goal`: planner.goal and its open needs at this closing, which convergence reads at the next ones;
+ *   `at` and `cost`: BudgetRecord
  * @returns {{ path: string, entry: BudgetRecord, replaced: boolean, replacedDate?: string, replacedEntry?: any }}
  *   `replacedDate` and `replacedEntry`: the record replaced
  */
@@ -292,6 +343,8 @@ export function recordBudget(cwd, metricsLog, budget, at) {
   if (was) entry.replaces = was.key;
   if (at.covers) Object.assign(entry, { securityAudit: true, covers: at.covers });
   if (at.goal) entry.goal = at.goal;
+  if (at.at) entry.at = at.at;
+  if (at.cost) entry.cost = at.cost;
   // Read and appended to only as a regular file: a link inside the repository, a FIFO or a device is refused. A last
   // line cut short (a write that was killed) stays a line of its own: glued onto it, the record would never be read;
   // an append that fails is cut off again, as this process alone writes the log (writeState's `sole`).
