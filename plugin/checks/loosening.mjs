@@ -58,6 +58,9 @@ const MOVES = new Map(/** @type {[string, (a: any, b: any, before: any, after: a
   ["commitMsg.structuredLineMax", up],
   ["commitMsg.skipSubjects", grows],
   ["commitMsg.allowMarker", any],
+  // The model and effort each agent runs on (core/agent-plan.mjs): a row that lowers a reviewer's or an author's is a
+  // weaker check, and which way a row moves is not read yet, so every change counts.
+  ["agents.plan", any],
   ["review.maxRounds", up],
   ["review.roundsLine", any],
   ["review.thirdRoundLine", any],

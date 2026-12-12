@@ -55,6 +55,7 @@ import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs"
 import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
 import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, WHO_MAX, kindOf, lockDir, lockStats, readLockLog, roomThresholds, runLocked, whoOf } from "../core/heavy-lock.mjs";
 import { CORPUS_PATH, KINDS as READ_KINDS, RELEASE_READERS, captureScreen, changedIds, lastReads, loadCorpus, parseAnswers, parseCorpus, parsePicked, pickCases, readFirstRead, recordFirstRead, scoreAnswers } from "../metrics/first-read.mjs";
+import { COSTS as PLAN_COSTS, KINDS as PLAN_KINDS, ROLES as PLAN_ROLES, planFor } from "../core/agent-plan.mjs";
 import { READ_LINE_MAX, ALIASES, AGENT_ID, TranscriptError, agentEnd, agentUsage, claudeConfigDir, cycleCost, sessionTranscript, defaultSession, namedFolder, projectFolder, projectsDir } from "../adapters/claude-code/agent-usage.mjs";
 
 export const USAGE = `Usage: ennyn <command> [options]
@@ -206,6 +207,10 @@ Commands:
                                                     asked for and the models that ran, calls, output tokens, tokens written to and read from cache,
                                                     the context at its last call;
                                                     a mismatch where a model was asked; exit 1 when the session cannot be found or read
+  agents plan --kind <kind> [--cost S|M|L] [--json]
+                                                    the model and effort the orchestrator passes on each Agent call for a task of that kind
+                                                    (code, gate, security, method-text, docs, audit, measurement), per role, and the row that
+                                                    gave it: agents.plan's rows first, then the shipped ones
 
 Options:
   -h, --help                                        show this help
@@ -3231,6 +3236,25 @@ const COMMANDS = {
     return 0;
   },
   agents(args) {
+    if (args[0] === "plan") {
+      const { opts, help } = parseArgs(args.slice(1), { options: ["kind", "cost"], flags: ["json"] });
+      if (help) return helpOut("agents");
+      const kind = opts.kind;
+      if (typeof kind !== "string" || !PLAN_KINDS.includes(kind)) throw new UsageError(`agents plan: --kind must be one of ${PLAN_KINDS.join(", ")}`);
+      const cost = typeof opts.cost === "string" ? opts.cost : null;
+      if (cost !== null && !PLAN_COSTS.includes(cost)) throw new UsageError(`agents plan: --cost must be one of ${PLAN_COSTS.join(", ")}`);
+      const cfg = config(projectDir());
+      const lang = cfg.language;
+      const plan = PLAN_ROLES.map((role) => ({ role, ...planFor(cfg.agents.plan, role, kind, cost) }));
+      if (opts.json) return (out(jsonShown({ kind, cost, roles: plan.map(({ role, row, from }) => ({ role, model: row.model, effort: row.effort, from, row })) })), 0);
+      out(t("agents.planHeader", { kind, cost: cost ?? t("agents.planCostNone", {}, lang) }, lang));
+      for (const { role, row, from } of plan) {
+        const which = [row.role, row.kind, row.cost && `cost ${row.cost}`].filter(Boolean).join(" · ");
+        out(shown(t("agents.planRow", { role, model: row.model, effort: row.effort ?? t("agents.planEffortNone", {}, lang), from: t(from === "config" ? "agents.planFromConfig" : "agents.planFromDefault", {}, lang), row: which }, lang)).text);
+      }
+      out(t("agents.planLegend", {}, lang));
+      return 0;
+    }
     const { opts, help } = parseArgs(args, { options: ["session"], flags: ["json"] });
     if (help) return helpOut("agents");
     const given = sessionArg(opts.session);

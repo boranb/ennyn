@@ -197,6 +197,8 @@ test("loosening corpus: each way a value loosens names its key, and only its key
     ["security.secrets.except", (c) => c.security.secrets.except.push("u/**")],
     ["security.secrets.except", (c) => (c.security.secrets.except = ["**/t/**"])],
     ["security.secrets.except", (c) => (c.security.secrets.except = ["**"])],
+    // A row that puts reviewers on a smaller model or effort; the direction is not read yet.
+    ["agents.plan", (c) => (c.agents = { plan: [{ role: "code-reviewer", model: "haiku", effort: "low" }] })],
   ];
   for (const [key, change] of reject) assert.deepEqual(keysOf(change), [key], `${key}: ${change}`);
   // A test command push-check reads changed or taken away; the push may then go on a weaker run.
@@ -1010,7 +1012,7 @@ test("does not load: a list key holds strings, each list of the defaults, whatev
 test("every list of the defaults is a list of strings or has a checked shape of its own", () => {
   /** @param {Record<string, unknown>} o @param {string} at @returns {string[]} */
   const walk = (o, at = "") => Object.entries(o).flatMap(([k, v]) => (Array.isArray(v) ? [`${at}${k}`] : v && typeof v === "object" ? walk(/** @type {any} */ (v), `${at}${k}.`) : []));
-  assert.deepEqual(walk(DEFAULTS).filter((k) => !STRING_LISTS.has(k)).sort(), ["impact.twins", "review.cochange", "review.forbidden"]);
+  assert.deepEqual(walk(DEFAULTS).filter((k) => !STRING_LISTS.has(k)).sort(), ["agents.plan", "impact.twins", "review.cochange", "review.forbidden"]);
 });
 
 test("the baseline is the config in force: a rename or a config planted at the default place compares with what HEAD held", () => {

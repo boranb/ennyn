@@ -9,6 +9,7 @@ import { readIfThere, readRegular } from "./files.mjs";
 import { ownStateDir, underGitDir } from "./git.mjs";
 import { join, isAbsolute, posix } from "node:path";
 import { globToRegExp } from "./glob.mjs";
+import { planProblems } from "./agent-plan.mjs";
 
 /** The config's place in a repository, unless ENNYN_CONFIG names another. */
 export const CONFIG_PATH = ".ennyn/config.json";
@@ -158,6 +159,9 @@ export const DEFAULTS = Object.freeze({
   updates: { check: true },
   // How many changed first-read cases a closing reads at most, the goal's first (skills/cycle/first-read.md); 0 reads none.
   firstRead: { perCycle: 3 },
+  // The model and effort each agent the cycle starts gets, by role and task kind, a row { role, kind?, cost?, model,
+  // effort } each; these rows come before the shipped ones (core/agent-plan.mjs, `ennyn agents plan`). No gate reads it.
+  agents: { plan: [] },
   impact: {
     referenceCommand: null,
     // Seconds the reference command may run before it is stopped and S1's references are unmeasured.
@@ -544,6 +548,7 @@ export function configFrom(text, { cwd, configPath, override }) {
   if (goal !== null && goal.trim() === "") problems.push(`"planner.goal" must be a graph node's id, or null`);
   const perCycle = /** @type {any} */ (cfg).firstRead.perCycle;
   if (!(Number.isInteger(perCycle) && perCycle >= 0 && perCycle <= 100)) problems.push(`"firstRead.perCycle" must be a whole number from 0 to 100`);
+  problems.push(...planProblems(/** @type {any} */ (cfg).agents.plan));
   const every = /** @type {any} */ (cfg).security.everyCycles;
   if (!(Number.isInteger(every) && every >= 0 && every <= 100)) problems.push(`"security.everyCycles" must be a whole number from 0 to 100`);
   const ci = /** @type {any} */ (cfg).security.ci;
