@@ -1190,8 +1190,8 @@
       "status": "planned",
       "needs": [],
       "id": "cycle-cost",
-      "title": "budget --record also records what the cycle cost: tokens (input, cache write, cache read, output), agent time and, where Claude Code wrote it, dollars, summed from this project's session transcripts since the previous record, numbers only, never text; unmeasured when no transcript is there; the cycle report gives the cost per task, per review round and per finding found in review; usage is summed once per message id: Claude Code writes one transcript line per content block and repeats the message's usage on each (this repository's last 8 sessions, version field 2.1.306: summing per line gave 1.78 to 2.61 times the per-id sum, every repeated id with the same usage); a call that timed out or returned no JSON is unmeasured, never 0 USD; an estimate is never added to a measured cost; the greenfield intake and the first cycle are recorded the same way: token and time cost is among the most-reacted complaints about spec-kit, superpowers and Kiro (spec-kit #1492: 'usage limits are typically reached in under an hour of active work.'); also hours from the cycle's start to its closing, and the count of defects found after a closing in what that cycle landed: these two numbers decide whether a cut in the loop stays; it also counts cache tokens written after a gap longer than the cache lifetime, by agent kind. Cycle 18 runs with subagentPromptCacheTtl 1h and is compared with the number below Also the billable Actions time the cycle's pushes drew, per runner OS, from the run timing endpoint (it answers with gh's default scopes, measured 2026-11-25); unmeasured when unread, never 0 It also sets cycle 92's cut against what came before: weighted tokens and calls per task and per author, over at least four two-task cycles, beside their rework, so a saving that costs quality shows; the 150K hand-over limit is kept or moved by it.",
-      "value": "medium",
+      "title": "budget --record also records what the cycle cost: tokens (input, cache write, cache read, output), agent time and, where Claude Code wrote it, dollars, summed from this project's session transcripts since the previous record, numbers only, never text; unmeasured when no transcript is there; the cycle report gives the cost per task, per review round and per finding found in review; usage is summed once per message id: Claude Code writes one transcript line per content block and repeats the message's usage on each (this repository's last 8 sessions, version field 2.1.306: summing per line gave 1.78 to 2.61 times the per-id sum, every repeated id with the same usage); a call that timed out or returned no JSON is unmeasured, never 0 USD; an estimate is never added to a measured cost; the greenfield intake and the first cycle are recorded the same way: token and time cost is among the most-reacted complaints about spec-kit, superpowers and Kiro (spec-kit #1492: 'usage limits are typically reached in under an hour of active work.'); also hours from the cycle's start to its closing, and the count of defects found after a closing in what that cycle landed: these two numbers decide whether a cut in the loop stays; it also counts cache tokens written after a gap longer than the cache lifetime, by agent kind. Cycle 18 runs with subagentPromptCacheTtl 1h and is compared with the number below Also the billable Actions time the cycle's pushes drew, per runner OS, from the run timing endpoint (it answers with gh's default scopes, measured 2026-11-25); unmeasured when unread, never 0 It also sets cycle 92's cut against what came before: weighted tokens and calls per task and per author, over at least four two-task cycles, beside their rework, so a saving that costs quality shows; the 150K hand-over limit is kept or moved by it. The closing report shows the user, in its first lines, the cycle's weighted tokens beside the previous cycle's and the costliest agent with its share, so a user sees what a cycle drew from their limit before they wonder (users report Ennyn uses much of their subscription limit; a command-output compressor's savings line, 2026-12-12, is the model of a number shown, not kept in notes).",
+      "value": "high",
       "cost": "M",
       "cluster": "metrics",
       "source": "review of ponytail (an open-source agent skill, MIT), 2026-10-25: its band reads Claude Code session transcripts for cost, agent time and tokens per task, and leaves a cost empty rather than guess it (an unknown model, fast mode); Ennyn counts defects per cycle but not what a cycle or a review round costs; third-party cost scripts read 2026-10-29: a failed call recorded as a zero cost, and a missing estimate added in as 0; measured 2026-11-01 over 8 days: subagents wrote 242.8M cache tokens, 99.98% at the five-minute lifetime, 183.7M of them after a gap over five minutes (after a resume message 38%, a test run 35%, another shell command 27%); 171.0M of those gaps were under an hour. At list ratios a one-hour lifetime would save about 17% of subagent token cost; a subscription's weighting is unknown, and task-short-suite lowers the same number",
@@ -8740,6 +8740,28 @@
       "cluster": "distribution",
       "needs": [],
       "source": "review of an outside diagram skill's README, 2026-12-12; checked against code.claude.com/docs/en/discover-plugins",
+      "since": 92
+    },
+    {
+      "id": "push-reader-rtk",
+      "title": "Measure what Ennyn's push and kill hooks read when rtk (rtk-ai/rtk, a command-output compressor) is installed: its Claude Code PreToolUse hook rewrites git push to rtk git push. If Ennyn's hooks can see the rewritten command, rtk is not among the wrappers they read past (WRAPS, push-spellings.mjs:133), and a push could run with no ask; then the readers read past rtk as they read past env or nice, with a test. Measure first: which command each hook gets depends on how Claude Code orders and applies two PreToolUse hooks",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "needs": [],
+      "source": "review of rtk-ai/rtk's README and hook files, 2026-12-12",
+      "since": 92
+    },
+    {
+      "id": "red-run-summary",
+      "title": "When the background fast, whole or platform run ends red, the session reads a short summary first (each failing test's name, file, assertion and the lines around it) and the whole log only when the summary does not explain the failure: a green run is never read, a red one today puts the whole log into the session's context",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "cycle",
+      "needs": [],
+      "source": "review of rtk-ai/rtk, 2026-12-12: test output read as failures only",
       "since": 92
     }
   ],
