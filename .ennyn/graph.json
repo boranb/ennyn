@@ -8730,6 +8730,17 @@
       "source": "cycle 92 T3 author report",
       "since": 92,
       "gate": "beside"
+    },
+    {
+      "id": "plugin-auto-update-hint",
+      "title": "Claude Code leaves auto-update off for every marketplace but the official ones (docs: discover-plugins), so a plugin user keeps an old Ennyn until they update by hand. The README's install section and doctor's update line for a plugin copy name the one step that turns it on: /plugin, Marketplaces, ennyn, enable auto-update",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "review of an outside diagram skill's README, 2026-12-12; checked against code.claude.com/docs/en/discover-plugins",
+      "since": 92
     }
   ],
   "done": [
