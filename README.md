@@ -53,11 +53,11 @@ The reasoning behind Ennyn's design is in [docs/evidence.md](docs/evidence.md). 
 Two commands work in any git repository without a config. Run these from your project's root; npx fetches the `ennyn` package from npm the first time:
 
 ```sh
-npx ennyn@0.1.2 rework
-npx ennyn@0.1.2 budget
+npx ennyn@latest rework
+npx ennyn@latest budget
 ```
 
-`rework` reports the share of commits whose lines a fix commit changed within 7 days. `budget` measures the size of the instruction text (CLAUDE.md, rules, and skill and agent descriptions) your agent loads in every session. Elsewhere in this README, `ennyn` is short for `npx ennyn@0.1.2`, or for `node <ennyn clone>/scripts/ennyn.mjs` with a clone, run from your project.
+`rework` reports the share of commits whose lines a fix commit changed within 7 days. `budget` measures the size of the instruction text (CLAUDE.md, rules, and skill and agent descriptions) your agent loads in every session. Elsewhere in this README, `ennyn` is short for `npx ennyn@latest`, or for `node <ennyn clone>/scripts/ennyn.mjs` with a clone, run from your project.
 
 ## Install (Claude Code)
 

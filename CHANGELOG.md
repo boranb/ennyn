@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The READMEs' first commands say `npx ennyn@latest` instead of a pinned version, so they never point at an older release.
+
 ## 0.1.3 (2026-12-11)
 
 Update with `claude plugin marketplace update ennyn` and `claude plugin update ennyn@ennyn`, then restart Claude Code; from this version `ennyn doctor` says when a newer one is out.

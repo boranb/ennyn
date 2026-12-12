@@ -53,11 +53,11 @@ Ennyn'in tasarımının gerekçeleri [docs/evidence.md](docs/evidence.md) dosyas
 Aşağıdaki iki komut config olmadan da her git reposunda çalışır. Projenizin kök klasöründen çalıştırın; npx, `ennyn` paketini ilk seferde npm'den indirir:
 
 ```sh
-npx ennyn@0.1.2 rework
-npx ennyn@0.1.2 budget
+npx ennyn@latest rework
+npx ennyn@latest budget
 ```
 
-`rework`, satırları 7 gün içinde bir fix commit'iyle değişen commit'lerin oranını verir. `budget` ise agent'ınızın her oturumda yüklediği talimat metninin (CLAUDE.md, kurallar, skill ve agent açıklamaları) boyutunu ölçer. README'nin geri kalanında geçen `ennyn`, projenizin içinden çalıştırılan `npx ennyn@0.1.2` komutunun, klonla çalışıyorsanız da `node <ennyn clone>/scripts/ennyn.mjs` komutunun kısaltmasıdır.
+`rework`, satırları 7 gün içinde bir fix commit'iyle değişen commit'lerin oranını verir. `budget` ise agent'ınızın her oturumda yüklediği talimat metninin (CLAUDE.md, kurallar, skill ve agent açıklamaları) boyutunu ölçer. README'nin geri kalanında geçen `ennyn`, projenizin içinden çalıştırılan `npx ennyn@latest` komutunun, klonla çalışıyorsanız da `node <ennyn clone>/scripts/ennyn.mjs` komutunun kısaltmasıdır.
 
 ## Kurulum (Claude Code)
 

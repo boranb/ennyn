@@ -8720,17 +8720,6 @@
       "sourceClass": "unmeasured-read-as-result"
     },
     {
-      "id": "readme-npx-version",
-      "title": "The version both READMEs pin in npx ennyn@<version> is held to package.json's by a test, and the release steps name it",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "distribution",
-      "needs": [],
-      "source": "cycle 92 T1 author report",
-      "since": 92
-    },
-    {
       "id": "candidates-by-cycle-tasks",
       "title": "ennyn core --candidates counts the core slots of the whole table (two or three), so with cycle.tasks 2 it offers candidates earlier than a run needs them",
       "status": "planned",
@@ -10774,6 +10763,13 @@
       "title": "Closed in cycle 92 (5193fc4ebfe4aed892f661424f1e233076560c0c): ennyn doctor asks npm for the latest version at most once a day and says how to update this copy (plugin, npx or clone); updates.check false turns it off; silent off line and in CI; no hook calls it.",
       "status": "done",
       "finished": "2026-12-11",
+      "cluster": "distribution"
+    },
+    {
+      "id": "readme-npx-version",
+      "title": "Closed 2026-12-12: both READMEs say npx ennyn@latest, so no version is pinned there to fall behind package.json's; nothing left for a test or a release step to hold.",
+      "status": "done",
+      "finished": "2026-12-12",
       "cluster": "distribution"
     }
   ],
