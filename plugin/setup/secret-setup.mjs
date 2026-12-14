@@ -13,8 +13,8 @@
  * directory's .claude/.
  */
 
-import { statSync } from "node:fs";
-import { join } from "node:path";
+import { lstatSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { readIfThere } from "../core/files.mjs";
 import { gitRun, repoPath } from "../core/git.mjs";
@@ -92,6 +92,59 @@ export function noBypassBlock({ folder, hosts, vars, lock = null, stateDir = nul
     },
     permissions: { defaultMode: "acceptEdits", disableBypassPermissionsMode: "disable", ...(allow.length ? { allow } : {}), deny: READ_DENY.map((r) => r.rule) },
   };
+}
+
+/**
+ * @typedef {{ path: string, result: "made", made: string }
+ *   | { path: string, result: "there" }
+ *   | { path: string, result: "outside" | "link" | "notFolder" }
+ *   | { path: string, result: "failed", why: string }} FolderMade
+ */
+
+/**
+ * Makes each folder of a no-bypass block's `allowWrite` (`~/…` from `home`, or absolute) that is not there yet: on Linux
+ * and WSL2 an entry for a path that does not exist has no effect (Claude Code's settings docs, read 2026-12-15), so
+ * init makes them before it writes the block (skills/init/agent-mode.md). Only below a folder of `home` whose name
+ * starts with `.ennyn`, or in `gitDir` (the project's common git dir, real path), as spelled and again as the real path
+ * of the nearest part that is there, so a link on the way does not lead out (`outside`, `link`). A missing folder is
+ * made with every missing part 0700 (Node's recursive mkdir gives the mode to each); one that is there is left as it
+ * is, a link to a folder too; something else in its place is `notFolder`. Any other error is `failed`.
+ * @param {readonly string[]} paths @param {{ home: string, gitDir: string | null }} where
+ * @returns {FolderMade[]}
+ */
+export function makeFolders(paths, { home, gitDir }) {
+  /** Whether `p` is a place Ennyn may make a folder in, against the home folder and git dir given. @param {string} p @param {string} h @param {string | null} g */
+  const allowed = (p, h, g) => {
+    const below = (/** @type {string} */ root) => {
+      const rel = relative(root, p);
+      return rel !== "" && !isAbsolute(rel) && !rel.split(sep).includes("..") ? rel.split(sep) : null;
+    };
+    return below(h)?.[0].startsWith(".ennyn") === true || (g !== null && below(g) !== null);
+  };
+  return paths.map((entry) => {
+    const path = entry.startsWith("~/") ? join(home, entry.slice(2)) : entry;
+    if (!isAbsolute(path) || !allowed(resolve(path), resolve(home), gitDir)) return { path, result: "outside" };
+    try {
+      let there = resolve(path);
+      for (;;) {
+        try {
+          lstatSync(there);
+          break;
+        } catch (e) {
+          if (/** @type {NodeJS.ErrnoException} */ (e).code !== "ENOENT" || dirname(there) === there) throw e;
+          there = dirname(there);
+        }
+      }
+      if (there === resolve(path)) return statSync(path).isDirectory() ? { path, result: "there" } : { path, result: "notFolder" };
+      // The part that is there, as the file system reads it, with the rest after it.
+      const real = join(realpathSync(there), relative(there, resolve(path)));
+      if (!allowed(real, realpathSync(home), gitDir)) return { path, result: "link" };
+      const made = mkdirSync(path, { recursive: true, mode: 0o700 });
+      return made === undefined ? { path, result: "there" } : { path, result: "made", made };
+    } catch (e) {
+      return { path, result: "failed", why: firstLine(e) };
+    }
+  });
 }
 
 /**

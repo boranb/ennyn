@@ -41,7 +41,7 @@ import { gateLogPath, readAttempts, recordAttempt, summarizeAttempts, KINDS } fr
 import { byAge, costWeight, doneIds, goalOf, goalScope, goalView, graphProblems, heldNodes, loadGraph, needsOf, pickMechanization, pickOldest, readyMechanization, readyNodes, scoreNode, splitAt, splitFirst, GraphError } from "../plan/mechanization.mjs";
 import { CORE_SLOTS, candidates, coreSlots, readHandoff, readyCore, waitingOnUser, whyNone } from "../plan/no-ready.mjs";
 import { LINK_RULE, SUBMODULE_RULE, auditAnswer, auditEvery, cycleRecords, markCovers, readLog, securityDue, sensitivePaths } from "../plan/audit.mjs";
-import { scanProject, MIN_HISTORY } from "../setup/scan.mjs";
+import { initFolders, scanProject, MIN_HISTORY } from "../setup/scan.mjs";
 import { cannotFail, checkSetup, pipes, processSession } from "../setup/doctor.mjs";
 import { capped, ghApplies } from "../setup/permissions.mjs";
 import { PROBLEMS_SHOWN, checkProofs, loadClasses, registryLine, stateCounts } from "../metrics/classes.mjs";
@@ -68,6 +68,8 @@ Commands:
                                                     (a plugin session gives it as ENNYN_PLUGIN_DATA and ENNYN_PLUGIN_ROOT): the hook follows plugin updates
   uninstall-hook [--plugin-data <dir>]              remove the commit-msg hook install-hook wrote, if unchanged since, and the state dir; say what to take
                                                     out of a hook Ennyn did not write, and list what stays (config, graph, handoff, logs, ask rules)
+  init-folders                                      make the folders /init's no-bypass block lets sandboxed commands write (cycle.folder, the lock folder,
+                                                    the state dir) that are not there, 0700, only in ~/.ennyn* and the git dir; exit 1 when one is not made
   budget [--json] [--record [--security-audit]]     instruction text loaded every session / by path, rule lines repeated across files; --record appends to paths.metricsLog, --security-audit marks the cycle's security audit;
                                                     first, what the cycle drew in weighted tokens, from this project's Claude Code transcripts since the previous record
                                                     --record with planner.goal set: the open nodes the goal needs, at any depth, go into the record
@@ -1540,6 +1542,20 @@ const COMMANDS = {
     // Something Ennyn would remove that stays, or the state dir left: the user's hand is needed.
     const left = res.files.some((f) => f.result !== "removed" && f.result !== "gone") || h.result === "wired" || h.result === "unrecorded" || !["removed", "none"].includes(res.state.result);
     return left ? 1 : 0;
+  },
+
+  "init-folders"(args) {
+    const { help } = parseArgs(args, {});
+    if (help) return helpOut("init-folders");
+    const cwd = projectDir();
+    const cfg = config(cwd);
+    const res = initFolders({ cwd, env: process.env, config: cfg });
+    // A path comes from the config or ENNYN_LOCK_DIR: shown as one line can show it (tShown).
+    for (const f of res) {
+      const key = f.result === "made" && f.made !== f.path ? "madeFrom" : f.result;
+      (f.result === "made" || f.result === "there" ? out : err)(tShown(`init.folders.${key}`, { path: f.path, made: f.result === "made" ? f.made : "", why: f.result === "failed" ? f.why : "" }, cfg.language));
+    }
+    return res.every((f) => f.result === "made" || f.result === "there") ? 0 : 1;
   },
 
   async budget(args) {

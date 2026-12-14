@@ -430,6 +430,8 @@ const CASES = [
   { args: ["install-hook"], writes: true },
   // The hook install-hook wrote above, and the state dir, removed: every read comes before the first removal.
   { args: ["uninstall-hook"], writes: true },
+  // A home folder of the copy's own: each run makes the block's folders anew, so every run reads the same.
+  { args: ["init-folders"], writes: true, env: { HOME: ".git/fault-home" }, setup: (repo) => mkdirSync(join(repo, ".git", "fault-home")) },
   // core.hooksPath set: the command writes nothing and fails.
   { args: ["install-hook"], setup: (repo) => git(["config", "core.hooksPath", ".hooks"], { cwd: repo }) },
   { args: ["budget"] },

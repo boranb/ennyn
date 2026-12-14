@@ -15,12 +15,12 @@ import { gone, present, readIfThere } from "../core/files.mjs";
 import { dirname, join, relative, resolve, posix, sep } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { git, gitError, gitMaybe, gitRun, headCommit, headFile, rawLog, repoPath, resolveStateDir } from "../core/git.mjs";
+import { commonDir, git, gitError, gitMaybe, gitRun, headCommit, headFile, rawLog, repoPath, resolveStateDir } from "../core/git.mjs";
 import { loadConfig, ConfigError, DEFAULTS } from "../core/config.mjs";
 import { literalGlob, matchAny } from "../core/glob.mjs";
 import { clipped, ends } from "../core/i18n.mjs";
 import { LEAVES, keptPaths, loadPathScopedRules, markdownFiles, reasonText, splitFrontMatter, parsePaths } from "../adapters/claude-code/rules-index.mjs";
-import { CREDENTIAL_VARS, hostSources, noBypassBlock, secretSetup } from "./secret-setup.mjs";
+import { CREDENTIAL_VARS, hostSources, makeFolders, noBypassBlock, secretSetup } from "./secret-setup.mjs";
 import { LOCK_FOLDER, lockDir } from "../core/heavy-lock.mjs";
 import { askRules, ghApplies, isGithubHost, OFFERED, outwardCommands, readSettings, SETTINGS, SETTINGS_LIMIT, urlHost, urlParts } from "./permissions.mjs";
 
@@ -1310,12 +1310,9 @@ export function scanProject({ cwd, env = process.env, from = cwd, ceiling }) {
     ...found,
     proposalHosts: hosts,
     proposal: noBypassBlock({
-      folder: config.cycle.folder,
       hosts: hosts.map((h) => h.host),
       vars: CREDENTIAL_VARS.filter((n) => env[n]),
-      // Spelled from the home folder when ENNYN_LOCK_DIR names none, as the docs' `~/` prefix reads it.
-      lock: env.ENNYN_LOCK_DIR ? lockDir(env) : `~/${LOCK_FOLDER}`,
-      stateDir: repo ? resolveStateDir(cwd, config.paths.stateDir) : null,
+      ...blockWrites(cwd, env, config, repo),
       pluginRoot: PLUGIN_ROOT,
     }),
   };
@@ -1355,4 +1352,25 @@ export function scanProject({ cwd, env = process.env, from = cwd, ceiling }) {
     // Every path a reader met that leads out of the repository: named, never read.
     outside: [...new Set([...setup.outside, ...pf.outside, ...declared.outside, ...churn.paths.filter((p) => p.outside).map((p) => p.path), ...roadmap.filter((r) => r.outside).map((r) => r.path)])].sort(),
   };
+}
+
+/**
+ * The folders init's no-bypass block lets sandboxed commands write, as its proposal names them: `cycle.folder`, the
+ * lock folder (spelled from the home folder when ENNYN_LOCK_DIR names none, as the docs' `~/` prefix reads it) and, in a
+ * repository, the state dir by its absolute path.
+ * @param {string} cwd @param {NodeJS.ProcessEnv} env @param {typeof DEFAULTS} config @param {boolean} repo
+ */
+export function blockWrites(cwd, env, config, repo) {
+  return { folder: config.cycle.folder, lock: env.ENNYN_LOCK_DIR ? lockDir(env) : `~/${LOCK_FOLDER}`, stateDir: repo ? resolveStateDir(cwd, config.paths.stateDir) : null };
+}
+
+/**
+ * `ennyn init-folders`: makes the folders the block's `allowWrite` names that are not there yet, before init writes the
+ * block (skills/init/agent-mode.md), only in the home folder's `.ennyn` folders and the project's git dir (makeFolders).
+ * @param {{ cwd: string, env: NodeJS.ProcessEnv, config: typeof DEFAULTS }} opts
+ */
+export function initFolders({ cwd, env, config }) {
+  const gitDir = commonDir(cwd);
+  const block = noBypassBlock({ ...blockWrites(cwd, env, config, gitDir !== null), hosts: [], vars: [] });
+  return makeFolders(block.sandbox.filesystem.allowWrite, { home: env.HOME || homedir(), gitDir });
 }

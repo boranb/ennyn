@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +10,7 @@ import { t } from "../plugin/core/i18n.mjs";
 import { parseSettings } from "../plugin/setup/permissions.mjs";
 import { projectFiles, scanProject } from "../plugin/setup/scan.mjs";
 import { secretReport } from "../plugin/setup/doctor.mjs";
-import { noBypassBlock, scrubOn, secretSetup } from "../plugin/setup/secret-setup.mjs";
+import { makeFolders, noBypassBlock, scrubOn, secretSetup } from "../plugin/setup/secret-setup.mjs";
 
 /** The test's environment without what names a token or the scrub variable: a test sets those it reads. */
 const clean = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/TOKEN|_KEY|SCRUB/.test(k)));
@@ -396,4 +397,81 @@ test("secret setup: init-scan gives the setup and the block: cycle.folder, the l
   put(nested.dir, { "web/package.json": "{}" });
   git(["add", "-A"], { cwd: nested.dir });
   assert.deepEqual(scanProject({ cwd: nested.dir, env: nested.env }).agentSetup.secrets.proposal.sandbox.network.allowedDomains, ["registry.npmjs.org"]);
+});
+
+const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
+/** A folder's permission bits, as octal text. @param {string} path */
+const modeOf = (path) => (statSync(path).mode & 0o777).toString(8);
+
+test("secret setup: init-folders makes each folder of the block's allowWrite that is not there, 0700, and leaves one that is there as it is", () => {
+  const p = place();
+  git(["init", "-q"], { cwd: p.dir });
+  const env = { ...p.env };
+  delete env.ENNYN_LOCK_DIR;
+  const state = join(realpathSync(p.dir), ".git", "ennyn");
+  const run = () => spawnSync(process.execPath, [CLI, "init-folders"], { cwd: p.dir, env, encoding: "utf8" });
+  // The folders it makes are the ones init-scan's block names.
+  const named = scanProject({ cwd: p.dir, env }).agentSetup.secrets.proposal.sandbox.filesystem.allowWrite;
+  assert.deepEqual(named, ["~/.ennyn-cycles", "~/.ennyn-lock", state]);
+  const folders = [join(p.home, ".ennyn-cycles"), join(p.home, ".ennyn-lock"), state];
+  // Control: none is there before it runs.
+  assert.deepEqual(folders.filter((f) => existsSync(f)), []);
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.stdout, folders.map((f) => `${t("init.folders.made", { path: f })}\n`).join(""));
+  // Node's mode on Windows is no permission: read only where it is.
+  if (process.platform !== "win32") assert.deepEqual(folders.map(modeOf), ["700", "700", "700"]);
+  // Run again, and with one made by hand at another mode: each is there, left as it is.
+  chmodSync(folders[1], 0o755);
+  const again = run();
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(again.stdout, folders.map((f) => `${t("init.folders.there", { path: f })}\n`).join(""));
+  if (process.platform !== "win32") assert.equal(modeOf(folders[1]), "755");
+  // A cycle.folder below one that is not there yet: each missing part made, the first named.
+  put(p.dir, { ".ennyn/config.json": JSON.stringify({ cycle: { folder: "~/.ennyn-work/cycles" } }) });
+  const deep = run();
+  assert.equal(deep.status, 0, deep.stderr);
+  assert.equal(deep.stdout.split("\n")[0], t("init.folders.madeFrom", { path: join(p.home, ".ennyn-work", "cycles"), made: join(p.home, ".ennyn-work") }));
+  if (process.platform !== "win32") assert.equal(modeOf(join(p.home, ".ennyn-work")), "700");
+  // A lock folder ENNYN_LOCK_DIR names outside the allowed places is not made, and the run fails saying so.
+  const elsewhere = join(dirname(p.home), "elsewhere");
+  const refused = spawnSync(process.execPath, [CLI, "init-folders"], { cwd: p.dir, env: { ...env, ENNYN_LOCK_DIR: elsewhere }, encoding: "utf8" });
+  assert.equal(refused.status, 1);
+  assert.equal(existsSync(elsewhere), false);
+  assert.equal(refused.stderr, `${t("init.folders.outside", { path: elsewhere })}\n`);
+});
+
+test("secret setup: makeFolders makes nothing outside the home folder's .ennyn folders and the git dir, through a link neither, and names what stands in a folder's place", () => {
+  const p = place();
+  const home = p.home;
+  const gitDir = join(dirname(home), "p-git");
+  mkdirSync(gitDir);
+  const outside = join(dirname(home), "out");
+  mkdirSync(outside);
+  symlinkSync(outside, join(home, ".ennyn-link"));
+  writeFileSync(join(home, ".ennyn-file"), "");
+  const res = makeFolders(
+    ["~/.config/x", "~/.ennyn-a/../.ssh", "~/ennyn-x", join(dirname(home), ".ennyn-x"), "rel/.ennyn", "~/.ennyn-link/sub", "~/.ennyn-file", join(gitDir, "ennyn"), gitDir, "~/.ennyn-ok"],
+    { home, gitDir },
+  );
+  assert.deepEqual(
+    res.map((r) => [r.path, r.result]),
+    [
+      [join(home, ".config", "x"), "outside"],
+      [join(home, ".ssh"), "outside"],
+      [join(home, "ennyn-x"), "outside"],
+      [join(dirname(home), ".ennyn-x"), "outside"],
+      ["rel/.ennyn", "outside"],
+      [join(home, ".ennyn-link", "sub"), "link"],
+      [join(home, ".ennyn-file"), "notFolder"],
+      [join(gitDir, "ennyn"), "made"],
+      [gitDir, "outside"],
+      [join(home, ".ennyn-ok"), "made"],
+    ],
+  );
+  // None of the refused ones is there afterwards.
+  for (const f of [join(home, ".config"), join(home, ".ssh"), join(home, "ennyn-x"), join(dirname(home), ".ennyn-x"), join(outside, "sub")]) assert.equal(existsSync(f), false, f);
+  // With no git dir, a folder there is outside too.
+  assert.deepEqual(makeFolders([join(gitDir, "other")], { home, gitDir: null }).map((r) => r.result), ["outside"]);
+  assert.equal(existsSync(join(gitDir, "other")), false);
 });

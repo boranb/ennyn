@@ -34,7 +34,7 @@ plugin/                             what Claude Code installs: no package.json, 
   impact/                           impact table runner; the sites that answer the same question as a changed one (siblings)
   metrics/                          rework (SZZ-style), convergence, gate-attempt log, mutation ledger, defect class registry, findings ledger, what a cycle leaves in the work tree
   plan/                             core and mechanization slot selection over the work graph; the audit slot (security audit due or not); the cycle's worktrees (which may go); the cycle journal and `ennyn status`; `ennyn watch`, a wait on an agent that ends by itself
-  setup/                            /ennyn:init survey (init-scan), setup check (doctor), the commit-msg hook (install-hook) and its removal (uninstall-hook)
+  setup/                            /ennyn:init survey (init-scan), setup check (doctor), the commit-msg hook (install-hook) and its removal (uninstall-hook), the no-bypass block's folders (init-folders)
   adapters/claude-code/             rules index (paths: front matter), hook entry points, the hooks' project gate, the subagents' models and usage (agents)
   i18n/{en,tr}.json                 message catalogs; output language comes from config
   styles/<style>.<lang>.md          conversation style rules (focused, terse), injected at session start
