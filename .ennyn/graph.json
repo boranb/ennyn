@@ -1530,7 +1530,7 @@
       "status": "planned",
       "needs": [],
       "id": "statusline",
-      "title": "ennyn statusline: the budget and the last cycle's convergence numbers in Claude Code's status line; local, time-bounded, fail-open, added to settings.json only by the user; after the release: init offers ennyn status --line as the project's statusLine (a plugin cannot ship one: its settings carry only agent and subagentStatusLine), and a band above the prompt through a mod for the VS Code panel, read from the journal. Measure first whether a status line shows in that panel, and that a mod's band works there as the docs say Measure first whether the status line command's input carries the usage windows: the 2.1.310 binary holds rate_limits, five_hour, seven_day, used_percentage and resets_at, and where a plugin can read them is unmeasured. If it does, the line shows both windows and keeps the last reading in the state dir, numbers only, and the cycle's plan says it: past a share the config names no cycle starts by itself, and the plan gives the reset time; no reading is unmeasured, never room (fresh-session-run reads the same windows from a -p run's events)",
+      "title": "ennyn statusline: the budget and the last cycle's convergence numbers in Claude Code's status line; local, time-bounded, fail-open, added to settings.json only by the user; after the release: init offers ennyn status --line as the project's statusLine (a plugin cannot ship one: its settings carry only agent and subagentStatusLine), and a band above the prompt through a mod for the VS Code panel, read from the journal. Measure first whether a status line shows in that panel, and that a mod's band works there as the docs say Measure first whether the status line command's input carries the usage windows: the 2.1.310 binary holds rate_limits, five_hour, seven_day, used_percentage and resets_at, and where a plugin can read them is unmeasured. If it does, the line shows both windows and keeps the last reading in the state dir, numbers only, and the cycle's plan says it: past a share the config names no cycle starts by itself, and the plan gives the reset time; no reading is unmeasured, never room (fresh-session-run reads the same windows from a -p run's events); the reading and the user's shares themselves are usage-reading and usage-rules",
       "value": "low",
       "cost": "M",
       "cluster": "metrics",
@@ -3059,7 +3059,7 @@
         "leftovers-machine-list"
       ],
       "id": "fresh-session-run",
-      "title": "ennyn run --cycles N (or --each task) from the terminal: each cycle or task is one claude -p with the cycle skill, a new process and so a new context. --cycles is required, there is no open-ended loop; a budget cap goes to --max-budget-usd. It runs doctor first and stops at the first red: non-zero exit, a stopped task, a gate that needs the user, the plan's limit, the budget; it prints why and what is next, and keeps a log in the state dir. It spawns only the claude on PATH. It decides from the journal, never from the model's words, and a run with no new commit and no node change ends the loop. With compact it resumes by session id, never --continue. Pushes follow push.mode. A -p run cannot ask, so it needs a mode that does not prompt (the no-bypass mode or the user's own bypass), and it says so when it has neither. Measure first (the first two from cycle 50, Fable 2026-11-21): one write of words/<id>.txt under .git/ in claude -p (in an interactive bypass session, 2.1.327, the Write tool and a Bash redirect did not prompt): if it prompts, the write moves into an ennyn command, which reopens the declined id check; permissions.denyInsteadOfPrompting passed to each child with --settings (its text in the 2.1.327 to 2.1.329 binaries: a call that would prompt is denied at once, subagents included): whether an ask rule then denies rather than waits, unmeasured; a task with subagents completes in -p, an ask rule refuses rather than hangs, hooks and the plugin load without --bare, and what breaks if --bare becomes the default for -p. If this threatens the release date it moves to the next version, ahead of everything else there; the 5-hour usage window does not end the run. The run reads claude -p's stream-json events, never the model's words: a rate_limit_event whose status is rejected and whose resetsAt is at most 5 hours away makes it wait until that time plus a minute and go on from the journal, and the cycle it cut does not count against --cycles; a later resetsAt (a weekly window), no resetsAt, or errorCode credits_required stops it as before, saying when the window resets. At a seam, when the last event said allowed_warning with a resetsAt within 5 hours, it starts no new cycle before that time. No threshold key: the warning is the server's. rateLimitType and unifiedWindows are in 2.1.310's schema but not in the docs, so they are not read. Measure first: what -p does when it is refused (exit status, whether the event comes before the result), at what use the server sends allowed_warning, and that a cycle cut mid-task resumes from the journal. A stopped task still ends the run: the next cycle could take the same node again, or build on work the user has not seen. It reports a silent stall (no stream event and no journal line for longer than the longest past step) and stops nothing by itself. Amended 2026-11-17 (Fable, after the audit runs of cycles 36-40, prototype runner scripts kept outside the repository): the first run of 0.2, from 2026-11-29. The child gets an allowlisted environment: a parent session's identity variables (session id, messaging socket, child-session mark) and GIT_* are dropped, auth and provider variables kept (measure first: hygiene, not a proven fix). --each <node> <node>... takes a list fixed at start; a second ennyn run queues behind the first on a lock, no open-ended queue. The runner is detached with its PID recorded; nothing between items reads stdin or waits for a session, and no step runs through a host that can show a permission prompt (in the audit runs an interactive session's git push waited on a git push ask rule until it was answered). A wait is not red: a loosening key, a user gate or an asked push under ask is recorded as a wait, that node and its dependants are skipped and the run goes on when the tree is clean and the closing complete; red still stops it. A result event with the journal still open is red. The runner holds the wake lock for each child's lifetime and the brief's own wake step is skipped under it. The runner never pushes; only the closing does, under push.mode",
+      "title": "ennyn run --cycles N (or --each task) from the terminal: each cycle or task is one claude -p with the cycle skill, a new process and so a new context. --cycles is required, there is no open-ended loop; a budget cap goes to --max-budget-usd. It runs doctor first and stops at the first red: non-zero exit, a stopped task, a gate that needs the user, the plan's limit, the budget; it prints why and what is next, and keeps a log in the state dir. It spawns only the claude on PATH. It decides from the journal, never from the model's words, and a run with no new commit and no node change ends the loop. With compact it resumes by session id, never --continue. Pushes follow push.mode. A -p run cannot ask, so it needs a mode that does not prompt (the no-bypass mode or the user's own bypass), and it says so when it has neither. Measure first (the first two from cycle 50, Fable 2026-11-21): one write of words/<id>.txt under .git/ in claude -p (in an interactive bypass session, 2.1.327, the Write tool and a Bash redirect did not prompt): if it prompts, the write moves into an ennyn command, which reopens the declined id check; permissions.denyInsteadOfPrompting passed to each child with --settings (its text in the 2.1.327 to 2.1.329 binaries: a call that would prompt is denied at once, subagents included): whether an ask rule then denies rather than waits, unmeasured; a task with subagents completes in -p, an ask rule refuses rather than hangs, hooks and the plugin load without --bare, and what breaks if --bare becomes the default for -p. If this threatens the release date it moves to the next version, ahead of everything else there; the 5-hour usage window does not end the run. The run reads claude -p's stream-json events, never the model's words: a rate_limit_event whose status is rejected and whose resetsAt is at most 5 hours away makes it wait until that time plus a minute and go on from the journal, and the cycle it cut does not count against --cycles; a later resetsAt (a weekly window), no resetsAt, or errorCode credits_required stops it as before, saying when the window resets. At a seam, when the last event said allowed_warning with a resetsAt within 5 hours, it starts no new cycle before that time. No threshold key: the warning is the server's. rateLimitType and unifiedWindows are in 2.1.310's schema but not in the docs, so they are not read. Measure first: what -p does when it is refused (exit status, whether the event comes before the result), at what use the server sends allowed_warning, and that a cycle cut mid-task resumes from the journal. A stopped task still ends the run: the next cycle could take the same node again, or build on work the user has not seen. It reports a silent stall (no stream event and no journal line for longer than the longest past step) and stops nothing by itself. Amended 2026-11-17 (Fable, after the audit runs of cycles 36-40, prototype runner scripts kept outside the repository): the first run of 0.2, from 2026-11-29. The child gets an allowlisted environment: a parent session's identity variables (session id, messaging socket, child-session mark) and GIT_* are dropped, auth and provider variables kept (measure first: hygiene, not a proven fix). --each <node> <node>... takes a list fixed at start; a second ennyn run queues behind the first on a lock, no open-ended queue. The runner is detached with its PID recorded; nothing between items reads stdin or waits for a session, and no step runs through a host that can show a permission prompt (in the audit runs an interactive session's git push waited on a git push ask rule until it was answered). A wait is not red: a loosening key, a user gate or an asked push under ask is recorded as a wait, that node and its dependants are skipped and the run goes on when the tree is clean and the closing complete; red still stops it. A result event with the journal still open is red. The runner holds the wake lock for each child's lifetime and the brief's own wake step is skipped under it. The runner never pushes; only the closing does, under push.mode The user's own shares of a window (usage-rules) are checked at its seams by usage-seam-check.",
       "value": "high",
       "cost": "M",
       "cluster": "method",
@@ -8991,6 +8991,84 @@
       "cost": "S",
       "cluster": "metrics",
       "source": "cycle 94 closing first-read: 2/3, the fail a language drift",
+      "since": 94
+    },
+    {
+      "id": "usage-measure",
+      "title": "Measure where an Ennyn command can read the plan's usage windows without touching credentials or calling the usage endpoint: the status line command's input in the CLI and in the VS Code panel (2.1.310 schema: rate_limits.limits[] rows, kind session, weekly_all or weekly_scoped, percent 0-100, resets_at, severity), how often it is sent and whether it is sent with no status line set, whether any hook's input carries it, and claude -p's rate_limit_event. Each source is recorded as read or unmeasured, with the version",
+      "value": "high",
+      "cost": "S",
+      "cluster": "metrics",
+      "needs": [],
+      "status": "planned",
+      "source": "the user, 2026-12-14: a request; design left to the session; the Claude Code 2.1.310 binary holds the server's usage rows (rate_limits.limits[]: kind, percent, resets_at, severity)",
+      "since": 94
+    },
+    {
+      "id": "usage-reading",
+      "title": "ennyn usage prints each window the server reports, as the server names and orders it: kind, percent used, reset time, and the reading's age; the last reading is kept in the state dir, numbers only. No reading, or one older than its window's reset, is unmeasured, never room. The windows are the account's, so the use of other sessions and projects counts in them. One reader per host behind one shape (Claude Code first), so another host adds a reader and nothing else",
+      "value": "high",
+      "cost": "M",
+      "cluster": "metrics",
+      "needs": [
+        "usage-measure"
+      ],
+      "status": "planned",
+      "source": "the user, 2026-12-14: a request; design left to the session; the Claude Code 2.1.310 binary holds the server's usage rows (rate_limits.limits[]: kind, percent, resets_at, severity)",
+      "since": 94
+    },
+    {
+      "id": "usage-rules",
+      "title": "The user sets a share of a window Ennyn may run to: config key limits.rules, rows of window (session, weekly, or weekly:<model> for a scoped row), percent and action (warn, pause or stop); ennyn usage limit <window> <percent> <action> writes a row and prints the rules; --reserve <n> is a stop row at 100-n on the weekly window, the share kept for the user's own work; ennyn run --until <window>:<percent> holds for one run. Raising a percent, removing a row or weakening an action is a loosening (loosening.mjs MOVES), lowering is not. No rows by default: only the server's own limit stops a run, as today",
+      "value": "high",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [
+        "usage-reading"
+      ],
+      "status": "planned",
+      "source": "the user, 2026-12-14: a request; design left to the session; the Claude Code 2.1.310 binary holds the server's usage rows (rate_limits.limits[]: kind, percent, resets_at, severity)",
+      "since": 94
+    },
+    {
+      "id": "usage-seam-check",
+      "title": "ennyn usage check runs at each seam (cycle start, task start, review round start, the closing's start) and its exit code says go, warn, pause or stop by the rules; the cycle skill and ennyn run call it, and nothing cuts a running step. Pause finishes the step and waits to the reset when it is within 5 hours (fresh-session-run's wait), else stops; stop ends at the seam with the journal and the handoff complete. Warn is one line in the plan, the status line and the cycle report. A rule with an unmeasured reading says so once and goes on: the server's limit still stops the run",
+      "value": "high",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [
+        "usage-rules"
+      ],
+      "status": "planned",
+      "source": "the user, 2026-12-14: a request; design left to the session; the Claude Code 2.1.310 binary holds the server's usage rows (rate_limits.limits[]: kind, percent, resets_at, severity)",
+      "since": 94
+    },
+    {
+      "id": "usage-forecast",
+      "title": "At a seam the check also reads what the next task is likely to draw: the share of each window a past task moved (readings before and after it, beside cycle-cost's weighted tokens), by task cost; a task whose likely share would cross a rule's percent does not start, and the line says the numbers. Fewer than four measured tasks, or readings too far apart: no forecast, said, and the plain check decides",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "metrics",
+      "needs": [
+        "usage-seam-check",
+        "cycle-cost-per-task"
+      ],
+      "status": "planned",
+      "source": "the user, 2026-12-14: a request; design left to the session; the Claude Code 2.1.310 binary holds the server's usage rows (rate_limits.limits[]: kind, percent, resets_at, severity)",
+      "since": 94
+    },
+    {
+      "id": "usage-codex",
+      "title": "A usage reader for Codex behind usage-reading's shape: measure first where Codex gives its windows (no Codex was on the measuring machine on 2026-12-14); with none, Codex windows are unmeasured and the rules say so",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "distribution",
+      "needs": [
+        "usage-reading",
+        "codex-manifest"
+      ],
+      "status": "planned",
+      "source": "the user, 2026-12-14: a request; design left to the session; the Claude Code 2.1.310 binary holds the server's usage rows (rate_limits.limits[]: kind, percent, resets_at, severity)",
       "since": 94
     }
   ],
