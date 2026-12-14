@@ -572,6 +572,10 @@ const CASES = [
   { args: ["budget", "--record", "--security-audit"], writes: true },
   { args: ["mutate", ".git/mutants.json", "--command", `${NODE} .git/check.mjs`], writes: true },
   { args: ["mutate", "--restore"], writes: true },
+  // The test files changed since the first commit, each run on HEAD and at that commit in a worktree of its own: a git
+  // that fails fails the command, never turns into a verdict.
+  { args: ["fix-proof", "--base", FIRST], writes: true },
+  { args: ["fix-proof", "--base", FIRST, "--json"], writes: true },
   // The fetch writes the copy's git dir. Ahead of its upstream by a commit that changes code: the record holds no run.
   { args: ["push-check"], writes: true },
   // commits.* set: the commits the push sends are read (their addresses, signatures and raw headers), and so is the

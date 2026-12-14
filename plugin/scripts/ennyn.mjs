@@ -41,7 +41,7 @@ import { gateLogPath, readAttempts, recordAttempt, summarizeAttempts, KINDS } fr
 import { byAge, costWeight, doneIds, goalOf, goalScope, goalView, graphProblems, heldNodes, loadGraph, needsOf, pickMechanization, pickOldest, readyMechanization, readyNodes, scoreNode, splitAt, splitFirst, GraphError } from "../plan/mechanization.mjs";
 import { CORE_SLOTS, candidates, coreSlots, readHandoff, readyCore, waitingOnUser, whyNone } from "../plan/no-ready.mjs";
 import { LINK_RULE, SUBMODULE_RULE, auditAnswer, auditEvery, cycleRecords, markCovers, readLog, securityDue, sensitivePaths } from "../plan/audit.mjs";
-import { initFolders, scanProject, MIN_HISTORY } from "../setup/scan.mjs";
+import { initFolders, scanProject, MIN_HISTORY, pathPatterns } from "../setup/scan.mjs";
 import { cannotFail, checkSetup, pipes, processSession } from "../setup/doctor.mjs";
 import { capped, ghApplies } from "../setup/permissions.mjs";
 import { PROBLEMS_SHOWN, checkProofs, loadClasses, registryLine, stateCounts } from "../metrics/classes.mjs";
@@ -52,6 +52,7 @@ import { recordWrite, uninstall, writtenPath } from "../setup/uninstall.mjs";
 import { costRecord, instructionBudget, readBudgets, recordBudget, recordedAt, previousBudget, replacedAt } from "../setup/budget.mjs";
 import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJournal, runMutants, summarizeMutants } from "../metrics/mutation.mjs";
 import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs";
+import { RUN_LIMIT_MS, fixProof } from "../metrics/fix-proof.mjs";
 import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
 import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, WHO_MAX, kindOf, lockDir, lockStats, readLockLog, roomThresholds, runLocked, whoOf } from "../core/heavy-lock.mjs";
 import { CORPUS_PATH, KINDS as READ_KINDS, RELEASE_READERS, captureScreen, changedIds, lastReads, loadCorpus, parseAnswers, parseCorpus, parsePicked, pickCases, readFirstRead, recordFirstRead, scoreAnswers } from "../metrics/first-read.mjs";
@@ -162,6 +163,12 @@ Commands:
                                                     a mutant in a file that is not JavaScript or JSON stays out of the count unless --check parses it;
                                                     give --check's {file} unquoted: Ennyn quotes it
   mutate --restore [--force]                        put back a file that a mutate run killed outright left mutated
+  fix-proof --base <rev> [--tests <file>...] [--json]
+                                                    whether the fix's tests prove it: each test file the commits since <rev> add or change (or the files
+                                                    named) runs on HEAD and at <rev> with the file put in as HEAD holds it, each in a temporary worktree:
+                                                    proven (fails at <rev>, passes on HEAD), weak (passes at <rev> too), inconclusive (a run that could not
+                                                    say: no test ran, a time limit of ${RUN_LIMIT_MS / 60_000} minutes, the fix's own run failing, a base not here);
+                                                    information only: exit 0 whatever the verdicts
   push-check [--tested <rev>]                       warn when too many commits are unpushed; fetch, and say what the push needs (a green fast or whole
                                                     run recorded on HEAD's tree) and whether it asks the user (push.mode); exit 0 only when the cycle
                                                     may push by itself (after-closing), 3 when what the push needs is met and the user is asked, 1 when
@@ -2980,6 +2987,42 @@ const COMMANDS = {
     const say = (/** @type {import("../core/heavy-lock.mjs").Said} */ s) => err(t(s.key, s.vars ?? {}, lang));
     if (room.set.length) say({ key: "lock.roomSet", vars: { set: room.set.join(", ") } });
     return runLocked({ command, args: rest, limitMs: Math.round(minutes * 60_000), say, thresholds: room.thresholds, who, kind });
+  },
+
+  /**
+   * `fix-proof --base <rev> [--tests <file>...]`: one line per test file, its verdict and why, then a summary that
+   * names the runner (metrics/fix-proof.mjs). Exit 0 whatever the verdicts: it informs, and gates nothing yet.
+   */
+  async "fix-proof"(args) {
+    const { opts, positional, help } = parseArgs(args, { options: ["base"], flags: ["tests", "json"], positional: Infinity });
+    if (help) return helpOut("fix-proof");
+    const base = strOpt(opts.base);
+    if (base === null) throw new UsageError("fix-proof needs --base, the commit the fix's tests run against");
+    if (positional.length && !opts.tests) throw new UsageError(`unexpected argument "${positional[0]}"`);
+    if (opts.tests && !positional.length) throw new UsageError("--tests needs a test file, one or more");
+    const cwd = projectDir();
+    const cfg = config(cwd);
+    const lang = cfg.language;
+    /** @type {string[]} */
+    const problems = [];
+    const { re } = pathPatterns(cfg, problems);
+    for (const p of problems) err(unshownEscaped(p));
+    const res = await fixProof({ cwd: process.cwd(), base, tests: opts.tests ? positional : null, testRe: re.test });
+    const counts = { proven: 0, weak: 0, inconclusive: 0 };
+    for (const f of res.files) counts[f.verdict]++;
+    if (opts.json) return (out(jsonShown({ ...res, counts })), 0);
+    const why = (/** @type {string} */ reason) => {
+      const [side, cause] = reason.split(":");
+      if (cause === undefined) return t(`fixProof.why.${side}`, {}, lang);
+      return t("fixProof.run", { side: t(`fixProof.side.${side}`, {}, lang), cause: t(`fixProof.cause.${cause}`, { base: res.baseId?.slice(0, 10) ?? base }, lang) }, lang);
+    };
+    for (const f of res.files) out(tShown("fixProof.line", { verdict: t(`fixProof.verdict.${f.verdict}`, {}, lang), file: [f.file], why: { shown: why(f.reason) } }, lang));
+    const runner = t(`fixProof.runner.${res.runner}`, {}, lang);
+    if (res.support.length) out(tShown("fixProof.support", { n: res.support.length, files: res.support }, lang));
+    if (res.baseError) out(t("fixProof.baseError", { cause: t(`fixProof.cause.${res.baseError}`, { base }, lang) }, lang));
+    if (!res.files.length) out(tShown(res.baseError ? "fixProof.unlisted" : "fixProof.none", { base: [base], runner: { shown: runner } }, lang));
+    else out(tShown("fixProof.summary", { n: res.files.length, base: [base], ...counts, runner: { shown: runner } }, lang));
+    return 0;
   },
 
   worktrees(args) {

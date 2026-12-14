@@ -1329,6 +1329,7 @@ export const NOT_GATES = {
   "test/run.test.mjs": { reason: "runs npm test's runner, its reporter and its setup on a copy in a temporary folder", allow: '"\\./(?:run|tally|hermetic|hostile)\\.mjs", import\\.meta\\.url' },
   "test/compact-boundary.test.mjs": { reason: "runs the PreCompact hook on temporary projects", allow: '"\\.\\./plugin/adapters/claude-code/hooks/compact-boundary\\.mjs", import\\.meta\\.url' },
   "test/bypass.test.mjs": CLI_ONLY,
+  "test/fix-proof.test.mjs": CLI_ONLY,
   "test/leftovers.test.mjs": CLI_ONLY,
   "test/journal.test.mjs": { reason: "runs the CLI and the SessionStart hook on temporary repositories", allow: '"\\.\\./plugin/(scripts/ennyn|adapters/claude-code/hooks/conversation-style)\\.mjs", import\\.meta\\.url' },
   "test/classes.test.mjs": CLI_ONLY,

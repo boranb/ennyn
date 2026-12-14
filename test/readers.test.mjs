@@ -32,7 +32,7 @@ import { testNames } from "./declarations.mjs";
 
 const TOP = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** @typedef {"git" | "bash" | "sh" | "PowerShell" | "npm" | "Actions YAML" | "Markdown" | "Claude Code"} Program */
+/** @typedef {"git" | "bash" | "sh" | "PowerShell" | "npm" | "Actions YAML" | "Markdown" | "Claude Code" | "Node's test runner"} Program */
 /** @typedef {{ module: string, program: Program, harness: string, test: string, kind: "live" | "record" | "runs" }} Reader `test`: the start of a top-level test's name in `harness` */
 /** @typedef {{ module: string, program: Program, node: string, why: string }} Gap `node`: the work-graph node that would close it */
 
@@ -57,6 +57,7 @@ export const READERS = [
   { module: "plugin/checks/test-runs.mjs", program: "git", harness: "test/cli.test.mjs", test: "cli: test records a run by HEAD's tree on a clean work tree", kind: "live" },
   { module: "plugin/checks/commit-replay.mjs", program: "git", harness: "test/journal.test.mjs", test: "journal: a landing runs commit-check again on each commit the task brought, whatever skipped the hook", kind: "live" },
   { module: "plugin/core/git.mjs", program: "git", harness: "test/worktree-list.test.mjs", test: "worktree list: a path holding a line feed is read with -z and refused without it", kind: "live" },
+  { module: "plugin/metrics/fix-proof.mjs", program: "Node's test runner", harness: "test/fix-proof.test.mjs", test: "fix-proof: a test that fails at the base and passes on the fix is proven", kind: "live" },
   { module: "plugin/metrics/mutation.mjs", program: "git", harness: "test/worktree-list.test.mjs", test: "worktree list: every path shape reads the same with -z and without", kind: "live" },
   { module: "plugin/checks/loosening.mjs", program: "git", harness: "test/loosening.test.mjs", test: "loosening hook: git commit -a and git commit <path> are read as what they will commit", kind: "runs" },
   { module: "plugin/core/git.mjs", program: "git", harness: "test/git-oracle.test.mjs", test: LOG_READERS, kind: "live" },
@@ -122,6 +123,7 @@ export const NOT_READERS = {
   "plugin/metrics/convergence.mjs": OWN,
   "plugin/metrics/findings.mjs": `${OWN}; git's answers taken whole`,
   "plugin/metrics/first-read.mjs": `${OWN} (the first-read corpus, a reader's three lines, the metrics log); a capture and a handoff section are given to a reader whole, no verdict on what a program does`,
+  "plugin/metrics/fix-proof-reporter.mjs": "the reporter Node's test runner loads for fix-proof: hands each test's pass or fail on as a line of Ennyn's own, no verdict; fix-proof.mjs is the reader",
   "plugin/metrics/gate-log.mjs": `${OWN}; git's answer taken whole`,
   "plugin/metrics/quotes.mjs": `${OWN} (a review report, finding-schema.md); git's answers taken whole`,
   "plugin/plan/mechanization.mjs": OWN,
