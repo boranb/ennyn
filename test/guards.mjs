@@ -1301,6 +1301,15 @@ export const GATES = [
       "first-read config: firstRead.perCycle is 3 by default, takes 0 to 100, and no gate reads it": "reads no file of this repository: a temporary config",
     },
   },
+  {
+    test: "test/config-keys.test.mjs",
+    guards: [
+      { id: "config-keys-gone", why: "a key a release held taken out of the defaults with no entry in the removed-key map", file: "plugin/core/config.mjs", old: "planner: { splitAbove: null, goal: null },", new: "planner: { splitAbove: null },", pattern: "config keys: every key a release held" },
+      { id: "config-keys-lookup", why: "a removed key said as an unknown key", file: "plugin/core/config.mjs", old: "problems.push(Object.hasOwn(removed, path) ? removedKeyProblem(path, removed[path]) : `unknown key \"${path}\"`);", new: "problems.push(`unknown key \"${path}\"`);", pattern: "config keys: a removed key fails" },
+      { id: "config-keys-still-there", why: "an entry of the removed-key map that today's defaults still hold", file: "plugin/core/config.mjs", old: "export const REMOVED_KEYS = Object.freeze({});", new: 'export const REMOVED_KEYS = Object.freeze({ "planner.goal": { version: "v0.1.4", use: "language" } });', pattern: "config keys: each entry of the map" },
+      { id: "config-keys-fixture", why: "a release's key list with a key twice", file: "test/__fixtures__/config-keys/v0.1.0.json", old: '  "commands",\n', new: '  "commands",\n  "commands",\n', pattern: "config keys: a fixture for each release" },
+    ],
+  },
 ];
 
 /**

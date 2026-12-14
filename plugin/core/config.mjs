@@ -201,6 +201,27 @@ export const CONVERSATION_STYLES = ["normal", "focused", "terse"];
 export const AFTER_CYCLE = ["fresh", "compact"];
 
 /**
+ * @typedef {{ version: string, use: string } | { version: string, instead: string }} RemovedKey
+ * `version`: the tag of the release the key is gone in; `use`: the key that replaces it, which DEFAULTS holds;
+ * `instead`: what to do, when no key replaces it.
+ */
+/**
+ * Config keys a release held and a later version removed or renamed, by dotted path. A config that still holds one
+ * fails with what replaces it, not as an unknown key. A key no release shipped is not listed: the keys each release's
+ * defaults held are test/__fixtures__/config-keys/<tag>.json, and test/config-keys.test.mjs holds this map to them.
+ * @type {Readonly<Record<string, RemovedKey>>}
+ */
+export const REMOVED_KEYS = Object.freeze({});
+
+/**
+ * The problem a removed key is: what replaces it, or what to do instead.
+ * @param {string} key @param {RemovedKey} entry
+ */
+export function removedKeyProblem(key, entry) {
+  return "use" in entry ? `"${key}" was removed in ${entry.version}: use "${entry.use}"` : `"${key}" was removed in ${entry.version}: ${entry.instead}`;
+}
+
+/**
  * The lists a config holds as strings, each of them. A member of any other kind is a config that does not load: a gate
  * would skip it, or throw on it and check nothing. `review.cochange`, `review.forbidden` and `impact.twins` hold rules
  * and pairs, each with a check of its own in configFrom. test/loosening.test.mjs fails on a list in neither group.
@@ -364,8 +385,9 @@ function sharesLog(cfg, logKey) {
  * @param {Record<string, unknown>} over
  * @param {string} prefix
  * @param {string[]} problems
+ * @param {Readonly<Record<string, RemovedKey>>} removed
  */
-function merge(base, over, prefix, problems) {
+function merge(base, over, prefix, problems, removed) {
   const out = { ...base };
   for (const [k, v] of Object.entries(over)) {
     const path = prefix ? `${prefix}.${k}` : k;
@@ -374,7 +396,8 @@ function merge(base, over, prefix, problems) {
         out[k] = v;
         continue;
       }
-      problems.push(`unknown key "${path}"`);
+      // Own entries only: a name such as "constructor" is no entry of the map.
+      problems.push(Object.hasOwn(removed, path) ? removedKeyProblem(path, removed[path]) : `unknown key "${path}"`);
       continue;
     }
     const bk = kind(base[k]);
@@ -394,7 +417,7 @@ function merge(base, over, prefix, problems) {
       continue;
     }
     if (bk === "object" && vk === "object") {
-      out[k] = merge(/** @type {any} */ (base[k]), /** @type {any} */ (v), path, problems);
+      out[k] = merge(/** @type {any} */ (base[k]), /** @type {any} */ (v), path, problems, removed);
       continue;
     }
     if (bk !== vk) {
@@ -425,10 +448,11 @@ export function loadConfig({ cwd, env = process.env, override }) {
  * A config from its text, wherever that was read (a file, a commit, the index), held to everything loadConfig
  * holds a file to; null text is no config, the defaults.
  * @param {string | null} text
- * @param {{ cwd: string, configPath: string, override?: Record<string, unknown> }} opts
+ * @param {{ cwd: string, configPath: string, override?: Record<string, unknown>, removed?: Readonly<Record<string, RemovedKey>> }} opts
+ * `removed`: the removed keys, REMOVED_KEYS unless a test gives others.
  * @returns {typeof DEFAULTS & { projectDir: string, configPath: string | null }}
  */
-export function configFrom(text, { cwd, configPath, override }) {
+export function configFrom(text, { cwd, configPath, override, removed = REMOVED_KEYS }) {
   /** @type {Record<string, unknown>} */
   let user = {};
   let found = null;
@@ -444,8 +468,8 @@ export function configFrom(text, { cwd, configPath, override }) {
   }
   /** @type {string[]} */
   const problems = [];
-  let cfg = merge(/** @type {any} */ (DEFAULTS), user, "", problems);
-  if (override) cfg = merge(cfg, override, "", problems);
+  let cfg = merge(/** @type {any} */ (DEFAULTS), user, "", problems, removed);
+  if (override) cfg = merge(cfg, override, "", problems, removed);
   // First: every check below reads these members as strings, and one that is not can throw there. The config fails
   // either way, so they go on without it, and what else is wrong is said with it. `cfg` holds its own copy of any list
   // a user wrote, down the path merge() walked.

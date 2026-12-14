@@ -11,7 +11,7 @@ A legacy audit ranks what it finds: correct, safe, holds under load, tested, fas
 
 - A deletion lands in the same task only with the tests and the mutation pass green. A larger one becomes a graph node: an item whose removal needs more than its own code, its reader's fallback, its document row and its tests.
 - A removed branch goes with its option: no constant left where the choice was, except the one value the reader still needs.
-- A config key is a contract: after the first release a removed key breaks the projects that set it. Removing a key a gate reads is the user's to say, as loosening a gate is (`SKILL.md`, step 11).
+- A config key is a contract: after the first release a removed key breaks the projects that set it, and goes into `REMOVED_KEYS` (`plugin/core/config.mjs`) with what replaces it. Removing a key a gate reads is the user's to say, as loosening a gate is (`SKILL.md`, step 11).
 - No rewrite of code for size. No automatic removal of unused imports while other worktrees are open: a branch in parallel may be what uses one.
 
 ## In the report

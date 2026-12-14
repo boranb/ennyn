@@ -18,6 +18,7 @@ import { matchAny } from "../plugin/core/glob.mjs";
 import { testNames } from "./declarations.mjs";
 import { DEFAULTS } from "../plugin/core/config.mjs";
 import { ACCOUNTING, READS, SLOW, choose, codeHash, decide, isCode, reasons, testFiles, whatChanged } from "./short.mjs";
+import { GATES } from "./guards.mjs";
 
 const { registerHooks } = nodeModule;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -329,6 +330,12 @@ function upstream(dir, at = "main") {
   return up;
 }
 
+/**
+ * A config.mjs of a line of its own that keeps each line a guard applies to: what its path brings back comes back, and
+ * no guard's lost line brings the guards file with it. @param {string} line
+ */
+const standInConfig = (line) => [...GATES.flatMap((g) => g.guards).filter((g) => g.file === "plugin/core/config.mjs").map((g) => g.old), line].join("\n") + "\n";
+
 test("short: on main what changed is read against its upstream, as runBase records it; no upstream, one no ref holds or nothing changed runs everything; a branch still reads main", async () => {
   const { runBase } = await import("../plugin/checks/test-runs.mjs");
   const dir = repo({ ...SUITE, "notes.md": "one\n" });
@@ -366,7 +373,7 @@ test("short: on main what changed is read against its upstream, as runBase recor
   assert.equal(changed.base, at);
   assert.equal(runBase(dir), changed.base, "the base a fast run on main records is the one its files were chosen against");
   // An uncommitted change counts too: a slow file's path brings it back.
-  put(dir, { "plugin/core/config.mjs": "new\n" });
+  put(dir, { "plugin/core/config.mjs": standInConfig("new") });
   assert.deepEqual(decide(dir).files, ["test/a.test.mjs", FAULT]);
   rmSync(join(dir, "plugin"), { recursive: true });
   // Behind the upstream with nothing of its own: nothing to send, everything runs.
@@ -418,8 +425,8 @@ test("short: a guarded file that cannot be read runs everything and says so", ()
 });
 
 test("short: what comes back is run and said with its reason, what stays out is said too", () => {
-  const dir = repo({ ...SUITE, "plugin/core/config.mjs": "one\n" });
-  put(dir, { "plugin/core/config.mjs": "two\n", "other.txt": "new\n" });
+  const dir = repo({ ...SUITE, "plugin/core/config.mjs": standInConfig("one") });
+  put(dir, { "plugin/core/config.mjs": standInConfig("two"), "other.txt": "new\n" });
   const { files, says } = decide(dir);
   assert.deepEqual(files, ["test/a.test.mjs", FAULT]);
   assert.match(says[0], /^short suite, 2 of 4 test files \(changed on work since main at [0-9a-f]{7}: 2\)$/);
