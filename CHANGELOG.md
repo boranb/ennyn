@@ -6,6 +6,8 @@
 - `npm run test:short` on main reads what changed against main's upstream (what a push would send) and picks test files as it does on a branch; with no upstream, an upstream no ref holds, or nothing changed against it, it still runs every test file and says why.
 - `ennyn budget --record` records what the cycle drew from this project's Claude Code transcripts (tokens once per message id, per agent, agent time, weighted tokens; dollars unmeasured) and `ennyn budget` prints it first, beside the previous record's, with the costliest agent's share and the number of sessions summed.
 - `agents.plan` (config) and `ennyn agents plan --kind <kind> [--cost S|M|L] [--json]`: the model and effort for each agent a cycle starts, by role and task kind; the shipped rows keep today's split and set no effort, an author on Fable or `inherit` is refused, and any change of the key counts as a gate loosening. The task brief gains an Effort row.
+- A config key that a release held and a later version removed or renamed fails with the version it went in and what replaces it, instead of "unknown key" (none removed since 0.1.0).
+- After `claude plugin uninstall --keep-data`, a commit-msg hook left in a project no longer refuses every commit once Claude Code deletes the old plugin version: it lets commits through with a note that says what happened and how to remove the hook; doctor and install-hook say the same.
 
 ## 0.1.3 (2026-12-11)
 

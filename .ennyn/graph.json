@@ -2029,17 +2029,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "config-tombstones",
-      "title": "From 0.1.0, a removed or renamed config key fails with the key that replaces it (a map checked before the unknown-key error, core/config.mjs:240), with a test that every key removed since 0.1.0 stays listed; each release keeps its .ennyn/ files as a fixture the current doctor must load or name the key to change; each CHANGELOG version lists what a gate now refuses that it passed before, with the key that restores the old behaviour. Two cases cycle 18's removals opened, measured: a config already committed with a removed key turns every gate off until the key is out, the hook says so on each commit, and the commit taking the key out can carry a real loosening with no approval line (gone-lab-3); and ennyn bypass reads history under today's keys, so an old commit that held a removed key reads as an unapproved loosening until --from passes the removal. Do this before the origin project moves to the plugin",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "distribution",
-      "source": "review of Scrapling (BSD-3-Clause, 0336400) and agent-reach (MIT, 14c2134), 2026-10-28: Scrapling's browser validators name the replacement of a removed option (capture_xhr) and its 0.5 migration guide has a table of what to change; agent-reach's CI installs the previous release, upgrades, and checks the config was kept; cycle 2026-11-02 (18), lean-audit review round 1: 12 keys removed; no project that runs this code holds one",
-      "since": 14
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "impact-test-conventions",
       "title": "The impact table's S3 search for tests next to the changed files (impact/table.mjs:398) uses TEST_FILE_RE (:44), which knows .test. and .spec. names and a top-level test directory, while isTest reads metrics.testRe, for which init-scan already offers Go, pytest, Java and Kotlin, and Ruby patterns (setup/scan.mjs:50-55): S3 reads metrics.testRe too, and those patterns gain Java and Kotlin *IT and the Maven src/test mirror",
       "value": "low",
@@ -7011,17 +7000,6 @@
       "gate": "beside"
     },
     {
-      "id": "keep-data-hook-refuses",
-      "title": "After claude plugin uninstall --keep-data, a commit-msg hook left in a project points at a plugin version Claude Code deletes after 14 days, and from then on every commit is refused (plugin/setup/hook.mjs:239-241; README.md:91 tells the user to remove the hooks first): the hook says what happened and how to remove it without refusing every commit forever, or uninstall leaves a record the hook reads; measured on the current Claude Code before the design",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "distribution",
-      "needs": [],
-      "source": "blind README reads on three models, 2026-11-28 (two flagged the uninstall order), Fable",
-      "since": 62
-    },
-    {
       "id": "readme-team-use-note",
       "title": "README says how Ennyn sits in a team, once measured: the commit hook lives in each clone .git/hooks, so it may not reach a teammate commits at all; the graph JSON under merges of two branches; whether anything runs in CI; beside or instead of an issue tracker. Readers leading a team could not tell; and how to get past a gate that refuses wrongly in a hurry (No setting turns a gate off worried a team lead and a security reader; the bypass marker and its listing exist)",
       "status": "planned",
@@ -9070,6 +9048,118 @@
       "status": "planned",
       "source": "the user, 2026-12-14: a request; design left to the session; the Claude Code 2.1.310 binary holds the server's usage rows (rate_limits.limits[]: kind, percent, resets_at, severity)",
       "since": 94
+    },
+    {
+      "id": "config-tombstones-release-fixture",
+      "title": "Each release adds its config key list (test/__fixtures__/config-keys/<tag>.json, made from that tag's defaults by the test's keyPaths walk) and a test fails when package.json's version has none; the release steps say it",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "cycle 2026-12-15 (95): T1, first step of config-tombstones",
+      "since": 95
+    },
+    {
+      "id": "config-tombstones-release-files",
+      "title": "Each release's .ennyn/ files (a project's config, graph and findings as that release wrote them) are kept as a fixture the current doctor must load or name the key to change",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "cycle 2026-12-15 (95): the rest of config-tombstones",
+      "since": 95
+    },
+    {
+      "id": "changelog-gate-refusals",
+      "title": "Each CHANGELOG version lists what a gate now refuses that it passed before, with the key that restores the old behaviour",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "docs",
+      "needs": [],
+      "source": "cycle 2026-12-15 (95): the rest of config-tombstones",
+      "since": 95
+    },
+    {
+      "id": "config-removed-key-cases",
+      "title": "The two cases cycle 18's removals opened: a committed config holding a removed key turns every gate off until the key is out (the hook says so on each commit, and the commit taking it out can carry a real loosening with no approval line, gone-lab-3), and ennyn bypass reads old commits under today's keys, so one that held a removed key reads as an unapproved loosening until --from passes the removal; measure both on today's code first",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 2026-12-15 (95): the rest of config-tombstones, cycle 2026-11-02 (18)",
+      "since": 95
+    },
+    {
+      "id": "keep-data-sweep-probe",
+      "title": "Trigger Claude Code's own orphan sweep in a lab (a marker older than 14 days, a signed-in start) and watch it delete the version, so the keep-data pass is measured end to end, not by a hand deletion; an unauthenticated -p start with a 24-day marker deleted nothing",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "cycle 2026-12-15 (95): T2 measurement",
+      "since": 95
+    },
+    {
+      "id": "privatetext-plugin-key-address",
+      "title": "The commit hook's address rule reads a made-up plugin key name@market with a dot in the market (as tests of installed_plugins.json hold) as an e-mail address and refuses the commit; plugin keys in JSON keys are not addresses",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "needs": [],
+      "source": "cycle 2026-12-15 (95): T2, a commit refused by the hook",
+      "since": 95
+    },
+    {
+      "id": "cycle-cost-record-ids",
+      "title": "The cost record in the tracked metrics log names agents by type, model and order, not by Claude Code's session and agent UUIDs: the ids tie a public log to local transcript files and tell a reader nothing; a local reading recomputes them",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "metrics",
+      "needs": [],
+      "source": "pre-push reader, 2026-12-14 (one medium on the cycle 94 record)",
+      "since": 95
+    },
+    {
+      "id": "config-tombstones-lows",
+      "title": "config-tombstones lows (cycle 95): the field names inside rule objects of config lists (review.cochange paths/docs/note, review.forbidden, commands.fastTest fields) are outside the release key lists and the removed-key map, so a renamed field says a bare unknown key; and the map is read only for a missing name, so a section that became a scalar (or the reverse) says a kind mismatch, not what replaced it",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "cycle 2026-12-15 (95), T1 review round 1 (two lows)",
+      "since": 95,
+      "gate": "beside"
+    },
+    {
+      "id": "keep-data-hook-lows",
+      "title": "keep-data-hook-refuses lows (cycle 95): install-hook from a clone on a plain hook in the removed state answers followsRecord (names the gone version, points at the uninstalled plugin) instead of the keep-data reading doctor gives; doctor keep-data line prints rm with the hook path unquoted (en and tr); no test pins the unset of NODE_OPTIONS and NODE_PATH in the hook removed check; install-hook keepDataCli result has no test",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "cycle 2026-12-15 (95), T2 review round 1 (two lows) and its security review evidence gaps",
+      "since": 95,
+      "gate": "beside"
+    },
+    {
+      "id": "first-read-negation-scope",
+      "title": "The first-read score fails a right Next line for a negation in its reason clause (cycle 95: \"Audit the Python dependencies ... since this check does not cover it\" failed as negated): a negation counts only in the clause that holds the act, or the reader is told to give the step alone; measured on the recorded answers of cycles 91 to 95 before the change (how many fails were this)",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "metrics",
+      "needs": [],
+      "source": "cycle 2026-12-15 (95) closing first read, deps-python-unmeasured",
+      "since": 95
     }
   ],
   "done": [
@@ -11132,6 +11222,20 @@
       "status": "done",
       "finished": "2026-12-12",
       "cluster": "method"
+    },
+    {
+      "id": "config-tombstones",
+      "title": "Closed 2026-12-15 (cycle 95, e5770b4), first step: a removed or renamed config key fails with the version it went in and what replaces it (REMOVED_KEYS in core/config.mjs, checked before the unknown-key error); test/config-keys.test.mjs holds the map to each release's key list (test/__fixtures__/config-keys/v0.1.0..v0.1.3, 87 to 104 keys): none was removed since 0.1.0, so the map ships empty. The other parts are the config-tombstones-* nodes and changelog-gate-refusals.",
+      "status": "done",
+      "finished": "2026-12-15",
+      "cluster": "distribution"
+    },
+    {
+      "id": "keep-data-hook-refuses",
+      "title": "Closed 2026-12-15 (cycle 95, T2): after claude plugin uninstall --keep-data the hook and the printed block pass every commit with a note once Claude Code deleted the recorded version, only when that version folder of the data folder's own cache is gone and installed_plugins.json lists no install of the plugin (removedPlugin, run by the hook with node -e); every other missing CLI still refuses; doctor and install-hook say it. Measured on 2.1.310: the version gets .orphaned_at at uninstall and is deleted 14 days later by the sweep at session start.",
+      "status": "done",
+      "finished": "2026-12-15",
+      "cluster": "distribution"
     }
   ],
   "declined": [
