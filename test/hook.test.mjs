@@ -916,6 +916,151 @@ test("hook follows the plugin: a record naming a gone version refuses the commit
   assert.deepEqual(await hookKeys(dir), ["doctor.hookOk"]);
 });
 
+/** A key of that list: `<plugin>@<marketplace>`. @param {string} plugin @param {string} market */
+const keyOf = (plugin, market) => [plugin, market].join("@");
+
+/** Claude Code's list of installs as 2.1.310 writes it: `{"version":2,"plugins":{}}` after the last uninstall (not by a test: cycle 95). @param {string} plugins @param {Record<string, unknown>} [listed] */
+const installs = (plugins, listed = {}) => writeFileSync(join(plugins, "installed_plugins.json"), `${JSON.stringify({ version: 2, plugins: listed }, null, 2)}\n`);
+
+test("hook follows the plugin: removedPlugin tells a version Claude Code deleted after an uninstall that kept the data from any other gone CLI", () => {
+  const { removedPlugin } = hookModule;
+  const fs = { lstatSync, readFileSync };
+  const plugins = mkdtempSync(join(tmpdir(), "en-removed-"));
+  const data = join(plugins, "data", "ennyn-mkt");
+  const root = join(plugins, "cache", "mkt", "ennyn", "0.9.0");
+  mkdirSync(data, { recursive: true });
+  installs(plugins);
+  const at = (/** @type {string} */ d, /** @type {string} */ r) => removedPlugin(/** @type {any} */ (fs), d, r);
+  /** @type {[string, () => void, boolean][]} */
+  const corpus = [
+    ["uninstalled, the version deleted", () => {}, true],
+    ["a Windows spelling of both", () => {}, true],
+    ["the plugin installed again", () => installs(plugins, { [keyOf("ennyn", "mkt")]: [{ scope: "user", installPath: join(plugins, "cache", "mkt", "ennyn", "1.0.0"), version: "1.0.0" }] }), false],
+    ["installed in a project scope only", () => installs(plugins, { [keyOf("ennyn", "mkt")]: [{ scope: "project", projectPath: "/w", installPath: join(plugins, "cache", "mkt", "ennyn", "1.0.0") }] }), false],
+    ["installed under a key spelled with characters a folder name changes", () => installs(plugins, { [keyOf("en.nyn", "m.kt")]: [] }), true],
+    ["an install path in the plugin's folder under another key", () => installs(plugins, { [keyOf("other", "mkt")]: [{ installPath: join(plugins, "cache", "mkt", "ennyn", "2.0.0") }] }), false],
+    ["another plugin installed", () => installs(plugins, { [keyOf("other", "mkt")]: [{ installPath: join(plugins, "cache", "mkt", "other", "2.0.0") }] }), true],
+    ["an entry that is no list", () => installs(plugins, { [keyOf("other", "mkt")]: {} }), false],
+    ["an install with no path", () => installs(plugins, { [keyOf("other", "mkt")]: [{ scope: "user" }] }), false],
+    ["no list of installs", () => rmSync(join(plugins, "installed_plugins.json")), false],
+    ["a list that is no JSON", () => writeFileSync(join(plugins, "installed_plugins.json"), "{"), false],
+    ["plugins as an array", () => writeFileSync(join(plugins, "installed_plugins.json"), '{"plugins":[]}'), false],
+    ["plugins missing", () => writeFileSync(join(plugins, "installed_plugins.json"), '{"version":2}'), false],
+    ["the list a directory", () => { rmSync(join(plugins, "installed_plugins.json")); mkdirSync(join(plugins, "installed_plugins.json")); }, false],
+    ["the list a link to a good one", () => { writeFileSync(join(plugins, "good.json"), '{"version":2,"plugins":{}}'); rmSync(join(plugins, "installed_plugins.json")); symlinkSync(join(plugins, "good.json"), join(plugins, "installed_plugins.json")); }, false],
+    ["the version folder there, its CLI gone", () => mkdirSync(root, { recursive: true }), false],
+    ["a file where the plugin's folder is: no folder Claude Code deleted", () => { mkdirSync(join(plugins, "cache", "mkt"), { recursive: true }); writeFileSync(join(plugins, "cache", "mkt", "ennyn"), ""); }, false],
+  ];
+  for (const [name, make, expected] of corpus) {
+    rmSync(join(plugins, "installed_plugins.json"), { recursive: true, force: true });
+    rmSync(join(plugins, "cache"), { recursive: true, force: true });
+    installs(plugins);
+    make();
+    const got = name === "a Windows spelling of both" ? at(data.replace(/\//g, "\\"), root.replace(/\//g, "\\")) : at(data, root);
+    assert.equal(got, expected, name);
+  }
+  // The key matched as Claude Code names the folders: the key of en.nyn in m.kt is the folder `cache/m-kt/en-nyn`.
+  const odd = join(plugins, "data", "en-nyn-m-kt");
+  installs(plugins, { [keyOf("en.nyn", "m.kt")]: [] });
+  assert.equal(at(odd, join(plugins, "cache", "m-kt", "en-nyn", "1")), false, "installed under the key its folders are made from");
+  installs(plugins);
+  assert.equal(at(odd, join(plugins, "cache", "m-kt", "en-nyn", "1")), true);
+  // A root anywhere but this data directory's own cache: a moved clone, another plugin, another cache, no version part,
+  // a `.` or `..` for one (with no cache folder there, so only the shape refuses them).
+  rmSync(join(plugins, "cache"), { recursive: true, force: true });
+  for (const other of [join(plugins, "clone", "plugin"), join(plugins, "cache", "mkt", "other", "0.9.0"), join(plugins, "cache", "other", "ennyn", "0.9.0"), join(plugins, "elsewhere", "mkt", "ennyn", "0.9.0"), `${join(plugins, "cache", "mkt", "ennyn")}/..`, `${join(plugins, "cache", "mkt", "ennyn")}/.`, `${join(plugins, "cache", "mkt", "ennyn")}/`, "relative/cache/mkt/ennyn/1"]) {
+    assert.equal(at(data, other), false, other);
+  }
+});
+
+test("hook follows the plugin: uninstalled with --keep-data, and the version deleted by Claude Code, every commit goes through saying what happened and how to remove the hook; a CLI gone otherwise still refuses", async () => {
+  const { idleReason } = hookModule;
+  // Measured on Claude Code 2.1.310: `claude plugin uninstall --keep-data` keeps the data directory and its record,
+  // marks the version `.orphaned_at` and leaves installed_plugins.json `{"version":2,"plugins":{}}`; its sweep deletes
+  // the version once the marker is 14 days old (not by a test: cycle 95). The deletion is made here by hand.
+  const dir = doctorRepo();
+  const base = mkdtempSync(join(tmpdir(), "en-plugin-"));
+  const data = join(base, "data", "ennyn-mkt");
+  installHook({ cwd: dir, cliPath: CLI, pluginData: data });
+  const old = pluginVersion(base, "0.9.0");
+  hookModule.recordPluginRoot(data, old);
+  installs(base);
+  writeFileSync(join(old, ".orphaned_at"), "1797272543369");
+  rmSync(old, { recursive: true });
+  assert.equal(idleReason(hookStatus(dir)), "removed");
+  const keys = async () => (await (await import("../plugin/setup/doctor.mjs")).checkSetup({ cwd: dir, env: { PATH: process.env.PATH } })).items.filter((i) => /^(doctor\.hook|hook\.keepData)/.test(i.key)).map((i) => i.key);
+  assert.deepEqual(await keys(), ["hook.keepDataDoctor"]);
+  const passed = commit(dir, "untyped after the version went");
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stderr, /\(--keep-data\), and Claude Code has since deleted that version, so the commit message is not checked/);
+  const hook = realpathSync(join(dir, ".git", "hooks", "commit-msg"));
+  assert.ok(passed.stderr.includes(`To remove this hook: rm "${hook}"`) || passed.stderr.includes(`To remove this hook: rm "${join(dir, ".git", "hooks", "commit-msg")}"`), passed.stderr);
+  // Each fact taken away in turn: the commit is refused as before, and doctor says stale.
+  /** @type {[string, () => void, () => void][]} */
+  const facts = [
+    ["Claude Code's list of installs gone", () => rmSync(join(base, "installed_plugins.json")), () => installs(base)],
+    ["the plugin installed again", () => installs(base, { [keyOf("ennyn", "mkt")]: [{ scope: "user", installPath: join(base, "cache", "mkt", "ennyn", "1.0.0") }] }), () => installs(base)],
+    ["the version folder there, its CLI gone", () => mkdirSync(old, { recursive: true }), () => rmSync(old, { recursive: true })],
+    ["a root outside this data directory's cache", () => writeFileSync(join(data, "root"), `${join(base, "clone", "plugin")}\n`), () => writeFileSync(join(data, "root"), `${old}\n`)],
+  ];
+  for (const [name, take, put] of facts) {
+    take();
+    assert.equal(idleReason(hookStatus(dir)), "stale", name);
+    const refused = commit(dir, "feat: refused");
+    assert.equal(refused.status, 1, `${name}: ${refused.stderr}`);
+    assert.match(refused.stderr, /is no absolute path to a version that is there, so this commit is refused/, name);
+    put();
+  }
+  assert.equal(commit(dir, "untyped, all facts back").status, 0);
+  // install-hook from a session with the plugin installed again puts the check back.
+  assert.equal(installHook({ cwd: dir, cliPath: CLI, session: { data, root: SELF } }).result, "updated");
+  assert.deepEqual(await keys(), ["doctor.hookOk"]);
+  assert.notEqual(commit(dir, "untyped").status, 0, "checked again");
+});
+
+test("hook in a tracked hooks directory: the block lets the commit through when Claude Code deleted the version after an uninstall that kept the data, and the project's own check runs; doctor and install-hook say so", async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "en-plugin-")));
+  const home = join(base, "home");
+  const plugins = join(home, ".claude", "plugins");
+  const data = join(plugins, "data", "ennyn-test");
+  const dir = trackedHooks(hookBlock(data));
+  const hookFile = join(dir, ".githooks", "commit-msg");
+  const msg = join(base, "msg");
+  const run = (/** @type {string} */ message, /** @type {Record<string, string | undefined>} */ env) => {
+    writeFileSync(msg, `${message}\n`);
+    return spawnSync("/bin/sh", [hookFile, msg], { cwd: dir, env, encoding: "utf8" });
+  };
+  const env = outside({ HOME: home });
+  const old = join(plugins, "cache", "test", "ennyn", "0.9.0");
+  mkdirSync(join(old, "scripts"), { recursive: true });
+  writeFileSync(join(old, "scripts", "ennyn.mjs"), "process.exit(1);\n");
+  hookModule.recordPluginRoot(data, old);
+  installs(plugins);
+  rmSync(old, { recursive: true });
+  const through = run("untyped PRJ-1", env);
+  assert.deepEqual([through.status, /Claude Code has since deleted that version, so the commit message is not checked/.test(through.stderr), through.stderr.includes(`take this block out of ${hookFile}`)], [0, true, true], through.stderr);
+  assert.equal(run("feat: no ticket", env).status, 1, "the project's own check still runs");
+  const st = hookStatus(dir, env);
+  assert.equal(idleReason(st), "removed");
+  const { checkSetup } = await import("../plugin/setup/doctor.mjs");
+  const items = (await checkSetup({ cwd: dir, env: { PATH: process.env.PATH, HOME: home } })).items.filter((i) => /^(doctor\.hook|hook\.keepData)/.test(i.key)).map((i) => i.key);
+  assert.deepEqual(items, ["hook.keepDataDoctorBlock"]);
+  const cli = spawnSync(process.execPath, [CLI, "install-hook"], { cwd: dir, env, encoding: "utf8" });
+  assert.deepEqual([cli.status, /a version Claude Code deleted after the plugin was uninstalled with its data kept/.test(cli.stdout + cli.stderr)], [1, true], cli.stdout + cli.stderr);
+  // The list of installs inside the work tree is the repository's: refused, whatever it says.
+  const inTree = join(dir, "cfg");
+  const treeData = join(inTree, "plugins", "data", "ennyn-test");
+  mkdirSync(join(base, "real-data"), { recursive: true });
+  mkdirSync(join(inTree, "plugins", "data"), { recursive: true });
+  symlinkSync(join(base, "real-data"), treeData);
+  hookModule.recordPluginRoot(join(base, "real-data"), SELF);
+  writeFileSync(join(base, "real-data", "root"), `${join(inTree, "plugins", "cache", "test", "ennyn", "0.9.0")}\n`);
+  installs(join(inTree, "plugins"));
+  const planted = run("feat: PRJ-1 a", outside({ HOME: home, CLAUDE_CONFIG_DIR: inTree }));
+  assert.deepEqual([planted.status, /so this commit is refused/.test(planted.stderr)], [1, true], planted.stderr);
+  assert.equal(idleReason(hookStatus(dir, outside({ HOME: home, CLAUDE_CONFIG_DIR: inTree }))), "stale");
+});
+
 test("hook follows the plugin: the one writer of the record refuses what would make the hook run the wrong thing", () => {
   const { RecordError, recordPluginRoot, readRecord } = hookModule;
   const base = mkdtempSync(join(tmpdir(), "en-plugin-"));

@@ -21,6 +21,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
 import { accessSync, constants, lstatSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, writeFileSync, mkdirSync, chmodSync, realpathSync, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { gone, present, readIfThere } from "../core/files.mjs";
@@ -241,11 +242,15 @@ export function rootProblem(root) {
 /**
  * The record in `data` as the hook reads it: nothing there (`none`: the data directory gone, or made again
  * empty), something there that is no regular file (`foreign`: a link, a directory, a FIFO; the hook refuses it
- * unread), or its first line and rootProblem's answer for it. A record that cannot be read throws.
+ * unread), or its first line and rootProblem's answer for it, `removed` where that is `noCli` and removedPlugin
+ * shows Claude Code removed the uninstalled plugin (the hook lets the commit through, saying so). A record that
+ * cannot be read throws.
  * @param {string} data
- * @returns {{ root: string | null, problem: "none" | "foreign" | ReturnType<typeof rootProblem> }}
+ * @param {string} [spelled] `data` as the hook spells it, for removedPlugin (the block reads the record through
+ *   the directory's real path, and compares the root with the text it was given)
+ * @returns {{ root: string | null, problem: "none" | "foreign" | "removed" | ReturnType<typeof rootProblem> }}
  */
-export function readRecord(data) {
+export function readRecord(data, spelled = data) {
   const path = join(data, PLUGIN_RECORD);
   let st;
   try {
@@ -256,8 +261,74 @@ export function readRecord(data) {
   }
   if (!st.isFile()) return { root: null, problem: "foreign" };
   const root = readFileSync(path, "utf8").split("\n")[0];
-  return { root, problem: rootProblem(root) };
+  const problem = rootProblem(root);
+  return { root, problem: problem === "noCli" && removedPlugin(fs, spelled, root) ? "removed" : problem };
 }
+
+/**
+ * Whether Claude Code has removed the uninstalled plugin whose version `root` the record in `data` names, as
+ * `claude plugin uninstall --keep-data` leaves it: the data directory and its record stay, the version folder gets
+ * `.orphaned_at`, and Claude Code's sweep after a later start deletes a cache version no entry of
+ * `<config>/plugins/installed_plugins.json` names once its marker is 14 days old (Claude Code 2.1.310: the sweep
+ * marks, then deletes past 1209600000 ms; that file read `{"version":2,"plugins":{}}` after the uninstall)
+ * (`test/hook.test.mjs` "hook follows the plugin: uninstalled with --keep-data"). True only when all of these are
+ * shown: `root` is `<plugins>/cache/<market>/<plugin>/<version>` for `data` = `<plugins>/data/<plugin>-<market>` (as
+ * text, a backslash read as a slash; no part empty, `.` or `..`), nothing is at `root`, and installed_plugins.json
+ * beside them is a regular file whose `plugins` object names no install of that plugin, neither by its key (each
+ * name made as Claude Code makes a folder name) nor by an installPath in the plugin's folder. Anything else (a
+ * moved clone, a version folder broken or deleted while the plugin is installed, no such file, JSON it cannot read)
+ * is false: the hook refuses as before. The hook script runs this same source with `node -e` (removedCheck), on one
+ * line, so it holds no single quote, no backslash and no line comment, and needs nothing but the `fs` it is given.
+ * @param {typeof import("node:fs")} fs @param {string} data @param {string} root
+ */
+export function removedPlugin(fs, data, root) {
+  const slash = (/** @type {string} */ p) => String(p).split(String.fromCharCode(92)).join("/");
+  const up = (/** @type {string} */ p) => p.slice(0, Math.max(0, p.lastIndexOf("/")));
+  const at = slash(data);
+  const plugins = up(up(at));
+  const parts = slash(root).split("/");
+  const [market, plugin, version] = parts.slice(-3);
+  if (parts.length < 4 || plugins === "" || parts.slice(0, -3).join("/") !== plugins + "/cache") return false;
+  if ([market, plugin, version].some((p) => p === "" || p === "." || p === "..")) return false;
+  if (plugin + "-" + market !== at.slice(at.lastIndexOf("/") + 1)) return false;
+  try {
+    fs.lstatSync(root);
+    return false;
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code !== "ENOENT") return false;
+  }
+  const file = plugins + "/installed_plugins.json";
+  let json;
+  try {
+    if (!fs.lstatSync(file).isFile()) return false;
+    json = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return false;
+  }
+  const listed = json !== null && typeof json === "object" ? json.plugins : null;
+  if (listed === null || typeof listed !== "object" || Array.isArray(listed)) return false;
+  const named = (/** @type {string} */ s) => s.replace(/[^A-Za-z0-9_-]/g, "-");
+  const folder = up(slash(root));
+  for (const key of Object.keys(listed)) {
+    const cut = key.lastIndexOf("@");
+    if (cut !== -1 && named(key.slice(0, cut)) === plugin && named(key.slice(cut + 1)) === market) return false;
+    const installs = listed[key];
+    if (!Array.isArray(installs)) return false;
+    for (const one of installs) {
+      const path = one !== null && typeof one === "object" ? one.installPath : null;
+      if (typeof path !== "string" || up(slash(path)) === folder) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * The hook's step that asks removedPlugin about `$data` and `$root`: true (status 0) only when it says so; node
+ * failing, or anything it cannot read, is false. Run without NODE_OPTIONS and NODE_PATH, as the block runs the CLI.
+ */
+const removedSource = removedPlugin.toString().replace(/\n\s*/g, " ");
+if (/['\\]|\/\//.test(removedSource)) throw new Error("removedPlugin's source holds a single quote, a backslash or a line comment");
+const removedCheck = `( unset NODE_OPTIONS NODE_PATH; exec node -e 'process.exitCode = 1; if ((${removedSource})(require("fs"), process.argv[1], process.argv[2]) === true) process.exitCode = 0' "$data" "$root" ) 2>/dev/null`;
 
 /**
  * The version a plugin hook runs when no record is in `data`, as recordSteps takes it: the root the plugin session
@@ -348,6 +419,11 @@ exec node "$cli" commit-check --hook "$1"
   const remove = "delete this hook (git rev-parse --git-path hooks/commit-msg names it)";
   return `${head}data=${shQuote(data)}
 record="$data/${PLUGIN_RECORD}"
+hook=$0
+case $hook in
+  /*) ;;
+  *) hook=$(pwd)/$hook ;;
+esac
 ${NODE}${recordSteps(`  ${absolute}) root=$line ;;\n`, {
     gone: "the ennyn plugin was uninstalled, or has not run since",
     none: `Run install-hook from the plugin again (/ennyn:init), or ${remove}.`,
@@ -355,6 +431,8 @@ ${NODE}${recordSteps(`  ${absolute}) root=$line ;;\n`, {
     stale: `Run install-hook from the plugin again (/ennyn:init; any Claude Code session with the plugin also records its version); if the plugin is uninstalled, ${remove}.`,
     line: " ($line)",
     session: "To record it again, run ennyn install-hook from the plugin in this session (/ennyn:init), or start a new Claude Code session: until then a commit made outside this session is not checked.",
+    removed: `"To remove this hook: rm \\"$hook\\" (to check commits again, install the plugin and run install-hook from it: /ennyn:init)."`,
+    trusted: "",
   })}`;
 }
 
@@ -373,8 +451,10 @@ fi
  * version it runs (sessionRoot: an install again deletes the record, and only a session start writes it), when that
  * is an installed version of this plugin; any other leaves the commit through. `say`: why no record may be there
  * (`gone`), the step each message names (put between single quotes: no `'` in them), and how the refusal shows the
- * line it read (`line`). `gate`: the last step before the CLI runs.
- * @param {string} absolute @param {{ gone: string, none: string, foreign: string, stale: string, line: string, session: string }} say @param {string} [gate]
+ * line it read (`line`). A record naming a version that is gone lets the commit through when removedPlugin shows that
+ * Claude Code removed the uninstalled plugin (`trusted`: a step that must pass first, ending in `&& `; `removed`: the
+ * second line of that note, as shell words, which may name `$0`). `gate`: the last step before the CLI runs.
+ * @param {string} absolute @param {{ gone: string, none: string, foreign: string, stale: string, line: string, session: string, removed: string, trusted: string }} say @param {string} [gate]
  */
 function recordSteps(absolute, say, gate = "") {
   const none = `printf '%s\\n' "ennyn: no plugin version is recorded in $data (${say.gone}), so the commit message is not checked." '${say.none}' >&2
@@ -432,6 +512,10 @@ if [ -n "$session" ]; then
   fi
   printf '%s\\n' "ennyn: no plugin version is recorded in $data (an install again deletes it), so this commit is checked with the version this Claude Code session runs." '${say.session}' >&2
 elif [ -z "$root" ] || [ ! -f "$cli" ]; then
+  if [ -n "$root" ] && ${say.trusted}${removedCheck}; then
+    printf '%s\\n' "ennyn: the plugin version recorded in $record ($root) is gone, and Claude Code lists no install of the plugin: it was uninstalled with its data kept (--keep-data), and Claude Code has since deleted that version, so the commit message is not checked." ${say.removed} >&2
+    exit 0
+  fi
   printf '%s\\n' "ennyn: the plugin version recorded in $record${say.line} is no absolute path to a version that is there, so this commit is refused." '${say.stale}' >&2
   exit 1
 fi
@@ -542,6 +626,9 @@ ${recordSteps(
     stale: `Start a Claude Code session with the plugin, which records the version it runs; if the plugin is uninstalled, ${remove}.`,
     line: "",
     session: "To record it again, run ennyn install-hook from the plugin in this session (/ennyn:init), or start a new Claude Code session: until then a commit made outside this session is not checked.",
+    removed: `"To remove it, take this block out of $0 (to check commits again, install the plugin and start a Claude Code session with it)."`,
+    // Claude Code's list of installs must lie outside the work tree, as the data directory must.
+    trusted: `{ real=$(physical "\${data%/*/*}") && case $real/ in "$top"/*) false ;; *) true ;; esac; } && `,
   },
   `real=$(physical "$root/scripts")
 case $real/ in
@@ -972,7 +1059,9 @@ function blockRecord(id, cwd, env) {
   const there = isDir(data);
   if (there && (inRepository(cwd, data) || !searchable(data))) return noData;
   // The record through the directory's real path: `link/..` is what the kernel finds, as the block's cd -P reads it.
-  const kept = readRecord(there ? realpathSync.native(data) : data);
+  const read = readRecord(there ? realpathSync.native(data) : data, data);
+  // The block takes Claude Code's list of installs only from outside the work tree.
+  const kept = read.problem === "removed" && inRepository(cwd, dirname(dirname(data))) ? { root: read.root, problem: /** @type {const} */ ("noCli") } : read;
   const session = kept.problem === "none" ? sessionRoot(data, env) : null;
   /** @type {{ root: string | null, problem: ReturnType<typeof readRecord>["problem"] }} */
   const record = session !== null ? { root: session, problem: null } : kept;
@@ -986,13 +1075,14 @@ function blockRecord(id, cwd, env) {
  * directory in its place: the hook's own `[ -f "$cli" ]`); null when it checks. For a hook installed from the
  * plugin, readRecord's answer: `unrecorded` when no record is there (the hook lets every commit through),
  * `foreign` when something that is no regular file is at its place, `stale` when its line names no root the
- * hook runs (both refuse every commit). `unread`: a project's own hook names it, but is not what install-hook printed,
+ * hook runs (both refuse every commit), `removed` when that root is a version Claude Code deleted after the plugin was
+ * uninstalled with its data kept (removedPlugin: the hook lets every commit through, saying so). `unread`: a project's own hook names it, but is not what install-hook printed,
  * first (printedCheck); `late`: the index holds a file of husky's stub directory, which git runs first.
  * For the block, the same answers from the record it reads, `noNode` where its PATH filter leaves no node (it lets
  * every commit through) and `noData` where it finds no directory it may read (it refuses every commit). doctor and
  * installHook read this one answer. A path that cannot be looked at throws.
  * @param {ReturnType<typeof hookStatus>} st
- * @returns {"absent" | "mode" | "unread" | "late" | "noNode" | "noData" | "cli" | "stale" | "unrecorded" | "foreign" | null}
+ * @returns {"absent" | "mode" | "unread" | "late" | "noNode" | "noData" | "cli" | "stale" | "unrecorded" | "foreign" | "removed" | null}
  */
 export function idleReason(st) {
   if (!st.there) return "absent";
@@ -1000,7 +1090,7 @@ export function idleReason(st) {
   if (st.unread !== null) return "unread";
   if (st.late !== null) return "late";
   if (st.problem === "noNode" || st.problem === "noData") return st.problem;
-  if (st.data !== null) return st.problem === "none" ? "unrecorded" : st.problem === "foreign" ? "foreign" : st.cli === null ? "stale" : null;
+  if (st.data !== null) return st.problem === "none" ? "unrecorded" : st.problem === "foreign" ? "foreign" : st.problem === "removed" ? "removed" : st.cli === null ? "stale" : null;
   if (st.cli !== null && !isFile(st.cli)) return "cli";
   return null;
 }
@@ -1166,7 +1256,7 @@ const blockIdNames = (data) => data === null || BLOCK_ID.test(basename(data));
  *   hook names `cliPath`. A data directory inside the repository is refused (`dataInRepository`): a record
  *   there would be the repository's own file.
  * `restored`: no record was there, and install-hook wrote it from this plugin session (sessionRoot).
- * @returns {{ restored: boolean, result: "installed" | "updated" | "unchanged" | "wired" | "notThere" | "notExecutable" | "blockUnread" | "late" | "hooksOff" | "blockUnrecorded" | "blockStale" | "blockNoData" | "blockNoNode" | "cliGone" | "cliUnrecorded" | "cliRefused" | "cliForeign" | "cliReplaced" | "cliPinned" | "cliOtherVersion" | "cliNpxCache" | "replacedCopy" | "npxCopy" | "followsRecord" | "dataInRepository" | "dataName" | "other" | "hooksPath", path: string, hooksPath: string | null, hooksKind: "repo" | "husky" | "global" | null, line: string, block: string, cli: string | null, data: string | null, root: string, recorded: string, chmod: string, own: string }}
+ * @returns {{ restored: boolean, result: "installed" | "updated" | "unchanged" | "wired" | "notThere" | "notExecutable" | "blockUnread" | "late" | "hooksOff" | "blockUnrecorded" | "blockStale" | "blockNoData" | "blockNoNode" | "keepDataBlock" | "keepDataCli" | "cliGone" | "cliUnrecorded" | "cliRefused" | "cliForeign" | "cliReplaced" | "cliPinned" | "cliOtherVersion" | "cliNpxCache" | "replacedCopy" | "npxCopy" | "followsRecord" | "dataInRepository" | "dataName" | "other" | "hooksPath", path: string, hooksPath: string | null, hooksKind: "repo" | "husky" | "global" | null, line: string, block: string, cli: string | null, data: string | null, root: string, recorded: string, chmod: string, own: string }}
  *   `line`: what to add to a hook Ennyn does not write (shell-quoted); `block`: with the plugin's data directory
  *   known, hookBlock's block for the project's own hook, for a tracked hooks directory, husky's, or a hook doctor
  *   cannot read (else ""); dataName: that directory's last part is no id the block can hold (BLOCK_ID), so
@@ -1177,7 +1267,9 @@ const blockIdNames = (data) => data === null || BLOCK_ID.test(basename(data));
  *   check, but is not what install-hook printed, first (printedCheck); late: the index holds a file of husky's stub
  *   directory (`own`: the file git runs); hooksOff: core.hooksPath is empty, so git runs no hook; blockUnrecorded / blockStale / blockNoData / blockNoNode: the block, exact and first,
  *   finds no record (every commit passes), one it cannot run, no directory it may read (every commit is refused),
- *   or no node once it has filtered PATH (every commit passes). cliReplaced: it
+ *   or no node once it has filtered PATH (every commit passes). keepDataCli / keepDataBlock: the hook (or the block)
+ *   reads a record naming a version Claude Code deleted after an uninstall that kept the data (every commit passes,
+ *   saying so; idleReason `removed`). cliReplaced: it
  *   checks with a plugin version Claude Code has replaced (`root`); cliPinned / cliOtherVersion: versionNote.
  *   replacedCopy: this copy of Ennyn is such a version (`root`); a hook naming it, or a record of it, would
  *   stop checking when Claude Code deletes it, so nothing is written. npxCopy: this copy runs from npm's npx cache
@@ -1236,14 +1328,14 @@ function installWith(st, { cwd, cliPath, pluginData, session }) {
   // nothing, with a replaced or pinned version, or with another scope's, why.
   if (st.state === "wired" || (st.state === "ennyn" && st.hooksPath)) {
     const idle = idleReason(st);
-    /** @type {Record<string, "notThere" | "notExecutable" | "cliGone" | "cliUnrecorded" | "cliRefused" | "cliForeign">} */
-    const why = { absent: "notThere", mode: "notExecutable", cli: "cliGone", unrecorded: "cliUnrecorded", stale: "cliRefused", foreign: "cliForeign" };
+    /** @type {Record<string, "notThere" | "notExecutable" | "cliGone" | "cliUnrecorded" | "cliRefused" | "cliForeign" | "keepDataCli">} */
+    const why = { absent: "notThere", mode: "notExecutable", cli: "cliGone", unrecorded: "cliUnrecorded", stale: "cliRefused", foreign: "cliForeign", removed: "keepDataCli" };
     // The hook is the project's to change: the message names its file, with the block to put first.
     if (idle === "unread") return blockIdNames(data) ? { ...base, result: "blockUnread", line, own: /** @type {string} */ (st.unread), block: data !== null ? hookBlock(data) : "" } : { ...base, result: "dataName", data };
     if (idle === "late") return { ...base, result: "late", line, own: /** @type {string} */ (st.late) };
     if (st.block !== null) {
-      /** @type {Record<string, "blockUnrecorded" | "blockStale" | "blockNoData" | "blockNoNode">} */
-      const block = { unrecorded: "blockUnrecorded", stale: "blockStale", foreign: "blockStale", noData: "blockNoData", noNode: "blockNoNode" };
+      /** @type {Record<string, "blockUnrecorded" | "blockStale" | "blockNoData" | "blockNoNode" | "keepDataBlock">} */
+      const block = { unrecorded: "blockUnrecorded", stale: "blockStale", foreign: "blockStale", noData: "blockNoData", noNode: "blockNoNode", removed: "keepDataBlock" };
       if (idle !== null && idle in block) return { ...base, result: block[idle], line, own: st.block };
     }
     // A CLI in npm's npx cache, there or already cleaned, as doctor reads it.

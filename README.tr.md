@@ -90,7 +90,7 @@ claude plugin uninstall ennyn@ennyn
 claude plugin marketplace remove ennyn
 ```
 
-Plugin'i kaldırmak, kendi veri klasörünü de siler. Bir projede kalmış hook bundan sonra her commit'i bir notla geçirir; klondan çalıştırılan `uninstall-hook` onu yine de siler. `--keep-data` kullansanız da önce hook'ları kaldırın: geride kalan hook, Claude Code eski plugin sürümünü 14 gün sonra silince her commit'i reddeder.
+Plugin'i kaldırmak, kendi veri klasörünü de siler. Bir projede kalmış hook bundan sonra her commit'i bir notla geçirir; klondan çalıştırılan `uninstall-hook` onu yine de siler. `--keep-data` ile kaldırırsanız geride kalan hook, Claude Code eski plugin sürümünü 14 gün sonra silene kadar o sürümle denetlemeye devam eder; sonra her commit'i, kendisinin nasıl kaldırılacağını söyleyen bir notla geçirir. Yine de en temizi önce hook'ları kaldırmaktır.
 
 `plugin/skills/cycle/` klasöründeki, döngüyü yürüten cycle skill'i [Agent Skills](https://agentskills.io) formatındadır ama CLI'yi `${CLAUDE_PLUGIN_ROOT}` üzerinden çağırır; bu değişkeni yalnızca Claude Code tanımlar. Başka bir agent'la kullanmak için `CLAUDE_PLUGIN_ROOT` değişkenini bir Ennyn klonunun `plugin` klasörünün path'ine ayarlayın. CLI, Node 22 ya da üstünü ve git 2.34 ya da üstünü ister, bağımlılığı yoktur. Ennyn klonunun içinden `node scripts/ennyn.mjs --help` komutların listesini verir; bir komuttan sonra yazılan `--help` ise yalnız o komutu gösterir.
 

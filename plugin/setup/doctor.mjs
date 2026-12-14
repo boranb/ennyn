@@ -1013,12 +1013,15 @@ export async function checkSetup({ cwd, env = process.env, self = OWN_ROOT, mana
       else if (hook.block !== null && idle === "noNode") add("warn", "doctor.hookBlockNoNode", { path: [hook.block] });
       else if (hook.block !== null && idle === "noData") add("warn", "doctor.hookBlockNoData", { path: [hook.block] });
       else if (hook.block !== null && idle === "unrecorded") add("warn", "doctor.hookBlockUnrecorded", { path: [hook.block], data: [String(hook.data)] });
+      // The version its record names was deleted by Claude Code after an uninstall that kept the data: every commit passes.
+      else if (hook.block !== null && idle === "removed") add("warn", "hook.keepDataDoctorBlock", { path: [hook.block], data: [String(hook.data)], root: [String(hook.recorded)] });
       else if (hook.block !== null && idle !== null) add("warn", "doctor.hookBlockStale", { path: [hook.block], data: [String(hook.data)] });
       // A CLI in npm's npx cache, there or already cleaned: the remedy is a stable install, not install-hook through npx again.
       else if ((idle === null || idle === "cli") && npxHook(hook)) add("warn", "doctor.hookNpxCache", { path: [hook.path], cli: [String(hook.cli)] });
       else if (idle === "cli") add("warn", "doctor.hookCliGone", { path: [hook.path], cli: [String(hook.cli)] });
       // Installed from the plugin: uninstalled (every commit passes) or the version its link names deleted (every commit is refused).
       else if (idle === "unrecorded") add("warn", "doctor.hookPluginUnrecorded", { path: [hook.path], data: [String(hook.data)] });
+      else if (idle === "removed") add("warn", "hook.keepDataDoctor", { path: [hook.path], data: [String(hook.data)], root: [String(hook.recorded)] });
       else if (idle === "stale") add("warn", "doctor.hookPluginStale", { path: [hook.path], data: [String(hook.data)], root: [String(hook.recorded)] });
       else if (idle === "foreign") add("warn", "doctor.hookRecordForeign", { path: [hook.path], record: [join(String(hook.data), PLUGIN_RECORD)] });
       // No record, and the hook checks with the plugin session's version: in this session only.

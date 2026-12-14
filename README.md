@@ -90,7 +90,7 @@ claude plugin uninstall ennyn@ennyn
 claude plugin marketplace remove ennyn
 ```
 
-Uninstalling the plugin also deletes its data folder. A hook left behind in some project then lets every commit through with a note; `uninstall-hook` from a clone still removes it. Remove the hooks first, also if you use `--keep-data`: a hook left behind then refuses every commit once Claude Code deletes the old plugin version, 14 days later.
+Uninstalling the plugin also deletes its data folder. A hook left behind in some project then lets every commit through with a note; `uninstall-hook` from a clone still removes it. With `--keep-data`, a hook left behind keeps checking with the old plugin version until Claude Code deletes it, 14 days later; after that it lets every commit through with a note that says how to remove it. Removing the hooks first is still the clean way.
 
 The cycle skill in `plugin/skills/cycle/` follows the [Agent Skills](https://agentskills.io) format, but it calls the CLI through `${CLAUDE_PLUGIN_ROOT}`, which only Claude Code sets. To use it with another agent, set `CLAUDE_PLUGIN_ROOT` to the `plugin` folder of an Ennyn clone. The CLI needs Node 22 or later and git 2.34 or later, and has no dependencies. From the Ennyn clone, `node scripts/ennyn.mjs --help` lists its commands, and `--help` after a command shows only that command.
 
