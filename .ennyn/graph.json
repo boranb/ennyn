@@ -9280,7 +9280,7 @@
       "cost": "S",
       "cluster": "method",
       "needs": [],
-      "source": "the origin project's session, 2026-12-15: load 31-35 with fseventsd at 100% and mds_stores at 60% while Ennyn's guard and hostile runs made temporary trees; its commit gate's timing tests failed",
+      "source": "another project sharing the machine, 2026-12-15: Spotlight (mds_stores) and fseventsd load measured while Ennyn's guard and hostile runs made temporary trees",
       "since": 96
     },
     {
@@ -9291,7 +9291,7 @@
       "cost": "S",
       "cluster": "method",
       "needs": [],
-      "source": "the origin project's session, 2026-12-15: load 31-35 with fseventsd at 100% and mds_stores at 60% while Ennyn's guard and hostile runs made temporary trees; its commit gate's timing tests failed",
+      "source": "another project sharing the machine, 2026-12-15: Spotlight (mds_stores) and fseventsd load measured while Ennyn's guard and hostile runs made temporary trees",
       "since": 96
     }
   ],
