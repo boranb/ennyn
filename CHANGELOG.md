@@ -8,6 +8,8 @@
 - `agents.plan` (config) and `ennyn agents plan --kind <kind> [--cost S|M|L] [--json]`: the model and effort for each agent a cycle starts, by role and task kind; the shipped rows keep today's split and set no effort, an author on Fable or `inherit` is refused, and any change of the key counts as a gate loosening. The task brief gains an Effort row.
 - A config key that a release held and a later version removed or renamed fails with the version it went in and what replaces it, instead of "unknown key" (none removed since 0.1.0).
 - After `claude plugin uninstall --keep-data`, a commit-msg hook left in a project no longer refuses every commit once Claude Code deletes the old plugin version: it lets commits through with a note that says what happened and how to remove the hook; doctor and install-hook say the same.
+- /ennyn:init makes the folders its no-bypass block lets sandboxed commands write (cycle.folder, the lock folder, the state dir) before it writes the block, with the new `ennyn init-folders` command: on Linux and WSL2 an allowWrite entry for a missing folder has no effect.
+- `ennyn fix-proof --base <rev>` runs the test files a fix adds or changes against the code before it and says, per file, proven (fails before, passes after), weak (passes before too) or inconclusive. For information only: it always exits 0.
 
 ## 0.1.3 (2026-12-11)
 

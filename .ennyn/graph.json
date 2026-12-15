@@ -1555,7 +1555,7 @@
       "status": "planned",
       "needs": [],
       "id": "fix-test-red-first",
-      "title": "A fix for a review finding counts as covered only by a test that fails on the code before the fix. The cycle runs the tests the fix adds or changes against the round's base (a worktree at that commit). A fix whose tests already pass there is reported as not covered. superpowers asks for the covering test, its command and its output only in prose, before re-review; it starts as information, with verdicts such as proven, weak and inconclusive (NVIDIA-NeMo Guardrails), and blocks only once its false-alarm rate is known; a base run that errored leaves the proof unmade, never passed (spiculedata/saiku, the one blocking case found); it runs at the review round, not in the commit-msg hook, since fix: covers 49 of 134 commits and the hook runs no test; the reverted fix joins test/guards as a mutant learned from a real defect",
+      "title": "A fix for a review finding counts as covered only by a test that fails on the code before the fix. The cycle runs the tests the fix adds or changes against the round's base (a worktree at that commit). A fix whose tests already pass there is reported as not covered. superpowers asks for the covering test, its command and its output only in prose, before re-review; it starts as information, with verdicts such as proven, weak and inconclusive (NVIDIA-NeMo Guardrails), and blocks only once its false-alarm rate is known; a base run that errored leaves the proof unmade, never passed (spiculedata/saiku, the one blocking case found); it runs at the review round, not in the commit-msg hook, since fix: covers 49 of 134 commits and the hook runs no test; the reverted fix joins test/guards as a mutant learned from a real defect Step 1 done in cycle 96 (227d875): ennyn fix-proof --base <rev> runs each test file changed since <rev> on HEAD and at <rev> (test-side files the diff changes put in as HEAD holds them), each in a temporary worktree, and says proven, weak or inconclusive; a hook or suite failure, a todo failure, a timeout or an unloadable file is never proven; it always exits 0. Left: the cycle runs it at each review round against the round's base.",
       "value": "high",
       "cost": "M",
       "cluster": "gates",
@@ -8615,17 +8615,6 @@
       "since": 89
     },
     {
-      "id": "init-creates-sandbox-folders",
-      "title": "Init creates cycle.folder and the lock folder before it writes the no-bypass block: on Linux and WSL2 an allowWrite entry for a folder that does not exist yet has no effect (Claude Code settings docs), so the first cycle's writes there are refused",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "init",
-      "needs": [],
-      "source": "cycle 89 T2 author, Claude Code sandboxing docs",
-      "since": 89
-    },
-    {
       "id": "impact-language-design-decision",
       "title": "One decision for impact's language searches (cycle 90, plugin/impact/table.mjs at the fix-loop brake): what each language's rows may claim, decided once, or the leftovers declined with a stated limit. Today: a non-test module named test*.py (testing.py, scripts/test_connection.py) is taken as a sure test and left out of S1 (r1-05, r2-02); a .pyi stub input no longer resolves and reads no test (r2-03); a Go package tested only from another folder reads no test (r2-04); Ruby, Java, Rust and others have no searches; Go fakes (gomock, testify) are unmeasured; file names join the printed S1, S4 and ceiling commands unquoted, so a name with a shell character becomes part of a command an agent may copy (c92-t2-sec-r1-04); the Python import pattern takes quadratic time on crafted text",
       "status": "planned",
@@ -8653,7 +8642,6 @@
         "hook-older-config-keys",
         "config-tombstones",
         "fix-scope",
-        "init-creates-sandbox-folders",
         "keep-data-hook-refuses",
         "remedy-runs-in-tests",
         "gate-replay-class"
@@ -8773,8 +8761,8 @@
       "status": "planned",
       "needs": [],
       "id": "fault-matrix-hook-scope",
-      "title": "The fault matrix can be scoped per command only once commands have entries of their own: split the CLI commands of plugin/scripts/ennyn.mjs into modules it loads lazily, one per command (or a measured grouping), so each matrix case has an import closure narrower than the whole CLI; until then test:short may scope the hook cells alone by their hook files closure. Measure the split first: CLI start time before and after, and how many cells a typical landing would drop",
-      "value": "medium",
+      "title": "The fault matrix can be scoped per command only once commands have entries of their own: split the CLI commands of plugin/scripts/ennyn.mjs into modules it loads lazily, one per command (or a measured grouping), so each matrix case has an import closure narrower than the whole CLI; until then test:short may scope the hook cells alone by their hook files closure. Measure the split first: CLI start time before and after, and how many cells a typical landing would drop Splitting the CLI into per-command modules also lifts the brake on plugin/scripts/ennyn.mjs (232 KB, past one Read of about 100 KB), and matches the common Node CLI layout of one file per command loaded when invoked.",
+      "value": "high",
       "cost": "M",
       "cluster": "method",
       "source": "cycle 93 T2 stop measurement: one entry file, 48-file closure shared by all 97 CLI cells",
@@ -9160,6 +9148,151 @@
       "needs": [],
       "source": "cycle 2026-12-15 (95) closing first read, deps-python-unmeasured",
       "since": 95
+    },
+    {
+      "id": "fix-proof-block-after-rate",
+      "title": "ennyn fix-proof blocks a round's fix only once its false-alarm rate is measured over real rounds: how often proven, weak and inconclusive were right",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [
+        "fix-test-red-first"
+      ],
+      "source": "cycle 96 T1 author report",
+      "since": 96
+    },
+    {
+      "id": "fix-proof-guard-mutant",
+      "title": "A fix that ennyn fix-proof proves joins test/guards as its reverted mutant, so a later change that undoes the fix fails a gate",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 96 T1 author report",
+      "since": 96
+    },
+    {
+      "id": "fix-proof-squash-base",
+      "title": "Here every round's fix is squashed into the feature commit, so the parent is not the round's base and a new export makes the base inconclusive (07ff4ba measured); the round keeps its reviewed commit as a ref for fix-proof",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 96 T1 stop-condition run",
+      "since": 96
+    },
+    {
+      "id": "fix-proof-test-command-key",
+      "title": "A config key names the command that runs one test file, so fix-proof works in a project whose tests do not run under node --test",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 96 T1 runner choice",
+      "since": 96
+    },
+    {
+      "id": "fix-proof-stale-sweep",
+      "title": "ennyn fix-proof removes ennyn-fix-proof-* worktrees and temp folders a SIGKILLed run left, as commit-replay does",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 96 T1 author reading",
+      "since": 96
+    },
+    {
+      "id": "fix-proof-per-test",
+      "title": "ennyn fix-proof gives a verdict per test, not per file: one unrelated test failing at the base now proves the whole file",
+      "status": "planned",
+      "value": "low",
+      "cost": "M",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 96 T1 impact table S3",
+      "since": 96
+    },
+    {
+      "id": "fix-proof-design-decision",
+      "title": "plugin/metrics/fix-proof.mjs is at the fix-loop brake after cycle 96 (9 rows, one previous-fix): its verdict rule is decided once, as a design, before any more patches. It holds the lows left: a fix run whose every test is skipped reads weak, not inconclusive (c96-t1-code-r1-05); the r1-subtests mutant is not equivalent, a subtest stopped by its hook at the base kills it and no test pins that case (c96-t1-code-r2-01). The design names which runner events count as a test that ran, and writes them as one table the reporter and readRun share",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 96 T1 review rounds 1 and 2",
+      "since": 96
+    },
+    {
+      "id": "init-sandbox-folders-lows",
+      "title": "init-creates-sandbox-folders: low finding left. The code comment names the settings page for the Linux allowWrite line, which is in the sandbox-setup and troubleshooting pages (c96-t2-code-r1-01)",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "init",
+      "needs": [],
+      "source": "cycle 96 T2 review round 1",
+      "since": 96
+    },
+    {
+      "id": "test-pattern-leading-slash",
+      "title": "metrics.testRe is applied with a leading / by fix-proof but not by metrics/szz.mjs and setup/scan.mjs, so there a top-level test/ path may count as production; measure, then one shared matcher",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "metrics",
+      "needs": [],
+      "source": "cycle 96 T1 author doubt, not measured",
+      "since": 96
+    },
+    {
+      "id": "modules-doc-split",
+      "title": "docs/modules.md (310 KB, past one Read) is split into one page per plugin folder under docs/modules/, with a routing table in .claude/CLAUDE.md, so an agent reads only the module it touches; the pages stay outside plugin/, which ships",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "distribution",
+      "needs": [],
+      "source": "the user, 2026-12-15: a request; design left to the session; Claude Code's large-codebases guide (code.claude.com/docs/en/large-codebases): load only the conventions for the code you touch",
+      "since": 96
+    },
+    {
+      "id": "file-size-ratchet",
+      "title": "A test holds every tracked .mjs and .md file to one Read (measure the Read tool's limit; about 100 KB); the files past it today are listed and may only shrink; data files (json, jsonl) and CHANGELOG.md are exempt",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "the user, 2026-12-15: a request; design left to the session; measured 2026-12-15: 3 production files past 99 KB (scripts/ennyn.mjs 232 KB), 13 test files past 100 KB, production median 21 KB",
+      "since": 96
+    },
+    {
+      "id": "heavy-lock-external",
+      "title": "ennyn lock can wait for and hold a named lock folder of another project on the machine (a config key), so two projects' heavy jobs never run at once",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "the origin project's session, 2026-12-15: load 31-35 with fseventsd at 100% and mds_stores at 60% while Ennyn's guard and hostile runs made temporary trees; its commit gate's timing tests failed",
+      "since": 96
+    },
+    {
+      "id": "heavy-tmp-noindex",
+      "title": "On macOS Ennyn's test runs make their temporary trees under a folder whose name ends in .noindex, which Spotlight does not index; measure mds_stores and fseventsd load before and after",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "the origin project's session, 2026-12-15: load 31-35 with fseventsd at 100% and mds_stores at 60% while Ennyn's guard and hostile runs made temporary trees; its commit gate's timing tests failed",
+      "since": 96
     }
   ],
   "done": [
@@ -11236,6 +11369,13 @@
       "status": "done",
       "finished": "2026-12-15",
       "cluster": "distribution"
+    },
+    {
+      "id": "init-creates-sandbox-folders",
+      "title": "Closed in cycle 96 (595426d): ennyn init-folders makes cycle.folder, the lock folder and the state dir at 0700 before /ennyn:init writes its no-bypass block, only below a ~/.ennyn* folder or inside the git dir, checked as spelled and on the real path; a folder already there is left as it is; SECURITY.md lists the writes.",
+      "status": "done",
+      "finished": "2026-12-15",
+      "cluster": "init"
     }
   ],
   "declined": [
