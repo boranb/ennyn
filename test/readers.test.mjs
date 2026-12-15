@@ -133,6 +133,7 @@ export const NOT_READERS = {
   "plugin/setup/uninstall.mjs": `${OWN} (the install record) and file bytes by sha256; the hook and the settings are read through hook.mjs and permissions.mjs; the lines it names in a hook are advice, no verdict on what sh runs`,
   "plugin/plan/cycle-journal.mjs": `${OWN} (the cycle journal); git's answers taken whole`,
   "plugin/plan/no-ready.mjs": "reads Ennyn's own formats; gh's JSON answer by the shape its --json number,title gives, refused whole otherwise; git's answers taken whole",
+  "plugin/plan/settled.mjs": "reads Ennyn's own formats (the ledger, the work graph now and at the start through findings.mjs); no program's text",
   "plugin/plan/watch.mjs": "modification times through node:fs, taken as the file system gives them; no program's text",
 };
 

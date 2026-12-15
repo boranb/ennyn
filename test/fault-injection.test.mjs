@@ -544,6 +544,8 @@ const CASES = [
   { args: ["classes"], outside: true },
   { args: ["convergence", "--cycle", "1", "--from", FIRST] },
   { args: ["convergence", "--cycle", "1", "--from", FIRST, "--json"] },
+  { args: ["settled", "--from", FIRST] },
+  { args: ["settled", "--from", FIRST, "--json"] },
   { args: ["convergence", "--cycle", "1", "--from", FIRST], cwd: "src", first: true },
   { args: ["convergence", "--cycle", "1"], outside: true },
   // The close reads the config, the registry, the ledger and the rows file: one that cannot be read refuses, never reads as no rows.

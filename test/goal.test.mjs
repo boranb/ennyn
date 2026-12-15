@@ -230,7 +230,7 @@ test("goal: convergence prints the goal's open needs at the start and now, and e
   assert.match(stalled.stdout, /^goal G: open nodes it needs at the last closings, oldest first: 3, 3$/m);
   assert.match(stalled.stdout, /^goal G: no drop at this closing nor at the one before; the cycles are not closing the goal's needs$/m);
   assert.match(stalled.stderr, /^ennyn convergence: the goal's open needs did not drop at two closings in a row$/m);
-  assert.deepEqual(JSON.parse(conv("--from", c2, "--json").stdout).goal, { id: "G", start: 3, startWhy: null, now: 3, nowWhy: null, done: false, closings: [3, 3], stalled: true });
+  assert.deepEqual(JSON.parse(conv("--from", c2, "--json").stdout).goal, { id: "G", start: 3, startWhy: null, now: 3, nowWhy: null, done: false, closings: [3, 3], stalled: true, made: 0, madeWhy: null, grew: false });
   // One need closed now: a drop at this closing.
   graph(["d", "c"]);
   assert.equal(conv("--from", c2).code, 0);

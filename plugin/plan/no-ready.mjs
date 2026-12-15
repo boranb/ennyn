@@ -13,6 +13,7 @@ import { currentClass } from "../metrics/classes.mjs";
 import { cycleReport, loadLedger } from "../metrics/findings.mjs";
 import { remotesByHost, roadmapFiles } from "../setup/scan.mjs";
 import { byAge, doneIds, heldNodes, needsOf, readyMechanization, readyNodes, sinceOf } from "./mechanization.mjs";
+import { settledView } from "./settled.mjs";
 
 /**
  * The gate value finding-schema.md gives a task's low findings node: it closes beside a task that touches the same
@@ -225,7 +226,8 @@ function openIssues(cwd, { gh = "gh", env = process.env }) {
 
 /**
  * The ledger's leftovers no node carries (a row not a duplicate, `open`, or `node:<id>` naming no node of the graph,
- * open, done or declined), the most severe first, then in the ledger's order; and the convergence report's most
+ * open, done or declined), the most severe first, then in the ledger's order, none of a settled file (plan/settled.mjs)
+ * but a low re-found from use since; with no class registry, unmeasured (the brake reads one); and the convergence report's most
  * recurring class (cycleReport, the ledger's newest cycle) when no open node carries it (`graph.fields.sourceClass`).
  * @param {string} cwd @param {any} config @param {Graph} graph the whole graph
  * @returns {{ finding: Candidate[] | Unmeasured, class: Candidate[] | Unmeasured }}
@@ -243,6 +245,7 @@ function ledgerCandidates(cwd, config, graph) {
   if (!led.there) return { finding: { source: "finding", why: "noLedger", vars: { path: led.path } }, class: { source: "class", why: "noLedger", vars: { path: led.path } } };
   if (led.refusedCount) return { finding: { source: "finding", why: "ledgerRefused", vars: { n: led.refusedCount } }, class: { source: "class", why: "ledgerRefused", vars: { n: led.refusedCount } } };
   const ids = new Set([...graph.open, ...graph.done, ...(graph.declined ?? [])].map((n) => String(n[f.id])));
+  const byRow = new Map(led.rows.map((r) => [r.id, r]));
   const carried = (/** @type {string} */ outcome) => outcome.startsWith("node:") && ids.has(outcome.slice("node:".length));
   const left = led.rows
     .map((row, at) => ({ row, at }))
@@ -251,13 +254,20 @@ function ledgerCandidates(cwd, config, graph) {
     .map(({ row }) => ({ source: "finding", id: row.id, severity: row.severity, outcome: row.outcome, fingerprint: row.fingerprint, cycle: row.cycle }));
   const reg = led.reg;
   const newest = led.rows.reduce((most, r) => Math.max(most, r.cycle), 0);
-  if (reg === null) return { finding: left, class: { source: "class", why: "noRegistry" } };
-  if (!newest) return { finding: left, class: [] };
+  // Which rows are patches to a settled file is read through the brake, which needs the registry: none, none told.
+  if (reg === null) return { finding: { source: "finding", why: "noRegistry" }, class: { source: "class", why: "noRegistry" } };
+  // A leftover of a settled file is no candidate (plan/settled.mjs), but a low re-found from use since it settled.
+  const { files, mayStand } = settledView({ rows: led.rows, reg, config, decisionsFrom: graph, now: graph });
+  const kept = left.filter((c) => {
+    const r = /** @type {import("../metrics/findings.mjs").Row} */ (byRow.get(c.id));
+    return r.file === null || !files.has(r.file) || mayStand(r);
+  });
+  if (!newest) return { finding: kept, class: [] };
   const report = cycleReport({ cwd, config, cycle: newest });
-  if (!report.recurring.exact) return { finding: left, class: { source: "class", why: "classInexact", vars: { cycle: newest } } };
+  if (!report.recurring.exact) return { finding: kept, class: { source: "class", why: "classInexact", vars: { cycle: newest } } };
   const nodeClasses = new Set(openNodes(graph, config).map((n) => (n[f.sourceClass] === undefined ? null : currentClass(reg, n[f.sourceClass]))));
   const top = report.recurring.top.filter((c) => !nodeClasses.has(c.id)).map((c) => ({ source: "class", id: c.id, times: c.times, cycle: newest }));
-  return { finding: left, class: top };
+  return { finding: kept, class: top };
 }
 
 /**

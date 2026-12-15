@@ -40,6 +40,7 @@ import { STEPS, journalAt, statusOf, tasksFit, taskWord, writeEvent } from "../p
 import { gateLogPath, readAttempts, recordAttempt, summarizeAttempts, KINDS } from "../metrics/gate-log.mjs";
 import { byAge, costWeight, doneIds, goalOf, goalScope, goalView, graphProblems, heldNodes, loadGraph, needsOf, pickMechanization, pickOldest, readyMechanization, readyNodes, scoreNode, splitAt, splitFirst, GraphError } from "../plan/mechanization.mjs";
 import { CORE_SLOTS, candidates, coreSlots, readHandoff, readyCore, waitingOnUser, whyNone } from "../plan/no-ready.mjs";
+import { REFINDS as SETTLED_REFINDS, settledCheck } from "../plan/settled.mjs";
 import { LINK_RULE, SUBMODULE_RULE, auditAnswer, auditEvery, cycleRecords, markCovers, readLog, securityDue, sensitivePaths } from "../plan/audit.mjs";
 import { initFolders, scanProject, MIN_HISTORY, pathPatterns } from "../setup/scan.mjs";
 import { cannotFail, checkSetup, pipes, processSession } from "../setup/doctor.mjs";
@@ -113,6 +114,11 @@ Commands:
                                                     when it could not read or place something, or a file at the fix-loop brake got a new patch node
                                                     planner.goal set: the open nodes it needs at any depth at the start, now and at the last closings (budget --record writes
                                                     them); exit 1 when two closings in a row show no drop (a goal reached never), or when they cannot be counted now
+  settled --from <rev> [--json]                     the files settled after their -design-decision node (skills/cycle/report-formats.md, Fix-loop brake):
+                                                    each new node since --from tied by ledger rows to one is refused; the open nodes tied only to settled
+                                                    files are listed to decline, each with its reason; planner.goal set: the goal's open needs at the
+                                                    start and now against the nodes 🔴/🟠 rows made; exit 1 on a refusal, a leftover, a goal that grew
+                                                    past them, or anything it could not read
   first-read check                                  load .ennyn/first-read.json and name every case its validator refuses, and each whose
                                                     capture git does not track; exit 1 on one
   first-read pick --from <rev> | --release [--json] the cases a reader gets: with --from (the HEAD noted when the cycle began) the cases changed
@@ -3247,6 +3253,41 @@ const COMMANDS = {
     if (ladder?.patches.length) err(t("findings.ladder.patched", {}, cfg.language));
     else if (ladder?.unmeasured) err(t("findings.ladder.unmeasuredExit", {}, cfg.language));
     return 1;
+  },
+  async settled(args) {
+    const { opts, help } = parseArgs(args, { options: ["from"], flags: ["json"] });
+    if (help) return helpOut("settled");
+    if (opts.from !== undefined && strOpt(opts.from) === null) throw new UsageError("--from needs a revision");
+    const cwd = projectDir();
+    const cfg = config(cwd);
+    const lang = cfg.language;
+    const check = await settledCheck({ cwd, config: cfg, from: strOpt(opts.from) ?? undefined, head: headCommit(cwd) });
+    const goal = check.goal;
+    const bad = check.refused.length > 0 || check.leftovers.length > 0 || check.startWhy !== null || check.ledgerWhy !== null || (goal !== null && goal.grew !== false);
+    // Why it exits 1, said on stderr with --json too: a failure never ends with no message.
+    const reasons = () => {
+      if (check.refused.length) err(t("settled.refusedExit", {}, lang));
+      if (check.leftovers.length) err(t("settled.leftoversExit", {}, lang));
+      if (goal?.grew === true) err(t("settled.goalExit", {}, lang));
+      if (check.startWhy || check.ledgerWhy || (goal !== null && goal.grew === null)) err(t("settled.unmeasuredExit", {}, lang));
+    };
+    if (opts.json) return (out(jsonShown(check)), reasons(), bad ? 1 : 0);
+    const why = (/** @type {import("../metrics/findings.mjs").Reason} */ r) => t(`settled.why.${r.key}`, r.vars ?? {}, lang);
+    const at = (/** @type {{ file: string, decision: string, cycle: number }[]} */ files) => files.map((x) => tShown("settled.at", x, lang)).join("; ");
+    if (check.ledgerWhy) out(tShown("settled.ledgerUnread", { why: why(check.ledgerWhy) }, lang));
+    else out(t("settled.files", { n: check.settled.length }, lang));
+    for (const x of check.settled) out(tShown("settled.file", x, lang));
+    if (check.startWhy) out(tShown("settled.notChecked", { why: why(check.startWhy) }, lang));
+    for (const x of check.refused) out(tShown("settled.refused", { id: x.id, at: at(x.files) }, lang));
+    for (const x of check.leftovers) out(tShown(x.reason === "lowUnseen" ? "settled.declineLow" : "settled.decline", { id: x.id, at: at(x.files) }, lang));
+    for (const x of check.exempt) out(tShown(`settled.exempt.${x.why}`, { id: x.id, n: SETTLED_REFINDS }, lang));
+    if (goal !== null) {
+      const count = (/** @type {number | null} */ n, /** @type {import("../metrics/findings.mjs").Reason | null} */ r) => (n !== null ? String(n) : t("goal.unmeasured", { why: r ? t(`goal.why.${r.key}`, r.vars ?? {}, lang) : "?" }, lang));
+      const vars = { id: goal.id, start: count(goal.start, goal.startWhy), now: count(goal.now, goal.nowWhy), made: goal.made !== null ? String(goal.made) : t("goal.unmeasured", { why: goal.madeWhy ? why(goal.madeWhy) : "?" }, lang) };
+      out(tShown(goal.grew === true ? "settled.goalGrew" : goal.grew === false ? "settled.goalHeld" : "settled.goalUnmeasured", vars, lang));
+    }
+    reasons();
+    return bad ? 1 : 0;
   },
   "first-read"(args) {
     return firstReadCommand(args);

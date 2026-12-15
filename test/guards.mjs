@@ -1336,6 +1336,7 @@ export const NOT_GATES = {
   "test/findings.test.mjs": CLI_ONLY,
   "test/cli.test.mjs": CLI_ONLY,
   "test/goal.test.mjs": CLI_ONLY,
+  "test/settled.test.mjs": CLI_ONLY,
   "test/siblings.test.mjs": CLI_ONLY,
   "test/clone-setup.test.mjs": CLI_ONLY,
   "test/push-check-oracle.test.mjs": CLI_ONLY,

@@ -58,7 +58,7 @@ import { privateFields, readLiterals, ruleWords, textRules } from "../checks/pri
 import { cycleStart } from "./bypass.mjs";
 import { HASH, classProblems, currentClass, isId, isObject, loadClasses, plain, quoted } from "./classes.mjs";
 import { formatConvergence } from "./convergence.mjs";
-import { goalOf, loadGraph } from "../plan/mechanization.mjs";
+import { goalOf, goalScope, loadGraph } from "../plan/mechanization.mjs";
 import { readBudgets } from "../setup/budget.mjs";
 
 /** The highest cycle: a date for a cycle's number is refused, and with it a typo of a few digits. */
@@ -695,6 +695,19 @@ export const DECISION_SUFFIX = "-design-decision";
 const isFixed = (r) => r.outcome === "fixed" || r.outcome === "fixed-test";
 
 /**
+ * How a graph node is tied to a file, the one definition the fix-loop brake (ladderOf), the settled files
+ * (plan/settled.mjs: `ennyn settled`, `ennyn core --candidates`) and their tests read: a row that is no duplicate and
+ * not refuted, names a file, and whose outcome is `node:<id>` ties node `<id>` to that file. A node no row ties is
+ * tied to no file: a title or source that names a path is no tie here.
+ * @param {Row} row
+ * @returns {{ node: string, file: string } | null}
+ */
+export function tieOf(row) {
+  if (row.dupOf !== null || row.outcome === "refuted" || row.file === null || !row.outcome.startsWith("node:")) return null;
+  return { node: row.outcome.slice("node:".length), file: row.file };
+}
+
+/**
  * How often each class recurred lately, for the mechanization slot (`ennyn mechanization`): over the newest cycle the
  * rows hold and the LADDER_CYCLES - 1 before it, rows as the recurring class reads them (line 1 leaves, no brief row),
  * each row once per entry, a linked name, a folded name and a superseded id for their entry: a class split under a new
@@ -727,7 +740,7 @@ export function recentRecurrence(rows, reg) {
  * @param {Row[]} rows every row the ledger holds @param {number} cycle @param {import("./classes.mjs").Registry} reg
  * @returns {Ladder}
  */
-function ladderOf(rows, cycle, reg) {
+export function ladderOf(rows, cycle, reg) {
   const first = Math.max(1, cycle - LADDER_CYCLES + 1);
   const cycles = Array.from({ length: cycle - first + 1 }, (_, i) => first + i);
   const window = rows.filter((r) => r.cycle >= first && r.cycle <= cycle);
@@ -766,7 +779,10 @@ function ladderOf(rows, cycle, reg) {
       })
       .filter((r) => r.previousFix > r.fixed);
     const ids = held.map((r) => r.id);
-    const nodes = held.flatMap((r) => (r.outcome.startsWith("node:") ? [{ row: r.id, node: r.outcome.slice("node:".length) }] : []));
+    const nodes = held.flatMap((r) => {
+      const tie = tieOf(r);
+      return tie === null ? [] : [{ row: r.id, node: tie.node }];
+    });
     const inAll = classesIn(LADDER_CYCLES);
     const running = fixLoop.has(cycle) && fixLoop.has(cycle - 1);
     if (inAll.length || running || rounds.length) ladder.brake.push({ file, classes: inAll, previousFix: running ? [cycle - 1, cycle] : [], rounds, ids, nodes });
@@ -842,7 +858,7 @@ export async function brakePatches({ cwd, config, from, report }) {
 }
 
 /**
- * @typedef {{ id: string, start: number | null, startWhy: Reason | null, now: number | null, nowWhy: Reason | null, done: boolean, closings: number[], stalled: boolean | null }} GoalTrend
+ * @typedef {{ id: string, start: number | null, startWhy: Reason | null, now: number | null, nowWhy: Reason | null, done: boolean, closings: number[], stalled: boolean | null, made: number | null, madeWhy: Reason | null, grew: boolean | null }} GoalTrend
  *   `start` and `now`: the open nodes the goal needs at any depth (plan/mechanization.mjs goalOf `served`, what the core
  *   picks serve) in the graph at the cycle's start and in
  *   the work tree, each null with its reason; `done`: the goal is done now (its count 0). `closings`: the counts the
@@ -852,7 +868,9 @@ export async function brakePatches({ cwd, config, from, report }) {
  *   a closing: no record names its cycle, so a closing recorded twice (a follow-up commit's `budget --record`, a
  *   one-task run's) reads as two, and a stall can be called a closing early; a stated limit (goal-picks-design-decision). `stalled`: no drop at this closing (now against
  *   the last record) nor at the one before (the last record against the one before it), and the goal not reached (now
- *   above 0: a done goal counts 0); null with fewer than two records or no count now.
+ *   above 0: a done goal counts 0); null with fewer than two records or no count now. `made`: the nodes 🔴/🟠 ledger
+ *   rows made this cycle (madeBy), null with its reason in `madeWhy` when the ledger cannot say; `grew`: the count now
+ *   is above the start's by more than `made` (`ennyn settled` exits 1 on it); null when a count or `made` is null.
  */
 
 /** How many past closings `stalled` reads. */
@@ -870,15 +888,18 @@ export async function goalTrend({ cwd, config, from, head }) {
   const id = config.planner.goal;
   if (id === null) return null;
   /** @type {GoalTrend} */
-  const trend = { id, start: null, startWhy: null, now: null, nowWhy: null, done: false, closings: [], stalled: null };
+  const trend = { id, start: null, startWhy: null, now: null, nowWhy: null, done: false, closings: [], stalled: null, made: null, madeWhy: null, grew: null };
   /** @param {import("../plan/mechanization.mjs").Graph} graph @returns {number | Reason} */
   const count = (graph) => {
     const goal = goalOf(graph, config, id);
     if (goal.problem === "missing" || goal.problem === "declined") return { key: `goal${goal.problem === "missing" ? "Missing" : "Declined"}`, vars: { id } };
     return goal.served;
   };
+  /** @type {import("../plan/mechanization.mjs").Graph | null} */
+  let nowGraph = null;
   try {
     const now = await loadGraph({ cwd, config });
+    nowGraph = now;
     const n = count(now);
     if (typeof n === "number") trend.now = n;
     else trend.nowWhy = n;
@@ -886,30 +907,14 @@ export async function goalTrend({ cwd, config, from, head }) {
   } catch (e) {
     trend.nowWhy = { key: "graphUnread", vars: { error: oneLine(e) } };
   }
-  const env = { ...process.env, ...HOOK_READ_ENV };
-  const start = startOf(cwd, from, env);
-  const path = relative(cwd, resolve(cwd, config.paths.graph)).split(sep).join("/");
-  if (start.hash === null) trend.startWhy = start.why ?? { key: "notNoted" };
-  else if (extname(path) !== ".json") trend.startWhy = { key: "graphModule", vars: { path } };
+  const at = graphAtStart({ cwd, config, from });
+  if (at.graph === null) trend.startWhy = at.why?.key === "graphMissing" ? { key: "goalMissing", vars: { id } } : at.why;
   else {
-    try {
-      const { exports: lists } = config.graph;
-      if (git(["ls-tree", "--full-tree", "--name-only", start.hash, "--", path], { cwd, env }) === "") trend.startWhy = { key: "goalMissing", vars: { id } };
-      else {
-        const data = JSON.parse(gitBytes(["cat-file", "blob", `${start.hash}:${path}`], { cwd, env }).toString("utf8").replace(/^\uFEFF/, ""));
-        const list = (/** @type {string} */ name) => {
-          const v = data?.[name] ?? [];
-          if (!Array.isArray(v) || v.some((n) => n === null || typeof n !== "object")) throw new Error(`the graph at the start: "${name}" is not a list of nodes`);
-          return v;
-        };
-        const n = count({ open: list(lists.open), done: list(lists.done), declined: list(lists.declined) });
-        if (typeof n === "number") trend.start = n;
-        else trend.startWhy = n;
-      }
-    } catch (e) {
-      trend.startWhy = { key: "graphUnread", vars: { error: oneLine(e) } };
-    }
+    const n = count(at.graph);
+    if (typeof n === "number") trend.start = n;
+    else trend.startWhy = n;
   }
+  if (trend.start !== null && trend.now !== null && nowGraph !== null && at.graph !== null) Object.assign(trend, madeBy({ cwd, config, id, start: at.graph, now: nowGraph, open: { start: trend.start, now: trend.now } }));
   const log = readBudgets(resolve(cwd, config.paths.metricsLog), cwd);
   // Read back from the newest past record: one that holds no count for this goal (none recorded, another goal's) ends
   // the list, so two counts with a closing between them are never read as adjacent.
@@ -925,6 +930,61 @@ export async function goalTrend({ cwd, config, from, head }) {
     trend.stalled = trend.now > 0 && last >= before && trend.now >= last;
   }
   return trend;
+}
+
+/**
+ * The work graph at the cycle's start, as goalTrend and the settled check (plan/settled.mjs) read it: a .json graph
+ * only (a module read at the start would run code from history), each of its lists a list of nodes. `why` when it
+ * cannot be read: the start (no `from`, one refused, git failing), a module graph, no graph file at the start
+ * (`graphMissing`), or one that does not parse into lists of nodes (`graphUnread`).
+ * @param {{ cwd: string, config: any, from?: string }} opts
+ * @returns {{ graph: import("../plan/mechanization.mjs").Graph | null, why: Reason | null }}
+ */
+export function graphAtStart({ cwd, config, from }) {
+  const env = { ...process.env, ...HOOK_READ_ENV };
+  const start = startOf(cwd, from, env);
+  if (start.hash === null) return { graph: null, why: start.why ?? { key: "notNoted" } };
+  const path = relative(cwd, resolve(cwd, config.paths.graph)).split(sep).join("/");
+  if (extname(path) !== ".json") return { graph: null, why: { key: "graphModule", vars: { path } } };
+  try {
+    const { exports: lists } = config.graph;
+    if (git(["ls-tree", "--full-tree", "--name-only", start.hash, "--", path], { cwd, env }) === "") return { graph: null, why: { key: "graphMissing", vars: { path } } };
+    const data = JSON.parse(gitBytes(["cat-file", "blob", `${start.hash}:${path}`], { cwd, env }).toString("utf8").replace(/^\uFEFF/, ""));
+    const list = (/** @type {string} */ name) => {
+      const v = data?.[name] ?? [];
+      if (!Array.isArray(v) || v.some((n) => n === null || typeof n !== "object")) throw new Error(`the graph at the start: "${name}" is not a list of nodes`);
+      return v;
+    };
+    return { graph: { open: list(lists.open), done: list(lists.done), declined: list(lists.declined) }, why: null };
+  } catch (e) {
+    return { graph: null, why: { key: "graphUnread", vars: { error: oneLine(e) } } };
+  }
+}
+
+/**
+ * The goal's open needs that 🔴/🟠 findings made this cycle: nodes the goal needs now (goalScope of its open needs)
+ * that the graph at the start did not hold, named by the `node:<id>` outcome of a critical or high ledger row (any
+ * row: a duplicate takes its root's outcome, as goalPicks reads them). No ledger: none made. A ledger that cannot be
+ * read, or holds a refused row, is `madeWhy`, never none. `grew`: now above the start by more than those.
+ * @param {{ cwd: string, config: any, id: string, start: import("../plan/mechanization.mjs").Graph, now: import("../plan/mechanization.mjs").Graph, open: { start: number, now: number } }} opts
+ * @returns {{ made: number | null, madeWhy: Reason | null, grew: boolean | null }}
+ */
+function madeBy({ cwd, config, id, start, now, open }) {
+  const f = config.graph.fields;
+  /** @type {ReturnType<typeof loadLedger>} */
+  let led;
+  try {
+    led = loadLedger({ cwd, config });
+  } catch (e) {
+    return { made: null, madeWhy: { key: "unread", vars: { error: oneLine(e) } }, grew: null };
+  }
+  if (led.refusedCount) return { made: null, madeWhy: { key: "refused", vars: { n: refusedShown(led) } }, grew: null };
+  const before = new Set([...start.open, ...start.done, ...(start.declined ?? [])].map((n) => n[f.id]));
+  const goal = goalOf(now, config, id);
+  const scope = new Set([...goalScope(now, config, goal.open)].map((n) => n[f.id]));
+  const named = new Set(led.rows.filter((r) => (r.severity === "critical" || r.severity === "high") && r.outcome.startsWith("node:")).map((r) => r.outcome.slice("node:".length)));
+  const made = [...scope].filter((n) => typeof n === "string" && named.has(n) && !before.has(n)).length;
+  return { made, madeWhy: null, grew: open.now - open.start > made };
 }
 
 /** @returns {import("./convergence.mjs").Convergence} */
@@ -1053,7 +1113,7 @@ export function cycleReport({ cwd, config, ledger, from, cycle }) {
  * folds a name. A re-find in new words is not matched: the list is a lower bound.
  * @param {string} print
  */
-const foldPrint = (print) => print.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+export const foldPrint = (print) => print.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** A list cut short, each item on its own for tShown, and what says how many it left out. @param {string[]} items */
 const listed = (items) => ({ list: items.slice(0, LISTED_MAX), more: items.length > LISTED_MAX ? ` (+${items.length - LISTED_MAX})` : "" });
