@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -1052,8 +1052,12 @@ test("push reader: a real shell and a real git agree: what is refused reaches a 
     // git writes its arguments and runs the real one; a second git behind a shell or an alias is seen by the remote.
     writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 });
     // Only the programs named here are on PATH, git's own scripts' among them: a corpus line can reach nothing else.
+    const home = userInfo().homedir;
+    const systemPath = String(process.env.PATH ?? "").split(":").filter((d) => d !== "" && d !== home && !d.startsWith(`${home}/`)).join(":");
     for (const name of ["sh", "bash", "zsh", "xargs", "find", "cat", "grep", "sed", "awk", "tee", "env", "nohup", "basename", "dirname", "uname", "tr", "rm", "mkdir", "cp", "mv", "ls", "wc", "cut", "sort", "expr", "head", "tail", "date"]) {
-      const at = spawnSync("/bin/sh", ["-c", `command -v ${name}`], { encoding: "utf8" }).stdout.trim();
+      // Looked up past the folders under the user's home: a wrapper an agent's session puts first on PATH (Claude Code's
+      // rm guard, 2026-12-15) is no program of this machine's and can hang in the box.
+      const at = spawnSync("/bin/sh", ["-c", `command -v ${name}`], { encoding: "utf8", env: { ...process.env, PATH: systemPath } }).stdout.trim();
       if (at) writeFileSync(join(bin, name), `#!/bin/sh\nexec ${held(name, at)} "$@"\n`, { mode: 0o755 });
     }
     // Claude Code runs the user's shell, and shells differ here: zsh does not split ${IFS}, macOS's bash 3.2 cannot read
