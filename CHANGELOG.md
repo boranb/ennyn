@@ -10,6 +10,7 @@
 - After `claude plugin uninstall --keep-data`, a commit-msg hook left in a project no longer refuses every commit once Claude Code deletes the old plugin version: it lets commits through with a note that says what happened and how to remove the hook; doctor and install-hook say the same.
 - /ennyn:init makes the folders its no-bypass block lets sandboxed commands write (cycle.folder, the lock folder, the state dir) before it writes the block, with the new `ennyn init-folders` command: on Linux and WSL2 an allowWrite entry for a missing folder has no effect.
 - `ennyn fix-proof --base <rev>` runs the test files a fix adds or changes against the code before it and says, per file, proven (fails before, passes after), weak (passes before too) or inconclusive. For information only: it always exits 0.
+- `ennyn settled --from <start>`: a file at the fix-loop brake is settled once its `-design-decision` node is made. The closing refuses a new node tied only to settled files and lists the open nodes of settled files to decline; `core --candidates` skips their findings; with `planner.goal` it exits 1 when the goal's open needs grew past what critical or high findings made.
 
 ## 0.1.3 (2026-12-11)
 

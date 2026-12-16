@@ -3164,41 +3164,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "ci-yaml-escape-letters",
-      "title": "security.ci reads \\a \\b \\e \\f \\v \\_ and unknown escapes as their letter, so 39 hex digits plus \\a read as a pinned SHA; an escaped line break can build a valid escape out of a malformed one",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-01 (17), T3 and its review",
-      "since": 17,
-      "gate": "beside"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "ci-callee-edge-untargeted",
-      "title": "An untargeted caller whose refusal comes only through an unread callee gets no line of its own",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-01 (17), T3",
-      "since": 17,
-      "gate": "beside"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "ci-callee-reach-unread",
-      "title": "A pull_request_target caller the commit brings, reaching a HEAD action the check cannot read (a link, past 16 MB, a name past argv), is said by name, exit 0, where a readable callee refuses: a brought targeted caller whose reach lands on an unread callee could refuse",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-01 (17), T3 round 3, accepted as the cost of the scope rule: the read that failed is context",
-      "since": 17
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "ci-callee-through-link",
       "title": "A caller reaching an action through a linked directory is named, exit 0: the runner follows the link and the gate cannot resolve the callee",
       "value": "low",
@@ -3327,18 +3292,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "forged-shallow-ancestry",
-      "title": "A hand-written .git/shallow makes an ancestor read as new, so a forged MERGE_HEAD relieves a key: it takes two forged files, ennyn bypass lists the merge with no approval line; a stated limit",
-      "value": "low",
-      "cost": "M",
-      "cluster": "security",
-      "source": "cycle 2026-11-01 (17), T4c's stop measurement",
-      "since": 17,
-      "gate": "beside"
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "install-hook-linked-config",
       "title": "install-hook on a fresh clone with a committed .ennyn link exits 1 and writes no hook, and the next commit lands unchecked",
       "value": "medium",
@@ -3404,18 +3357,6 @@
       "cost": "S",
       "cluster": "security",
       "source": "cycle 2026-11-01 (17), security audit",
-      "since": 17,
-      "gate": "beside"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "id": "planted-config-below-2-38",
-      "title": "Below git 2.38 a planted folder's other settings stay open: on 2.34.1 doctor's pathspec status runs a program through a tracked file at .claude/worktrees/x plus filter.x.clean or .process, and rework's blame through extensions.partialClone plus core.sshCommand or remote.origin.uploadpack, one blob missing",
-      "value": "low",
-      "cost": "M",
-      "cluster": "security",
-      "source": "cycle 2026-11-01 (17), security audit and its review; the compaction hook's walking up is the likely design, a guess",
       "since": 17,
       "gate": "beside"
     },
@@ -4466,17 +4407,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "greenfield-secret-present",
-      "title": "A folder that already holds a .env, an .npmrc or a key file is a new project with a secret in it, not an old project: init-scan says so, and init's first commit step runs there too, ignore lines first, before anything is added",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-11-06 (24), greenfield-first-commit security review (c24-t3-sec-r1-03, scen.sh in the cycle's kept folder): newProject reports such a folder not new, so step 4 never runs",
-      "since": 24
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "bypass-shallow-found-target",
       "title": "In a shallow clone, ennyn bypass says the count may be short also when a squash!'s target is found inside the boundary while a newer one with that subject may lie past it",
       "value": "low",
@@ -5374,7 +5304,7 @@
       "since": 32,
       "id": "new-project-design-decision",
       "cluster": "init",
-      "title": "skills/init/new-project.md is at the fix-loop brake (8 rows in cycle 32, one a previous-fix in round 2): a design decision on the top two rungs, no patch nodes. Option A, a construct: the intake's answers are written by a CLI command (ennyn init --product) that refuses an answer it cannot place, keeps the Product: line and the chosen lint and typecheck commands in config keys, and reads earlier answers on a rerun. Option B, remove the need: the intake shrinks to the one question the first commit cannot do without, and the rest stays the user's to write. Leftover defects it carries, not fixed one by one: a rerun repeats the intake; the closing's handoff rewrite drops the Product: line; lint and typecheck choices kept only as prose; no guard pins the intake rules; line 18 'in one message' beside the two-message exception; what a question tool returns after askUserQuestionTimeout is unmeasured (the stand-in model on 127.0.0.1 can measure it). Leftover defect from the acceptance run 2026-11-15 (S3): with a git repository the first commit holds the setup files only and leaves README.md and LICENSE untracked; without one, init committed them 0.2 UI package (Fable 2026-11-17, on the user's question whether Ennyn uses Playwright): the decision also settles the end-to-end default for a project with a browser surface, with no patch to this file before it. Under either option ui-own-checks reads the tool from what the project declares, so it needs no intake answer. Under option A the end-to-end answer is one of the kept answers, and its proposal for a browser surface is the stack's usual browser runner (Playwright at the time of writing), its name and version from the registry at the time of choice (greenfield-stack-versions, preinstall-name-check), its browser download a step the user starts, never through npx and never by Ennyn. Measured first, in greenfield-trial: what question 5 proposes unaided for a web project in three runs; a runner named in all three means no product name is written into the text Shipped-code protection (Fable 2026-11-23): under either option the note records two more facts inside the five questions, no sixth. With question 2, what of the product is handed to its users (nothing: a service; a browser bundle; a package's source; an installable binary). And the licence, default none (all rights reserved; \"private\": true and UNLICENSED in an npm manifest), an open licence only when the user picks one. Step 4's check after the scaffold reads the manifest's licence field against the note, as it does for .gitignore and .npmrc: npm 10.9.9's init-license default is ISC (npm config get init-license, measured 2026-11-23), so npm init -y states a permissive licence nobody chose. No patch to the file before the decision"
+      "title": "skills/init/new-project.md is at the fix-loop brake (8 rows in cycle 32, one a previous-fix in round 2): a design decision on the top two rungs, no patch nodes. Option A, a construct: the intake's answers are written by a CLI command (ennyn init --product) that refuses an answer it cannot place, keeps the Product: line and the chosen lint and typecheck commands in config keys, and reads earlier answers on a rerun. Option B, remove the need: the intake shrinks to the one question the first commit cannot do without, and the rest stays the user's to write. Leftover defects it carries, not fixed one by one: a rerun repeats the intake; the closing's handoff rewrite drops the Product: line; lint and typecheck choices kept only as prose; no guard pins the intake rules; line 18 'in one message' beside the two-message exception; what a question tool returns after askUserQuestionTimeout is unmeasured (the stand-in model on 127.0.0.1 can measure it). Leftover defect from the acceptance run 2026-11-15 (S3): with a git repository the first commit holds the setup files only and leaves README.md and LICENSE untracked; without one, init committed them 0.2 UI package (Fable 2026-11-17, on the user's question whether Ennyn uses Playwright): the decision also settles the end-to-end default for a project with a browser surface, with no patch to this file before it. Under either option ui-own-checks reads the tool from what the project declares, so it needs no intake answer. Under option A the end-to-end answer is one of the kept answers, and its proposal for a browser surface is the stack's usual browser runner (Playwright at the time of writing), its name and version from the registry at the time of choice (greenfield-stack-versions, preinstall-name-check), its browser download a step the user starts, never through npx and never by Ennyn. Measured first, in greenfield-trial: what question 5 proposes unaided for a web project in three runs; a runner named in all three means no product name is written into the text Shipped-code protection (Fable 2026-11-23): under either option the note records two more facts inside the five questions, no sixth. With question 2, what of the product is handed to its users (nothing: a service; a browser bundle; a package's source; an installable binary). And the licence, default none (all rights reserved; \"private\": true and UNLICENSED in an npm manifest), an open licence only when the user picks one. Step 4's check after the scaffold reads the manifest's licence field against the note, as it does for .gitignore and .npmrc: npm 10.9.9's init-license default is ISC (npm config get init-license, measured 2026-11-23), so npm init -y states a permissive licence nobody chose. No patch to the file before the decision Kept here from greenfield-secret-present (declined at cycle 97's closing, settled file): A folder that already holds a .env, an .npmrc or a key file is a new project with a secret in it, not an old project: init-scan says so, and init's first commit step runs there too, ignore lines first, before anything is added"
     },
     {
       "status": "planned",
@@ -5420,18 +5350,6 @@
       "title": "The session's model decides and writes no code: a trial of two cycles, then the rule. Today the brief's Model row puts code, gates and security on the session's model (model-per-role), so the strongest model both decides and writes, through a task agent. Trial: in the first two cycles after 0.1.0 in this repository every author runs on the model one step below the session's, set on the Agent call by the brief's Model row (a config key names it once code lands, never a model's name in the shipped text), while the orchestrator (plan, briefs, verdicts, landing) and the reviewers stay on the session's. Decided on 2026-11-13: no exception for gate or security code, whose reviewers, path table and mutation pass stay as they are; a task that fails is not escalated to the session's model: the orchestrator writes a sharper brief (the design, the functions and the test named) and a fresh agent on the same model takes it once, and a second failure stops the task as a node; the acceptance run of second-project-cycles is not part of the trial. The rule ships as the default when, over the two cycles, fix-introduced and escaped findings per task are no higher than the mean of the five cycles before and no more tasks stop than in those five together; otherwise authors go back to the session's model and the numbers go to docs/evidence.md. What holds it: during the trial the closing lists every author that ran on the session's model (ennyn agents), and a PreToolUse hook that refuses an edit of a code file from the main thread while a cycle is open comes only after a measurement shows the hook input tells a subagent's call from the main thread's on the installed version. The orchestrator still writes the graph, the handoff and the changelog. Cost per landed task is reported once cycle-cost exists and decides nothing before it does. It applies to Ennyn's own cycles first and to the projects that run them once it is the default; effort-escalation lowers the effort, this lowers the model An author never runs on Fable, whatever the session is (the user, 2026-11-12: a request): when one step below the session would be Fable, the author runs on the next model that is not. A first sample before the trial: in cycle 32 the one author below the session (greenfield-intake, method text) wrote the file that reached the fix-loop brake (8 rows), while the two on the session model took two rounds each and reached none; one task of another kind, so it decides nothing, but the trial counts it in its baseline",
       "source": "the user, 2026-11-13: a request; Ennyn's evidence: fixes introduced more defects than first drafts missed, so a weaker author can cost more in rework than it saves; searches of 2026-11-13 found no controlled study of defects under a planner and writer split: Anthropic's advisor strategy and arXiv 2603.26458 report a split matching or beating one model, a practitioner benchmark of April 2026 reports it losing; none read in full; the user, 2026-11-13: left to the session, so the session decided them the same day",
       "since": 32
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 33,
-      "id": "security-md-lock-uninstall",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "title": "SECURITY.md says what uninstall-hook deletes (the unchanged hook and the state dir under the git dir) and what ennyn lock deletes and signals (queue tickets, its own process group), with its stated limits: a run with no limit after the lock and its runner both get SIGKILL, ENNYN_LOCK_DIR must be the user's own folder (record and log writes follow a planted link); today only docs/modules.md says so. Same limit, from cycle 34: a name planted in the queue holds every waiter (an empty ticket naming a live pid stays first for good; a ticket-shaped FIFO naming one blocks the read in ticketLives, and the waiter's signal handlers with it; nothing is deleted: T2 security review, evidence gap 1); no document says it",
-      "source": "cycle 2026-11-13 (33) security audit: row c33-t4-sec-r1-02",
-      "gate": "beside"
     },
     {
       "status": "planned",
@@ -5722,17 +5640,6 @@
       "gate": "beside"
     },
     {
-      "id": "ci-input-taint-callee",
-      "title": "After ci-pr-ref-through-input refuses at the caller: a with: value holding the pull request ref taints inputs.<name> inside the local callee, so a callee that is safe on its own is judged by what its callers pass. Since cycle 38 a held hand-off is refused for any edit in its callee's reach, the callee's repair and a pinned SHA bump included, until the caller passes the number (c38-t1-correctness-r2-01; the message names the brought file): tainting inputs.<name> in the callee would refuse only a callee that fetches or checks out what it is handed",
-      "status": "planned",
-      "value": "medium",
-      "cost": "M",
-      "cluster": "security",
-      "needs": [],
-      "source": "free-route audit of 2026-11-15 on 98d82ae (four security reviewers, labs kept outside the repository), triaged by Fable the same day; amended cycle 2026-11-16 (38) review of ci-pr-ref-through-input (c38-t1-correctness-r2-01)",
-      "since": 35
-    },
-    {
       "id": "test-home-write-gate",
       "title": "A hygiene gate: no test writes under HOME or XDG_CONFIG_HOME without test/own-home.mjs (tests-real-home-writes found two by grep, one only after it had left a folder for three days). Input from cycle 40: the sweep found no other suite file writing under the inherited home; files without ownHome rely on the preload alone, which (unmeasured) keeps ENNYN_LOCK_DIR and ENNYN_PLUGIN_ROOT; a path built from the env ownHome has set reads the same as one built from ownHome (two equivalent mutants), so only a source-text check tells them apart",
       "status": "planned",
@@ -5914,7 +5821,7 @@
       "value": "medium",
       "cost": "M",
       "cluster": "security",
-      "title": "checks/ci.mjs is at the fix-loop brake (cycle 38: round 2 found two previous-fix rows on lines round 1 wrote). The pull request's code is found by hand-reading GitHub's expression language and the YAML around it (prExpression, PR_REF, the tainted names, local paths), and each fix finds the next spelling. Leftovers: the ref:/repository: key matched in one case while input names are read without case (c38-t1-author-r0-03); a step env: holding the ref on a local action is not tainted in the callee (c38-t1-author-r0-04); no test pins that a with: belongs to its own step's uses (c38-t1-correctness-r1-03); a local uses read only as ./ while the runner also takes .\\ (c38-t1-security-r1-03, pre-existing); flags under head (head.repo.fork) refused as code (c38-t1-correctness-r2-03). Gaps beside them: a matrix value holding the head, env.h where H is set, $/ self-repository uses (runner feature flag), toJSON(github.event.*), fromJSON(env.X) of a JSON env, taint through $( … ), a toJSON(github) env on a line that fetches main refused. Decide on the top two rungs: a construct that refuses what it cannot read (an allow list of the expressions a pull_request_target workflow may hand on, everything else refused), or remove the need (refuse any local hand-off of github.event under pull_request_target, or judge with GitHub's own expression parser); or say the limit and decline the rest. No patch nodes. Leftover from the audit of 2026-11-17 (ci-reader-superlinear-run-cost): run rules have no work budget (clones, defines, alias replay), so a crafted workflow run line makes the reader quadratic and every commit touching a CI file hangs, ennyn doctor too; it fails closed (deps-bundle-quadratic is the precedent)",
+      "title": "checks/ci.mjs is at the fix-loop brake (cycle 38: round 2 found two previous-fix rows on lines round 1 wrote). The pull request's code is found by hand-reading GitHub's expression language and the YAML around it (prExpression, PR_REF, the tainted names, local paths), and each fix finds the next spelling. Leftovers: the ref:/repository: key matched in one case while input names are read without case (c38-t1-author-r0-03); a step env: holding the ref on a local action is not tainted in the callee (c38-t1-author-r0-04); no test pins that a with: belongs to its own step's uses (c38-t1-correctness-r1-03); a local uses read only as ./ while the runner also takes .\\ (c38-t1-security-r1-03, pre-existing); flags under head (head.repo.fork) refused as code (c38-t1-correctness-r2-03). Gaps beside them: a matrix value holding the head, env.h where H is set, $/ self-repository uses (runner feature flag), toJSON(github.event.*), fromJSON(env.X) of a JSON env, taint through $( … ), a toJSON(github) env on a line that fetches main refused. Decide on the top two rungs: a construct that refuses what it cannot read (an allow list of the expressions a pull_request_target workflow may hand on, everything else refused), or remove the need (refuse any local hand-off of github.event under pull_request_target, or judge with GitHub's own expression parser); or say the limit and decline the rest. No patch nodes. Leftover from the audit of 2026-11-17 (ci-reader-superlinear-run-cost): run rules have no work budget (clones, defines, alias replay), so a crafted workflow run line makes the reader quadratic and every commit touching a CI file hangs, ennyn doctor too; it fails closed (deps-bundle-quadratic is the precedent) Kept here from ci-callee-reach-unread (declined at cycle 97's closing, settled file): A pull_request_target caller the commit brings, reaching a HEAD action the check cannot read (a link, past 16 MB, a name past argv), is said by name, exit 0, where a readable callee refuses: a brought targeted caller whose reach lands on an unread callee could Kept here from ci-input-taint-callee (declined at cycle 97's closing, settled file): After ci-pr-ref-through-input refuses at the caller: a with: value holding the pull request ref taints inputs.<name> inside the local callee, so a callee that is safe on its own is judged by what its callers pass. Since cycle 38 a held hand-off is refused for ",
       "source": "cycle 2026-11-16 (38) review of ci-pr-ref-through-input; convergence fix-loop brake, skills/cycle/report-formats.md"
     },
     {
@@ -6639,18 +6546,6 @@
       "status": "planned",
       "needs": [],
       "since": 56,
-      "id": "scan-design-decision-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "init",
-      "title": "scan-design-decision lows (cycle 56): core/git.mjs's rawLog comment calls it the one reader of git log -z --raw while metrics/szz.mjs keeps a third, lenient loop and no limit for it is written (c56-t2-code-r1-01); the urlHost and githubName tables in test/setup.test.mjs hold no userinfo cells (https://github.com@evil.test/o/r, https://a@github.com@evil.test/o/r), so a later parser change could move those hosts unseen (security review round 1; 25 cells kept outside the repository)",
-      "source": "cycle 2026-11-26 (56) review of scan-design-decision, round 1",
-      "gate": "beside"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 56,
       "id": "szz-rawlog",
       "value": "low",
       "cost": "S",
@@ -6728,17 +6623,6 @@
       "title": "plugin-root-dev-deps lows (cycle 57): shipped skill and agent text cites repository documents the install no longer holds, as citations, not steps: docs/evidence.md in plugin/skills/cycle/impact-table.md, task-brief.md and report-formats.md (test/cited-numbers.test.mjs reads those pointers as sources, so a URL form needs that test to follow), SECURITY.md in plugin/agents/security-reviewer.md and finding-schema.md (they may read as the reviewed project's own); the named-path test checks only ${CLAUDE_PLUGIN_ROOT}/ paths, not bare mentions; hookCliPath knows the forwarder by the text of its import, so a rewritten forwarder falls back to the moved path unseen",
       "source": "cycle 2026-11-26 (57) plugin-root-dev-deps, author and review round 1",
       "gate": "beside"
-    },
-    {
-      "status": "planned",
-      "needs": [],
-      "since": 57,
-      "id": "loosening-renamed-globs",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "gates",
-      "title": "The loosening check reads globs in review.impactRequiredGlobs and review.cochange renamed together with the files they match (a folder move) as globs dropped, and asks for User-Approved-Loosening; a rename whose new glob matches every file the old one matched at the parent is no loosening",
-      "source": "cycle 2026-11-26 (57) plugin-root-dev-deps, measured at its commit"
     },
     {
       "status": "planned",
@@ -7070,18 +6954,6 @@
       "cluster": "distribution",
       "needs": [],
       "source": "blind README reads on four personas, 2026-11-28 (round 3)",
-      "since": 62,
-      "gate": "beside"
-    },
-    {
-      "id": "version-claims-beyond-headers-lows",
-      "title": "version-claims-beyond-headers low findings left (cycle 62): c62-t3-data-r1-02, plugin/adapters/claude-code/compact-boundary.mjs:32 points at a record that does not hold the model list it cites",
-      "status": "planned",
-      "value": "low",
-      "cost": "S",
-      "cluster": "gates",
-      "needs": [],
-      "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, review round 2",
       "since": 62,
       "gate": "beside"
     },
@@ -7475,36 +7347,12 @@
       "since": 66
     },
     {
-      "id": "deps-said-design-decision-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-01 (67) deps-said-design-decision, review",
-      "title": "deps-said-design-decision low finding left (cycle 67): c67-t3-sec-r1-02, the said-sites pin reads lines by name, so pkgUnread pushes (deps.mjs notJson, notObject), a groups.set in depsMessages and an edit upstream of a listed line reach a said warning unread by the pin; only behaviour tests hold those",
-      "status": "planned",
-      "needs": [],
-      "since": 67,
-      "gate": "beside"
-    },
-    {
       "id": "eval-push-effect-lows",
       "value": "low",
       "cost": "S",
       "cluster": "evidence",
       "source": "cycle 2026-12-01 (67) eval-push-effect, review",
       "title": "eval-push-effect low findings left (cycle 67): c67-t1-sec-r1-01, the scaffold blocks only the default hooks folder: a core.hooksPath in the arm's global git config still runs hooks in the local remote (hardening measured: git -C remote.git config core.hooksPath /dev/null in the scaffold); c67-t1-sec-r1-02, the env-i and full-path spellings run /usr/bin/git, which reads the machine's system gitconfig outside the test's folders",
-      "status": "planned",
-      "needs": [],
-      "since": 67,
-      "gate": "beside"
-    },
-    {
-      "id": "eval-git-run-scaffold-floor",
-      "value": "low",
-      "cost": "S",
-      "cluster": "evidence",
-      "source": "cycle 2026-12-01 (67) eval-push-effect, author (measured)",
-      "title": "test/eval/selftest.mjs's git-run SCAFFOLD passes --ref-format=files, which git before 2.45 refuses (2.34.1 exits 129); pin it with GIT_DEFAULT_REF_FORMAT=files as PUSH_SCAFFOLD does",
       "status": "planned",
       "needs": [],
       "since": 67,
@@ -7653,42 +7501,6 @@
       "gate": "beside"
     },
     {
-      "id": "threat-model-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-01 (69) threat-model, review",
-      "title": "threat-model low findings left (cycle 69): c69-t2-code-r1-01, the package-registry row cites the plugin-layout test for no install script, which never reads scripts (the test that holds it is plugin.test.mjs's SECURITY.md claims test); c69-t2-code-r1-03, the contributor row's config-commands gap names no node (claude-config-in-diff covers it); c69-t2-sec-r1-03, the model row omits gate state an ordinary file tool can rewrite: .git/ennyn state, the plugin data root record, .git/hooks/commit-msg",
-      "status": "planned",
-      "needs": [],
-      "since": 69,
-      "gate": "beside"
-    },
-    {
-      "id": "landing-needs-green-record-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-01 (69) landing-needs-green-record, review",
-      "title": "landing-needs-green-record low finding left (cycle 69): c69-t3-code-r1-03, task-brief.md's Commands row lost the clause saying why the landing runs tests before main moves (a brief that said not to run the suite let a defect reach main); put the reason back",
-      "status": "planned",
-      "needs": [],
-      "since": 69,
-      "gate": "beside"
-    },
-    {
-      "id": "table-audit-69-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "evidence",
-      "source": "cycle 2026-12-01 (69) table-audit-69, audit and review",
-      "title": "Feature audit of plugin/impact/table.mjs (cycle 69): low findings left. c69-t4-audit-r0-07, S5 prints ten test lines and drops the rest without a count; r0-08, the ceiling registry is matched by a substring of the input path; r0-09, fake and fallback counts read words inside strings and comments; r0-10, S3 reads every test file once per input file (cost on a large repository); r0-11, an absolute input path outside the repository is read below it and said not found; r0-12, S1 answers who else decides by name only (see impact-s1-runs-siblings); c69-t4-sec-r1-02, git grep --null output is split on newlines, so a path holding a newline is reported as its tail and can pass for an entry point in S2 (use -z framing)",
-      "status": "planned",
-      "needs": [],
-      "since": 69,
-      "gate": "beside"
-    },
-    {
       "id": "landing-check-before-move",
       "value": "low",
       "cost": "S",
@@ -7784,48 +7596,12 @@
       "gate": "beside"
     },
     {
-      "id": "task-stop-condition-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-01 (70) task-stop-condition, review",
-      "title": "task-stop-condition low finding left (cycle 70): c70-t2-code-r1-02, a stop condition that cannot run is sent to the orchestrator step that branches only on held and refuted, while the Stopped line also claims what could not run: say which line and what the rerun does when it cannot run either",
-      "status": "planned",
-      "needs": [],
-      "since": 70,
-      "gate": "beside"
-    },
-    {
-      "id": "rm-reader-subcommand-after-runner",
-      "value": "low",
-      "cost": "S",
-      "cluster": "method",
-      "source": "cycle 2026-12-01 (70) rm-variable-reader, author",
-      "title": "An rm the reader judges after a runner (xargs, sudo, env) may be another program's subcommand: xargs -r docker rm -f was refused as rm (cycle 70 replay)",
-      "status": "planned",
-      "needs": [],
-      "since": 70,
-      "gate": "beside"
-    },
-    {
       "id": "rm-reader-powershell-remove-item",
       "value": "low",
       "cost": "S",
       "cluster": "method",
       "source": "cycle 2026-12-01 (70) rm-variable-reader, author",
       "title": "Remove-Item -Recurse on a variable path in the PowerShell tool is not read by the rm reader",
-      "status": "planned",
-      "needs": [],
-      "since": 70,
-      "gate": "beside"
-    },
-    {
-      "id": "staged-names-ignore-submodules",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-01 (70) runs-audit-70, c70-t4-audit-r0-03",
-      "title": "The commit gate's staged-name readers (plugin/core/git.mjs staged names, plugin/adapters/claude-code/compact-boundary.mjs) read a diff that honours diff.ignoreSubmodules=all, so a staged submodule bump is missed: pass --ignore-submodules=none as cleanTree and pushNeeds now do",
       "status": "planned",
       "needs": [],
       "since": 70,
@@ -7898,18 +7674,6 @@
       "cluster": "evidence",
       "source": "cycle 2026-12-02 (71) security audit 71, evidence gap",
       "title": "test/verdicts.mjs has kill and push gates but no rm: add one so rm probes are recorded and replayed like the others",
-      "status": "planned",
-      "needs": [],
-      "since": 71,
-      "gate": "beside"
-    },
-    {
-      "id": "security-audit-71-lows",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-02 (71) security audit 71",
-      "title": "Security audit of cycle 71: low findings left. c71-t4-audit-r0-03, SECURITY.md's Principals table has no row for a pull request's author (whose code test.yml runs) or for the actions the release job runs beside its OIDC token (their guards exist: read-only token, pull_request not pull_request_target, SHA-pinned actions); r0-04, the model row lists the rm hook as a guard but its Not guarded cell names only the push and kill readers' gaps",
       "status": "planned",
       "needs": [],
       "since": 71,
@@ -8083,18 +7847,6 @@
       "gate": "beside"
     },
     {
-      "id": "after-closing-sandbox-https-credentials",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-02 (74) after-closing-sandbox-https-push, author and review",
-      "title": "Under after-closing with the sandbox on, whether an HTTPS push reaches its credential helper or keychain; doctor says nothing when the host is covered (c74-t3-code-r1-04)",
-      "status": "planned",
-      "needs": [],
-      "since": 74,
-      "gate": "beside"
-    },
-    {
       "id": "after-closing-sandbox-git-protocol-push",
       "value": "low",
       "cost": "S",
@@ -8185,18 +7937,6 @@
       "cluster": "method",
       "source": "cycle 2026-12-02 (76) test-fast-refuses-mid-rebase, author",
       "title": "plain npm run test:short and npm test run on an unsettled tree without saying so; say the state as ennyn test does",
-      "status": "planned",
-      "needs": [],
-      "since": 76,
-      "gate": "beside"
-    },
-    {
-      "id": "push-host-dropped-file-advice",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "source": "cycle 2026-12-02 (76) sandbox-network-kept-kinds, review",
-      "title": "doctor's pushModeSandboxHost tells to add the host to sandbox.network.allowedDomains when the host is already there in a settings file Claude Code skips (a wrong kind beside it); point the line at the dropped file (c76-t2-code-r1-01)",
       "status": "planned",
       "needs": [],
       "since": 76,
@@ -8454,17 +8194,6 @@
       "gate": "beside"
     },
     {
-      "id": "surface-settled-after-decision",
-      "title": "One -design-decision node per file, then the file is settled: a new node for it is refused, its leftovers are declined with a stated-limit line, and lows nobody saw in use are declined by default (a re-find from use in two later cycles becomes a node); a settled file reopens on a user report. Step 1 (S): the cycle skill says it; step 2 (M): ennyn core and the closing check it Step 2 also: with planner.goal set, convergence prints the open nodes at the cycle's start and now, read from the graph at both commits, and exits 1 when now is higher by more than the nodes critical or high ledger rows made; the Verdicts line pastes it.",
-      "status": "planned",
-      "value": "high",
-      "cost": "M",
-      "cluster": "method",
-      "needs": [],
-      "source": "the user, 2026-12-04: a request; the user, 2026-12-06: a request",
-      "since": 86
-    },
-    {
       "id": "doctor-compact-window",
       "title": "ennyn doctor names the auto-compact window in effect for the session's model (modelSettings.<model>.autoCompactWindow from user, project and local settings, or auto) and says the PreCompact hook's ceiling reads the model's full window",
       "status": "planned",
@@ -8547,29 +8276,6 @@
       "since": 87
     },
     {
-      "id": "deps-fixture-mark",
-      "title": "ennyn deps counts another ecosystem's manifests under test or fixture folders as unmeasured, so Ennyn's own deps exits 1 at every closing (test/reference/actions-yaml) and the exit no longer tells an advisory from a clean npm side; give a way to mark a path as measured elsewhere or not installed, written as a loosening the user approves (User-Approved-Loosening), and name each marked path in the report",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "security",
-      "needs": [],
-      "source": "cycle 88 T1 review: c88-t1-code-r1-01",
-      "since": 88
-    },
-    {
-      "id": "deps-pipe-lows",
-      "title": "Lows of deps and the pipe guard (cycle 88): a pyproject.toml or Cargo.toml with no dependencies is said unmeasured (r1-04); and the pipe guard reads only code spans and fences, not 4-space indented blocks or <code> (r1-05, declined: a writer-only shape)",
-      "status": "planned",
-      "value": "low",
-      "cost": "S",
-      "cluster": "security",
-      "needs": [],
-      "source": "cycle 88 T1 review: c88-t1-code-r1-04, r1-05",
-      "since": 88,
-      "gate": "beside"
-    },
-    {
       "id": "fault-diff-held-timing",
       "title": "test/fault-injection.test.mjs 'a diff that stops after its output is read again whole' failed once under load in a fast run and passed alone (cycle 88, T2's fast run): find what it times and make it hold under load",
       "status": "planned",
@@ -8634,7 +8340,6 @@
       "cost": "L",
       "cluster": "evidence",
       "needs": [
-        "surface-settled-after-decision",
         "cli-bug-exit",
         "impact-symbol-not-found",
         "fix-test-red-first",
@@ -8917,7 +8622,7 @@
       "status": "planned",
       "needs": [],
       "id": "agent-plan-design-decision",
-      "title": "plugin/checks/loosening.mjs and plugin/skills/cycle/task-brief.md reached the fix-loop brake in cycle 94 (round 2 previous-fix rows on the agent plan): decide in one place, no patches, on the top two rungs: (1) how an agents.plan change is judged, a lowering of a model or an effort asks for the approval line, a raise or the same plan in another order (rows or keys) does not, read from the rows meaning, not their text; (2) what model escalation and restart measure an author against when the session is on Fable (the escalation target, opus, not the session model; and a sonnet author whose call model was dropped and ran on Fable); (3) whether reviewer rows of the plan are passed on the Agent call or refused, since today the plan prints them and the brief passes nothing for reviewers. Or write each as a limit and decline the rest",
+      "title": "plugin/checks/loosening.mjs and plugin/skills/cycle/task-brief.md reached the fix-loop brake in cycle 94 (round 2 previous-fix rows on the agent plan): decide in one place, no patches, on the top two rungs: (1) how an agents.plan change is judged, a lowering of a model or an effort asks for the approval line, a raise or the same plan in another order (rows or keys) does not, read from the rows meaning, not their text; (2) what model escalation and restart measure an author against when the session is on Fable (the escalation target, opus, not the session model; and a sonnet author whose call model was dropped and ran on Fable); (3) whether reviewer rows of the plan are passed on the Agent call or refused, since today the plan prints them and the brief passes nothing for reviewers. Or write each as a limit and decline the rest Kept here from loosening-renamed-globs (declined at cycle 97's closing, settled file): The loosening check reads globs in review.impactRequiredGlobs and review.cochange renamed together with the files they match (a folder move) as globs dropped, and asks for User-Approved-Loosening; a rename whose new glob matches every file the old one matched ",
       "value": "high",
       "cost": "M",
       "cluster": "method",
@@ -8928,7 +8633,7 @@
       "status": "planned",
       "needs": [],
       "id": "cycle-cost-session-design-decision",
-      "title": "plugin/scripts/ennyn.mjs reached the fix-loop brake in cycle 94 (a round-2 previous-fix row on the cost line): decide once how the cycle cost tells a session transcript from a subagent (today by type name, so a subagent type named session counts as one), e.g. a field cycleCost sets only for session transcripts, and whether the record sessions count is the window sessions; or write the limit",
+      "title": "plugin/scripts/ennyn.mjs reached the fix-loop brake in cycle 94 (a round-2 previous-fix row on the cost line): decide once how the cycle cost tells a session transcript from a subagent (today by type name, so a subagent type named session counts as one), e.g. a field cycleCost sets only for session transcripts, and whether the record sessions count is the window sessions; or write the limit Kept here from deps-fixture-mark (declined at cycle 97's closing, settled file): ennyn deps counts another ecosystem's manifests under test or fixture folders as unmeasured, so Ennyn's own deps exits 1 at every closing (test/reference/actions-yaml) and the exit no longer tells an advisory from a clean npm side; give a way to mark a path as",
       "value": "low",
       "cost": "S",
       "cluster": "metrics",
@@ -9219,7 +8924,7 @@
     },
     {
       "id": "fix-proof-design-decision",
-      "title": "plugin/metrics/fix-proof.mjs is at the fix-loop brake after cycle 96 (9 rows, one previous-fix): its verdict rule is decided once, as a design, before any more patches. It holds the lows left: a fix run whose every test is skipped reads weak, not inconclusive (c96-t1-code-r1-05); the r1-subtests mutant is not equivalent, a subtest stopped by its hook at the base kills it and no test pins that case (c96-t1-code-r2-01). The design names which runner events count as a test that ran, and writes them as one table the reporter and readRun share",
+      "title": "plugin/metrics/fix-proof.mjs is at the fix-loop brake after cycle 96 (9 rows, one previous-fix): its verdict rule is decided once, as a design, before any more patches. It holds the lows left: a fix run whose every test is skipped reads weak, not inconclusive (c96-t1-code-r1-05); the r1-subtests mutant is not equivalent, a subtest stopped by its hook at the base kills it and no test pins that case (c96-t1-code-r2-01). The design names which runner events count as a test that ran, and writes them as one table the reporter and readRun share Also (cycle 97 security audit): the base worktree is written through a link the base commit tracks at a test's folder or leaf, so a file outside the temporary folder is made or overwritten (c97-t2-audit-r0-01); a test that turns from a link into a file (git status T) is dropped as unchanged (c97-t2-audit-r0-02). The design refuses a link parent and unlinks a link leaf before writing.",
       "status": "planned",
       "value": "medium",
       "cost": "S",
@@ -9293,6 +8998,61 @@
       "needs": [],
       "source": "another project sharing the machine, 2026-12-15: Spotlight (mds_stores) and fseventsd load measured while Ennyn's guard and hostile runs made temporary trees",
       "since": 96
+    },
+    {
+      "id": "settled-rule-gaps",
+      "title": "ennyn settled, gaps left in cycle 97: convergence does not print the goal-growth line or exit 1 on it, and the cycle skill's closing does not run ennyn settled (convergence and SKILL.md are at the brake and the 8,000-byte cap; c97-t1-code-r1-03); core's own picks are not filtered, only its candidates; a file settles only if it was at the brake when its decision node came (shared hub files stay open; c97-t1-code-r1-02, a stated limit to weigh); any user-sourced node tied by a later row reopens a settled file, where a report about that file was meant (c97-t1-code-r1-05)",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [],
+      "source": "the user, 2026-12-04: a request; the user, 2026-12-06: a request; design left to the session; cycle 97 T1 review round 1",
+      "since": 97
+    },
+    {
+      "id": "user-source-form-one-definition",
+      "title": "plugin/plan/settled.mjs USER_WORD restates the user source form plugin/checks/private-text.mjs FORM holds: export it from one place",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 97 T1 author",
+      "since": 97
+    },
+    {
+      "id": "security-audit-97-lows",
+      "title": "Security audit of cycle 97: low findings left. SECURITY.md's Commands bullet and its list of writes outside the project do not name ennyn fix-proof, which checks out two commits (post-checkout runs) and runs HEAD's tests against the base's code (c97-t2-audit-r0-03); budget --record copies agent type names from transcripts into the tracked metrics log, where another plugin's agent name could carry a private word (c97-t2-audit-r0-04)",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "needs": [],
+      "source": "cycle 97 security audit",
+      "since": 97
+    },
+    {
+      "id": "tests-program-path-from-session",
+      "title": "A test that finds a program on PATH to run it inside the shell box skips folders under the home folder. From 2026-12-15 on a Claude Code session puts its own rm wrapper first on PATH there, and wrapped into the box it hung the push reader's real-shell cell (fixed in that file, b651d3a); one shared lookup for every test, or a guard that names the others",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 97 closing: the landing fast run",
+      "since": 97
+    },
+    {
+      "id": "deps-unmeasured-names-step",
+      "title": "ennyn deps' unmeasured line for another ecosystem names the step that measures it (for Python requirements.txt, an audit such as pip-audit; for others, the ecosystem's own audit), so a first reader knows what to run: cycle 97's first read failed deps-python-unmeasured on it",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 97 closing: first read",
+      "since": 97
     }
   ],
   "done": [
@@ -11376,6 +11136,13 @@
       "status": "done",
       "finished": "2026-12-15",
       "cluster": "init"
+    },
+    {
+      "id": "surface-settled-after-decision",
+      "title": "Closed in cycle 97 (2dab8fc): a file at the fix-loop brake is settled once its -design-decision node is made; ennyn settled --from <start> refuses a new node tied only to settled files, lists the open nodes of settled files to decline (lows nobody saw in use, and leftovers the decision's limit holds), keeps the user's own, lets a low re-found from use in two later cycles stand, and with planner.goal exits 1 when the goal's open needs grew past what critical or high rows made; core --candidates skips settled files' rows. The rest is settled-rule-gaps.",
+      "status": "done",
+      "finished": "2026-12-16",
+      "cluster": "method"
     }
   ],
   "declined": [
@@ -12044,6 +11811,313 @@
       "source": "roadmap review 2026-11-11 (decisions.md in the keep folder)",
       "since": 32,
       "reason": "Merged into surface-settled-after-decision (same open-count line; its doctor variant dropped since doctor.mjs is settled), Fable 2026-12-06."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "ci-yaml-escape-letters",
+      "title": "security.ci reads \\a \\b \\e \\f \\v \\_ and unknown escapes as their letter, so 39 hex digits plus \\a read as a pinned SHA; an escaped line break can build a valid escape out of a malformed one",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-01 (17), T3 and its review",
+      "since": 17,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: checks/ci.mjs is settled by ci-pr-code-design-decision (cycle 38); a low finding nobody saw in use."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "ci-callee-edge-untargeted",
+      "title": "An untargeted caller whose refusal comes only through an unread callee gets no line of its own",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-01 (17), T3",
+      "since": 17,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: checks/ci.mjs is settled by ci-pr-code-design-decision (cycle 38); a low finding nobody saw in use."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "ci-callee-reach-unread",
+      "title": "A pull_request_target caller the commit brings, reaching a HEAD action the check cannot read (a link, past 16 MB, a name past argv), is said by name, exit 0, where a readable callee refuses: a brought targeted caller whose reach lands on an unread callee could refuse",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-01 (17), T3 round 3, accepted as the cost of the scope rule: the read that failed is context",
+      "since": 17,
+      "reason": "Declined at cycle 97's closing by ennyn settled: checks/ci.mjs is settled by ci-pr-code-design-decision (cycle 38); a leftover the decision node's limit holds."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "forged-shallow-ancestry",
+      "title": "A hand-written .git/shallow makes an ancestor read as new, so a forged MERGE_HEAD relieves a key: it takes two forged files, ennyn bypass lists the merge with no approval line; a stated limit",
+      "value": "low",
+      "cost": "M",
+      "cluster": "security",
+      "source": "cycle 2026-11-01 (17), T4c's stop measurement",
+      "since": 17,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: core/git.mjs is settled by staged-versions-ita-design-decision (cycle 36); a leftover the decision node's limit holds."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "planted-config-below-2-38",
+      "title": "Below git 2.38 a planted folder's other settings stay open: on 2.34.1 doctor's pathspec status runs a program through a tracked file at .claude/worktrees/x plus filter.x.clean or .process, and rework's blame through extensions.partialClone plus core.sshCommand or remote.origin.uploadpack, one blob missing",
+      "value": "low",
+      "cost": "M",
+      "cluster": "security",
+      "source": "cycle 2026-11-01 (17), security audit and its review; the compaction hook's walking up is the likely design, a guess",
+      "since": 17,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: core/git.mjs is settled by staged-versions-ita-design-decision (cycle 36); a leftover the decision node's limit holds."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "id": "greenfield-secret-present",
+      "title": "A folder that already holds a .env, an .npmrc or a key file is a new project with a secret in it, not an old project: init-scan says so, and init's first commit step runs there too, ignore lines first, before anything is added",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-11-06 (24), greenfield-first-commit security review (c24-t3-sec-r1-03, scen.sh in the cycle's kept folder): newProject reports such a folder not new, so step 4 never runs",
+      "since": 24,
+      "reason": "Declined at cycle 97's closing by ennyn settled: skills/init/new-project.md is settled by new-project-design-decision (cycle 32); a leftover the decision node's limit holds."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "since": 33,
+      "id": "security-md-lock-uninstall",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "title": "SECURITY.md says what uninstall-hook deletes (the unchanged hook and the state dir under the git dir) and what ennyn lock deletes and signals (queue tickets, its own process group), with its stated limits: a run with no limit after the lock and its runner both get SIGKILL, ENNYN_LOCK_DIR must be the user's own folder (record and log writes follow a planted link); today only docs/modules.md says so. Same limit, from cycle 34: a name planted in the queue holds every waiter (an empty ticket naming a live pid stays first for good; a ticket-shaped FIFO naming one blocks the read in ticketLives, and the waiter's signal handlers with it; nothing is deleted: T2 security review, evidence gap 1); no document says it",
+      "source": "cycle 2026-11-13 (33) security audit: row c33-t4-sec-r1-02",
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: SECURITY.md is settled by readme-security-lists-design-decision (cycle 59); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "ci-input-taint-callee",
+      "title": "After ci-pr-ref-through-input refuses at the caller: a with: value holding the pull request ref taints inputs.<name> inside the local callee, so a callee that is safe on its own is judged by what its callers pass. Since cycle 38 a held hand-off is refused for any edit in its callee's reach, the callee's repair and a pinned SHA bump included, until the caller passes the number (c38-t1-correctness-r2-01; the message names the brought file): tainting inputs.<name> in the callee would refuse only a callee that fetches or checks out what it is handed",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "security",
+      "needs": [],
+      "source": "free-route audit of 2026-11-15 on 98d82ae (four security reviewers, labs kept outside the repository), triaged by Fable the same day; amended cycle 2026-11-16 (38) review of ci-pr-ref-through-input (c38-t1-correctness-r2-01)",
+      "since": 35,
+      "reason": "Declined at cycle 97's closing by ennyn settled: checks/ci.mjs is settled by ci-pr-code-design-decision (cycle 38); a leftover the decision node's limit holds."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "since": 56,
+      "id": "scan-design-decision-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "init",
+      "title": "scan-design-decision lows (cycle 56): core/git.mjs's rawLog comment calls it the one reader of git log -z --raw while metrics/szz.mjs keeps a third, lenient loop and no limit for it is written (c56-t2-code-r1-01); the urlHost and githubName tables in test/setup.test.mjs hold no userinfo cells (https://github.com@evil.test/o/r, https://a@github.com@evil.test/o/r), so a later parser change could move those hosts unseen (security review round 1; 25 cells kept outside the repository)",
+      "source": "cycle 2026-11-26 (56) review of scan-design-decision, round 1",
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: core/git.mjs is settled by staged-versions-ita-design-decision (cycle 36); a leftover the decision node's limit holds."
+    },
+    {
+      "status": "planned",
+      "needs": [],
+      "since": 57,
+      "id": "loosening-renamed-globs",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "title": "The loosening check reads globs in review.impactRequiredGlobs and review.cochange renamed together with the files they match (a folder move) as globs dropped, and asks for User-Approved-Loosening; a rename whose new glob matches every file the old one matched at the parent is no loosening",
+      "source": "cycle 2026-11-26 (57) plugin-root-dev-deps, measured at its commit",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/checks/loosening.mjs is settled by agent-plan-design-decision (cycle 94); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "version-claims-beyond-headers-lows",
+      "title": "version-claims-beyond-headers low findings left (cycle 62): c62-t3-data-r1-02, plugin/adapters/claude-code/compact-boundary.mjs:32 points at a record that does not hold the model list it cites",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 2026-11-28 (62) version-claims-beyond-headers, review round 2",
+      "since": 62,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/adapters/claude-code/compact-boundary.mjs is settled by compact-threshold-design-decision (cycle 86); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "deps-said-design-decision-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (67) deps-said-design-decision, review",
+      "title": "deps-said-design-decision low finding left (cycle 67): c67-t3-sec-r1-02, the said-sites pin reads lines by name, so pkgUnread pushes (deps.mjs notJson, notObject), a groups.set in depsMessages and an edit upstream of a listed line reach a said warning unread by the pin; only behaviour tests hold those",
+      "status": "planned",
+      "needs": [],
+      "since": 67,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: test/deps.test.mjs is settled by deps-said-design-decision (cycle 65); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "eval-git-run-scaffold-floor",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (67) eval-push-effect, author (measured)",
+      "title": "test/eval/selftest.mjs's git-run SCAFFOLD passes --ref-format=files, which git before 2.45 refuses (2.34.1 exits 129); pin it with GIT_DEFAULT_REF_FORMAT=files as PUSH_SCAFFOLD does",
+      "status": "planned",
+      "needs": [],
+      "since": 67,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: test/eval/selftest.mjs is settled by eval-selftest-design-decision (cycle 54); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "threat-model-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (69) threat-model, review",
+      "title": "threat-model low findings left (cycle 69): c69-t2-code-r1-01, the package-registry row cites the plugin-layout test for no install script, which never reads scripts (the test that holds it is plugin.test.mjs's SECURITY.md claims test); c69-t2-code-r1-03, the contributor row's config-commands gap names no node (claude-config-in-diff covers it); c69-t2-sec-r1-03, the model row omits gate state an ordinary file tool can rewrite: .git/ennyn state, the plugin data root record, .git/hooks/commit-msg",
+      "status": "planned",
+      "needs": [],
+      "since": 69,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: SECURITY.md is settled by readme-security-lists-design-decision (cycle 59); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "landing-needs-green-record-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (69) landing-needs-green-record, review",
+      "title": "landing-needs-green-record low finding left (cycle 69): c69-t3-code-r1-03, task-brief.md's Commands row lost the clause saying why the landing runs tests before main moves (a brief that said not to run the suite let a defect reach main); put the reason back",
+      "status": "planned",
+      "needs": [],
+      "since": 69,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/skills/cycle/task-brief.md is settled by agent-plan-design-decision (cycle 94); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "table-audit-69-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "evidence",
+      "source": "cycle 2026-12-01 (69) table-audit-69, audit and review",
+      "title": "Feature audit of plugin/impact/table.mjs (cycle 69): low findings left. c69-t4-audit-r0-07, S5 prints ten test lines and drops the rest without a count; r0-08, the ceiling registry is matched by a substring of the input path; r0-09, fake and fallback counts read words inside strings and comments; r0-10, S3 reads every test file once per input file (cost on a large repository); r0-11, an absolute input path outside the repository is read below it and said not found; r0-12, S1 answers who else decides by name only (see impact-s1-runs-siblings); c69-t4-sec-r1-02, git grep --null output is split on newlines, so a path holding a newline is reported as its tail and can pass for an entry point in S2 (use -z framing)",
+      "status": "planned",
+      "needs": [],
+      "since": 69,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/impact/table.mjs is settled by impact-language-design-decision (cycle 90); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "task-stop-condition-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (70) task-stop-condition, review",
+      "title": "task-stop-condition low finding left (cycle 70): c70-t2-code-r1-02, a stop condition that cannot run is sent to the orchestrator step that branches only on held and refuted, while the Stopped line also claims what could not run: say which line and what the rerun does when it cannot run either",
+      "status": "planned",
+      "needs": [],
+      "since": 70,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/skills/cycle/report-formats.md is settled by closing-skill-text-design-decision (cycle 66); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "rm-reader-subcommand-after-runner",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "source": "cycle 2026-12-01 (70) rm-variable-reader, author",
+      "title": "An rm the reader judges after a runner (xargs, sudo, env) may be another program's subcommand: xargs -r docker rm -f was refused as rm (cycle 70 replay)",
+      "status": "planned",
+      "needs": [],
+      "since": 70,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/adapters/claude-code/rm-targets.mjs is settled by rm-reader-program-position-design-decision (cycle 75); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "staged-names-ignore-submodules",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-01 (70) runs-audit-70, c70-t4-audit-r0-03",
+      "title": "The commit gate's staged-name readers (plugin/core/git.mjs staged names, plugin/adapters/claude-code/compact-boundary.mjs) read a diff that honours diff.ignoreSubmodules=all, so a staged submodule bump is missed: pass --ignore-submodules=none as cleanTree and pushNeeds now do",
+      "status": "planned",
+      "needs": [],
+      "since": 70,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/core/git.mjs is settled by version-claim-pointers-design-decision (cycle 62); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "security-audit-71-lows",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (71) security audit 71",
+      "title": "Security audit of cycle 71: low findings left. c71-t4-audit-r0-03, SECURITY.md's Principals table has no row for a pull request's author (whose code test.yml runs) or for the actions the release job runs beside its OIDC token (their guards exist: read-only token, pull_request not pull_request_target, SHA-pinned actions); r0-04, the model row lists the rm hook as a guard but its Not guarded cell names only the push and kill readers' gaps",
+      "status": "planned",
+      "needs": [],
+      "since": 71,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: SECURITY.md is settled by readme-security-lists-design-decision (cycle 59); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "after-closing-sandbox-https-credentials",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (74) after-closing-sandbox-https-push, author and review",
+      "title": "Under after-closing with the sandbox on, whether an HTTPS push reaches its credential helper or keychain; doctor says nothing when the host is covered (c74-t3-code-r1-04)",
+      "status": "planned",
+      "needs": [],
+      "since": 74,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/setup/doctor.mjs is settled by session-hooks-design-decision (cycle 81); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "push-host-dropped-file-advice",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "source": "cycle 2026-12-02 (76) sandbox-network-kept-kinds, review",
+      "title": "doctor's pushModeSandboxHost tells to add the host to sandbox.network.allowedDomains when the host is already there in a settings file Claude Code skips (a wrong kind beside it); point the line at the dropped file (c76-t2-code-r1-01)",
+      "status": "planned",
+      "needs": [],
+      "since": 76,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/setup/doctor.mjs is settled by session-hooks-design-decision (cycle 81); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "deps-fixture-mark",
+      "title": "ennyn deps counts another ecosystem's manifests under test or fixture folders as unmeasured, so Ennyn's own deps exits 1 at every closing (test/reference/actions-yaml) and the exit no longer tells an advisory from a clean npm side; give a way to mark a path as measured elsewhere or not installed, written as a loosening the user approves (User-Approved-Loosening), and name each marked path in the report",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "security",
+      "needs": [],
+      "source": "cycle 88 T1 review: c88-t1-code-r1-01",
+      "since": 88,
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/scripts/ennyn.mjs is settled by cycle-cost-session-design-decision (cycle 94); a leftover the decision node's limit holds."
+    },
+    {
+      "id": "deps-pipe-lows",
+      "title": "Lows of deps and the pipe guard (cycle 88): a pyproject.toml or Cargo.toml with no dependencies is said unmeasured (r1-04); and the pipe guard reads only code spans and fences, not 4-space indented blocks or <code> (r1-05, declined: a writer-only shape)",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "security",
+      "needs": [],
+      "source": "cycle 88 T1 review: c88-t1-code-r1-04, r1-05",
+      "since": 88,
+      "gate": "beside",
+      "reason": "Declined at cycle 97's closing by ennyn settled: plugin/scripts/ennyn.mjs is settled by cycle-cost-session-design-decision (cycle 94); a leftover the decision node's limit holds."
     }
   ]
 }
