@@ -1155,7 +1155,7 @@ export const GATES = [
       { id: "short-main-gone", why: "an upstream no ref holds read on, not said", file: "test/short.mjs", old: "if (!gitMaybe([\"rev-parse\", \"--verify\", \"-q\", `${other}^{commit}`], { cwd, env, absent: [1] })) return { unread: `on ${MAIN} itself, whose upstream ${other} no ref holds` };\n", new: "", pattern: "short: on main what changed" },
       { id: "short-main-nothing", why: "main with nothing to send narrowed to the files nothing reached", file: "test/short.mjs", old: "if (onMain && paths.size === 0) return", new: "if (false) return", pattern: "short: on main what changed" },
       { id: "short-guarded-read", why: "a guarded file that cannot be read taken for one not changed", file: "test/short.mjs", old: "return everything(`a guarded file could not be read (${/** @type {Error} */ (err).message})`);", new: 'return { files: all.filter((f) => !(f in SLOW)), accounting: false, says: [""] };', pattern: "short: a guarded file that cannot" },
-      { id: "short-unsaid", why: "a slow file left out with nothing said", file: "test/short.mjs", old: '      ...left.map((file) => `left out ${file}: none of its listed paths changed, and it runs at the closing${file === GUARDS ? "; its accounting test runs now" : ""}`),\n', new: "", pattern: "short: what comes back" },
+      { id: "short-unsaid", why: "a slow file left out with nothing said", file: "test/short.mjs", old: "      ...left.map((file) =>\n        idle && file === GUARDS\n", new: "      ...[].map((file) =>\n        idle && file === GUARDS\n", pattern: "short: what comes back" },
       { id: "short-exit", why: "a command that exits 0 whatever the run found", file: "test/short.mjs", old: "return bad ? (bad.status ?? 1) : 0;", new: "return 0;", pattern: "short: the script runs what it chose" },
       { id: "short-run-words", why: "a failed run no line names, under a later run's clean summary", file: "test/short.mjs", old: "  for (const run of ended) console.log(`${run.name}: ${run.status === 0 ? \"passed\" : run.status === null ? `did not finish, ${run.error?.message ?? run.signal}` : `failed, exit ${run.status}`}`);\n", new: "", pattern: "short: after the reports" },
       { id: "short-last-line", why: "a last line that does not say how the command ended", file: "test/short.mjs", old: 'console.log(`test:short ${bad ? "failed" : "passed"}`);', new: 'console.log("test:short passed");', pattern: "short: after the reports" },
@@ -1189,6 +1189,19 @@ export const GATES = [
       { id: "short-concurrency-refused", why: "a refused override run anyway", file: "test/short.mjs", old: "  const n = suiteConcurrency();\n  if (n === null) return 2;\n  // node --test with no file", new: "  const n = suiteConcurrency() ?? 1;\n  // node --test with no file", pattern: "short: the run takes the suite's concurrency limit" },
       { id: "short-stop-passed", why: "a stop to the short run that leaves its suite running", file: "test/run.mjs", old: "    for (const signal of STOPS) process.on(signal, pass);\n", new: "", pattern: "short: stopped by" },
       { id: "short-stop-next", why: "a run started after the command was stopped", file: "test/short.mjs", old: "    if (run.stop) break;\n", new: "", pattern: "short: stopped by" },
+      { id: "short-gates-test", why: "a gate whose test changed left out", file: "test/short.mjs", old: "paths.includes(gate.test) ? \"its test changed\"", new: "false ? \"its test changed\"", pattern: "short: with guards back only the touched" },
+      { id: "short-gates-entry", why: "a gate whose entry changed left out", file: "test/short.mjs", old: ": was.entries.get(gate.test) !== is.entries.get(gate.test) ? ", new: ": false ? ", pattern: "short: with guards back only the touched" },
+      { id: "short-gates-file", why: "a gate whose guards' file changed left out", file: "test/short.mjs", old: ": file !== undefined ? ", new: ": false ? ", pattern: "short: with guards back only the touched" },
+      { id: "short-gates-runner", why: "a change to what runs the guards tied to one gate", file: "test/short.mjs", old: "if (runner !== undefined) return { all:", new: "if (false) return { all:", pattern: "short: with guards back only the touched" },
+      { id: "short-gates-rest", why: "a change outside the entries tied to no gate", file: "test/short.mjs", old: "if (was.rest !== is.rest) return", new: "if (false) return", pattern: "short: with guards back only the touched" },
+      { id: "short-gates-not-gates", why: "a NOT_GATES change read as a change to every gate", file: "test/short.mjs", old: "const from = lines.indexOf(\"export const NOT_GATES = {\", close);", new: "const from = -1;", pattern: "short: with guards back only the touched" },
+      { id: "short-gates-order", why: "entries that are not GATES read gate by gate", file: "test/short.mjs", old: "JSON.stringify([...is.entries.keys()]) !== JSON.stringify(gates.map((g) => g.test))", new: "false", pattern: "short: with guards back only the touched" },
+      { id: "short-gates-idle", why: "guards run with no gate touched", file: "test/short.mjs", old: " || (idle && f === GUARDS)", new: "", pattern: "short: choose runs the touched gates" },
+      { id: "short-gates-said", why: "the chosen gates not said", file: "test/short.mjs", old: "      ...gateSays,\n", new: "", pattern: "short: choose runs the touched gates" },
+      { id: "short-gates-pass", why: "the chosen gates not handed to the guards run", file: "test/short.mjs", old: "  if (gates) env[GATES_VAR] = gates.join(\",\");\n", new: "", pattern: "short: the script hands guards" },
+      { id: "short-gates-stray", why: "a value from outside passed on to the guards run", file: "test/short.mjs", old: "  delete env[GATES_VAR];\n  if (gates)", new: "  if (gates)", pattern: "short: the script hands guards" },
+      { id: "short-gates-base", why: "the merge base's text not read, so every gate runs", file: "test/short.mjs", old: "before = gitBytes([\"show\", `${changed.base}:${GUARDS_LIST}`]", new: "before = gitBytes([\"show\", `${changed.base}:${GUARDS_LIST}x`]", pattern: "short: the script hands guards" },
+      { id: "short-gates-whole", why: "npm test passing the narrowing on", file: "test/run.mjs", old: "  delete env[GUARDS_NARROWING];\n", new: "", pattern: "short: the script hands guards" },
     ],
   },
   {
@@ -1369,4 +1382,22 @@ export function guardRuns(guard, version) {
   const have = parseVersion(version.replace(/^v/, ""));
   const need = parseVersion(guard.node);
   return have !== null && need !== null && versionAtLeast(have, need);
+}
+
+/**
+ * The variable that narrows test/guards.test.mjs's mutant test to the gates it names, a comma list of gate tests
+ * (`test/x.test.mjs`): test:short sets it to the gates a branch touched, npm test (test/run.mjs) drops it, and the
+ * whole run at a cycle's closing runs every gate's guards.
+ */
+export const GATES_VAR = "ENNYN_GUARDS_GATES";
+
+/**
+ * The gates a value of GATES_VAR names: `only` null when it is unset or empty (every gate), and the names no gate has.
+ * @param {string | undefined} value @param {Gate[]} [gates]
+ * @returns {{ only: Set<string> | null, unknown: string[] }}
+ */
+export function chosenGates(value, gates = GATES) {
+  const names = (value ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (!names.length) return { only: null, unknown: [] };
+  return { only: new Set(names), unknown: names.filter((n) => !gates.some((g) => g.test === n)) };
 }

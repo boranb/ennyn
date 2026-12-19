@@ -4,11 +4,14 @@
  * gate test, and must fail it: its runner reports that test as failed (TAP, written to a file per run). A gate
  * test that reads the repository's own files and has no guards fails here too: nothing would show its check can
  * fail. The guards run with `runMutants` (metrics/mutation.mjs), the gate test with no mutant first: a gate that
- * fails in the clone, or a pattern that runs no test, shows nothing about its guards.
+ * fails in the clone, or a pattern that runs no test, shows nothing about its guards. test:short narrows the
+ * mutant test to the gates its branch touched (GATES_VAR, test/short.mjs touchedGates); a plain run and npm test
+ * run every gate.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 // By namespace: Node before 22.15 has no registerHooks (not by a test: no record), and a named import of it fails this file's load.
 import * as nodeModule from "node:module";
@@ -19,13 +22,16 @@ import { readIfThere } from "../plugin/core/files.mjs";
 import { git } from "../plugin/core/git.mjs";
 import { journalPath, runMutants } from "../plugin/metrics/mutation.mjs";
 import { accounting, testNames } from "./declarations.mjs";
-import { GATES, NOT_GATES, guardRuns } from "./guards.mjs";
+import { GATES, GATES_VAR, NOT_GATES, chosenGates, guardRuns } from "./guards.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOP = join(HERE, "..");
 const NODE = JSON.stringify(process.execPath);
 /** A file a guard edits that no parser reads (Markdown, YAML): any text parses, so the check is a pass. */
 const ANY_TEXT = `${NODE} -e "" {file}`;
+/** The gates test:short chose (GATES_VAR): null runs every gate. A name no gate has fails the file, before any test. */
+const { only: ONLY, unknown: UNKNOWN } = chosenGates(process.env[GATES_VAR]);
+if (UNKNOWN.length) throw new Error(`${GATES_VAR} names no gate: ${UNKNOWN.join(", ")}`);
 
 /** @param {string} s */
 const quote = (s) => `'${s.replace(/'/g, "'\\''")}'`;
@@ -241,6 +247,29 @@ test("guards: every test that reads this repository has guards; each guard chang
   assert.deepEqual(undecided, [], "a test of a gate file that no guard names and others does not list, or a pattern that names not one test");
 });
 
+test("guards control: a plain run takes every gate; test:short's variable takes the gates it names, says those left out, and a name no gate has fails the file", () => {
+  for (const value of [undefined, "", " , "]) {
+    assert.equal(chosenGates(value).only, null, JSON.stringify(value));
+    assert.deepEqual(gatesToRun(chosenGates(value).only), GATES, JSON.stringify(value));
+    assert.deepEqual(narrowing(chosenGates(value).only), [], "a plain run says nothing of left-out gates");
+  }
+  const [one, two] = [GATES[0].test, GATES[GATES.length - 1].test];
+  const picked = chosenGates(` ${one},${two} `);
+  assert.deepEqual(picked.unknown, []);
+  assert.deepEqual(gatesToRun(picked.only).map((g) => g.test), [one, two]);
+  const said = narrowing(picked.only);
+  assert.equal(said[0], `${GATES_VAR}: the guards of 2 of ${GATES.length} gates run: ${one}, ${two}`);
+  assert.match(said[1], /^left out, their guards run in the whole suite at the closing: /);
+  assert.equal(said[1].slice(said[1].indexOf(": ") + 2).split(", ").length, GATES.length - 2);
+  assert.deepEqual(chosenGates(`${one},test/nothing.test.mjs`).unknown, ["test/nothing.test.mjs"]);
+  // The file itself: a name no gate has stops it before any test runs.
+  const env = { ...process.env, [GATES_VAR]: "test/nothing.test.mjs" };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, ["--test", "--test-name-pattern=^no such test$", join(HERE, "guards.test.mjs")], { cwd: tmpdir(), env, encoding: "utf8" });
+  assert.notEqual(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout + r.stderr, /ENNYN_GUARDS_GATES names no gate: test\/nothing\.test\.mjs/);
+});
+
 test("guards control: a guard's lowest Node is a full version; at or above it the guard runs, below it it is left out", () => {
   const floored = GATES.flatMap((gate) => gate.guards.filter((g) => g.node !== undefined));
   for (const g of floored) assert.match(String(g.node), /^\d+\.\d+\.\d+$/, `${g.id}: node is X.Y.Z`);
@@ -357,8 +386,10 @@ test("guards: every guard makes its gate test fail", async (t) => {
   // A guard whose gate test checks only from a newer Node than this one is left out, and named once.
   const below = GATES.flatMap((gate) => gate.guards.filter((g) => !guardRuns(g, process.versions.node)).map((g) => `${g.id} (Node ${g.node})`));
   if (below.length) t.diagnostic(`left out on Node ${process.versions.node}, below their lowest Node: ${below.join(", ")}`);
+  // Narrowed by test:short to the gates its branch touched: said, with the gates left out.
+  for (const line of narrowing(ONLY)) t.diagnostic(line);
   // One clone a gate; a few gates at a time, each one's runs one after another (one journal a tree).
-  const jobs = GATES.flatMap((gate) => {
+  const jobs = gatesToRun(ONLY).flatMap((gate) => {
     /** @type {Map<string, import("./guards.mjs").Guard[]>} */
     const byPattern = new Map();
     for (const g of gate.guards) if (guardRuns(g, process.versions.node)) byPattern.set(g.pattern, [...(byPattern.get(g.pattern) ?? []), g]);
@@ -385,8 +416,22 @@ test("guards: every guard makes its gate test fail", async (t) => {
   for (const line of slowestFirst(spent)) t.diagnostic(line);
   for (const line of flakes) t.diagnostic(line);
   assert.equal(spent.length, jobs.length, "every gate's guards ran");
+  assert.deepEqual(spent.map((s) => s.test).sort(), gatesToRun(ONLY).map((g) => g.test).sort(), "the chosen gates' guards ran, and no other");
   assert.deepEqual(problems, []);
 });
+
+/** The gates whose guards run: those `only` names, or every gate. @param {Set<string> | null} only */
+export const gatesToRun = (only, gates = GATES) => gates.filter((gate) => !only || only.has(gate.test));
+
+/**
+ * What a narrowed run says: the gates whose guards run and those left out, and where the rest run. Nothing when every
+ * gate runs. @param {Set<string> | null} only @returns {string[]}
+ */
+export function narrowing(only, gates = GATES) {
+  if (!only) return [];
+  const out = gates.filter((g) => !only.has(g.test)).map((g) => g.test);
+  return [`${GATES_VAR}: the guards of ${gates.length - out.length} of ${gates.length} gates run: ${gates.filter((g) => only.has(g.test)).map((g) => g.test).join(", ") || "none"}`, `left out, their guards run in the whole suite at the closing: ${out.join(", ") || "none"}`];
+}
 
 /**
  * One pattern's guards in `dir` (a git work tree): the gate test alone with no guard, then with each one, the

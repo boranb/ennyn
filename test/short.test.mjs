@@ -17,8 +17,8 @@ import { git } from "../plugin/core/git.mjs";
 import { matchAny } from "../plugin/core/glob.mjs";
 import { testNames } from "./declarations.mjs";
 import { DEFAULTS } from "../plugin/core/config.mjs";
-import { ACCOUNTING, READS, SLOW, choose, codeHash, decide, isCode, reasons, testFiles, whatChanged } from "./short.mjs";
-import { GATES } from "./guards.mjs";
+import { ACCOUNTING, READS, SLOW, choose, codeHash, decide, gateEntries, isCode, reasons, testFiles, touchedGates, whatChanged } from "./short.mjs";
+import { GATES, GATES_VAR } from "./guards.mjs";
 
 const { registerHooks } = nodeModule;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -735,6 +735,103 @@ test("short: with guards left out its accounting test still runs, on its own; it
   const back = run(script, dir);
   assert.equal(back.status, 1, "the mutant test ran");
   assert.equal(back.stdout.split("ACCOUNTING RAN").length - 1, 1);
+});
+
+/**
+ * A made-up test/guards.mjs in the real one's layout: two gates, NOT_GATES and code after them.
+ * @param {{ head?: string, a?: string, b?: string, not?: string, tail?: string }} [parts]
+ */
+const guardsText = ({ head = "/** Guards. */", a = 'old: "x"', b = 'old: "y"', not = '"test/c.test.mjs": "reads nothing"', tail = "export function guardRuns() {}" } = {}) =>
+  `${head}\nconst NAME = "n";\n\nexport const GATES = [\n  {\n    test: "test/a.test.mjs",\n    guards: [\n      { id: "a1", file: "docs/a.md", ${a} },\n    ],\n  },\n  {\n    test: "test/b.test.mjs",\n    guards: [\n      { id: "b1", file: "docs/b.md", ${b} },\n    ],\n  },\n];\n\nexport const NOT_GATES = {\n  ${not},\n};\n\n${tail}\n`;
+const TWO = /** @type {typeof GATES} */ (/** @type {unknown} */ ([{ test: "test/a.test.mjs", guards: [{ file: "docs/a.md" }] }, { test: "test/b.test.mjs", guards: [{ file: "docs/b.md" }] }]));
+
+test("short: with guards back only the touched gates' guards run: its test, a file its guards edit, its entry; the runner, the rest of the file or an unread base runs every gate", () => {
+  const base = guardsText();
+  const pick = (/** @type {string[]} */ paths, now = base, before = /** @type {string | null} */ (base)) => touchedGates(paths, before, now, TWO);
+  assert.deepEqual(pick(["test/a.test.mjs"]), { gates: [{ test: "test/a.test.mjs", why: "its test changed" }] });
+  assert.deepEqual(pick(["test/guards.mjs"], guardsText({ b: 'old: "z"' })), { gates: [{ test: "test/b.test.mjs", why: "its entry in test/guards.mjs changed" }] });
+  assert.deepEqual(pick(["docs/b.md", "README.md"]), { gates: [{ test: "test/b.test.mjs", why: "docs/b.md, a file its guards edit, changed" }] });
+  assert.deepEqual(pick(["README.md", "test/x.test.mjs"]), { gates: [] }, "a change no gate holds");
+  // NOT_GATES is read by the accounting test only.
+  assert.deepEqual(pick(["test/guards.mjs"], guardsText({ not: '"test/d.test.mjs": "reads nothing"' })), { gates: [] });
+  for (const runner of ["test/guards.test.mjs", "test/declarations.mjs", "plugin/metrics/mutation.mjs", "test/hermetic.mjs", "test/hostile.mjs"]) {
+    assert.deepEqual(pick(["test/a.test.mjs", runner]), { all: `${runner} runs or is read by every gate's guards` }, runner);
+  }
+  assert.deepEqual(pick(["test/guards.mjs"], guardsText({ head: "/** Guards, said again. */" })), { all: "test/guards.mjs changed outside the gates' entries" });
+  assert.deepEqual(pick(["test/guards.mjs"], guardsText({ tail: "export function guardRuns() { return true; }" })), { all: "test/guards.mjs changed outside the gates' entries" });
+  assert.deepEqual(pick(["test/a.test.mjs"], base, null), { all: "test/guards.mjs was not read at the merge base" });
+  for (const [now, before] of [
+    [base, "export const GATES = [];\n"],
+    [base.replace('    test: "test/b.test.mjs",', '    test: "test/a.test.mjs",'), base],
+    [base.replace("];\n", "]\n"), base],
+    [base, base.replace("  {\n", "  { \n")],
+  ]) {
+    assert.deepEqual(pick(["test/a.test.mjs"], now, before), { all: "test/guards.mjs could not be read gate by gate" }, now === base ? before : now);
+  }
+  assert.deepEqual(touchedGates(["test/a.test.mjs"], base, null, TWO), { all: "test/guards.mjs could not be read gate by gate" }, "the file gone now");
+  assert.deepEqual(touchedGates(["test/a.test.mjs"], base, base, [...TWO, { test: "test/c.test.mjs", guards: [] }]), { all: "test/guards.mjs could not be read gate by gate" }, "entries that are not GATES");
+  // Read alone: a list with no end, or a gate written twice, is no layout.
+  assert.equal(gateEntries(base.replace("];\n", "")), null);
+  assert.equal(gateEntries(base.replace('    test: "test/b.test.mjs",', '    test: "test/a.test.mjs",')), null);
+  // The real file is in the layout: every gate of GATES read, in order, and nothing of an entry or NOT_GATES left in the rest.
+  const real = gateEntries(readFileSync(join(ROOT, "test", "guards.mjs"), "utf8"));
+  assert.deepEqual([...(real?.entries.keys() ?? [])], GATES.map((g) => g.test));
+  assert.doesNotMatch(real?.rest ?? "", /test: "|NOT_GATES = \{/);
+});
+
+test("short: choose runs the touched gates' guards and says which; a change for no gate runs only the accounting test; every gate when it cannot tie one", () => {
+  const all = ["test/a.test.mjs", GUARDS, HOOK, FAULT];
+  const now = readFileSync(join(ROOT, "test", "guards.mjs"), "utf8");
+  const gate = GATES[0];
+  const read = (/** @type {string} */ f) => (f === "test/guards.mjs" ? now : null);
+  const at = { added: [], base: "a".repeat(40), branch: "work" };
+  const one = choose(all, { paths: [gate.test], ...at }, read, undefined, now);
+  assert.ok(one.files.includes(GUARDS));
+  assert.deepEqual(one.gates, [gate.test]);
+  assert.ok(one.says.includes(`guards: the guards of 1 of ${GATES.length} gates run, the rest at the closing`), one.says.join("\n"));
+  assert.ok(one.says.includes(`guards of ${gate.test}: its test changed`), one.says.join("\n"));
+  assert.equal(one.accounting, false);
+  const runner = choose(all, { paths: ["test/declarations.mjs"], ...at }, read, undefined, now);
+  assert.equal(runner.gates, null);
+  assert.ok(runner.says.includes("guards: every gate's guards run: test/declarations.mjs runs or is read by every gate's guards"), runner.says.join("\n"));
+  assert.equal(choose(all, { paths: [gate.test], ...at }, read).gates, null, "no base text: every gate");
+  // A new test file brings guards back for GATES or NOT_GATES, which the accounting test decides: no guard runs.
+  const fresh = choose(all, { paths: ["test/new.test.mjs"], ...at, added: ["test/new.test.mjs"] }, read, undefined, now);
+  assert.ok(!fresh.files.includes(GUARDS));
+  assert.equal(fresh.accounting, true);
+  assert.equal(fresh.gates, null);
+  assert.ok(
+    fresh.says.includes(`left out ${GUARDS}: test/new.test.mjs: a new test file, decided in GATES or NOT_GATES; no gate's guards are touched, so its accounting test runs now and every guard at the closing`),
+    fresh.says.join("\n"),
+  );
+  // Guards left out: no gates to name.
+  assert.equal(choose(all, { paths: ["other.txt"], ...at }, read, undefined, now).gates, null);
+});
+
+test("short: the script hands guards the gates it chose and nothing else; npm test runs every gate", () => {
+  const seen = `import { test } from "node:test";\ntest("guards: every guard makes its gate test fail", () => { console.log("GATES=" + (process.env.${GATES_VAR} ?? "-")); });\n`;
+  // What the stand-in saw, from node's report of its output (a TAP comment off a terminal).
+  const saw = (/** @type {{ stdout: string }} */ r) => [...r.stdout.matchAll(/^(?:\s*# )?GATES=(\S+)$/gm)].map((m) => m[1]);
+  const gate = GATES[0].test;
+  const dir = copy({ "test/a.test.mjs": file("the fast file ran"), [GUARDS]: seen });
+  const script = join(dir, "test", "short.mjs");
+  const stray = { [GATES_VAR]: "test/stray.test.mjs" };
+  put(dir, { [gate]: file("the gate test") });
+  const one = run(script, dir, [], stray);
+  assert.equal(one.status, 0, one.stdout + one.stderr);
+  assert.deepEqual(saw(one), [gate], one.stdout);
+  assert.ok(one.stdout.split("\n").includes(`guards of ${gate}: its test changed`), one.stdout);
+  // What runs the guards changed: every gate, and a value from outside is not passed on.
+  put(dir, { "test/declarations.mjs": "export {};\n" });
+  const every = run(script, dir, [], stray);
+  assert.equal(every.status, 0, every.stdout + every.stderr);
+  assert.deepEqual(saw(every), ["-"], every.stdout);
+  assert.match(every.stdout, /^guards: every gate's guards run: test\/declarations\.mjs runs or is read by every gate's guards$/m);
+  // npm test: its runner drops the variable and says so.
+  const whole = run(join(dir, "test", "run.mjs"), dir, [], { ...stray, ENNYN_TEST_CONCURRENCY: "1" });
+  assert.equal(whole.status, 0, whole.stdout + whole.stderr);
+  assert.deepEqual(saw(whole), ["-"], whole.stdout);
+  assert.match(whole.stderr, /^ENNYN_GUARDS_GATES=test\/stray\.test\.mjs is not passed on: the whole suite runs every gate's guards$/m);
 });
 
 test("short: push.codeGlobs reads as code what isCode reads, over every tracked file; the default reads every one as code", () => {

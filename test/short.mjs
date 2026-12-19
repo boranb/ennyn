@@ -30,6 +30,13 @@
  * code, runs the short set as above and says why. A file that changes what a test reads only through code is code.
  * So does a branch that changed the list itself: only the list main holds, recorded at the closing, narrows.
  *
+ * Guards, once back, runs only the guards of the gates the branch touched (touchedGates): a gate whose test changed,
+ * a file its guards edit, or its entry in test/guards.mjs against the merge base's. A change tied to no gate (what
+ * runs or reads every gate's guards, the file outside its entries, a text in another layout or not read at the base)
+ * runs every gate's, and says why; one that brings guards back for no gate (a new test file, NOT_GATES) runs its
+ * accounting test only. The choice reaches the guards file in GATES_VAR; npm test drops it, so the closing's whole
+ * run runs every gate's guards.
+ *
  * The file list is built here, from what the branch changed; test/short.test.mjs keeps it true.
  */
 
@@ -42,9 +49,9 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unsettled } from "../plugin/checks/test-runs.mjs";
 import { readIfThere } from "../plugin/core/files.mjs";
-import { git, gitMaybe } from "../plugin/core/git.mjs";
+import { git, gitBytes, gitMaybe } from "../plugin/core/git.mjs";
 import { matchAny } from "../plugin/core/glob.mjs";
-import { GATES } from "./guards.mjs";
+import { GATES, GATES_VAR } from "./guards.mjs";
 import { runCounted, suiteConcurrency } from "./run.mjs";
 
 const { registerHooks } = nodeModule;
@@ -63,6 +70,10 @@ export const isCode = (path) => /\.(?:mjs|cjs|js)$/.test(path) || /(?:^|\/)packa
 
 /** Loaded into every test file: a change there moves all of them. */
 const EVERY_FILE = { paths: ["test/hermetic.mjs", "test/hostile.mjs"], why: "loaded into every test file" };
+/** The guards file, where GATES is written. */
+const GUARDS_LIST = "test/guards.mjs";
+/** What runs and reads every gate's guards: a change to one is tied to no gate, and every gate's guards run. */
+const EVERY_GATE = ["test/guards.test.mjs", "test/declarations.mjs", "plugin/metrics/mutation.mjs", ...EVERY_FILE.paths];
 
 /**
  * The slow files, each with the paths that bring it back and why. Guards has more ways back than paths: see reasons.
@@ -179,15 +190,85 @@ export function reasons({ paths, added }, read, gates = GATES) {
 }
 
 /**
- * The files to run for these changes, whether guards' accounting test runs too, and what to say about them.
+ * test/guards.mjs cut by its own layout: each gate's entry in GATES (from its `  {` line, whose next line is its
+ * `    test: "…",`, to the next entry or the list's `];`), and the rest with NOT_GATES taken out (only the
+ * accounting test reads it). Null when the text is not in that layout.
+ * @param {string} text @returns {{ entries: Map<string, string>, rest: string } | null}
+ */
+export function gateEntries(text) {
+  const lines = text.split("\n");
+  const open = lines.indexOf("export const GATES = [");
+  const close = lines.indexOf("];", open + 1);
+  if (open < 0 || close < 0) return null;
+  /** @type {Map<string, string[]>} */
+  const entries = new Map();
+  /** @type {string[] | null} */
+  let entry = null;
+  for (let i = open + 1; i < close; i++) {
+    if (lines[i] === "  {") {
+      const test = /^ {4}test: "([^"\\]+)",$/.exec(lines[i + 1] ?? "")?.[1];
+      if (test === undefined || entries.has(test)) return null;
+      entries.set(test, (entry = []));
+    }
+    if (!entry) return null;
+    entry.push(lines[i]);
+  }
+  const from = lines.indexOf("export const NOT_GATES = {", close);
+  const to = from < 0 ? -1 : lines.indexOf("};", from);
+  const rest = [...lines.slice(0, open + 1), ...lines.slice(close, from < 0 || to < 0 ? undefined : from), ...(from < 0 || to < 0 ? [] : lines.slice(to + 1))];
+  return { entries: new Map([...entries].map(([k, v]) => [k, v.join("\n")])), rest: rest.join("\n") };
+}
+
+/**
+ * The gates whose guards these changes touch: a gate whose test changed, whose guards' files changed, or whose entry
+ * in test/guards.mjs differs from the merge base's. A change tied to no gate (what runs the guards, what every test
+ * file loads, test/guards.mjs outside its entries, a text not in its layout or not read at the base) is every gate.
+ * @param {string[]} paths what changed @param {string | null} before test/guards.mjs at the merge base, null when
+ *   not read there @param {string | null} now test/guards.mjs as it is @param {typeof GATES} [gates]
+ * @returns {{ gates: { test: string, why: string }[] } | { all: string }}
+ */
+export function touchedGates(paths, before, now, gates = GATES) {
+  const runner = paths.find((p) => EVERY_GATE.includes(p));
+  if (runner !== undefined) return { all: `${runner} runs or is read by every gate's guards` };
+  if (before === null) return { all: `${GUARDS_LIST} was not read at the merge base` };
+  const was = gateEntries(before);
+  const is = now === null ? null : gateEntries(now);
+  if (!was || !is || JSON.stringify([...is.entries.keys()]) !== JSON.stringify(gates.map((g) => g.test))) return { all: `${GUARDS_LIST} could not be read gate by gate` };
+  if (was.rest !== is.rest) return { all: `${GUARDS_LIST} changed outside the gates' entries` };
+  /** @type {{ test: string, why: string }[]} */
+  const out = [];
+  for (const gate of gates) {
+    const file = gate.guards.map((g) => g.file).find((f) => paths.includes(f));
+    const why =
+      paths.includes(gate.test) ? "its test changed"
+      : was.entries.get(gate.test) !== is.entries.get(gate.test) ? `its entry in ${GUARDS_LIST} changed`
+      : file !== undefined ? `${file}, a file its guards edit, changed`
+      : null;
+    if (why) out.push({ test: gate.test, why });
+  }
+  return { gates: out };
+}
+
+/**
+ * The files to run for these changes, whether guards' accounting test runs too, the gates whose guards run when guards
+ * comes back (null: every gate), and what to say about them.
  * @param {string[]} all @param {{ paths: string[], added: string[], base: string, against?: string, branch: string }} changed
  * @param {(file: string) => string | null} read
- * @returns {{ files: string[], accounting: boolean, says: string[] }}
+ * @param {{ tests: Record<string, Seen> } | { why: string }} [list]
+ * @param {string | null} [before] test/guards.mjs at the merge base, null when not read there
+ * @returns {{ files: string[], accounting: boolean, gates: string[] | null, says: string[] }}
  */
-export function choose(all, changed, read, list = { why: `${READS} was not read` }) {
+export function choose(all, changed, read, list = { why: `${READS} was not read` }, before = null) {
   const back = reasons(changed, read);
-  const left = all.filter((f) => back.get(f)?.length === 0);
+  const touched = back.get(GUARDS)?.length ? touchedGates(changed.paths, before, read(GUARDS_LIST)) : null;
+  // Back for no gate (a new test file, NOT_GATES): its accounting test decides that, and no guard runs.
+  const idle = touched !== null && "gates" in touched && !touched.gates.length;
+  const left = all.filter((f) => back.get(f)?.length === 0 || (idle && f === GUARDS));
   const short = all.filter((f) => !left.includes(f));
+  /** @type {string[]} */
+  const gateSays = [];
+  if (touched && "all" in touched) gateSays.push(`guards: every gate's guards run: ${touched.all}`);
+  else if (touched && !idle) gateSays.push(`guards: the guards of ${touched.gates.length} of ${GATES.length} gates run, the rest at the closing`, ...touched.gates.map((g) => `guards of ${g.test}: ${g.why}`));
   const code = changed.paths.find(isCode);
   /** @type {string} */
   let mode;
@@ -220,12 +301,18 @@ export function choose(all, changed, read, list = { why: `${READS} was not read`
   return {
     files,
     accounting: left.includes(GUARDS),
+    gates: touched && "gates" in touched && !idle ? touched.gates.map((g) => g.test) : null,
     says: [
       `short suite, ${files.length} of ${all.length} test files (changed on ${changed.branch} since ${changed.against ?? MAIN} at ${changed.base.slice(0, 7)}: ${changed.paths.length})`,
       `read list: ${mode}`,
       ...files.flatMap((file) => (back.get(file) ?? []).map((why) => `added ${file}: ${why}`)),
+      ...gateSays,
       ...narrowed,
-      ...left.map((file) => `left out ${file}: none of its listed paths changed, and it runs at the closing${file === GUARDS ? "; its accounting test runs now" : ""}`),
+      ...left.map((file) =>
+        idle && file === GUARDS
+          ? `left out ${file}: ${back.get(GUARDS)?.join("; ")}; no gate's guards are touched, so its accounting test runs now and every guard at the closing`
+          : `left out ${file}: none of its listed paths changed, and it runs at the closing${file === GUARDS ? "; its accounting test runs now" : ""}`,
+      ),
     ],
   };
 }
@@ -280,12 +367,12 @@ export function readList(root, all, env = process.env) {
 /**
  * What to run and say in this tree.
  * @param {string} root @param {NodeJS.ProcessEnv} [env]
- * @returns {{ files: string[], accounting: boolean, says: string[] }}
+ * @returns {{ files: string[], accounting: boolean, gates: string[] | null, says: string[] }}
  */
 export function decide(root, env = process.env) {
   const all = testFiles(root);
   /** @param {string} why */
-  const everything = (why) => ({ files: all, accounting: false, says: [`whole suite, ${all.length} test files: ${why}`] });
+  const everything = (why) => ({ files: all, accounting: false, gates: null, says: [`whole suite, ${all.length} test files: ${why}`] });
   const changed = whatChanged(root, env);
   if ("unread" in changed) return everything(changed.unread);
   let list;
@@ -294,8 +381,16 @@ export function decide(root, env = process.env) {
   } catch (err) {
     list = { why: `the code could not be read (${/** @type {Error} */ (err).message})` };
   }
+  /** @type {string | null} */
+  let before = null;
   try {
-    return choose(all, changed, (file) => readIfThere(join(root, file)), list);
+    // As git holds it: git() would drop a last line break the file has.
+    before = gitBytes(["show", `${changed.base}:${GUARDS_LIST}`], { cwd: root, env }).toString("utf8");
+  } catch {
+    // Not there at the base, or git failed: every gate's guards run, and touchedGates says so.
+  }
+  try {
+    return choose(all, changed, (file) => readIfThere(join(root, file)), list, before);
   } catch (err) {
     return everything(`a guarded file could not be read (${/** @type {Error} */ (err).message})`);
   }
@@ -372,7 +467,7 @@ async function main(argv) {
     console.error("usage: node test/short.mjs [--list | --record]");
     return 2;
   }
-  const { files, accounting, says } = decide(ROOT);
+  const { files, accounting, gates, says } = decide(ROOT);
   const say = () => console.log(says.join("\n"));
   say();
   if (list) {
@@ -382,11 +477,15 @@ async function main(argv) {
   const n = suiteConcurrency();
   if (n === null) return 2;
   // node --test with no file runs every test file it finds.
+  // The gates guards' mutant test runs: those chosen, or every gate (a value from outside is never passed on).
+  const env = { ...process.env };
+  delete env[GATES_VAR];
+  if (gates) env[GATES_VAR] = gates.join(",");
   const runs = [...(files.length ? [{ name: "test files", args: files }] : []), ...(accounting ? [{ name: "guards' accounting test", args: [`--test-name-pattern=${ACCOUNTING}`, GUARDS] }] : [])];
   /** @type {({ name: string } & Awaited<ReturnType<typeof runCounted>>)[]} */
   const ended = [];
   for (const { name, args } of runs) {
-    const run = await runCounted(["--test", `--test-concurrency=${n}`, "--import", "./test/hermetic.mjs", ...args], { cwd: ROOT });
+    const run = await runCounted(["--test", `--test-concurrency=${n}`, "--import", "./test/hermetic.mjs", ...args], { cwd: ROOT, env });
     ended.push({ name, ...run });
     // A stop is the whole command's: the run it reached has ended, and no later run starts.
     if (run.stop) break;

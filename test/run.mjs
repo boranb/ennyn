@@ -4,7 +4,8 @@
  * did not show alone came at loads far above the machine's cores. The limit leaves cores to the machine and to a
  * second suite beside this one: half the physical cores, at least 1; inside a container (its cgroup's CPU quota and
  * cpuset) no more than half the CPUs it may use; a quarter of the logical CPUs where the physical count cannot be read.
- * ENNYN_TEST_CONCURRENCY, a positive integer, wins; any other value stops the run. test/short.mjs uses the same limit,
+ * ENNYN_TEST_CONCURRENCY, a positive integer, wins; any other value stops the run. ENNYN_GUARDS_GATES is dropped: the
+ * whole suite runs every gate's guards. test/short.mjs uses the same limit,
  * and starts its runs through runCounted, so a stop reaches its runs as it reaches npm test's.
  *
  * node --test passes a test file whose process exits 0, however many of its tests reported. runCounted reads what
@@ -23,6 +24,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const OVERRIDE = "ENNYN_TEST_CONCURRENCY";
+/** test:short's narrowing of guards' mutant test (test/guards.mjs GATES_VAR): the whole suite never passes it on. */
+export const GUARDS_NARROWING = "ENNYN_GUARDS_GATES";
 
 /**
  * @typedef {{ cpuMax?: string | null, quota?: string | null, period?: string | null, cpuset?: string | null }} Cgroup
@@ -274,7 +277,10 @@ export async function runCounted(args, options) {
 async function main() {
   const n = suiteConcurrency();
   if (n === null) return void (process.exitCode = 2);
-  const { status, signal, error, unfinished: left } = await runCounted(wholeArgs(n));
+  const env = { ...process.env };
+  delete env[GUARDS_NARROWING];
+  if (process.env[GUARDS_NARROWING]) console.error(`${GUARDS_NARROWING}=${process.env[GUARDS_NARROWING]} is not passed on: the whole suite runs every gate's guards`);
+  const { status, signal, error, unfinished: left } = await runCounted(wholeArgs(n), { env });
   if (error) console.error(`the suite did not start: ${error.message}`);
   if (signal) console.error(`the suite did not finish: ${signal}`);
   // After node's summary, whose counts hold only the tests that reported.
