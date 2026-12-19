@@ -3070,17 +3070,6 @@
     {
       "status": "planned",
       "needs": [],
-      "id": "guards-scoped-run",
-      "title": "In a task, run only the guards of the gates the branch touched: guards comes back on 14 of the last 30 commits, because features edit test/guards.mjs, and its mutant test takes 6 to 13 minutes",
-      "value": "high",
-      "cost": "M",
-      "cluster": "method",
-      "source": "cycle 2026-11-01 (17), T1: on 8 of the 12 code commits nothing is left out of test:short, mostly this rule; cycle 2026-11-02 (18): T4 needed a second private narrow-guards script; a short suite with guards back is a whole suite: it took 25 minutes at load 50, and two fault-matrix baselines failed inside guards at load 100-190 and passed narrowly; cycle 2026-11-02 (19): guards' baseline failed in T2's landing suite (verdicts' deps cell with no guard applied, in a 30-minute suite); guards alone 10/10 in 28 minutes at load ~45; 2026-12-12 whole run on main (concurrency 3, niced): guards 25.2 of 85 summed test minutes (30%), the fault matrix 17.8 (21%), the other 1955 tests 42",
-      "since": 17
-    },
-    {
-      "status": "planned",
-      "needs": [],
       "id": "init-scan-short-script",
       "title": "COMMAND_SCRIPT in setup/scan.mjs does not match test:short, so init-scan never proposes such a script",
       "value": "low",
@@ -9053,6 +9042,50 @@
       "needs": [],
       "source": "cycle 97 closing: first read",
       "since": 97
+    },
+    {
+      "id": "guards-scoped-by-guard",
+      "title": "In a narrowed guards run, run only the guards whose file or entry changed, not every guard of a touched gate: fault-injection and verdicts are picked on 22 and 26 of the last 30 commits, so gate-level narrowing saves only about 37% of guard time",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 98 T1 (guards-scoped-run): measurement",
+      "since": 98
+    },
+    {
+      "id": "guards-gate-reads-unguarded",
+      "title": "A gate whose test reads a module none of its guards edit is not picked when only that module changes: test:short leaves its guards to the closing whole run (stated limit today; pick the gate from its test file imports, or say the limit in the run)",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 98 T1 (guards-scoped-run): impact table S3 and review round 1",
+      "since": 98
+    },
+    {
+      "id": "reads-record-untracked",
+      "title": "node test/short.mjs --record writes untracked files into test/reads.json (cycle 97 recorded a stray top-level file three times): record only tracked paths, or refuse on an untracked file at the top",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 98: the pre-push reader over the cycle 97 closing",
+      "since": 98
+    },
+    {
+      "id": "kill-signal-start-race",
+      "title": "test/kill-signal.test.mjs, the parser sandbox case, fails under load only (\"the stand-in had not started at the limit\", cycle 98 reads record at load ~6; alone 15/15): the limit can end sandbox-exec before the stand-in writes its PID, so the test judges a run it never saw. Wait for the stand-in to start before the limit counts (or give it a start signal), and find whether the product limit has the same race; never rerun until green",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 98 closing: the reads record run; a failure only under load is read as a race, not noise",
+      "since": 98
     }
   ],
   "done": [
@@ -11143,6 +11176,13 @@
       "status": "done",
       "finished": "2026-12-16",
       "cluster": "method"
+    },
+    {
+      "id": "guards-scoped-run",
+      "title": "Closed in cycle 98 (158226e): test:short runs only the guards of the gates a branch touched (their test, a file their guards edit, or their entry in test/guards.mjs) through ENNYN_GUARDS_GATES; a runner change, an unreadable layout, npm test and a plain node --test run every gate. Measured over the last 30 such commits: every gate on 3, 429 of 867 gate runs; about 63% of all-gate time, as fault-injection and verdicts are picked on 22 and 26 of 30.",
+      "status": "done",
+      "cluster": "method",
+      "finished": "2026-12-19"
     }
   ],
   "declined": [
