@@ -6055,7 +6055,7 @@
       "status": "planned",
       "needs": [],
       "id": "ui-own-checks",
-      "title": "0.2 UI package, 5 of 7: what no static command can see is checked by the project's own tooling, by command: overflow at 320 CSS px, target sizes as rendered, contrast over images and gradients, focus hidden under a sticky bar, a reduced-motion run, the accessibility rules of a real engine. design-brief.md gets the line Checks: the commands that do this, read from what the project declares (Playwright or Cypress with a narrow project, an axe assertion in its runner, its linter's accessibility rules, the platform's own audit; scripts, devDependencies, the handoff's commands), or 'unmeasured: no tool'. Order of evidence: the project's own tool; else the run skill or Claude Code's browser for a Seen record (ui-seen-running); else 'unmeasured'. Ennyn installs no runner and no browser and runs nothing through npx. The task runs the commands after the fast test, as the browser check its brief's Gate row already asks of a UI change; the report's Checks line (report-formats.md holds 'viewport checks' today) gives narrow and accessibility as a result or as unmeasured, never 'responsive' or 'accessible' without a command behind the word. With no tool, the closing asks the user once whether the project should get its stack's usual one: the install and any browser download are the user's, name and version through preinstall-name-check and greenfield-stack-versions. No config key until two projects show orchestrators writing differing commands (lean-audit: a key is a contract). Whether init names Playwright as a default is not settled by a patch: skills/init/new-project.md is at the fix-loop brake and its question 5 already asks for an end-to-end tool with 'the stack's usual one' as the proposal; the answer is carried by new-project-design-decision, as amended. Measured first: on ui-reviewer's planted page in a throwaway project, with the tool that project would declare (pinned, its lock file through ennyn deps), how many planted narrow-width and accessibility departures the command fails on, how many ui-check had already named and how many only the reviewer or the screenshot found; and how many projects at hand declare such a tool today. Declined when the command fails on no planted departure that ui-check missed (the line would be a ritual), or when no project at hand declares a tool and the user declines to add one: then only the report's 'unmeasured' wording stays",
+      "title": "0.2 UI package, 5 of 7: what no static command can see is checked by the project's own tooling, by command: overflow at 320 CSS px, target sizes as rendered, contrast over images and gradients, focus hidden under a sticky bar, a reduced-motion run, the accessibility rules of a real engine. design-brief.md gets the line Checks: the commands that do this, read from what the project declares (Playwright or Cypress with a narrow project, an axe assertion in its runner, its linter's accessibility rules, the platform's own audit; scripts, devDependencies, the handoff's commands), or 'unmeasured: no tool'. Order of evidence: the project's own tool; else the run skill or Claude Code's browser for a Seen record (ui-seen-running); else 'unmeasured'. Ennyn installs no runner and no browser and runs nothing through npx. The task runs the commands after the fast test, as the browser check its brief's Gate row already asks of a UI change; the report's Checks line (report-formats.md holds 'viewport checks' today) gives narrow and accessibility as a result or as unmeasured, never 'responsive' or 'accessible' without a command behind the word. With no tool, the closing asks the user once whether the project should get its stack's usual one: the install and any browser download are the user's, name and version through preinstall-name-check and greenfield-stack-versions. No config key until two projects show orchestrators writing differing commands (lean-audit: a key is a contract). Whether init names Playwright as a default is not settled by a patch: skills/init/new-project.md is at the fix-loop brake and its question 5 already asks for an end-to-end tool with 'the stack's usual one' as the proposal; the answer is carried by new-project-design-decision, as amended. Measured first: on ui-reviewer's planted page in a throwaway project, with the tool that project would declare (pinned, its lock file through ennyn deps), how many planted narrow-width and accessibility departures the command fails on, how many ui-check had already named and how many only the reviewer or the screenshot found; and how many projects at hand declare such a tool today. Declined when the command fails on no planted departure that ui-check missed (the line would be a ritual), or when no project at hand declares a tool and the user declines to add one: then only the report's 'unmeasured' wording stays Every visual check first asserts the screen is in the state it means to judge (a sentinel element of that state) before it judges or records a baseline: a shared test fake can keep baselines on the wrong screen state for weeks (a project that uses Ennyn, 2026-12-20: field notes).",
       "value": "medium",
       "cost": "S",
       "cluster": "cycle",
@@ -8666,7 +8666,7 @@
     },
     {
       "id": "usage-reading",
-      "title": "ennyn usage prints each window the server reports, as the server names and orders it: kind, percent used, reset time, and the reading's age; the last reading is kept in the state dir, numbers only. No reading, or one older than its window's reset, is unmeasured, never room. The windows are the account's, so the use of other sessions and projects counts in them. One reader per host behind one shape (Claude Code first), so another host adds a reader and nothing else",
+      "title": "ennyn usage prints each window the server reports, as the server names and orders it: kind, percent used, reset time, and the reading's age; the last reading is kept in the state dir, numbers only. No reading, or one older than its window's reset, is unmeasured, never room. The windows are the account's, so the use of other sessions and projects counts in them. One reader per host behind one shape (Claude Code first), so another host adds a reader and nothing else It also prints what the rules leave as a number (agents that may start now, or none), so no model does the arithmetic: left to a model, the arithmetic was once read backwards and an agent started with no room (a project that uses Ennyn, 2026-12-20: field notes).",
       "value": "high",
       "cost": "M",
       "cluster": "metrics",
@@ -9096,6 +9096,39 @@
       "cluster": "method",
       "needs": [],
       "source": "a project that uses Ennyn, 2026-12-20: a request; it offers itself as the first test project",
+      "since": 98
+    },
+    {
+      "id": "ui-deviation-ratchet",
+      "title": "0.2 UI package: a deviation count per area against the project design system (sizes, spacing, type below its minimum, colours outside its tokens), frozen as a baseline that may only fall, read by the closing; a drift a person notices by eye becomes a numbered scan rule, not a one-off patch: a product can drift below its own system with no gate or agent seeing it",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [],
+      "source": "a project that uses Ennyn, 2026-12-20: field notes",
+      "since": 98
+    },
+    {
+      "id": "foundation-gap-task",
+      "title": "A periodic task kind that asks for missing foundations, not polish: per area, the project spec against two named reference products, at most 3 gaps, and the session writes accept or decline in the same round; agents polish inside the frame and never re-ask an early decision once the goal grows (a reviewer line does not do it: reviewers do not see the surface)",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [],
+      "source": "a project that uses Ennyn, 2026-12-20: field notes",
+      "since": 98
+    },
+    {
+      "id": "brief-carries-decisions",
+      "title": "Every task and reviewer brief carries the decisions taken since the last pass (declined nodes, settled files, design decisions, from the graph and ennyn settled) as a do-not-re-propose list the brief template fills by command; without it agents re-propose settled questions",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "a project that uses Ennyn, 2026-12-20: field notes",
       "since": 98
     }
   ],
