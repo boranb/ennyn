@@ -705,9 +705,12 @@ test("plugin: the fix label /ennyn:init writes reads every form the commit gate 
 test("plugin: the repository asks before every command that leaves the machine, as /ennyn:init proposes", () => {
   // Read as the work tree holds it: whether git holds it committed is doctor's line, not this test's.
   const pf = projectFiles(TOP);
-  const res = askRules(pf, outwardCommands(["package.json"], true), { committed: (path) => ({ text: pf.read(path) ?? "" }) });
+  // The repository pushes after its closing (push.mode after-closing): as /ennyn:init then proposes, no git push rule.
+  const mode = JSON.parse(read("/.ennyn/config.json")).push?.mode ?? "ask";
+  assert.equal(mode, "after-closing");
+  const res = askRules(pf, outwardCommands(["package.json"], true, () => false, mode), { committed: (path) => ({ text: pf.read(path) ?? "" }) });
   assert.deepEqual(res.unread, []);
-  assert.equal(res.rules.length, 38, "git push, npm publish and seventeen gh commands, each for Bash and PowerShell");
+  assert.equal(res.rules.length, 36, "npm publish and seventeen gh commands, each for Bash and PowerShell");
   for (const r of res.rules) assert.equal(r.where, "shared", `${r.rule} in .claude/settings.json`);
 });
 
@@ -722,7 +725,7 @@ test("plugin: Claude Code keeps the repository's ask rules as one file: the reco
   const rec = JSON.parse(read("/test/reference/claude-code.json"));
   // The whole file, not its ask list: one wrong value of any key and Claude Code skips the file, every ask rule with it.
   const own = JSON.parse(read("/.claude/settings.json"));
-  for (const id of ["repo-settings-whole-push", "repo-settings-whole-gh"]) {
+  for (const id of ["repo-settings-whole-gh-delete", "repo-settings-whole-gh-api"]) {
     const cell = rec.cells.find((/** @type {{ id: string }} */ c) => c.id === id);
     assert.deepEqual(JSON.parse(cell.files[".claude/settings.json"]), own, `${id}: .claude/settings.json changed since the record; add cells holding it whole (node test/reference/claude-code.mjs add) and name them here`);
     assert.match(cell.cc.call, /^stopped/, id);
