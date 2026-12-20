@@ -5499,8 +5499,8 @@
       "value": "medium",
       "cost": "S",
       "cluster": "security",
-      "title": "core/heavy-lock.mjs is at the fix-loop brake (stand-in-for-the-fact in cycles 31, 33 and 34; 11 rows, a round-2 previous-fix in 34): the lock decides from stand-ins, markers in a shared folder and readings of machine state. Decide on the top two rungs: a construct that refuses what it cannot read (the room reader in a module of its own, one reader per platform, each answering unreadable instead of a default; a ticket record that holds pid and start time, not a name) or removing the need (the queue gone for one lock file held by a process the OS reaps). Its leftover defects go into that decision, not patches: log-at-end (room wait and admission reach lock.log only in the run's end line, c34-t5-code-r1-06, c34-t5-sec-r1-04), empty-env (an empty ENNYN_LOCK_* variable refuses every run, c34-t5-sec-r1-05), own-ticket-order (a mutant moving the own-ticket check after the sweep loop survives, T2 security review), load-lag (the 1-minute load average lags a job that just ended, T5 author). Or say the limit and decline them The decision also gives the log the minutes waited for room apart from the minutes in the queue: three days of the log (354 runs, 67.9 h waited, 33 admissions short of room, 29 on load, 4 on disk, none on memory) cannot say how much of the wait was room.",
-      "source": "cycle 2026-11-14 (34) convergence: fix-loop brake, skills/cycle/report-formats.md"
+      "title": "core/heavy-lock.mjs is at the fix-loop brake (stand-in-for-the-fact in cycles 31, 33 and 34; 11 rows, a round-2 previous-fix in 34): the lock decides from stand-ins, markers in a shared folder and readings of machine state. Decide on the top two rungs: a construct that refuses what it cannot read (the room reader in a module of its own, one reader per platform, each answering unreadable instead of a default; a ticket record that holds pid and start time, not a name) or removing the need (the queue gone for one lock file held by a process the OS reaps). Its leftover defects go into that decision, not patches: log-at-end (room wait and admission reach lock.log only in the run's end line, c34-t5-code-r1-06, c34-t5-sec-r1-04), empty-env (an empty ENNYN_LOCK_* variable refuses every run, c34-t5-sec-r1-05), own-ticket-order (a mutant moving the own-ticket check after the sweep loop survives, T2 security review), load-lag (the 1-minute load average lags a job that just ended, T5 author). Or say the limit and decline them The decision also gives the log the minutes waited for room apart from the minutes in the queue: three days of the log (354 runs, 67.9 h waited, 33 admissions short of room, 29 on load, 4 on disk, none on memory) cannot say how much of the wait was room. Field note, 2026-12-20: load is a stand-in for a busy CPU in both directions. Measured on a 12-CPU Mac: every CPU busy for 3 s (top: 0% idle) gave a 1-minute load of 5.11, 0.43 per CPU; a full minute of 12 busy threads stays near 1.0 per CPU, under maxLoad 1.5, so the lock admits a saturated machine. A project that uses Ennyn measured the other side: load 10 on 10 CPUs while top showed 42 to 55% idle (macOS counts waiting threads), and moved its own gate to CPU idle (at least 35%, over a sample of a few seconds) and free memory, with one test worker. The decision reads CPU idle over a short sample (macOS top -l 2 -s N, its last sample; Linux a /proc/stat delta) and keeps load only as a shown figure.",
+      "source": "cycle 2026-11-14 (34) convergence: fix-loop brake, skills/cycle/report-formats.md; a project that uses Ennyn, 2026-12-20: field notes"
     },
     {
       "status": "planned",
@@ -9140,6 +9140,17 @@
       "cluster": "gates",
       "needs": [],
       "source": "cycle 100 T1 review round 1",
+      "since": 100
+    },
+    {
+      "id": "reviewer-match-rule",
+      "title": "SKILL.md step 7 runs \"the reviewers that match the change\", and who matches is the orchestrator's judgment: a cycle that spares quota drops the security reviewer by its own reading. A project that uses Ennyn measured the cost: an author judged a change needed no security review; the change added a field to a response an allowed reader gets, and the review run anyway found that a marked value reached a restricted user. The match becomes a written rule the cycle reads, not a guess: the security reviewer runs on a change that adds or widens what a server, CLI or hook returns or writes, reads input from outside, touches files, permissions, secrets, processes or the network, or edits a hook or gate (paths and shapes, in DESIGN.md beside review.agents); a run that leaves a reviewer out names the rule that let it, in the report's Reviewers line.",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "a project that uses Ennyn, 2026-12-20: field notes",
       "since": 100
     }
   ],
