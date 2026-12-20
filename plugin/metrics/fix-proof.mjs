@@ -25,13 +25,14 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DEFAULTS } from "../core/config.mjs";
-import { gone } from "../core/files.mjs";
+import { gone, linkBelow } from "../core/files.mjs";
 import { blobAt, git, gitError, gitMaybe, gitRun, stopTree } from "../core/git.mjs";
+import { EVENTS, VERDICTS, classify } from "./fix-proof-events.mjs";
 
 /** The most a run of one test file may take, at the base or on the fix; past it the file is inconclusive. */
 export const RUN_LIMIT_MS = 600_000;
@@ -51,30 +52,24 @@ export const isTestFile = (path) => TEST_NAME.test(path);
  * @typedef {{ outcome: "pass" | "fail" | "unrun", why: string }} RunResult
  */
 export function judge(base, fix) {
-  if (fix.outcome !== "pass") return { verdict: "inconclusive", reason: fix.outcome === "fail" ? "fixFails" : `fix:${fix.why}` };
-  if (base.outcome === "fail") return { verdict: "proven", reason: "provenRun" };
-  if (base.outcome === "pass") return { verdict: "weak", reason: "passesAtBase" };
-  return { verdict: "inconclusive", reason: `base:${base.why}` };
+  const row = VERDICTS[fix.outcome][base.outcome];
+  const unrun = fix.outcome === "unrun" ? `fix:${fix.why}` : `base:${base.why}`;
+  return { verdict: /** @type {"proven" | "weak" | "inconclusive"} */ (row.verdict), reason: row.why === "run" ? unrun : row.why };
 }
 
 /**
- * What one run of the runner said, from the reporter's lines: no test ran (nothing but the file's own entry, which
- * Node reports when the file cannot load), a test that hit its time limit, a test that failed, an exit that is not 0
- * with no test failing (the process ended outside a test), else a pass. Only a test's own body counts, as Node 22.23.4
- * reports it (not by a test: cycle 96): a test failed by a hook (`hookFailed`), cancelled by its parent, a
- * suite whose body threw and a parent that failed only through its subtests ran no body of their own and fail
- * nothing here; a todo test that fails fails nothing, as the runner counts it. A run where a hook or a suite failed and
- * no test body failed is unrun (`hookOrSuite`): never a failing test, and never a pass, since tests were left unrun.
+ * What one run of the runner said, from the reporter's lines, each classed by the events table (fix-proof-events.mjs):
+ * no test ran (nothing but the file's own entry, which Node reports when the file cannot load, or only tests marked
+ * skip or todo: `allSkipped`), a test that hit its time limit, a test that failed, an exit that is not 0 with no
+ * test failing (the process ended outside a test), else a pass. A run where a hook or a suite stopped tests and no
+ * test body failed is unrun (`hookOrSuite`): never a failing test, and never a pass, since tests were left unrun.
  * @param {{ exit: number | null, timedOut: boolean, error?: string }} run @param {string} lines @param {string} file
  * @returns {RunResult}
  */
 export function readRun(run, lines, file) {
   if (run.error) return { outcome: "unrun", why: "noStart" };
   if (run.timedOut) return { outcome: "unrun", why: "timeout" };
-  let ran = 0;
-  let failed = 0;
-  let timeouts = 0;
-  let hookOrSuite = 0;
+  const tally = { ran: 0, skipped: 0, failed: 0, timeouts: 0, stopped: 0 };
   for (const line of lines.split("\n")) {
     if (!line) continue;
     let e;
@@ -83,27 +78,20 @@ export function readRun(run, lines, file) {
     } catch {
       continue;
     }
-    // The file's own entry: Node names it by the path it was given (an older runner wraps every file in one).
+    // The file's own entry: Node names it by the path it was given (an older runner wraps every file in one). Its
+    // failure counts only once a test ran; before that it is the file that did not load, or failed outside a test.
     if (e.nesting === 0 && (e.name === file || e.name === resolve(file))) {
-      if (e.type === "fail" && ran === 0) continue;
+      if (e.type === "fail" && tally.ran === 0) continue;
       if (e.type === "pass") continue;
     }
-    // A suite's entry, and a test that a hook or its parent stopped before its body: no body of its own ran.
-    // An older runner gives no kind; its entries are tests.
-    if (e.kind === "suite" || (e.type === "fail" && (e.failureType === "hookFailed" || e.failureType === "cancelledByParent"))) {
-      if (e.type === "fail" && e.failureType !== "subtestsFailed") hookOrSuite++;
-      continue;
-    }
-    ran++;
-    if (e.type !== "fail" || e.todo) continue;
-    if (e.failureType === "testTimeoutFailure") timeouts++;
-    else if (e.failureType !== "subtestsFailed") failed++;
+    const row = /** @type {Record<string, number | boolean>} */ (EVENTS[classify(e)]);
+    for (const k of /** @type {const} */ (["ran", "skipped", "failed", "timeouts", "stopped"])) tally[k] += Number(row[k] ?? 0);
   }
-  if (!ran) return { outcome: "unrun", why: hookOrSuite ? "hookOrSuite" : "noTest" };
-  if (timeouts) return { outcome: "unrun", why: "testTimeout" };
-  if (failed) return { outcome: "fail", why: "" };
+  if (!tally.ran) return { outcome: "unrun", why: tally.stopped ? "hookOrSuite" : tally.skipped ? "allSkipped" : "noTest" };
+  if (tally.timeouts) return { outcome: "unrun", why: "testTimeout" };
+  if (tally.failed) return { outcome: "fail", why: "" };
   // A hook or suite that failed left tests unrun: no pass.
-  if (hookOrSuite) return { outcome: "unrun", why: "hookOrSuite" };
+  if (tally.stopped) return { outcome: "unrun", why: "hookOrSuite" };
   if (run.exit !== 0) return { outcome: "unrun", why: "exitOutside" };
   return { outcome: "pass", why: "" };
 }
@@ -119,7 +107,8 @@ export function changedTests(top, base) {
 }
 
 /**
- * Every path the commits since `base` add (A), change (M) or delete (D), a rename as a delete and an add.
+ * Every path the commits since `base` add (A), change (M) or delete (D), a rename as a delete and an add. A path
+ * whose type changed (T: a link turned into a file, or back) is changed, as M.
  * @param {string} top @param {string} base a commit id
  * @returns {{ status: "A" | "M" | "D", path: string }[]}
  */
@@ -130,8 +119,40 @@ function changedPaths(top, base) {
   for (let i = 0; i + 1 < listed.length; i += 2) {
     const [status, path] = [listed[i], listed[i + 1]];
     if (status === "A" || status === "M" || status === "D") out.push({ status, path });
+    else if (status === "T") out.push({ status: "M", path });
   }
   return out;
+}
+
+/**
+ * Puts `bytes` at `rel` below the base worktree `tree` (null: removes what is there), as the base commit's own
+ * links must not lead a write out of it: a link at a parent component of `rel` (linkBelow, core/files.mjs) refuses
+ * the path (`"link"`, nothing made or removed), and a link at the leaf is unlinked, never written through.
+ * writeState (core/files.mjs) writes text, which would change a binary fixture, and refuses a leaf link instead.
+ * An error of the disk (a file where a folder goes, a folder at the name) throws, for the caller to say.
+ * @param {string} tree @param {string} rel `/`-separated @param {Buffer | null} bytes
+ * @returns {"put" | "link"}
+ */
+function putIn(tree, rel, bytes) {
+  const at = join(tree, ...rel.split("/"));
+  if (linkBelow(tree, at, { last: false })) return "link";
+  if (bytes === null) {
+    rmSync(at, { force: true });
+    return "put";
+  }
+  mkdirSync(dirname(at), { recursive: true });
+  try {
+    if (lstatSync(at).isSymbolicLink()) unlinkSync(at);
+  } catch (e) {
+    if (!gone(e)) throw e;
+  }
+  const fd = openSync(at, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0), 0o644);
+  try {
+    writeFileSync(fd, bytes);
+  } finally {
+    closeSync(fd);
+  }
+  return "put";
 }
 
 /**
@@ -286,16 +307,17 @@ export async function fixProof({ cwd, base, tests = null, limitMs = RUN_LIMIT_MS
       if (r.error || r.status !== 0) throw gitError(args, r);
       added.push(trees[name]);
     }
-    // The test-side files the fix changed, as HEAD holds them, before the tests: a test's own bytes win.
+    // The test-side files the fix changed, as HEAD holds them, before the tests: a test's own bytes win. One the base's
+    // own link would lead out of the worktree is refused (putIn): the base is then not HEAD's test side, so no verdict.
+    let refused = false;
     for (const c of changed) {
-      const at = join(trees.base, ...c.path.split("/"));
       const bytes = c.status === "D" ? null : blobAt(top, head, c.path);
+      if (bytes !== null && !Buffer.isBuffer(bytes)) continue;
       try {
-        if (bytes === null) rmSync(at, { force: true });
-        else if (Buffer.isBuffer(bytes)) {
-          mkdirSync(dirname(at), { recursive: true });
-          writeFileSync(at, bytes);
-        } else continue;
+        if (putIn(trees.base, c.path, bytes) === "link") {
+          refused = true;
+          continue;
+        }
         support.push(c.path);
       } catch {
         // Not put in: the base holds a file where its folder goes, or a folder at its name; said by its absence.
@@ -304,11 +326,9 @@ export async function fixProof({ cwd, base, tests = null, limitMs = RUN_LIMIT_MS
     /** @type {typeof runnable} */
     const copied = [];
     for (const f of runnable) {
-      const at = join(trees.base, ...f.file.split("/"));
       try {
-        mkdirSync(dirname(at), { recursive: true });
-        writeFileSync(at, f.bytes);
-        copied.push(f);
+        if (refused || putIn(trees.base, f.file, f.bytes) === "link") results.push({ file: f.file, verdict: "inconclusive", reason: "base:link" });
+        else copied.push(f);
       } catch {
         // The base holds a file where the test's folder goes, or a folder at its name.
         results.push({ file: f.file, verdict: "inconclusive", reason: "base:copy" });

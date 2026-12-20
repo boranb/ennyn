@@ -1317,6 +1317,8 @@
   "fixProof.runner.hermetic": "node --test --import ./test/hermetic.mjs (HEAD holds test/hermetic.mjs; no config key or script names a command for one test file)",
   "fixProof.runner.plain": "node --test (no config key or script names a command for one test file)",
   "fixProof.cause.hookOrSuite": "a hook or a suite failed, and no test body failed",
+  "fixProof.cause.link": "the base tracks a symbolic link on the file's path: not put in, so the base is not the fix's test side",
+  "fixProof.cause.allSkipped": "every test was skipped or marked todo",
   "fixProof.support": "put in at the base with the tests, as HEAD holds them ({n}, the test-side files the fix changed, metrics.testRe): {files}",
   "settled.files": "settled files: {n} (each at the fix-loop brake when its -design-decision node was made)",
   "settled.file": "  {file} · {decision} · cycle {cycle}",

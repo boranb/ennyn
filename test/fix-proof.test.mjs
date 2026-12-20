@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { git } from "../plugin/core/git.mjs";
 import { changedTests, fixProof, isTestFile, judge, readRun } from "../plugin/metrics/fix-proof.mjs";
+import { EVENTS, VERDICTS, classify } from "../plugin/metrics/fix-proof-events.mjs";
+import fixProofReporter from "../plugin/metrics/fix-proof-reporter.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
 const ID = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
@@ -111,11 +113,14 @@ test("fix-proof: the verdict rule: only a base run that failed and a fix run tha
   const unrun = (/** @type {string} */ why) => ({ outcome: /** @type {const} */ ("unrun"), why });
   assert.deepEqual(judge(fail, pass), { verdict: "proven", reason: "provenRun" });
   assert.deepEqual(judge(pass, pass), { verdict: "weak", reason: "passesAtBase" });
+  // The table gives each pair's verdict, an unrun side's cause as its reason: no unrun side is ever weak or proven.
+  for (const [b, x] of [[unrun("a"), pass], [pass, unrun("b")], [unrun("a"), unrun("b")], [fail, unrun("b")], [pass, fail]]) assert.equal(judge(b, x).verdict, "inconclusive", `${b.outcome} ${x.outcome}`);
   assert.deepEqual(judge(unrun("noTest"), pass), { verdict: "inconclusive", reason: "base:noTest" });
   assert.deepEqual(judge(unrun("timeout"), pass), { verdict: "inconclusive", reason: "base:timeout" });
   assert.deepEqual(judge(fail, fail), { verdict: "inconclusive", reason: "fixFails" });
   assert.deepEqual(judge(fail, unrun("noTest")), { verdict: "inconclusive", reason: "fix:noTest" });
   assert.deepEqual(judge(pass, unrun("exitOutside")), { verdict: "inconclusive", reason: "fix:exitOutside" });
+  assert.deepEqual(judge(unrun("a"), unrun("b")), { verdict: "inconclusive", reason: "fix:b" });
 });
 
 test("fix-proof: a run is read from the reporter's lines: the file's own entry is no test, a test's time limit and an exit outside a test are unrun", () => {
@@ -298,4 +303,153 @@ test("fix-proof: the CLI says each file and a summary, --json the same, and exit
   assert.equal(cli("--base", r.base, "--tests").status, 2);
   assert.equal(cli("--base", r.base, "test/add.test.mjs").status, 2);
   assert.equal(worktrees(r.dir), 1);
+});
+
+test("fix-proof: a run in which every test is skipped or todo ran nothing: inconclusive on either side, never weak", async () => {
+  const tmp = room();
+  const skipped = lacking(`${L}test("a", { skip: true }, () => lib.feature());\ntest("b", { todo: "later" }, () => lib.feature());\n`);
+  assert.deepEqual((await fixProof({ cwd: skipped.dir, base: skipped.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "inconclusive", reason: "fix:allSkipped" }]);
+  // A test that ran beside them still decides: the todo one at the base fails nothing.
+  const some = lacking(`${L}test("a", { skip: true }, () => {});\ntest("ok", () => assert.equal(lib.feature?.(), 1));\n`);
+  assert.deepEqual((await fixProof({ cwd: some.dir, base: some.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "proven", reason: "provenRun" }]);
+  const line = (/** @type {object} */ e) => `${JSON.stringify({ nesting: 0, kind: "test", todo: false, skip: false, failureType: null, ...e })}\n`;
+  const ok = { exit: 0, timedOut: false };
+  const red = { exit: 1, timedOut: false };
+  const f = "test/p.test.mjs";
+  assert.deepEqual(readRun(ok, line({ type: "pass", name: "a", skip: true }) + line({ type: "pass", name: "b", todo: true }), f), { outcome: "unrun", why: "allSkipped" });
+  assert.deepEqual(readRun(red, line({ type: "fail", name: "a", todo: true, failureType: "testCodeFailure" }), f), { outcome: "unrun", why: "allSkipped" });
+  // A file's own failure outside any test, with nothing but skipped tests before it, proves nothing either.
+  assert.deepEqual(readRun(red, line({ type: "pass", name: "a", skip: true }) + line({ type: "fail", name: f, failureType: "testCodeFailure" }), f), { outcome: "unrun", why: "allSkipped" });
+  assert.deepEqual(judge({ outcome: "pass", why: "" }, { outcome: "unrun", why: "allSkipped" }), { verdict: "inconclusive", reason: "fix:allSkipped" });
+  const cli = spawnSync(process.execPath, [CLI, "fix-proof", "--base", skipped.base], { cwd: skipped.dir, encoding: "utf8" });
+  assert.match(cli.stdout, /^inconclusive test\/p\.test\.mjs: the run on the fix: every test was skipped or marked todo$/m);
+});
+
+test("fix-proof: a subtest a hook stopped at the base is no failure that proves anything: inconclusive", async () => {
+  const tmp = room();
+  const nested = lacking(`${L}import { beforeEach } from "node:test";\ndescribe("s", () => {\n  beforeEach(() => lib.setup());\n  test("a", () => assert.equal(1, 1));\n});\ntest("other", () => assert.equal(1, 1));\n`);
+  assert.deepEqual((await fixProof({ cwd: nested.dir, base: nested.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "inconclusive", reason: "base:hookOrSuite" }]);
+  const line = (/** @type {object} */ e) => `${JSON.stringify({ nesting: 0, kind: "test", todo: false, skip: false, failureType: null, ...e })}\n`;
+  const f = "test/p.test.mjs";
+  const red = { exit: 1, timedOut: false };
+  // The stopped subtest, its parent that failed through it, and a sibling test that passed.
+  const stopped = line({ type: "fail", name: "child", nesting: 1, failureType: "hookFailed" }) + line({ type: "fail", name: "parent", failureType: "subtestsFailed" }) + line({ type: "pass", name: "sibling" });
+  assert.deepEqual(readRun(red, stopped, f), { outcome: "unrun", why: "hookOrSuite" });
+  assert.deepEqual(readRun(red, stopped.replace("hookFailed", "cancelledByParent"), f), { outcome: "unrun", why: "hookOrSuite" });
+  // Alone, a parent that failed through its subtests is no test that ran, and not a stop of its own.
+  assert.deepEqual(readRun(red, line({ type: "fail", name: "parent", failureType: "subtestsFailed" }), f), { outcome: "unrun", why: "noTest" });
+});
+
+test("fix-proof: the events table and the verdict table are frozen, and the reporter and readRun read the same classes", async () => {
+  assert.ok(Object.isFrozen(EVENTS) && Object.isFrozen(VERDICTS) && Object.isFrozen(VERDICTS.pass) && Object.isFrozen(VERDICTS.pass.fail));
+  const e = (/** @type {object} */ o) => ({ type: "fail", kind: "test", todo: false, skip: false, failureType: null, ...o });
+  const cases = /** @type {[object, string][]} */ ([
+    [e({ type: "pass" }), "passed"],
+    [e({ type: "pass", skip: true }), "skipped"],
+    [e({ type: "pass", todo: true }), "skipped"],
+    [e({ type: "pass", kind: "suite" }), "container"],
+    [e({ failureType: "testCodeFailure" }), "failed"],
+    [e({ failureType: "testCodeFailure", todo: true }), "skipped"],
+    [e({ failureType: "testTimeoutFailure" }), "timedOut"],
+    [e({ failureType: "hookFailed" }), "stopped"],
+    [e({ failureType: "hookFailed", todo: true }), "stopped"],
+    [e({ failureType: "cancelledByParent" }), "stopped"],
+    [e({ kind: "suite", failureType: "testCodeFailure" }), "stopped"],
+    [e({ kind: "suite", failureType: "subtestsFailed" }), "container"],
+    [e({ failureType: "subtestsFailed" }), "container"],
+  ]);
+  for (const [ev, cls] of cases) assert.equal(classify(/** @type {never} */ (ev)), cls, JSON.stringify(ev));
+  // The reporter writes down what its class says and nothing else.
+  const data = (/** @type {string} */ name, /** @type {object} */ more = {}) => ({ name, nesting: 1, details: { type: "test" }, ...more });
+  const events = [
+    { type: "test:pass", data: data("ran") },
+    { type: "test:pass", data: data("s", { details: { type: "suite" } }) },
+    { type: "test:pass", data: data("later", { skip: "why" }) },
+    { type: "test:fail", data: data("parent", { details: { type: "test", error: { failureType: "subtestsFailed" } } }) },
+    { type: "test:fail", data: data("hooked", { details: { type: "test", error: { failureType: "hookFailed" } } }) },
+    { type: "test:start", data: data("x") },
+  ];
+  const written = [];
+  for await (const l of fixProofReporter((async function* () { yield* events; })())) written.push(JSON.parse(l).name);
+  assert.deepEqual(written, ["ran", "later", "hooked"]);
+});
+
+/** A repository for the base's own links: `commit` stages everything, a removed link too; `outside` is the escape target, in its own temporary folder. */
+function linked() {
+  const r = repo();
+  const outside = mkdtempSync(join(tmpdir(), "en-fix-proof-outside-"));
+  const commit = (/** @type {Record<string, string>} */ files) => {
+    for (const [p, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(r.dir, p)), { recursive: true });
+      writeFileSync(join(r.dir, p), text);
+    }
+    git(["add", "-A"], { cwd: r.dir });
+    git([...ID, "commit", "-q", "-m", "chore: x"], { cwd: r.dir });
+    return git(["rev-parse", "HEAD"], { cwd: r.dir });
+  };
+  const link = (/** @type {string} */ to, /** @type {string} */ at) => {
+    mkdirSync(dirname(join(r.dir, at)), { recursive: true });
+    symlinkSync(to, join(r.dir, at));
+  };
+  return { dir: r.dir, outside, commit, link };
+}
+
+test("fix-proof: a link the base tracks at a test's folder is refused: nothing outside the base worktree is made", async () => {
+  const r = linked();
+  r.link(r.outside, "test");
+  const base = r.commit({ "lib.mjs": "export const x = 1;\n" });
+  unlinkSync(join(r.dir, "test"));
+  r.commit({ "test/p.test.mjs": `${T}test("p", () => {});\n`, "test/fixtures/data.json": "{}\n" });
+  const res = await fixProof({ cwd: r.dir, base, tmp: room() });
+  assert.deepEqual(res.files, [{ file: "test/p.test.mjs", verdict: "inconclusive", reason: "base:link" }]);
+  assert.deepEqual(res.support, []);
+  assert.deepEqual(readdirSync(r.outside), []);
+  assert.equal(worktrees(r.dir), 1);
+  // A link the base tracks at the folder of a support file alone: the base is not HEAD's test side, so the test elsewhere is not judged.
+  const s = linked();
+  s.link(s.outside, "test");
+  const sbase = s.commit({ "lib.mjs": "export const x = 1;\n" });
+  unlinkSync(join(s.dir, "test"));
+  s.commit({ "src/q.test.mjs": `${T}test("q", () => {});\n`, "test/data.json": "{}\n" });
+  const sres = await fixProof({ cwd: s.dir, base: sbase, tmp: room() });
+  assert.deepEqual(sres.files, [{ file: "src/q.test.mjs", verdict: "inconclusive", reason: "base:link" }]);
+  assert.deepEqual(sres.support, []);
+  assert.deepEqual(readdirSync(s.outside), []);
+});
+
+test("fix-proof: a link the base tracks at a test's own path is unlinked, never written through", async () => {
+  const r = linked();
+  const victim = join(r.outside, "victim.txt");
+  writeFileSync(victim, "ORIGINAL\n");
+  r.link(victim, "test/p.test.mjs");
+  const base = r.commit({ "lib.mjs": "export const x = 1;\n" });
+  unlinkSync(join(r.dir, "test", "p.test.mjs"));
+  r.commit({ "test/p.test.mjs": `${T}test("p", () => {});\n` });
+  const res = await fixProof({ cwd: r.dir, base, tmp: room() });
+  assert.equal(readFileSync(victim, "utf8"), "ORIGINAL\n");
+  assert.deepEqual(res.files, [{ file: "test/p.test.mjs", verdict: "weak", reason: "passesAtBase" }]);
+  // The support file's leaf too.
+  const s = linked();
+  const victim2 = join(s.outside, "victim.txt");
+  writeFileSync(victim2, "ORIGINAL\n");
+  s.link(victim2, "test/helper.mjs");
+  const sbase = s.commit({ "lib.mjs": "export const x = 1;\n" });
+  unlinkSync(join(s.dir, "test", "helper.mjs"));
+  s.commit({ "test/helper.mjs": "export const h = 2;\n", "test/p.test.mjs": `${T}test("p", () => {});\n` });
+  const sres = await fixProof({ cwd: s.dir, base: sbase, tmp: room() });
+  assert.equal(readFileSync(victim2, "utf8"), "ORIGINAL\n");
+  assert.deepEqual(sres.support, ["test/helper.mjs"]);
+  assert.ok(!lstatSync(victim2).isSymbolicLink());
+});
+
+test("fix-proof: a test whose type changed (a link turned into a file) is a changed test, not dropped", () => {
+  const r = linked();
+  const target = join(r.outside, "real.test.mjs");
+  writeFileSync(target, `${T}test("p", () => {});\n`);
+  r.link(target, "test/p.test.mjs");
+  const base = r.commit({ "lib.mjs": "export const x = 1;\n" });
+  unlinkSync(join(r.dir, "test", "p.test.mjs"));
+  r.commit({ "test/p.test.mjs": `${T}test("p", () => assert.equal(1, 1));\n` });
+  assert.match(git(["diff", "--no-renames", "--name-status", base, "HEAD"], { cwd: r.dir }), /^T\t/);
+  assert.deepEqual(changedTests(r.dir, base), ["test/p.test.mjs"]);
 });

@@ -1317,6 +1317,8 @@
   "fixProof.runner.hermetic": "node --test --import ./test/hermetic.mjs (HEAD test/hermetic.mjs'i tutuyor; tek bir test dosyası için komut adlandıran ayar anahtarı ya da betik yok)",
   "fixProof.runner.plain": "node --test (tek bir test dosyası için komut adlandıran ayar anahtarı ya da betik yok)",
   "fixProof.cause.hookOrSuite": "bir kanca ya da bir grup düştü, hiçbir testin gövdesi düşmedi",
+  "fixProof.cause.link": "taban dosyanın yolunda bir sembolik bağ izliyor: yerine konmadı, taban düzeltmenin test tarafı değil",
+  "fixProof.cause.allSkipped": "her test atlandı ya da todo işaretli",
   "fixProof.support": "tabana testlerle birlikte HEAD'deki haliyle konanlar ({n}, düzeltmenin değiştirdiği test tarafı dosyaları, metrics.testRe): {files}",
   "settled.files": "oturmuş dosyalar: {n} (her biri -design-decision düğümü yazıldığında düzeltme döngüsü frenindeydi)",
   "settled.file": "  {file} · {decision} · döngü {cycle}",
