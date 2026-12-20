@@ -252,24 +252,97 @@ async function leftOf(dir, start, pidReadable = true) {
   return { late: existsSync(join(dir, "late")), running: pidReadable ? !waitGone(pid, 2000) : null };
 }
 
+/**
+ * The limits a wrapped run is tried with, in order. A limit counts from the spawn, not from the stand-in's start: on a
+ * loaded machine a program can need more than the first limit to write its PID, and the run then says nothing about
+ * the stop (cycle 98: the reads record, load about 6). The longest stays well under LATE_S.
+ */
+const START_LIMITS = [2000, 3500];
+
+/**
+ * Runs a wrapped run (`go` does one with the limit it is given) until one in which the stand-in started, which it
+ * has by its PID file in `dir`, and gives that run to be judged. A run whose stand-in never started is closed and
+ * counted, never judged: that outcome is no pass and no failure of the stop. A judged run is never run again. When no
+ * limit saw the stand-in start, the test fails and says that, not a stop it never saw.
+ * @template {{ dir: string, close(): void }} R
+ * @param {(limit: number) => R} go @returns {R}
+ */
+function startedRun(go) {
+  const missed = [];
+  for (const limit of START_LIMITS) {
+    const run = go(limit);
+    if (existsSync(join(run.dir, "pid"))) return run;
+    run.close();
+    missed.push(limit);
+  }
+  throw new assert.AssertionError({ message: `the stand-in did not start within ${missed.join(" ms nor ")} ms (limit counted from the spawn): this machine is too slow to judge the stop` });
+}
+
+/**
+ * One run of the parser's child with a stand-in sandbox that waits `lateStart` seconds before it starts as deafLines
+ * says, under `limit` milliseconds. The variables test/hermetic.mjs asks of every child go in, as the reference test
+ * gives them. @param {number} limit @param {number} lateStart
+ */
+function lexRun(limit, lateStart) {
+  const env = Object.fromEntries(["HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "GIT_CEILING_DIRECTORIES", "TZ", "LC_ALL", "GIT_CONFIG_NOSYSTEM"].map((k) => [k, process.env[k] ?? ""]));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ks-lex-")));
+  const sandbox = join(dir, "sandbox-exec");
+  writeFileSync(sandbox, `#!/bin/sh\n${lateStart ? `'${SLEEP}' ${lateStart}\n` : ""}${deafLines(dir)}`, { mode: 0o755 });
+  const start = performance.now();
+  /** @type {unknown} */
+  let thrown;
+  try { lexInChild("export class Lexer {}", ["x"], { env, sandbox, node: "24.0.0", ms: limit }); } catch (err) { thrown = err; }
+  return { dir, start, took: performance.now() - start, thrown, close: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+test("kill signal: a wrapped run whose stand-in starts after the first limit is judged on a longer one, and one that never starts is said so, not judged", async () => {
+  assert.ok(SLEEP, "this test needs sleep");
+  // The stand-in starts 2.5 s late: the first limit (2 s) ends it unseen, the second (3.5 s) sees its PID.
+  const late = startedRun((limit) => lexRun(limit, 2.5));
+  try {
+    assert.ok(late.took >= START_LIMITS[1] - 100, `${Math.round(late.took)} ms: the judged run was the first, which cannot have seen the stand-in`);
+    const pid = Number(readFileSync(join(late.dir, "pid"), "utf8"));
+    assert.ok(pid > 1, "the stand-in's PID");
+    assert.equal(waitGone(pid, 2000), true, "the stand-in still runs");
+  } finally {
+    late.close();
+  }
+  // A stand-in that starts past every limit: the test says so and judges no stop.
+  /** @type {{ close(): void }[]} */
+  const made = [];
+  assert.throws(
+    () => startedRun((limit) => { const r = lexRun(limit, 4); made.push(r); return r; }),
+    /the stand-in did not start within 2000 ms nor 3500 ms \(limit counted from the spawn\): this machine is too slow to judge the stop/,
+  );
+  assert.equal(made.length, START_LIMITS.length);
+});
+
 test("kill signal: a box run past its limit ends near it, and a stand-in that ignores SIGTERM goes with it", async () => {
   assert.ok(SLEEP, "this test needs sleep");
-  const box = shellBox("en-ks-box-", { stands: { deaf: deafLines("$BOX") }, real: [], limit: 2000 });
   // A sleeper of this test's own, in a group of its own: the run's group stop must not reach it.
   const outside = spawn(/** @type {string} */ (SLEEP), [String(HOLD_S)], { detached: true, stdio: "ignore" });
+  /** @type {{ close(): void } | undefined} */
+  let kept;
   try {
-    const start = performance.now();
-    assert.throws(() => box.run("deaf; deaf"), /did not end/);
-    const took = performance.now() - start;
-    assert.ok(took < LATE_S * 1000, `${Math.round(took)} ms: the run waited for the stand-in`);
+    const one = startedRun((limit) => {
+      const box = shellBox("en-ks-box-", { stands: { deaf: deafLines("$BOX") }, real: [], limit });
+      const start = performance.now();
+      /** @type {unknown} */
+      let thrown;
+      try { box.run("deaf; deaf"); } catch (err) { thrown = err; }
+      return { dir: box.box, start, took: performance.now() - start, thrown, box, close: () => box.close() };
+    });
+    kept = one;
+    assert.match(String(/** @type {Error} */ (one.thrown)?.message), /did not end/);
+    assert.ok(one.took < LATE_S * 1000, `${Math.round(one.took)} ms: the run waited for the stand-in`);
     // In a namespace the stand-in's $$ is the namespace's PID, which names another process outside.
-    const left = await leftOf(box.box, start, box.fence !== "namespace");
+    const left = await leftOf(one.dir, one.start, one.box.fence !== "namespace");
     assert.equal(left.late, false, "the stand-in went on past the run's limit");
     assert.notEqual(left.running, true, "the stand-in still runs");
     assert.ok(outside.pid && alive(outside.pid), "the group stop reached a process outside the run");
   } finally {
     outside.kill("SIGKILL");
-    box.close();
+    kept?.close();
   }
 });
 
@@ -301,39 +374,41 @@ test("kill signal: a run Node stops for its output past the buffer takes its gro
 
 test("kill signal: a test's own command in the boundary past its limit ends near it, the stand-in with it", async () => {
   assert.ok(SLEEP, "this test needs sleep");
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ks-fence-")));
+  /** @type {{ close(): void } | undefined} */
+  let kept;
   try {
-    writeFileSync(join(dir, "deaf"), `#!/bin/sh\n${deafLines(dir)}`, { mode: 0o755 });
-    const start = performance.now();
-    const r = inFence(["/bin/sh", "-c", `'${dir}/deaf'; true`], { keep: [dir], limit: 2000, encoding: "utf8" });
-    const took = performance.now() - start;
-    assert.equal(r.signal, "SIGKILL");
-    assert.ok(took < LATE_S * 1000, `${Math.round(took)} ms: the run waited for the stand-in`);
-    const left = await leftOf(dir, start, fenceName() !== "namespace");
+    const one = startedRun((limit) => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ks-fence-")));
+      writeFileSync(join(dir, "deaf"), `#!/bin/sh\n${deafLines(dir)}`, { mode: 0o755 });
+      const start = performance.now();
+      const r = inFence(["/bin/sh", "-c", `'${dir}/deaf'; true`], { keep: [dir], limit, encoding: "utf8" });
+      return { dir, start, took: performance.now() - start, signal: r.signal, close: () => rmSync(dir, { recursive: true, force: true }) };
+    });
+    kept = one;
+    assert.equal(one.signal, "SIGKILL");
+    assert.ok(one.took < LATE_S * 1000, `${Math.round(one.took)} ms: the run waited for the stand-in`);
+    const left = await leftOf(one.dir, one.start, fenceName() !== "namespace");
     assert.equal(left.late, false, "the stand-in went on past the run's limit");
     assert.notEqual(left.running, true, "the stand-in still runs");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    kept?.close();
   }
 });
 
 test("kill signal: the parser's sandbox past its limit is stopped, a sandbox that ignores SIGTERM too", async () => {
   assert.ok(SLEEP, "this test needs sleep");
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "en-ks-lex-")));
+  /** @type {{ close(): void } | undefined} */
+  let kept;
   try {
-    const sandbox = join(dir, "sandbox-exec");
-    writeFileSync(sandbox, `#!/bin/sh\n${deafLines(dir)}`, { mode: 0o755 });
-    const start = performance.now();
-    // The variables test/hermetic.mjs asks of every child, as the reference test gives them.
-    const env = Object.fromEntries(["HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "GIT_CEILING_DIRECTORIES", "TZ", "LC_ALL", "GIT_CONFIG_NOSYSTEM"].map((k) => [k, process.env[k] ?? ""]));
-    assert.throws(() => lexInChild("export class Lexer {}", ["x"], { env, sandbox, node: "24.0.0", ms: 2000 }), /the parser's child failed \(spawnSync \S+ ETIMEDOUT\)/);
-    const took = performance.now() - start;
-    assert.ok(took < LATE_S * 1000, `${Math.round(took)} ms: the run waited for the stand-in`);
-    const left = await leftOf(dir, start);
+    const one = startedRun((limit) => lexRun(limit, 0));
+    kept = one;
+    assert.match(String(/** @type {Error} */ (one.thrown)?.message), /the parser's child failed \(spawnSync \S+ ETIMEDOUT\)/);
+    assert.ok(one.took < LATE_S * 1000, `${Math.round(one.took)} ms: the run waited for the stand-in`);
+    const left = await leftOf(one.dir, one.start);
     // The stand-in's shell is the child: SIGKILL ends it, and the sleep it waits on with it only when the group goes.
     assert.equal(left.running, false, "the stand-in still runs");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    kept?.close();
   }
 });
 
