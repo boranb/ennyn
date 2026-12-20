@@ -2,7 +2,7 @@
   "language": "tr",
   "paths": { "handoff": ".ennyn/handoff.md" },
   "commands": { "fastTest": "npm run test:short", "wholeTest": "npm test" },
-  "push": { "codeGlobs": ["**/*.mjs", "**/*.cjs", "**/*.js", "**/package.json"] },
+  "push": { "mode": "after-closing", "codeGlobs": ["**/*.mjs", "**/*.cjs", "**/*.js", "**/package.json"] },
   "planner": { "goal": "verdicts-hold" },
   "commits": { "addresses": ["61060561+boranb@users.noreply.github.com"], "signed": true },
   "security": { "privateText": { "home": true, "conversation": true, "listExpected": true } },

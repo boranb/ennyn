@@ -1,8 +1,6 @@
 {
   "permissions": {
     "ask": [
-      "Bash(git push *)",
-      "PowerShell(git push *)",
       "Bash(npm publish *)",
       "PowerShell(npm publish *)",
       "Bash(gh pr merge *)",
