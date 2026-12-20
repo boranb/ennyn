@@ -1555,7 +1555,7 @@
       "status": "planned",
       "needs": [],
       "id": "fix-test-red-first",
-      "title": "A fix for a review finding counts as covered only by a test that fails on the code before the fix. The cycle runs the tests the fix adds or changes against the round's base (a worktree at that commit). A fix whose tests already pass there is reported as not covered. superpowers asks for the covering test, its command and its output only in prose, before re-review; it starts as information, with verdicts such as proven, weak and inconclusive (NVIDIA-NeMo Guardrails), and blocks only once its false-alarm rate is known; a base run that errored leaves the proof unmade, never passed (spiculedata/saiku, the one blocking case found); it runs at the review round, not in the commit-msg hook, since fix: covers 49 of 134 commits and the hook runs no test; the reverted fix joins test/guards as a mutant learned from a real defect Step 1 done in cycle 96 (227d875): ennyn fix-proof --base <rev> runs each test file changed since <rev> on HEAD and at <rev> (test-side files the diff changes put in as HEAD holds them), each in a temporary worktree, and says proven, weak or inconclusive; a hook or suite failure, a todo failure, a timeout or an unloadable file is never proven; it always exits 0. Left: the cycle runs it at each review round against the round's base.",
+      "title": "A fix for a review finding counts as covered only by a test that fails on the code before the fix. The cycle runs the tests the fix adds or changes against the round's base (a worktree at that commit). A fix whose tests already pass there is reported as not covered. superpowers asks for the covering test, its command and its output only in prose, before re-review; it starts as information, with verdicts such as proven, weak and inconclusive (NVIDIA-NeMo Guardrails), and blocks only once its false-alarm rate is known; a base run that errored leaves the proof unmade, never passed (spiculedata/saiku, the one blocking case found); it runs at the review round, not in the commit-msg hook, since fix: covers 49 of 134 commits and the hook runs no test; the reverted fix joins test/guards as a mutant learned from a real defect Step 1 done in cycle 96 (227d875): ennyn fix-proof --base <rev> runs each test file changed since <rev> on HEAD and at <rev> (test-side files the diff changes put in as HEAD holds them), each in a temporary worktree, and says proven, weak or inconclusive; a hook or suite failure, a todo failure, a timeout or an unloadable file is never proven; it always exits 0. Its verdict rule is settled in cycle 100 (fix-proof-events.mjs). Left: the cycle runs it at each review round against the round's base.",
       "value": "high",
       "cost": "M",
       "cluster": "gates",
@@ -8912,17 +8912,6 @@
       "since": 96
     },
     {
-      "id": "fix-proof-design-decision",
-      "title": "plugin/metrics/fix-proof.mjs is at the fix-loop brake after cycle 96 (9 rows, one previous-fix): its verdict rule is decided once, as a design, before any more patches. It holds the lows left: a fix run whose every test is skipped reads weak, not inconclusive (c96-t1-code-r1-05); the r1-subtests mutant is not equivalent, a subtest stopped by its hook at the base kills it and no test pins that case (c96-t1-code-r2-01). The design names which runner events count as a test that ran, and writes them as one table the reporter and readRun share Also (cycle 97 security audit): the base worktree is written through a link the base commit tracks at a test's folder or leaf, so a file outside the temporary folder is made or overwritten (c97-t2-audit-r0-01); a test that turns from a link into a file (git status T) is dropped as unchanged (c97-t2-audit-r0-02). The design refuses a link parent and unlinks a link leaf before writing.",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "gates",
-      "needs": [],
-      "source": "cycle 96 T1 review rounds 1 and 2",
-      "since": 96
-    },
-    {
       "id": "init-sandbox-folders-lows",
       "title": "init-creates-sandbox-folders: low finding left. The code comment names the settings page for the Linux allowWrite line, which is in the sandbox-setup and troubleshooting pages (c96-t2-code-r1-01)",
       "status": "planned",
@@ -9141,6 +9130,17 @@
       "needs": [],
       "source": "cycle 99 T1: the first Linux run",
       "since": 99
+    },
+    {
+      "id": "fix-proof-design-decision-lows",
+      "title": "fix-proof-design-decision lows (cycle 100): a file whose tests all sit in a skipped describe gets no runner events on Node 22, so its cause reads noTest, not allSkipped; the verdict stays inconclusive (c100-t1-code-r1-01)",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 100 T1 review round 1",
+      "since": 100
     }
   ],
   "done": [
@@ -11245,6 +11245,13 @@
       "status": "done",
       "finished": "2026-12-20",
       "cluster": "method"
+    },
+    {
+      "id": "fix-proof-design-decision",
+      "title": "Closed in cycle 100 (00a92f5): plugin/metrics/fix-proof-events.mjs holds two frozen tables, the runner events that count as a test that ran (classify) and the verdict for each fix and base outcome, read by the reporter, readRun and judge; a run of only skipped or todo tests and a subtest its hook stopped at the base are inconclusive; a link the base tracks at a parent of a test-side path is refused (base:link; a refused support file makes every file base:link), a link at the leaf is unlinked and the write uses O_NOFOLLOW; git status T counts as changed.",
+      "status": "done",
+      "finished": "2026-12-20",
+      "cluster": "gates"
     }
   ],
   "declined": [

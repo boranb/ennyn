@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `ennyn fix-proof`: one table says which runner events count as a test that ran and which verdict each outcome gives; a run of only skipped or todo tests is inconclusive; the base worktree is never written through a link the base tracks; a test whose type changed (git status T) is no longer dropped.
 - The READMEs' first commands say `npx ennyn@latest` instead of a pinned version, so they never point at an older release.
 - `npm run test:short` on main reads what changed against main's upstream (what a push would send) and picks test files as it does on a branch; with no upstream, an upstream no ref holds, or nothing changed against it, it still runs every test file and says why.
 - `ennyn budget --record` records what the cycle drew from this project's Claude Code transcripts (tokens once per message id, per agent, agent time, weighted tokens; dollars unmeasured) and `ennyn budget` prints it first, beside the previous record's, with the costliest agent's share and the number of sessions summed.
