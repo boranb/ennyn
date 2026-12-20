@@ -9086,6 +9086,17 @@
       "needs": [],
       "source": "cycle 98 closing: the reads record run; a failure only under load is read as a race, not noise",
       "since": 98
+    },
+    {
+      "id": "rework-by-context-depth",
+      "title": "ennyn rework --by-context: join each reworked change (fix: commits and findings rows that name a commit) with the author session token position when the reworked lines were written (from the transcripts budget --record already reads), bucketed (<150K, 150-400K, >400K by default, configurable), so a project sees whether quality drops as context grows and whether its countermeasures (path rules, fresh authors, compaction holds) help; report-only, counts per bucket with the share of changes each bucket wrote, unmeasured where a commit has no session",
+      "status": "planned",
+      "value": "medium",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [],
+      "source": "a project that uses Ennyn, 2026-12-20: a request; it offers itself as the first test project",
+      "since": 98
     }
   ],
   "done": [
