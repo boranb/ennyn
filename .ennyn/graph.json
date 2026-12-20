@@ -9077,17 +9077,6 @@
       "since": 98
     },
     {
-      "id": "kill-signal-start-race",
-      "title": "test/kill-signal.test.mjs, the parser sandbox case, fails under load only (\"the stand-in had not started at the limit\", cycle 98 reads record at load ~6; alone 15/15): the limit can end sandbox-exec before the stand-in writes its PID, so the test judges a run it never saw. Wait for the stand-in to start before the limit counts (or give it a start signal), and find whether the product limit has the same race; never rerun until green",
-      "status": "planned",
-      "value": "medium",
-      "cost": "S",
-      "cluster": "method",
-      "needs": [],
-      "source": "cycle 98 closing: the reads record run; a failure only under load is read as a race, not noise",
-      "since": 98
-    },
-    {
       "id": "rework-by-context-depth",
       "title": "ennyn rework --by-context: join each reworked change (fix: commits and findings rows that name a commit) with the author session token position when the reworked lines were written (from the transcripts budget --record already reads), bucketed (<150K, 150-400K, >400K by default, configurable), so a project sees whether quality drops as context grows and whether its countermeasures (path rules, fresh authors, compaction holds) help; report-only, counts per bucket with the share of changes each bucket wrote, unmeasured where a commit has no session",
       "status": "planned",
@@ -9130,6 +9119,28 @@
       "needs": [],
       "source": "a project that uses Ennyn, 2026-12-20: field notes",
       "since": 98
+    },
+    {
+      "id": "kill-signal-start-race-lows",
+      "title": "kill-signal-start-race lows (cycle 99): the late-start control sleeps 2.5 s under a 3.5 s second limit, leaving 1 s for the child start that took over 2 s under load in cycle 98 (c99-t1-code-r1-01; e.g. 2.2 s); a PID missing for another reason than load (a broken stand-in) is reported as a slow machine",
+      "status": "planned",
+      "value": "low",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 99 T1 review round 1",
+      "since": 99
+    },
+    {
+      "id": "kill-signal-reference-late-end",
+      "title": "test/kill-signal.test.mjs, a reference runner says the command own end, failed once on node:22 Linux (the late case: a 0.2 s background sleeper, expected exit 0, got an extra left: stopped) and passed in three solo reruns and the whole file: likely a second timing race between the sleeper and the runner check; find it, do not rerun until green",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 99 T1: the first Linux run",
+      "since": 99
     }
   ],
   "done": [
@@ -11227,6 +11238,13 @@
       "status": "done",
       "cluster": "method",
       "finished": "2026-12-19"
+    },
+    {
+      "id": "kill-signal-start-race",
+      "title": "Closed in cycle 99 (32655bd): test/kill-signal.test.mjs judges a wrapped-run stop only on a run whose stand-in wrote its PID (startedRun: limit 2000 ms, then once 3500 ms when the stand-in never started; a judged run is never rerun; no limit seeing the start fails and says the machine is too slow); box, fence and parser cases; guard kill-signal-start-limits. The product limit (lexInChild, 120 s, SIGKILL to the direct child) has no matching problem.",
+      "status": "done",
+      "finished": "2026-12-20",
+      "cluster": "method"
     }
   ],
   "declined": [
