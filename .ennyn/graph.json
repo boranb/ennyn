@@ -9152,6 +9152,17 @@
       "needs": [],
       "source": "a project that uses Ennyn, 2026-12-20: field notes",
       "since": 100
+    },
+    {
+      "id": "machine-health",
+      "title": "ennyn machine (and one line at a cycle's start, before each agent and before a heavy job) says what could stop this machine, report only, each reading measured or unmeasured, with the one step that helps. Today only `ennyn lock` reads the machine, once, before a heavy job starts: memory, load, disk free (5 GB floor); swap is shown and not judged. An agent's start reads nothing and a job already running is not watched. (a) Memory pressure as the system judges it: macOS kern.memorystatus_vm_pressure_level (1 normal, 2 warn, 4 critical), Linux /proc/pressure/memory. (b) Disk with swap in view: macOS keeps swap files on the same volume and adds them as it needs, so a full swap total is no limit but free disk is; warn on the free space, its fall since the cycle's start and the swap files added, and settle by measurement whether the 5 GB floor is too low. (c) Read again during a long run: a floor crossed is said, never a kill. (d) What a run seldom looks at: free inodes, the user's process count against its limit, open files against the limit, thermal throttling, battery power and sleep on a long unattended run, a stopped VM disk or old cycle folders of Ennyn's own that hold the space (names and sizes, by a time-limited read), processes left running by an earlier run. First step: (a), (b) and the line before an agent starts; each of (c) and (d) lands only once a real case shows it is needed. The CPU reading belongs to heavy-lock-design-decision, disk growth per cycle to disk-use-record, leftover processes to leftovers-machine-list: one reader, no second one",
+      "status": "planned",
+      "value": "high",
+      "cost": "M",
+      "cluster": "method",
+      "needs": [],
+      "source": "the user, 2026-12-22: a request; measured here the same day (24 GB Mac, 12 CPUs): 13 GB of 460 free, pressure level 2 with 35% memory free, so the lock's thresholds all passed; swap 6.9 of 8 GB used, swap files added through the day",
+      "since": 100
     }
   ],
   "done": [
