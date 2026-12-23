@@ -137,7 +137,7 @@ const CORPUS = [
   // Stays out: what none of the three reads, and the code the short set already covers.
   ["the graph and the handoff", [".ennyn/graph.json", ".ennyn/handoff.md", ".ennyn/metrics.jsonl"], [], []],
   ["documents", ["README.md", "README.tr.md", "DESIGN.md", "CHANGELOG.md", "docs/evidence.md"], [], []],
-  ["the method", ["plugin/skills/cycle/SKILL.md", "plugin/skills/cycle/task-brief.md", "plugin/agents/security-reviewer.md"], [], []],
+  ["the method", ["plugin/skills/cycle/SKILL.md", "plugin/skills/cycle/full.md", "plugin/skills/cycle/task-brief.md", "plugin/agents/security-reviewer.md"], [], []],
   ["catalogs", ["plugin/i18n/en.json", "plugin/i18n/tr.json"], [], []],
   ["a metric", ["plugin/metrics/convergence.mjs", "plugin/metrics/findings.mjs"], [], []],
   ["a check", ["plugin/checks/secrets.mjs", "plugin/checks/ci.mjs", "plugin/checks/deps.mjs"], [], []],
@@ -846,11 +846,11 @@ test("short: push.codeGlobs reads as code what isCode reads, over every tracked 
 test("short: the method names the whole test command, runs it once at the closing and the fast one at landing, and answers a fast command with no slow list and a new slow test", () => {
   const read = (/** @type {string} */ f) => readFileSync(join(ROOT, f), "utf8");
   const brief = read("plugin/skills/cycle/task-brief.md");
-  assert.match(read("plugin/skills/cycle/SKILL.md"), /\(fast test, whole test, lint, typecheck, the mutation tool;/);
+  assert.match(read("plugin/skills/cycle/full.md"), /\(fast test, whole test, lint, typecheck, the mutation tool;/);
   assert.match(read("plugin/skills/init/SKILL.md"), /fast test, whole test \(holds every slow gate\), lint and typecheck/);
-  assert.match(brief, /\| \*\*Landing\*\* \| One task at a time: rebase, the fast test command and every slow gate the task touches \(no command short of the whole suite: the whole test command\), and the platform runs its brief names, whatever the agent ran, then the main branch moves; the whole test command waits for the closing \(section 3 of `SKILL\.md`\)\./);
+  assert.match(brief, /\| \*\*Landing\*\* \| One task at a time: rebase, the fast test command and every slow gate the task touches \(no command short of the whole suite: the whole test command\), and the platform runs its brief names, whatever the agent ran, then the main branch moves; the whole test command waits for the closing \(section 3 of `full\.md`\)\./);
   assert.match(brief, /One heavy job at a time on the machine: a whole suite, a mutation run, a platform image\./);
-  assert.match(read("plugin/skills/cycle/SKILL.md"), /7\. \*\*Push:\*\* `ennyn\.mjs worktrees --remove`; `ennyn\.mjs test whole`, once \(red: task-brief\.md's Landing row\);/);
+  assert.match(read("plugin/skills/cycle/full.md"), /7\. \*\*Push:\*\* `ennyn\.mjs worktrees --remove`; `ennyn\.mjs test whole`, once \(red: task-brief\.md's Landing row\);/);
   assert.match(brief, /Red there stops the push: a timing failure is rerun alone first; a real one is traced to the landing commit that brought it and fixed in a new `fix:` commit, written and reviewed as a first write, or the push waits\. The whole run repeats on the fixed tree, and what follows the last edit is done again: the `fix:` commit's rows appended first, convergence run again \(a new block\), the graph, the budget record, leftovers, and `bypass` over the new commit\. A red closing run is a landed task's defect: it counts against no task \(\*\*Landed\*\*\), its `fix:` commit is written by a fresh agent on the session's model \(`opus` when the session is on Fable\) and reviewed as a first write, and no escalation applies\./);
   assert.ok(brief.includes("A platform run the handoff names (another operating system, a container image, the oldest supported runtime) runs before a task lands, on the test files the task adds or changes, when the task touches what differs there (paths, processes, signals, shells, the file system, a tool's version): red there is the task's finding, before the main branch moves. The brief names which runs, or `none` and why; a platform the change touches and no run reaches is said as unmeasured in the report, never as passed. The whole matrix runs before a release, never at the closing."), "a platform run the brief names runs before the task lands, the whole matrix before a release");
   assert.match(brief, /a fast command with no slow list is run as it is/);

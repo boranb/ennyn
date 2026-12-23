@@ -5,13 +5,13 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Node 22+](https://img.shields.io/badge/node-22%2B-brightgreen)](package.json) [![Runtime dependencies: 0](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](package.json)
 
-Ennyn is a Claude Code plugin and Node CLI. It gives the agent a working routine: impact analysis before code is written, a two-round review, and checks on every commit for recurring classes of bugs.
+Ennyn is a Claude Code plugin and Node CLI. It gives the agent a working routine: a short brief for each task, one independent review of every change, and checks on every commit.
 
 [Install](#install-claude-code) · [Try it without installing](#try-it-without-installing)
 
 ![Output of ennyn init-scan, ennyn core and ennyn convergence on a made-up sample project](docs/assets/demo.svg)
 
-A made-up shop project, before and after one cycle: `ennyn init-scan` reads the repository before `/ennyn:init` asks anything, `ennyn core` picks the next task from the work graph, and `ennyn convergence` counts what the cycle's checks and reviews found. This is what the CLI prints, not a recording of a Claude session.
+A made-up shop project, before and after one cycle: `ennyn init-scan` reads the repository before `/ennyn:init` asks anything, `ennyn core` picks the next task from the work graph, and `ennyn convergence`, which the full cycle runs, counts what its checks and reviews found. This is what the CLI prints, not a recording of a Claude session.
 
 > Early days (0.1.x). Ennyn is built with Claude Code using its own cycle; its work graph, findings and metrics are in `.ennyn/`; the handoff notes between cycles are working notes and stay outside the repository. The config format may still change before 1.0.
 
@@ -26,11 +26,12 @@ In a project where an agent writes the code, these problems show up over time:
 
 ## What it does
 
-- Before a change to code that decides something (what a check accepts or refuses, what gets picked or deleted), the agent fills in an impact table: five questions about what the change affects, each answered, where possible, by running git grep, git log, or the tests. For a task picked for its value, it first lists each new piece with the line of the task that asks for it, and what already does it. For the paths you mark as risky in the config, the commit hook refuses a commit whose message has no impact line.
-- Review gets two rounds. The second round only looks at what the first round's fixes changed. After that, a failing test proves a fix, not another round.
-- When a class of bug recurs, the next cycle (one pass of the loop described below) turns it into a gate: a test or a commit-hook rule. The prose rule for it in CLAUDE.md is then no longer needed.
-- Each cycle closes with five metrics: bugs review found, regressions introduced by fixes, bugs in older code, bugs a gate caught, and bugs that got past the commit and turned up later. It also measures whether the instruction text loaded in every session grew.
+- Each task goes to a fresh agent with a short written brief: what to deliver, the command that proves it works, and when to stop and report. A new test has to fail first, before the change makes it pass.
+- Another agent, one that didn't write the change, reviews it once. The author fixes what it found in one pass, each fix with a test that failed first, and then the proof runs again. If it fails, the task stops and doesn't land. A serious finding, or code that touches security, gets a second look at the fixes.
+- You mark the risky paths in the config. Before a change to one of them, the agent answers five questions about what the change affects, where possible by running git grep, git log, or the tests, and then plants small bugs to see whether the tests catch them. The commit hook refuses a commit on those paths whose message has no impact line.
+- Each cycle ends with a short report: what landed and what stopped, how many problems were found, fixed and left, and how many tokens it used.
 - Tasks live in a work graph, a JSON file. Ennyn picks two per cycle, or four if you prefer, and the oldest high-value task always gets its turn.
+- A longer cycle is there if you want it: set `cycle.depth` to `full`. It adds a second review round for every task, a task that turns a recurring kind of bug into a gate, a re-check of finished work, and five metrics about where bugs came from. In a comparison on two tasks it used about three times the tokens and left no fewer bugs ([details and limits](docs/evidence.md#a-smaller-cycle)).
 
 Ennyn has no runtime dependencies and no install scripts. Adding the marketplace clones this repository, and installing the plugin copies its `plugin/` folder; nothing comes from npm and no dependencies are fetched. It goes on the network only in these cases:
 
@@ -107,18 +108,18 @@ The steps of a cycle, and the settings that apply to them:
 | Step | What happens | Commands |
 |---|---|---|
 | Setup | `/ennyn:init` looks at the repository before asking anything: how fixes are labeled, which files most commits rewrite (usually generated output), where the tests are, which paths are risky, and whether the project has a roadmap or issues. Then it asks up to six questions and writes the config, a starting work graph, and a handoff note for the next session. In a new project, one holding only a README, a licence, `.gitignore` and agent instruction files, it asks only what the config and a first graph need; outside a repository it proposes `git init`. It also reports how the agent handles secrets (bypass, the sandbox, Read rules for `.env` and SSH keys, tokens in `.mcp.json`) and offers to run without bypass. Only if you say yes does it write the ask rules and the plan-approval option to `.claude/settings.json`, and the no-bypass settings to `.claude/settings.local.json`. | `/ennyn:init`, `ennyn init-scan`, `ennyn doctor` |
-| Picking work | Each cycle takes two tasks, and two cycles in a row cover four kinds. The first takes the oldest high-value task, so large tasks aren't starved (if it's too big, its first step goes in instead), and one that turns the most common kind of bug into a gate. The second takes the task with the best value for its cost and an audit of something already finished. Set `cycle.tasks` to 4 to do all four in one cycle. Asked for one task by name, or for one fix (written as a task first), the cycle runs it alone with the same steps and the same end of cycle, without the gate task and the audit. | `ennyn core`, `ennyn mechanization` |
-| Before writing | The impact table. Each of the five questions is answered by a command where possible (git grep, git log, or the tests), and a row no command can answer says so. If the change adds a heuristic, the agent first writes examples the heuristic should accept and reject, plus a failing test. Input checks, data-loss handling, security and accessibility are never cut. | `ennyn impact` |
-| Mutation testing | For changed code that decides something, the agent picks a few mutants (small, deliberate bugs) for the changed lines, and the project's fast tests run once per mutant. A surviving mutant, one the tests miss, needs a new test or a written reason. Files are restored afterward, even if the run is interrupted. If someone edits a file while a mutant is in it, Ennyn leaves that file as it is and stops the run. | `ennyn mutate` |
+| Picking work | Each cycle takes two tasks, or four if you set `cycle.tasks` to 4. The first is the oldest high-value task, so large tasks aren't starved (if it's too big, its first step goes in instead). The others are the ones with the best value for their cost. When a security audit is due, it takes the last place. Asked for one task by name, or for one fix (written as a task first), the cycle runs it alone with the same steps. | `ennyn core`, `ennyn audit` |
+| Before writing | A fresh agent gets the brief and writes the new test first. On the paths you marked as risky it also fills in the impact table: five questions, each answered by a command where possible (git grep, git log, or the tests), and a row no command can answer says so. | `ennyn impact` |
+| Mutation testing | On the paths you marked as risky, the agent picks a few mutants (small, deliberate bugs) for the changed lines, and the project's tests run once per mutant. A surviving mutant, one the tests miss, needs a new test or a written reason. Files are restored afterward, even if the run is interrupted. If someone edits a file while a mutant is in it, Ennyn leaves that file as it is and stops the run. | `ennyn mutate` |
 | Heavy jobs | A whole test suite, a mutation run or a platform image waits its turn in one queue on your machine, shared by every session and project, and runs under a time limit. Its turn starts only when the machine has room: enough free memory and disk, and a load the CPUs can carry; until then it keeps its place, says what is short, and after its time limit starts anyway. A run that hangs is stopped along with everything it started, and a run that died gives the queue back. | `ennyn lock` |
-| Review | Two rounds; a third only with a failing test or a measurement. Every finding quotes the code, names its source (new code, an earlier fix, or older code), and says how it was checked. | `plugin/agents/`, `plugin/skills/cycle/finding-schema.md` |
+| Review | One round by a fresh agent, then one fix pass. A second round reads only the fixes, and only after a serious finding or on security-related code. A security reviewer or a data reviewer joins when the change calls for one. Every finding quotes the code, names its source (new code, an earlier fix, or older code), and says how it was checked. | `plugin/agents/`, `plugin/skills/cycle/core-brief.md` |
 | Commit | A commit-msg hook checks every commit. It blocks patterns you've banned (`review.forbidden`) and secrets in known token formats, and warns when code changes but the docs tied to it don't (`review.cochange`). | `ennyn commit-check`, `ennyn install-hook` |
 | Pushes | A hook refuses a `git push` that your push ask rule might not catch, and tells the agent how to write it. This catches habit, not a determined program. | Claude Code hook |
 | Gate timing | How long the commit checks take and how often they fail, recorded on your machine. | `ennyn gate-record`, `ennyn gate-stats` |
 | Tone | You choose how the agent talks to you (`focused` or `terse`) and how long commit messages are. Numbers, paths, and warnings are never cut. | `conversation.style`, `commitMsg.style` |
 | Worktrees | When the agent works in a git worktree or a copy of the project, it still gets the project's path-specific rules. | Claude Code hook |
 | Compaction | Every summary is asked to name the task, its files and what comes next. After a compaction the agent is asked to re-read the files its task changed and its impact table before the next edit. `compaction.defer: false` turns all of this off. | Claude Code hook, `compaction.defer` |
-| End of cycle | You get the five metrics, and the most common kind of bug becomes the next cycle's gate task. The agent cleans up one lesson file (the project's written notes on past mistakes) and deletes the lessons a gate now covers. Each lesson the cycle ran into (a slip, a correction from you) becomes a task in the work graph, or the report says why it stays local. It also checks dependencies and CI files. For dependencies it reads only npm lock files: in a Python, Go, Rust or other project it says those dependencies were not checked. It lists what the cycle left in the work tree (new untracked files, changes not committed), asking you about each and deleting nothing. It removes the worktrees the cycle made when nothing in them would be lost. Every few cycles there's a security audit. The agent asks before pushing, unless you set `push.mode` to `after-closing`. | `ennyn push-check`, `ennyn rework`, `ennyn bypass`, `ennyn budget`, `ennyn deps`, `ennyn leftovers`, `ennyn worktrees`, `ennyn audit` |
+| End of cycle | You get the report, and an open task for each problem that was left unfixed, except minor ones. The agent updates the work graph and the handoff note. It also checks dependencies and CI files. For dependencies it reads only npm lock files: in a Python, Go, Rust or other project it says those dependencies were not checked. It lists what the cycle left in the work tree (new untracked files, changes not committed), asking you about each and deleting nothing. It removes the worktrees the cycle made when nothing in them would be lost. The agent asks before pushing, unless you set `push.mode` to `after-closing`. | `ennyn push-check`, `ennyn bypass`, `ennyn budget`, `ennyn deps`, `ennyn leftovers`, `ennyn worktrees` |
 
 `ennyn rework` depends on how your project labels fixes. If most commit subjects start with "fix", it ends up measuring churn more than rework, and says so. Set `metrics.fixSubject` to match your real repair commits; that pattern also has to match `commitMsg.fixType` ([details](docs/evidence.md#speed-and-rework)).
 
@@ -142,10 +143,10 @@ The work graph is a JSON file (or an ES module; the commands that read it import
 
 ## When Ennyn does not fit
 
-- It suits a long-lived codebase where an agent writes most of the commits. A small or short-lived project has few recurring bugs to turn into gates.
-- A cycle takes longer and uses more tokens than letting the agent write and commit on its own: the tasks run in fresh agents and go through review rounds. The commit hook is a local script and calls no model. Measurements are in [docs/evidence.md](docs/evidence.md#speed-and-rework).
+- It suits a long-lived codebase where an agent writes most of the commits. A small or short-lived project gets little back for the setup.
+- A cycle takes longer and uses more tokens than letting the agent write and commit on its own: the tasks run in fresh agents and are reviewed. The commit hook is a local script and calls no model. Measurements are in [docs/evidence.md](docs/evidence.md#a-smaller-cycle).
 - So far it has run only on its author's projects.
-- The commit hook and the tests refuse what breaks their rules. The impact table, the review rounds and the mutation run are steps the cycle asks of the agent; apart from the impact line on the paths you mark, no hook checks that they were done.
+- The commit hook and the tests refuse what breaks their rules. The review, the impact table and the mutation run are steps the cycle asks of the agent; apart from the impact line on the paths you mark, no hook checks that they were done.
 - It runs in Claude Code only for now.
 - Rework is only as good as the fix label: `ennyn rework` counts commits whose subject carries the fix type, so a project that does not mark repairs gets a number that means little.
 - It needs Node 22 and git 2.34 or newer for now.
@@ -154,12 +155,12 @@ The work graph is a JSON file (or an ES module; the commands that read it import
 ## Glossary
 
 - **Work graph**: the file of open and done tasks the cycle picks from.
-- **Cycle**: one run of two tasks (or four) from the graph, ending in a report and a handoff.
+- **Cycle**: one run of two tasks (or four) from the graph, ending in a report and a handoff. `cycle.depth` picks the short one (`core`, the default) or the longer one (`full`).
 - **Gate**: a check that refuses (the commit hook, a permission rule, a test the commit must pass), as opposed to advice the agent is told to follow.
-- **Mechanization**: the cycle's task that turns a kind of bug that keeps coming back into a gate, a test, a type or a lint rule.
-- **Legacy audit**: the cycle's task that re-checks a feature already finished, or the project's security.
-- **Convergence**: the report at the end of a cycle that counts findings by where they came from, so you can see whether review is finding fewer new problems.
-- **Impact table**: the short table written before a risky change, listing what else reads or depends on the thing being changed.
+- **Mechanization**: in the full cycle, the task that turns a kind of bug that keeps coming back into a gate, a test, a type or a lint rule.
+- **Legacy audit**: in the full cycle, the task that re-checks a feature already finished. The audit of the project's security runs in both cycles.
+- **Convergence**: the report at the end of a full cycle that counts findings by where they came from.
+- **Impact table**: the short table written before a change to a path you marked as risky, listing what else reads or depends on the thing being changed.
 
 ## Settings you may change
 
@@ -170,15 +171,16 @@ The work graph is a JSON file (or an ES module; the commands that read it import
 | `commitMsg.language`, `commitMsg.style` | Language of commit text, and `terse` to keep the body to structured lines. |
 | `push.mode` | Who says yes to the closing's push: `ask` (you, the default) or `after-closing`. |
 | `compaction.defer` | Whether compaction waits while a task is half done (default on): idle compaction, and also threshold compaction when you set an `autoCompactWindow`, until the next commit. |
+| `cycle.depth` | Which cycle runs: `core` (the default, one review and one fix pass) or `full` (the longer one). |
 | `cycle.tasks` | How many tasks a cycle takes: 2 (the default) or 4. |
-| `review.agents` | The reviewer agents a cycle uses; empty means Ennyn's three. |
+| `review.agents` | The reviewer agents a cycle uses; empty means Ennyn's own: the code reviewer, with the security and data reviewers when the change calls for them. |
 
 No setting turns a gate off. The full list of keys is in [DESIGN.md](DESIGN.md).
 
 ## Status and roadmap
 
 - **0.1** (2026-11-18): the first public release, with the plugin, `/ennyn:init`, and the CLI.
-- **0.2**: Codex support, `claude plugin eval` cases that compare a project with and without the plugin, published results from a second project, a terminal runner for unattended cycles, output masking for secrets, and a triage of the backlog.
+- **Now**: Ennyn is in maintenance. What changes from here is fixes: reported defects, security problems, and whatever breaks when Claude Code or the models change.
 - **1.0**: a stable config format.
 
 ## License

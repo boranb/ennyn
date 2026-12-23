@@ -46,7 +46,7 @@ Source: the origin study (origin project, October 2026).
 - 45% of a task's tool calls came after the first review result. First review to commit: median 43 min with one round, 72 min with two, 77 min with three or more.
 - One family, a change that loosens or tightens a rejection rule and newly accepts or rejects the wrong input, was fix-introduced in 43 of 49 rows.
 
-→ Review is capped at two rounds; a third needs an independent signal (`plugin/skills/cycle/`, `plugin/agents/`, `plugin/skills/cycle/finding-schema.md`).
+→ Review is one round and one fix pass, with a second round only on a high finding or a security surface; the full loop caps it at two, and a third needs an independent signal (`plugin/skills/cycle/`, `plugin/agents/`).
 
 ## The questions were known, but asked too late
 
@@ -288,12 +288,59 @@ Source: `docs/evidence.md#second-project`.
 
 Three cycles ran there in one day ([Second project](#second-project)). No task needed a third round. Fixes there made 10 to 16 fix-introduced per cycle, against 14 to 20 escapes in the old sense (findings stopped in review). Relative to what review stopped, that is about as high as Ennyn's worst bands on either of its two columns (the line on defects a fix made per finding, in the block), and it sets single cycles there against band sums here. Both counts were highest in the third cycle. One day says nothing about whether escapes fall with use.
 
+## A smaller cycle
+
+Source: the pilot (Ennyn's own code, 2026-12-22) and a count of the findings ledger (`.ennyn/findings.jsonl`, cycles 58 to 100).
+
+The default cycle was cut to one review and one fix pass (`cycle.depth: core`) after a pilot and a count of what the longer loop's later steps had found.
+
+**The pilot.** Two tasks the full loop had already done in cycle 96 were done again from the same starting commit. The rules for reading the result were written down before the runs.
+
+- **Plain:** one agent, given the outcome and none of Ennyn's method, told to test its work as it saw fit.
+- **Core:** the plain agent's commit, then one fresh reviewer and one fix pass by the same author.
+- **Full loop:** what cycle 96 had landed, and the tokens it had recorded; it was not run again.
+
+Every defect the ledger held for the two tasks was tried on all three versions. Then a reviewer that did not know which version was which looked for more. A defect counted only when a script reproduced it.
+
+| Medium or worse defects left open | Plain | Core | Full loop |
+|---|---|---|---|
+| Task A, the `fix-proof` command: high | 2 | 0 | 2 |
+| Task A: medium | 8 | 2 | 11 |
+| Task B, init's sandbox folders: high | 0 | 0 | 0 |
+| Task B: medium | 0 | 0 | 1 |
+| Weighted tokens, A | 1.28M | 2.00M | 6.73M |
+| Weighted tokens, B | 0.58M | 0.99M | 2.61M |
+| Weighted tokens, both | 1.86M | 2.99M | 9.34M |
+
+On the same model and code, one fresh reviewer and one fix pass took task A from 10 open defects to 2 for 0.7M tokens. The full loop used about three times core's tokens and left more open on both tasks.
+
+**What the pilot does not show**
+
+- Two tasks, one run each, both in Ennyn's own code.
+- The models differ. Plain and core ran on Opus and Sonnet 5.6, the full loop on 5.5, so part or all of the gap between plain and full may be the model. The full loop was not run on 5.6.
+- Plain worked under this repository's own instruction file, tests and conventions, so it is not an agent free of Ennyn's influence.
+- The full loop's brief for task A asked for a first step only.
+- Core was scored after its own review, and two of the medium defects fixed there came back as cases in the scoring.
+- The defects cycle 100 fixed count against the full loop, since it needed cycles 97 and 100 to find them.
+- The tokens are the agents' only. The session that directs them is counted on neither side.
+- One defect claimed against the full loop was not reproduced, and is not counted.
+
+**What the later steps found.** The ledger's rows of cycles 58 to 100 (129 tasks, duplicates and refuted rows left out), medium or worse:
+
+- Round two found 44 defects, all medium. 40 of them were made by round one's fixes, 3 were missed in the first write and 1 was older than the task.
+- The 11 tasks where round one had found a high defect hold 13 of those 44, so core keeps the second round there.
+- The mutation pass caught 12 of the 255 defects in new code.
+- 78 defects turned up in code that had already landed.
+
+The price of the cut is about one medium defect landing unread in every four tasks (31 over the 118 tasks with no high in round one), nearly always one a fix made. The limit of this count: the loop writes its own ledger, and the ledger holds what was found, not what was left.
+
+→ One review and one fix pass by default; a second round on a high finding or a security surface; the impact table and the mutation pass on the paths a project marks (`plugin/skills/cycle/SKILL.md`). The full loop stays as `cycle.depth: full`.
+
 ## What the package does not do
 
 - Add review agents or rounds: no evidence of gain without an outside signal.
 - Generic checklists or pre-mortem rituals: checklist reading was no better than reading without one; there is no controlled evidence for pre-mortems in software.
 - Add prose rules: a lesson becomes a mechanism or a searchable catalog entry.
-- Loosen the legacy audit or mutation runs.
 
 ## Published evidence
 

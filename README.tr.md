@@ -5,13 +5,13 @@
 
 [![Lisans: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Node 22+](https://img.shields.io/badge/node-22%2B-brightgreen)](package.json) [![Runtime bağımlılığı: 0](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](package.json)
 
-Ennyn, Claude Code için bir plugin ve Node CLI aracı. Agent'a bir çalışma düzeni getiriyor: kod yazılmadan önce etki analizi, iki turlu review ve tekrar eden hata sınıfları için her commit'te çalışan kontroller.
+Ennyn, Claude Code için bir plugin ve Node CLI aracı. Agent'a bir çalışma düzeni getiriyor: her görev için kısa bir brief, her değişiklik için bağımsız bir review ve her commit'te çalışan kontroller.
 
 [Kurulum](#kurulum-claude-code) · [Kurmadan deneyin](#kurmadan-deneyin)
 
 ![Uydurma bir örnek projede ennyn init-scan, ennyn core ve ennyn convergence çıktısı](docs/assets/demo.svg)
 
-Uydurma bir mağaza projesi, bir döngüden önce ve sonra: `ennyn init-scan`, `/ennyn:init` daha hiçbir şey sormadan repoyu okuyor; `ennyn core` iş grafından sıradaki görevi seçiyor; `ennyn convergence` da döngüdeki kontrollerin ve review'ların bulduklarını sayıyor. Görüntü bir Claude oturumunun kaydı değil, CLI'ın kendi çıktısı.
+Uydurma bir mağaza projesi, bir döngüden önce ve sonra: `ennyn init-scan`, `/ennyn:init` daha hiçbir şey sormadan repoyu okuyor; `ennyn core` iş grafından sıradaki görevi seçiyor; tam döngünün çalıştırdığı `ennyn convergence` da kontrollerin ve review'ların bulduklarını sayıyor. Görüntü bir Claude oturumunun kaydı değil, CLI'ın kendi çıktısı.
 
 > Proje henüz erken aşamada (0.1.x). Ennyn, Claude Code ile ve kendi döngüsü kullanılarak geliştiriliyor; iş grafı, bulguları ve metrikleri `.ennyn/` klasöründe; döngüler arası devir notları çalışma notu olduğu için repo dışında tutuluyor. Config formatı 1.0'a kadar değişebilir.
 
@@ -26,11 +26,12 @@ Kodu bir agent'ın yazdığı bir projede zamanla şu sorunlar ortaya çıkar:
 
 ## Ne yapar
 
-- Bir şeye karar veren kodu (bir kontrolün neyi kabul edip neyi reddettiğini, neyin seçilip neyin silindiğini) değiştirmeden önce agent bir etki tablosu dolduruyor: değişikliğin nereleri etkilediğini soran beş soru. Her birini mümkün olduğunca git grep, git log ya da testleri çalıştırarak cevaplıyor. Değerine göre seçilen bir görevde önce her yeni parçayı, onu isteyen görev satırıyla ve onu zaten neyin yaptığıyla listeliyor. Config'te riskli diye işaretlediğiniz path'lere dokunan bir commit'i, mesajında etki satırı yoksa commit hook reddediyor.
-- Review iki turla sınırlı. İkinci tur yalnızca ilk turdaki fix'lerin değiştirdiği yerlere bakıyor. Ondan sonra bir fix'i fail eden bir test kanıtlar, yeni bir tur değil.
-- Bir hata sınıfı tekrar ediyorsa sonraki döngü (aşağıda adım adım anlatılıyor) onu bir gate'e, yani bir teste ya da commit hook kuralına çeviriyor. O sınıf için CLAUDE.md'deki düz metin kurala artık gerek kalmaz.
-- Her döngü beş metrikle kapanıyor: review'ın bulduğu hatalar, fix'lerin yol açtığı regression'lar, eski koddaki hatalar, gate'lerin yakaladığı hatalar ve commit'i geçip sonradan ortaya çıkan hatalar. Her oturumda yüklenen talimat metninin büyüyüp büyümediği de ölçülüyor.
+- Her görev, kısa bir yazılı brief'le yeni bir agent'a gidiyor: ne teslim edilecek, çalıştığını hangi komut kanıtlıyor, ne zaman durup rapor verilecek. Yeni test önce fail etmek zorunda; değişiklik ondan sonra onu geçiriyor.
+- Değişikliği yazmamış başka bir agent onu bir kez inceliyor. Yazan agent bulunanları tek seferde düzeltiyor, her düzeltme önce fail eden bir testle geliyor, sonra kanıt komutu yeniden çalışıyor. Komut fail ederse görev duruyor ve ana dala girmiyor. Ciddi bir bulgu çıkarsa ya da kod güvenliğe dokunuyorsa düzeltmelere bir kez daha bakılıyor.
+- Riskli path'leri config'te siz işaretliyorsunuz. Bunlardan birini değiştirmeden önce agent, değişikliğin nereleri etkilediğini soran beş soruyu mümkün olduğunca git grep, git log ya da testleri çalıştırarak cevaplıyor; sonra koda küçük hatalar yerleştirip testlerin yakalayıp yakalamadığına bakıyor. Bu path'lere dokunan bir commit'i, mesajında etki satırı yoksa commit hook reddediyor.
+- Her döngü kısa bir raporla bitiyor: hangi görev tamamlandı, hangisi durdu, kaç sorun bulundu, düzeltildi ve kaldı, kaç token harcandı.
 - Görevler bir iş grafında, yani bir JSON dosyasında duruyor. Ennyn her döngüde bunlardan ikisini, isterseniz dördünü seçiyor ve sıra değeri yüksek en eski göreve mutlaka geliyor.
+- İsterseniz daha uzun bir döngü de var: `cycle.depth` değerini `full` yapın. Her göreve ikinci bir review turu, tekrar eden bir hata türünü gate'e çeviren bir görev, bitmiş işlerin yeniden kontrolü ve hataların nereden geldiğini gösteren beş metrik ekliyor. İki görevlik bir karşılaştırmada yaklaşık üç kat token harcadı ve geriye daha az hata bırakmadı ([ayrıntılar ve sınırlar](docs/evidence.md#a-smaller-cycle), İngilizce).
 
 Ennyn'in runtime bağımlılığı da install script'i de yok. Marketplace'i eklemek bu repoyu klonlar, plugin'i kurmak da yalnızca `plugin/` klasörünü kopyalar; npm'den hiçbir şey gelmez, bağımlılık indirilmez. İnternete yalnızca şu durumlarda çıkar:
 
@@ -107,18 +108,18 @@ Bir döngünün adımları ve bu adımlarda geçerli ayarlar:
 | Adım | Ne olur | Komutlar |
 |---|---|---|
 | Hazırlık | `/ennyn:init` soru sormadan önce repoya bakar: fix'ler nasıl etiketleniyor, commit'lerin çoğu hangi dosyaları yeniden yazıyor (genelde otomatik üretilen dosyalar), testler nerede, hangi path'ler riskli, projede bir yol haritası ya da issue'lar var mı. Sonra en fazla altı soru sorar; config'i, başlangıç iş grafını ve sonraki oturum için bir devir teslim notunu yazar. Yalnızca bir README, bir lisans, `.gitignore` ve agent talimat dosyaları olan yeni bir projede yalnızca config'in ve ilk iş grafının gerektirdiğini sorar; repo dışında `git init` önerir. Agent'ın sırlarla nasıl çalıştığını da söyler (bypass, sandbox, `.env` ve SSH anahtarları için Read kuralları, `.mcp.json`'daki token'lar) ve bypass'sız çalışmayı önerir. Ask kurallarını ve plan onayı seçeneğini `.claude/settings.json` dosyasına, bypass'sız çalışma ayarlarını da `.claude/settings.local.json` dosyasına ancak siz evet derseniz yazar. | `/ennyn:init`, `ennyn init-scan`, `ennyn doctor` |
-| İş seçimi | Her döngü iki görev alır; art arda iki döngü dört tür işi tamamlar. İlki değeri yüksek görevlerin en eskisini, böylece büyük işler sürekli ertelenmez (görev çok büyükse onun yerine ilk adımı seçilir), bir de en sık görülen hata türünü bir gate'e çeviren görevi alır. İkincisi maliyetine göre en çok değer getiren görevi ve daha önce bitmiş bir işin denetimini alır. Dördünü tek döngüde yapmak için `cycle.tasks` değerini 4 yapın. Adıyla tek bir görev ya da tek bir fix istendiğinde (fix önce bir görev olarak yazılır), döngü onu aynı adımlarla ve aynı döngü sonuyla tek başına yürütür; gate görevi ve denetim olmaz. | `ennyn core`, `ennyn mechanization` |
-| Yazmadan önce | Etki tablosu. Beş sorunun her biri mümkün olduğunca bir komutla cevaplanır (git grep, git log ya da testler); hiçbir komutun cevaplayamadığı satırda bu açıkça belirtilir. Değişiklik bir heuristic ekliyorsa agent önce heuristic'in kabul etmesi ve reddetmesi gereken örnekleri, bir de fail eden bir test yazar. Girdi doğrulaması, veri kaybına karşı önlem, güvenlik ve erişilebilirlik hiçbir zaman kısılmaz. | `ennyn impact` |
-| Mutation testi | Bir şeye karar veren kod değiştiyse agent değişen satırlar için birkaç mutant (bilinçli olarak yerleştirilen küçük hata) seçer, projenin hızlı testleri her mutant için ayrı çalışır. Hayatta kalan, yani testlerin yakalamadığı bir mutant için yeni bir test ya da yazılı bir gerekçe gerekir. İşlem yarıda kesilse bile dosyalar eski hâline döner. Mutant içindeyken biri dosyayı düzenlerse Ennyn o dosyaya dokunmaz ve işlemi durdurur. | `ennyn mutate` |
+| İş seçimi | Her döngü iki görev alır; `cycle.tasks` değerini 4 yaparsanız dört. İlki değeri yüksek görevlerin en eskisidir, böylece büyük işler sürekli ertelenmez (görev çok büyükse onun yerine ilk adımı seçilir). Diğerleri maliyetine göre en çok değer getirenlerdir. Güvenlik denetiminin sırası geldiyse son yeri o alır. Adıyla tek bir görev ya da tek bir fix istendiğinde (fix önce bir görev olarak yazılır), döngü onu aynı adımlarla tek başına yürütür. | `ennyn core`, `ennyn audit` |
+| Yazmadan önce | Yeni bir agent brief'i alır ve önce yeni testi yazar. Riskli diye işaretlediğiniz path'lerde etki tablosunu da doldurur: beş soru, her biri mümkün olduğunca bir komutla cevaplanır (git grep, git log ya da testler); hiçbir komutun cevaplayamadığı satırda bu açıkça belirtilir. | `ennyn impact` |
+| Mutation testi | Riskli diye işaretlediğiniz path'lerde agent değişen satırlar için birkaç mutant (bilinçli olarak yerleştirilen küçük hata) seçer, projenin testleri her mutant için ayrı çalışır. Hayatta kalan, yani testlerin yakalamadığı bir mutant için yeni bir test ya da yazılı bir gerekçe gerekir. İşlem yarıda kesilse bile dosyalar eski hâline döner. Mutant içindeyken biri dosyayı düzenlerse Ennyn o dosyaya dokunmaz ve işlemi durdurur. | `ennyn mutate` |
 | Ağır işler | Tüm test takımı, bir mutation koşusu ya da bir platform imajı makinenizdeki tek kuyrukta sırasını bekler (her oturum ve proje aynı kuyruğu kullanır) ve bir süre sınırıyla koşar. Sırası ancak makinede yer varken başlar: yeterince boş bellek ve disk, işlemcilerin taşıyabileceği bir yük; o zamana kadar yerini tutar, neyin eksik olduğunu söyler ve süre sınırı dolunca yine de başlar. Takılan bir koşu başlattığı her şeyle birlikte durdurulur, ölen bir koşu da kuyruğu geri verir. | `ennyn lock` |
-| Review | İki tur; üçüncüsü ancak fail eden bir test ya da bir ölçümle açılır. Her bulgu ilgili kodu alıntılar, kaynağını belirtir (yeni kod, önceki bir fix ya da eski kod) ve nasıl doğrulandığını yazar. | `plugin/agents/`, `plugin/skills/cycle/finding-schema.md` |
+| Review | Yeni bir agent'la bir tur, ardından tek bir düzeltme geçişi. İkinci tur yalnızca düzeltmeleri okur ve ancak ciddi bir bulgudan sonra ya da güvenlikle ilgili kodda açılır. Değişiklik gerektiriyorsa bir güvenlik ya da veri reviewer'ı da katılır. Her bulgu ilgili kodu alıntılar, kaynağını belirtir (yeni kod, önceki bir fix ya da eski kod) ve nasıl doğrulandığını yazar. | `plugin/agents/`, `plugin/skills/cycle/core-brief.md` |
 | Commit | Bir commit-msg hook'u her commit'i kontrol eder. Yasakladığınız kalıpları (`review.forbidden`) ve bilinen token formatlarındaki secret'leri engeller; kod değişip ona bağlı dokümanlar güncellenmezse uyarır (`review.cochange`). | `ennyn commit-check`, `ennyn install-hook` |
 | Push'lar | Push ask kuralınızın yakalamayabileceği bir `git push`'u bir hook reddeder ve agent'a nasıl yazması gerektiğini söyler. Bu alışkanlığı yakalar, kararlı bir programı değil. | Claude Code hook'u |
 | Gate süreleri | Commit kontrollerinin ne kadar sürdüğü ve ne sıklıkla fail ettiği kendi makinenizde kaydedilir. | `ennyn gate-record`, `ennyn gate-stats` |
 | Ton | Agent'ın sizinle nasıl konuşacağını (`focused` ya da `terse`) ve commit mesajlarının uzunluğunu siz seçersiniz. Sayılar, path'ler ve uyarılar hiçbir zaman atlanmaz. | `conversation.style`, `commitMsg.style` |
 | Worktree'ler | Agent bir git worktree'sinde ya da projenin bir kopyasında çalışırken de path'e özel kuralları alır. | Claude Code hook'u |
 | Sıkıştırma | Her özetten görevi, dosyalarını ve sırada ne olduğunu yazması istenir. Sıkıştırmadan sonra ajandan, bir sonraki düzenlemeden önce görevinin değiştirdiği dosyaları ve etki tablosunu yeniden okuması istenir. `compaction.defer: false` bunların hepsini kapatır. | Claude Code hook'u, `compaction.defer` |
-| Döngü sonu | Döngü sonunda beş metrik raporlanır ve en sık görülen hata türü bir sonraki döngünün gate görevi olur. Agent bir ders dosyasını (projenin geçmiş hatalardan çıkardığı yazılı notları) temizler ve artık bir gate'in karşıladığı dersleri siler. Döngünün karşılaştığı her ders (bir kayma ya da sizin bir düzeltmeniz) ya iş grafında bir göreve dönüşür ya da raporda neden yerel kaldığı yazılır. Bağımlılıkları ve CI dosyalarını da kontrol eder. Bağımlılıklarda yalnız npm lock dosyalarını okur: Python, Go, Rust ya da başka bir ekosistemdeki projede bu bağımlılıkların kontrol edilmediğini söyler. Döngünün çalışma ağacında bıraktıklarını da listeler (yeni izlenmeyen dosyalar, commit'lenmemiş değişiklikler): her birini size sorar, hiçbirini silmez. Döngünün açtığı worktree'leri de içlerinde kaybolacak bir şey yoksa kaldırır. Birkaç döngüde bir güvenlik denetimi yapılır. Agent push'tan önce size sorar; `push.mode`'u `after-closing` yaparsanız sormaz. | `ennyn push-check`, `ennyn rework`, `ennyn bypass`, `ennyn budget`, `ennyn deps`, `ennyn leftovers`, `ennyn worktrees`, `ennyn audit` |
+| Döngü sonu | Raporu alırsınız; düzeltilmeden kalan her sorun için, küçük olanlar dışında, açık bir görev yazılır. Agent iş grafını ve devir notunu günceller. Bağımlılıkları ve CI dosyalarını da kontrol eder. Bağımlılıklarda yalnız npm lock dosyalarını okur: Python, Go, Rust ya da başka bir ekosistemdeki projede bu bağımlılıkların kontrol edilmediğini söyler. Döngünün çalışma ağacında bıraktıklarını da listeler (yeni izlenmeyen dosyalar, commit'lenmemiş değişiklikler): her birini size sorar, hiçbirini silmez. Döngünün açtığı worktree'leri de içlerinde kaybolacak bir şey yoksa kaldırır. Agent push'tan önce size sorar; `push.mode`'u `after-closing` yaparsanız sormaz. | `ennyn push-check`, `ennyn bypass`, `ennyn budget`, `ennyn deps`, `ennyn leftovers`, `ennyn worktrees` |
 
 `ennyn rework`'ün sonucu, projenizin fix'leri nasıl etiketlediğine bağlıdır. Commit başlıklarınızın çoğu "fix" ile başlıyorsa komut rework'ten çok churn ölçer ve bunu size söyler. `metrics.fixSubject`'i gerçek fix commit'lerinizi yakalayacak şekilde ayarlayın; bu kalıbın `commitMsg.fixType` ile de eşleşmesi gerekir ([ayrıntılar](docs/evidence.md#speed-and-rework)).
 
@@ -142,10 +143,10 @@ Tüm ayarlar tek bir dosyada durur: `/ennyn:init`'in sizin için yazdığı `.en
 
 ## Ennyn ne zaman uymaz
 
-- Ennyn, commit'lerin çoğunu bir agent'ın yazdığı, uzun ömürlü bir kod tabanı için. Küçük ya da kısa ömürlü bir projede gate'e çevrilecek kadar tekrar eden hata pek çıkmaz.
-- Bir döngü, agent'ın kendi başına yazıp commit'lemesinden daha uzun sürer ve daha çok token harcar: görevler yeni agent'larda çalışır ve review turlarından geçer. Commit hook ise yerel bir script, hiçbir modeli çağırmaz. Ölçümler [docs/evidence.md](docs/evidence.md#speed-and-rework) dosyasında (İngilizce).
+- Ennyn, commit'lerin çoğunu bir agent'ın yazdığı, uzun ömürlü bir kod tabanı için. Küçük ya da kısa ömürlü bir projede kurulumun karşılığı pek alınmaz.
+- Bir döngü, agent'ın kendi başına yazıp commit'lemesinden daha uzun sürer ve daha çok token harcar: görevler yeni agent'larda çalışır ve review'dan geçer. Commit hook ise yerel bir script, hiçbir modeli çağırmaz. Ölçümler [docs/evidence.md](docs/evidence.md#a-smaller-cycle) dosyasında (İngilizce).
 - Şimdiye kadar yalnızca yazarının projelerinde çalıştı.
-- Commit hook ve testler kurallarını bozanı reddeder. Etki tablosu, review turları ve mutation testi ise döngünün agent'tan istediği adımlardır; işaretlediğiniz path'lerdeki etki satırı dışında, bunların yapıldığını hiçbir hook denetlemez.
+- Commit hook ve testler kurallarını bozanı reddeder. Review, etki tablosu ve mutation testi ise döngünün agent'tan istediği adımlardır; işaretlediğiniz path'lerdeki etki satırı dışında, bunların yapıldığını hiçbir hook denetlemez.
 - Şimdilik yalnızca Claude Code'da çalışıyor.
 - Rework, fix etiketi kadar güvenilir: `ennyn rework`, konusunda fix tipi geçen commit'leri sayar; onarımlarını işaretlemeyen bir projede çıkan sayı pek bir şey söylemez.
 - Şimdilik Node 22 ve git 2.34 ya da daha yenisi gerekiyor.
@@ -154,12 +155,12 @@ Tüm ayarlar tek bir dosyada durur: `/ennyn:init`'in sizin için yazdığı `.en
 ## Sözlük
 
 - **İş grafı**: döngünün görev seçtiği, açık ve bitmiş görevlerin dosyası.
-- **Döngü**: graftan iki (ya da dört) görevlik bir tur; bir rapor ve bir devir notuyla biter.
+- **Döngü**: graftan iki (ya da dört) görevlik bir tur; bir rapor ve bir devir notuyla biter. `cycle.depth` kısa olanı (`core`, varsayılan) ya da uzun olanı (`full`) seçer.
 - **Kapı (gate)**: reddeden bir kontrol (commit hook'u, bir izin kuralı, commit'in geçmesi gereken bir test); agent'a söylenen tavsiyeden farklıdır.
-- **Mekanizasyon**: sürekli geri gelen bir hata türünü kapıya, teste, tipe ya da lint kuralına çeviren görev.
-- **Eski kod denetimi (legacy audit)**: bitmiş bir özelliği ya da projenin güvenliğini yeniden kontrol eden görev.
-- **Yakınsama (convergence)**: bir döngünün sonunda bulguları geldikleri yere göre sayan rapor; review'ın yeni sorun bulmayı azaltıp azaltmadığını gösterir.
-- **Etki tablosu (impact table)**: riskli bir değişiklikten önce yazılan, değişen şeyi başka neyin okuduğunu ya da ona neyin dayandığını sıralayan kısa tablo.
+- **Mekanizasyon**: tam döngüde, sürekli geri gelen bir hata türünü kapıya, teste, tipe ya da lint kuralına çeviren görev.
+- **Eski kod denetimi (legacy audit)**: tam döngüde, bitmiş bir özelliği yeniden kontrol eden görev. Projenin güvenlik denetimi iki döngüde de yapılır.
+- **Yakınsama (convergence)**: tam döngünün sonunda bulguları geldikleri yere göre sayan rapor.
+- **Etki tablosu (impact table)**: riskli diye işaretlediğiniz bir path değişmeden önce yazılan, değişen şeyi başka neyin okuduğunu ya da ona neyin dayandığını sıralayan kısa tablo.
 
 ## Değiştirebileceğiniz ayarlar
 
@@ -170,15 +171,16 @@ Tüm ayarlar tek bir dosyada durur: `/ennyn:init`'in sizin için yazdığı `.en
 | `commitMsg.language`, `commitMsg.style` | Commit metninin dili; `terse` gövdeyi yapılandırılmış satırlarla sınırlar. |
 | `push.mode` | Kapanıştaki push'a kimin evet dediği: `ask` (siz, varsayılan) ya da `after-closing`. |
 | `compaction.defer` | Görev yarımken compaction'ın bekleyip beklemeyeceği (varsayılan açık): boşta compaction, `autoCompactWindow` ayarladıysan eşik compaction'ı da, bir sonraki commit'e kadar. |
+| `cycle.depth` | Hangi döngünün çalışacağı: `core` (varsayılan, bir review ve tek düzeltme geçişi) ya da `full` (daha uzun olan). |
 | `cycle.tasks` | Bir döngünün kaç görev alacağı: 2 (varsayılan) ya da 4. |
-| `review.agents` | Döngünün kullandığı reviewer agent'lar; boşsa Ennyn'in üçü. |
+| `review.agents` | Döngünün kullandığı reviewer agent'lar; boşsa Ennyn'inkiler: kod reviewer'ı, değişiklik gerektiriyorsa güvenlik ve veri reviewer'ları. |
 
 Hiçbir ayar bir kapıyı kapatmaz. Anahtarların tam listesi [DESIGN.md](DESIGN.md) dosyasında (İngilizce).
 
 ## Durum ve yol haritası
 
 - **0.1** (2026-11-18): ilk public sürüm; plugin, `/ennyn:init` ve CLI.
-- **0.2**: Codex desteği, aynı projeyi plugin'li ve plugin'siz karşılaştıran `claude plugin eval` senaryoları ve ikinci bir projeden sonuçların yayımlanması, gözetimsiz döngüler için bir terminal runner'ı, secret'lar için çıktı maskeleme ve backlog'un triyajı.
+- **Şimdi**: Ennyn bakım aşamasında. Bundan sonraki değişiklikler düzeltmeler olacak: bildirilen hatalar, güvenlik sorunları ve Claude Code ya da modeller değişince bozulanlar.
 - **1.0**: kararlı bir config formatı.
 
 ## Lisans

@@ -8,11 +8,11 @@ Each review and closing step's rules are in the files this table names for it. W
 
 | Step | Its rules | Its report |
 |---|---|---|
-| Section 2, steps 1 to 6 and 8 to 10: read, design brief, impact table, implement, test, mutation, a fix as a new write, record findings, sweep | [SKILL.md](SKILL.md), section 2, and the file each step links: design-brief.md, impact-table.md, ledger-row.md (with finding-schema.md, Outcome) | End of task: `Impact`, `Mutation`, `Gate`, `Checks` |
+| Section 2, steps 1 to 6 and 8 to 10: read, design brief, impact table, implement, test, mutation, a fix as a new write, record findings, sweep | [full.md](full.md), section 2, and the file each step links: design-brief.md, impact-table.md, ledger-row.md (with finding-schema.md, Outcome) | End of task: `Impact`, `Mutation`, `Gate`, `Checks` |
 | Section 2, step 7: review rounds, a reviewer that did not run, security work's path table | [finding-schema.md](finding-schema.md), Rounds | End of task: `Review-Rounds`, `Reviewers` |
-| Section 2, step 11: the commit | [SKILL.md](SKILL.md), step 11 (the `commitMsg` keys; the commit-msg hook and push-check check them) | End of task: `Commit` |
-| Section 3, steps 1 to 6: graph, handoff, convergence, lessons, security checks, budget | SKILL.md, section 3 (step 3 also shows the bypasses: at a run's end its form is push.md's, A run of cycles), and here: verdicts, an ask, memory notes, retiring lessons, lessons for the product, budget, convergence | End of cycle |
-| Section 3, step 7: the push, its modes, its question, a run of cycles, the yes | [push.md](push.md); SKILL.md, section 3, step 7 holds the step's order (`worktrees --remove`, the whole test once, red: task-brief.md's Landing row, push-check, the context step, the question last); handover.md, A push waiting under `ask`, holds the question at the seam and the yes in the next message | `### Push` |
+| Section 2, step 11: the commit | [full.md](full.md), step 11 (the `commitMsg` keys; the commit-msg hook and push-check check them) | End of task: `Commit` |
+| Section 3, steps 1 to 6: graph, handoff, convergence, lessons, security checks, budget | full.md, section 3 (step 3 also shows the bypasses: at a run's end its form is push.md's, A run of cycles), and here: verdicts, an ask, memory notes, retiring lessons, lessons for the product, budget, convergence | End of cycle |
+| Section 3, step 7: the push, its modes, its question, a run of cycles, the yes | [push.md](push.md); full.md, section 3, step 7 holds the step's order (`worktrees --remove`, the whole test once, red: task-brief.md's Landing row, push-check, the context step, the question last); handover.md, A push waiting under `ask`, holds the question at the seam and the yes in the next message | `### Push` |
 | After the closing: the seam, the wake stop, the context step | [handover.md](handover.md); the wake process's start and stop commands are task-brief.md's, The machine stays awake | the closing's last message |
 
 ## Cycle plan
@@ -29,7 +29,7 @@ Each review and closing step's rules are in the files this table names for it. W
 **Agent mode:** [doctor's agent mode line: no bypass, as it is, or not claimed; for a session started at the repository's top only] · Ennyn's hooks: [doctor's line: on, or not seen (no record of the plugin's SessionStart hook for this process and session: a forked session reads so with its hooks on) or off (disableAllHooks), so every rm, kill and push call of this session and its agents runs unchecked, or not read (CLAUDE_PID, the session id, a record or a settings file doctor could not read); not read when doctor gives no line, outside Claude Code; said before any author starts]
 ```
 
-The plan lists at most `cycle.tasks` graph nodes (a split's step counts as one), only its half's lines at 2 (SKILL.md, section 1), and names the longest chain of tasks that must land in order. N comes from the machine's lock, read before `journal start` replaces the last cycle's journal: the fewest tasks at once that kept its lock busy, as `ennyn.mjs lock --stats` prints it. No more start together; the rest start as those land. Unmeasured: as many as that cycle ran.
+The plan lists at most `cycle.tasks` graph nodes (a split's step counts as one), only its half's lines at 2 (full.md, section 1), and names the longest chain of tasks that must land in order. N comes from the machine's lock, read before `journal start` replaces the last cycle's journal: the fewest tasks at once that kept its lock busy, as `ennyn.mjs lock --stats` prints it. No more start together; the rest start as those land. Unmeasured: as many as that cycle ran.
 
 ## End of task
 

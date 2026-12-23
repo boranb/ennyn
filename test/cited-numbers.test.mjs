@@ -50,6 +50,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
  * @type {{ file: string, at: string, number: string, why: string }[]}
  */
 const ALLOW = [
+  { file: "plugin/skills/cycle/SKILL.md", at: "in 40 lines at most", number: "40 lines", why: "a cap the closing keeps, not a measurement" },
   { file: "plugin/skills/init/SKILL.md", at: "a security audit every 3 cycles", number: "3 cycles", why: "a default the setup step proposes (security.everyCycles), not a measurement" },
   { file: "plugin/skills/init/SKILL.md", at: "refused under 1% of its package's", number: "1%", why: "a default the setup step proposes (security.deps.minShare), not a measurement" },
   { file: "plugin/skills/init/graph.md", at: "5 to 15 open nodes", number: "15 open nodes", why: "a size the first graph aims at, not a measurement" },
@@ -397,7 +398,7 @@ function scope(root) {
 
 test("cited numbers: every evidence number in docs/evidence.md and the skills names a source the test reads", (t) => {
   const files = scope(ROOT);
-  assert.ok(files.includes("plugin/skills/cycle/SKILL.md") && files.includes("plugin/skills/init/SKILL.md") && files.length > 10, `the scope read ${files.length} files`);
+  assert.ok(files.includes("plugin/skills/cycle/SKILL.md") && files.includes("plugin/skills/cycle/full.md") && files.includes("plugin/skills/init/SKILL.md") && files.length > 10, `the scope read ${files.length} files`);
   const problems = check(ROOT, files, ALLOW);
   for (const p of problems) t.diagnostic(p);
   assert.equal(problems.length, 0, `${problems.length} numbers or pointers fail: the diagnostics name each`);

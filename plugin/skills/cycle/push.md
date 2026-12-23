@@ -1,6 +1,8 @@
 # The closing's push
 
-This file owns every rule of the push (SKILL.md section 3, step 7); its report is `### Push`, and what follows the closing is handover.md's ([report-formats.md](report-formats.md), Owners).
+This file owns every rule of the push (full.md section 3, step 7); its report is `### Push`, and what follows the closing is handover.md's ([report-formats.md](report-formats.md), Owners).
+
+Under `cycle.depth: core` the cycle is [SKILL.md](SKILL.md)'s: this file's own steps are followed; a section or step of full.md it points to is not run.
 
 `push.mode` in the config decides who says yes to the push at the end of a cycle. `ask` is the default; `after-closing` is the user's own choice, made at init or later in a commit that carries `User-Approved-Loosening: push.mode` (the commit-msg hook refuses one without it). The line is a tripwire, not a proof: an agent that writes it itself turns `after-closing` on, and its next bare `git push` runs unasked where no ask rule stands; `ennyn.mjs bypass` names the key only at the closing (work graph `push-mode-self-approval`). The line approves a push, not a url: push-check wants the upstream remote to hold one unrewritten url and compares it with no approved one, so a remote changed by an earlier command (`git remote set-url`, or another remote set as upstream) is not seen.
 

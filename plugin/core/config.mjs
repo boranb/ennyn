@@ -153,8 +153,11 @@ export const DEFAULTS = Object.freeze({
   // The folder that holds each cycle's kept folder (its worktrees, briefs, labs and rows), outside the project: `~/…` or
   // absolute. The task briefs name their worktrees under it, and /ennyn:init's no-bypass block lets sandboxed commands
   // write there (setup/secret-setup.mjs noBypassBlock). No gate reads it.
-  // How many tasks a cycle takes: 4, the whole slot table; 2, half of it, so two cycles in turn cover it (skills/cycle/SKILL.md, section 1).
-  cycle: { folder: "~/.ennyn-cycles", tasks: 2 },
+  // How many tasks a cycle takes, 2 or 4: that many core picks at depth core (skills/cycle/SKILL.md, section 1); at depth
+  // full 4 is the whole slot table and 2 half of it, so two cycles in turn cover it (skills/cycle/full.md, section 1).
+  // Which cycle the skill runs: core (one review, one fix pass, the rest on triggers) or full (skills/cycle/full.md).
+  // Read by the skill alone; full to core counts as a loosening (checks/loosening.mjs).
+  cycle: { folder: "~/.ennyn-cycles", tasks: 2, depth: "core" },
   // Whether doctor asks npm, at most once a day, if a newer Ennyn is out (setup/update-notice.mjs). No gate reads it.
   updates: { check: true },
   // How many changed first-read cases a closing reads at most, the goal's first (skills/cycle/first-read.md); 0 reads none.
@@ -199,6 +202,9 @@ export const PUSH_MODES = ["ask", "after-closing"];
 export const CONVERSATION_STYLES = ["normal", "focused", "terse"];
 /** What `context.afterCycle` may be: the context the next cycle starts in (skills/cycle/handover.md). */
 export const AFTER_CYCLE = ["fresh", "compact"];
+
+/** The cycles the skill runs (cycle.depth): skills/cycle/SKILL.md, or skills/cycle/full.md. */
+const CYCLE_DEPTHS = ["core", "full"];
 
 /**
  * @typedef {{ version: string, use: string } | { version: string, instead: string }} RemovedKey
@@ -517,6 +523,7 @@ export function configFrom(text, { cwd, configPath, override, removed = REMOVED_
   const folder = folderProblem(/** @type {any} */ (cfg).cycle.folder);
   if (folder) problems.push(`"cycle.folder": ${JSON.stringify(/** @type {any} */ (cfg).cycle.folder)} ${folder}`);
   if (![2, 4].includes(/** @type {any} */ (cfg).cycle.tasks)) problems.push(`"cycle.tasks" must be 2 or 4`);
+  if (!CYCLE_DEPTHS.includes(/** @type {any} */ (cfg).cycle.depth)) problems.push(`"cycle.depth" must be ${CYCLE_DEPTHS.map((s) => `"${s}"`).join(" or ")}`);
   if (!AFTER_CYCLE.includes(/** @type {any} */ (cfg).context.afterCycle)) problems.push(`"context.afterCycle" must be ${AFTER_CYCLE.map((s) => `"${s}"`).join(" or ")}`);
   if (!PUSH_MODES.includes(/** @type {any} */ (cfg).push.mode)) problems.push(`"push.mode" must be ${PUSH_MODES.map((s) => `"${s}"`).join(" or ")}`);
   // A type is the word before "(scope):" or ":"; spaces, colons and brackets would never match a subject.

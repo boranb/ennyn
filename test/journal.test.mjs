@@ -337,6 +337,15 @@ test("config: cycle.tasks is 2 by default, takes 4, and refuses any other value"
   for (const tasks of [0, 1, 3, 5, "2", null]) assert.throws(() => cfg({ cycle: { tasks } }), /cycle\.tasks/, String(tasks));
 });
 
+test("config: cycle.depth is core by default, takes full, and refuses any other value", () => {
+  const cfg = (/** @type {Record<string, unknown>} */ override) => loadConfig({ cwd: mkdtempSync(join(tmpdir(), "en-cd-")), env: {}, override });
+  assert.equal(cfg({}).cycle.depth, "core");
+  assert.equal(cfg({ cycle: { depth: "core" } }).cycle.depth, "core");
+  assert.equal(cfg({ cycle: { depth: "full" } }).cycle.depth, "full");
+  assert.equal(cfg({ cycle: { depth: "full" } }).cycle.tasks, 2, "the other keys keep their defaults");
+  for (const bad of ["Full", "", "light", 1, null, true]) assert.throws(() => cfg({ cycle: { depth: bad } }), (e) => e instanceof ConfigError && /"cycle\.depth"/.test(e.message), String(bad));
+});
+
 test("config: context.afterCycle is fresh by default, takes compact, and refuses any other value", () => {
   const cfg = (/** @type {Record<string, unknown>} */ override) => loadConfig({ cwd: mkdtempSync(join(tmpdir(), "en-ac-")), env: {}, override });
   assert.equal(cfg({}).context.afterCycle, "fresh");

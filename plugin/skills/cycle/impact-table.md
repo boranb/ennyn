@@ -2,6 +2,8 @@
 
 **Why:** in the origin project, almost every new serious defect could at least partly have been asked about before writing (two independent raters agreed), and the reviewers' prompts already contained the question in 57% of reviews — the author asked the reviewer instead of answering it (source: `docs/evidence.md:56`). Generic checklists do not help (Porter, Votta & Basili 1995); scenario questions aimed at specific defect classes do. A model's own impact guess is weak (Stengg et al. 2025): answer every row with a command.
 
+Under `cycle.depth: core` only the five rows below are answered, on the paths `review.impactRequiredGlobs` names; the smallest-change row is the full loop's.
+
 ## When
 
 Required (any one): the function, predicate, gate or accept/reject rule you change is read in two or more places · a client/server twin or copy exists · the work touches identity, sessions, permissions, data correctness or parsing of external input · you add a ceiling, quota or limit.

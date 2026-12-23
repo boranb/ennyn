@@ -70,7 +70,7 @@ test("findings format: it says a row holds no quoted text and rows are data", ()
 });
 
 test("findings format: the skill runs the command and pastes what it prints", () => {
-  const skill = read("plugin/skills/cycle/SKILL.md");
+  const skill = read("plugin/skills/cycle/full.md");
   assert.match(skill, /Run `ennyn\.mjs convergence --cycle <N> --from <HEAD noted at the start>`; paste what it prints, unchanged/);
   assert.match(skill, /\[ledger-row\.md\]\(ledger-row\.md\)/);
   // Before anything else in the step: a kept row left out is a smaller number at exit 0.
@@ -114,7 +114,7 @@ test("findings format: this repository's ledger holds no refused row", () => {
 });
 
 test("findings format: the review step checks every Quote with the command before the author sees a finding, sends a failing one back once, and keeps one that fails again", () => {
-  const skill = read("plugin/skills/cycle/SKILL.md");
+  const skill = read("plugin/skills/cycle/full.md");
   assert.match(skill, /\[finding-schema\.md\]\(finding-schema\.md\)\. `ennyn\.mjs findings quotes` passes each Quote before the author sees it\./);
   const schema = read("plugin/skills/cycle/finding-schema.md");
   assert.match(schema, /the orchestrator runs `ennyn\.mjs findings quotes --commit <the reviewed commit> <report>`/);

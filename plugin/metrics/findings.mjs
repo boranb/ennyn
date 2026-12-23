@@ -375,7 +375,7 @@ const rootOf = (cwd, file) => (leavesRoot(cwd, file) ? dirname(file) : cwd);
  */
 
 /**
- * The closing's ledger work, checked whole before a byte is written (skills/cycle/SKILL.md, section 3, step 3): the
+ * The closing's ledger work, checked whole before a byte is written (skills/cycle/full.md, section 3, step 3): the
  * kept rows files of cycle `cycle`, read as the ledger is read and joined under it, judged by parseFindings, the
  * ledger's own validator, with the close's rules added to each new row: it is of the cycle closed, no longer `open`,
  * its id not in the ledger yet (an append run twice appends nothing), and each `new:` class leads to a registry entry

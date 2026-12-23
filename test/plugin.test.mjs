@@ -193,11 +193,14 @@ test("plugin: every SKILL.md stays within 8,000 bytes, Codex's cut, and its safe
   for (const { path } of skills) assert.ok(statSync(join(ROOT, path)).size <= CUT, `${path}: ${statSync(join(ROOT, path)).size} bytes`);
   // The lines that keep a push, a commit and a loosening with the user: each ends inside the bytes every host reads.
   const safety = {
-    "skills/cycle/SKILL.md": ["push only on the user's yes in the same exchange.", `\`${LOOSENING_LINE} <key>\` only on their plain yes for that key`, "the push question its last words ([push.md](push.md))"],
+    "skills/cycle/SKILL.md": ["**Push** only on the user's yes in the same exchange, or under `push.mode: after-closing` when `push-check` exits 0. Never on an earlier or a standing yes.", `\`${LOOSENING_LINE} <key>\` only on their plain yes for that key`, "is the turn's last words"],
     "skills/init/SKILL.md": ["Ask before committing, and never push.", "A config that loosens a default: [gates.md](gates.md)."],
   };
   assert.deepEqual(Object.keys(safety).sort(), skills.map((s) => s.path).sort(), "every skill names its safety lines");
-  for (const [path, lines] of Object.entries(safety)) {
+  // The full loop's text, read in place of the skill's under cycle.depth full, keeps its own under the same cut.
+  const full = { "skills/cycle/full.md": ["push only on the user's yes in the same exchange.", `\`${LOOSENING_LINE} <key>\` only on their plain yes for that key`, "the push question its last words ([push.md](push.md))"] };
+  assert.ok(statSync(join(ROOT, "skills/cycle/full.md")).size <= CUT, "full.md");
+  for (const [path, lines] of Object.entries({ ...safety, ...full })) {
     const bytes = readFileSync(join(ROOT, path));
     for (const line of lines) {
       const at = bytes.indexOf(line);
@@ -214,7 +217,7 @@ test("plugin: a core task answers the smallest-change row before its first edit,
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
   // It reaches the agent by section 2 of the skill, which every brief's Protocol row names, and by the brief's own rows,
   // a restart's consolidated brief among them.
-  holds("skills/cycle/SKILL.md", "3. **[Impact table](impact-table.md)** before the first edit: a core task's smallest-change row, always; the five rows only when the change touches a shared decision, predicate, gate or accept/reject rule: `ennyn.mjs impact --symbol <name> --files <paths>`. Each row is answered by a command's output, never by recall. Heuristic rules, dictionaries, thresholds: an accept **and** reject corpus and a failing test first.");
+  holds("skills/cycle/full.md", "3. **[Impact table](impact-table.md)** before the first edit: a core task's smallest-change row, always; the five rows only when the change touches a shared decision, predicate, gate or accept/reject rule: `ennyn.mjs impact --symbol <name> --files <paths>`. Each row is answered by a command's output, never by recall. Heuristic rules, dictionaries, thresholds: an accept **and** reject corpus and a failing test first.");
   holds("skills/cycle/task-brief.md", "| **Task** | the node, its slot, where its evidence is, what to deliver, the commit type; when the task needs the user's sentence, the absolute path of the file that keeps it (**The user's sentence** below), never its words, and that its text goes into nothing the agent writes |");
   holds("skills/cycle/task-brief.md", "| **Impact table** | its path, or `not needed` and why; a core task gets a path either way: its smallest-change row is answered there before the first edit, with the five rows or without them, and set against the diff before the commit. The agent writes what it learns there |");
   holds("skills/cycle/task-brief.md", "| **Node** | the task as it stands, its slot, and the failure count |");
@@ -253,16 +256,16 @@ test("plugin: a core task answers the smallest-change row before its first edit,
 
 test("plugin: the closing runs ennyn.mjs leftovers after its commit, and the handoff's leftover command, unmeasured when none is named", () => {
   // Before step 6's commit the closing's own graph, handoff and ledger are changes not committed (cycle 18's closing commit holds all of them).
-  const line = String(read("skills/cycle/SKILL.md").split("\n").find((l) => l.startsWith("5. **Security checks:**")));
+  const line = String(read("skills/cycle/full.md").split("\n").find((l) => l.startsWith("5. **Security checks:**")));
   for (const part of ["after step 6's commit `ennyn.mjs leftovers`", "and the handoff's leftover command (none: unmeasured)"]) assert.ok(line.includes(part), part);
-  assert.match(read("skills/cycle/SKILL.md"), /`ennyn\.mjs leftovers --start` notes HEAD/);
+  assert.match(read("skills/cycle/full.md"), /`ennyn\.mjs leftovers --start` notes HEAD/);
   // An answer that comes after the closing's commit has a commit to land in, and the budget is recorded again.
   assert.ok(read("skills/cycle/report-formats.md").includes("goes into one follow-up commit with the graph and a fresh `ennyn.mjs budget --record`, before the push"));
 });
 
 test("plugin: the approval line of a loosening is the user's: the cycle skill says so, and the design lists every key a gate reads", () => {
-  assert.ok(read("skills/cycle/SKILL.md").includes(`ask the user; \`${LOOSENING_LINE} <key>\` only on their plain yes for that key`));
-  assert.ok(read("skills/cycle/SKILL.md").includes("a task agent stops and reports the keys"));
+  assert.ok(read("skills/cycle/full.md").includes(`ask the user; \`${LOOSENING_LINE} <key>\` only on their plain yes for that key`));
+  assert.ok(read("skills/cycle/full.md").includes("a task agent stops and reports the keys"));
   assert.match(read("skills/cycle/task-brief.md"), /it stops and reports the keys and why the task needs them\. The orchestrator asks the user/);
   assert.ok(read("skills/init/gates.md").includes(`${LOOSENING_LINE} <key>, <key>`));
   const design = read("/DESIGN.md");
@@ -288,21 +291,21 @@ test("plugin: under push.mode ask a push never holds a turn: the closing ends be
   holds("skills/cycle/push.md", "**A push that waits holds nothing.** The next cycle or one-task run starts on the unpushed branch; nothing in its start refuses one. `journal start` replaces the journal, so the old wait line is gone while that run goes on, and its closing writes the one line again with the new count. One later `git push` sends every waiting commit, and push-check judges them together: the paths of all of them, the test record on HEAD's tree.");
   holds("skills/cycle/push.md", "**The push on a yes.** Under `ask` the agent runs `git push` only as the direct answer to the user's yes to that question, in the same exchange, with HEAD still the hash asked about (moved: ask again): `journal wait --clear`, then the push, alone in its call and the last call of its turn; the same push retried once outside the sandbox on the same yes (a sandboxed push over SSH fails and is retried there: [../init/agent-mode.md](../init/agent-mode.md)) is still the push of that yes, and still the turn's last call when it runs; any other failure is followed only by `journal wait` writing the line again. Never on an earlier yes or a standing one (\"push whenever you like\", a yes in another session or before a clear): a standing yes is `after-closing`, which the user sets ([../init/gates.md](../init/gates.md), Who says yes to the push), and the session says so and asks this push's question instead of pushing into the prompt.");
   holds("skills/cycle/push.md", "5. **Report** the push under `### Push`: the mode, the count, and one of the question (asked last, step 3), the question held for a run's end (the count and hash: **A run of cycles**, below), or the push made with its hash.");
-  holds("skills/cycle/SKILL.md", "A critical problem (crash, data loss, auth break, blocker) may replace one core slot. Write the plan as [report-formats.md](report-formats.md) shows. Do not wait for approval between tasks; push only on the user's yes in the same exchange.");
+  holds("skills/cycle/full.md", "A critical problem (crash, data loss, auth break, blocker) may replace one core slot. Write the plan as [report-formats.md](report-formats.md) shows. Do not wait for approval between tasks; push only on the user's yes in the same exchange.");
   holds("skills/cycle/handover.md", "What waits for the user after the close (the push question) is still written with `journal wait`, and cleared with `journal wait --clear` when the push is made, so the line below says what waits now; the next `journal start` drops it, and that cycle's closing writes it again ([push.md](push.md)).");
   holds("skills/cycle/handover.md", "**A push waiting under `ask`.** A closing that asks ends its turn on the push question, below the step this file names: route (1) enters plan mode in a later turn, never after the question in the same one. The user's yes to it, in the next message, gets the push as the last call of that turn; any other word goes on, and the next cycle starts on the unpushed branch. The waiting line is data: after a clear or in a new chat, a push is asked again before it runs.");
   holds("skills/cycle/journal.md", "| Something waits for the user (the push, another question), also after `journal close`; the next `journal start` drops it | `journal wait \"<one line>\"`, for the push `journal wait \"push: N commits, <hash>\"` ([push.md](push.md)); `journal wait --clear` when answered |");
   holds("skills/init/gates.md", "Ask it as its own question, before the ask rules are proposed: \"At the end of a cycle, who pushes? `ask` (default): the cycle closes, its commits wait, and you are asked; nothing is pushed while you are away and nothing waits on the answer. `after-closing`: the cycle pushes by itself, a plain `git push` to this branch's upstream, only when the closing's checks and the whole test passed on that commit; a plain `git push` then needs no yes at any other time either, tested or not. Either can be changed later.\" Then ask the agent's mode, as its own question too: [agent-mode.md](agent-mode.md).");
   holds("skills/init/gates.md", "- `ask`, a bare \"ok\" or no answer: write no key. Propose the `git push` rules with the rest.");
   // Section 3's step: the context step, then the question last; the detail is read on demand in push.md.
-  holds("skills/cycle/SKILL.md", "7. **Push:** `ennyn.mjs worktrees --remove`; `ennyn.mjs test whole`, once (red: task-brief.md's Landing row); `ennyn.mjs push-check`; [handover.md](handover.md); under `ask` the closing ends first, the push question its last words ([push.md](push.md)), or held for a run's end.");
+  holds("skills/cycle/full.md", "7. **Push:** `ennyn.mjs worktrees --remove`; `ennyn.mjs test whole`, once (red: task-brief.md's Landing row); `ennyn.mjs push-check`; [handover.md](handover.md); under `ask` the closing ends first, the push question its last words ([push.md](push.md)), or held for a run's end.");
   // The closing's report is written from the template in the fence: a line below it is not in the report.
   const close = read("skills/cycle/report-formats.md").split("## End of cycle")[1] ?? "";
   const template = /```md\n([\s\S]*?)\n```/.exec(close)?.[1] ?? "";
   assert.ok(template.split("\n").includes("### Remaining risks → none, or each risk with its permanent home (a file that never rotates, never the handoff)"), template);
   assert.ok(template.split("\n").includes("### Push            → N commits waiting, up to HEAD's hash; `push.mode`; the push made by after-closing (remote, branch, hash), or under `ask` the question, asked last: after the context step, the turn's last words, nothing pushed or waiting on it ([push.md](push.md)), or inside a run of cycles the question held for the run's end, with the count and hash"), template);
   // No text left that asks for the push before the closing ends, or pushes on a yes it did not just get.
-  for (const f of ["skills/cycle/SKILL.md", "skills/cycle/push.md"]) assert.doesNotMatch(read(f), /\*\*ask\*\* for push approval|state the count and ask for push approval/, f);
+  for (const f of ["skills/cycle/full.md", "skills/cycle/push.md"]) assert.doesNotMatch(read(f), /\*\*ask\*\* for push approval|state the count and ask for push approval/, f);
 });
 
 test("plugin: a brief names the task's gate, and a fix no review reads passes it: the agent before it amends, the orchestrator's rerun counted", () => {
@@ -331,8 +334,8 @@ test("plugin: rules the cycle's hand-written briefs carried are in the shipped t
   // Each rule is pinned as its whole line: a label pin let 9 of 10 hedges through in review (cycle 19). A rule contradicted
   // in other words in another file is past any pin here; review reads for that.
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
-  holds("skills/cycle/SKILL.md", "1. **Graph:** update every node whose status changed; every leftover real defect but a declined one, every ask of the user, and each brief rule or lesson [the report](report-formats.md) sends to a node, becomes a node, as do step 3's class and a core split's step (nothing else does), at the end of the list, dated (`graph.fields.since`).");
-  holds("skills/cycle/SKILL.md", "7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). `ennyn.mjs findings quotes` passes each Quote before the author sees it. **Two rounds**; after them a failing test or the gate rerun, never another reader. A reviewer not run, security work's path table: finding-schema.md, Rounds.");
+  holds("skills/cycle/full.md", "1. **Graph:** update every node whose status changed; every leftover real defect but a declined one, every ask of the user, and each brief rule or lesson [the report](report-formats.md) sends to a node, becomes a node, as do step 3's class and a core split's step (nothing else does), at the end of the list, dated (`graph.fields.since`).");
+  holds("skills/cycle/full.md", "7. **Review**, once its restatement holds (task-brief.md), with the reviewers that match the change: `review.agents` when set, else Ennyn's (correctness, security, data correctness). Give them the task's node, the changed files, the impact table and [finding-schema.md](finding-schema.md). `ennyn.mjs findings quotes` passes each Quote before the author sees it. **Two rounds**; after them a failing test or the gate rerun, never another reader. A reviewer not run, security work's path table: finding-schema.md, Rounds.");
   holds("skills/cycle/finding-schema.md", "- **Security work:** the path table replaces the round limit: list every way to reach the protected state first.");
   holds("agents/code-reviewer.md", 'You review a change you did not write. You ask two questions: **how does this break?** and **is the ask of the task\'s node met, all of it?** You report defects and gaps against the ask; you do not propose refactors, style changes or "nice to have" items.');
   holds("agents/code-reviewer.md", "- the task's node from the work graph: its ask is the requirement you check,");
@@ -393,7 +396,7 @@ test("plugin: rules the cycle's hand-written briefs carried are in the shipped t
   holds("skills/cycle/task-brief.md", "It does not get the author's reasoning. It works in a **folder of its own**, on a real copy of the commit, and its probes and harnesses stay there for the author to rerun. Its brief carries the **Long jobs** row, the Rules row's two sentences on `git push` in a lab and its sentence on a probe text that holds a deletion, as an author's does. All findings of a round go to the author in one message.");
   // A request's node names it by date only, the sentence a brief needs stays untracked and reaches the author and the
   // reviewers by its path, and the closing reads the host's memory notes written during the cycle (node user-words-in-node).
-  holds("skills/cycle/SKILL.md", "   Verdicts on proposed nodes first; an ask's `source` (`the user, <date>: …`), memory notes: report-formats.md.");
+  holds("skills/cycle/full.md", "   Verdicts on proposed nodes first; an ask's `source` (`the user, <date>: …`), memory notes: report-formats.md.");
   holds("skills/cycle/report-formats.md", "**An ask of the user** becomes a node whose `source` names it only as `the user, <YYYY-MM-DD>: a request`, `…: approved` (a proposal they said yes to) or `…: left to the session` (a choice they left to it): never their sentence, a translation or a retelling, since a tracked file reaches everyone the repository does. One that can be read two ways gets `[NEEDS CLARIFICATION: <the question>]` in the node instead of a guess, and the question goes to the user: `core` and `mechanization` pick no node that holds the marker, and name it with its question, until the answer replaces it. Prose names it \"the clarification marker\", without brackets: a bracketed form in a node, in any case or width, holds that node. The question names the readings in the orchestrator's own words, never the user's phrase; the answer becomes the node's ask, rewritten, never the reply pasted, and the source keeps its closed form (a reading the user chose: `…: approved`). The sentence a task needs: [task-brief.md](task-brief.md), **The user's sentence**.");
   holds("skills/cycle/report-formats.md", "**Memory notes:** the closing reads the agent host's notes written or changed since the cycle's start against what they cite, and corrects or deletes one that misstates a request or a fact. Claude Code (2.1.310, read in its binary (not by a test: no record)): the auto-memory folder whose `MEMORY.md` the session's context names, by default `memory/` in the project's folder under `$CLAUDE_CONFIG_DIR/projects` (else `~/.claude/projects`), or the `autoMemoryDirectory` a settings file sets; the notes changed are `find <folder> -type f -newer <paths.stateDir>/cycle-start.json`, the start record `ennyn.mjs leftovers --start` wrote.");
   holds("skills/cycle/task-brief.md", "**The user's sentence.** A node that comes from a request names it only by date ([report-formats.md](report-formats.md), **An ask of the user**), so no tracked file holds what the user said. When a task needs the sentence itself, the orchestrator writes it once, as given, to `words/<node id>.txt` in the state dir (`paths.stateDir`: under `.git/`, never tracked), and the author's Task row and each reviewer's brief name that file by its absolute path. It is the main checkout's file: a state dir under `.git/` resolves through the common git dir (`git rev-parse --path-format=absolute --git-common-dir`, then the part of `paths.stateDir` after `.git`), so from a linked worktree it is the file the orchestrator wrote (`test/core.test.mjs` \"git: state dir under .git resolves through the common dir in a linked worktree\"). The node id names the file only in the form `ennyn.mjs journal` takes a node in (letters, digits, `.`, `-`, `_`, the first a letter or digit, at most 80), so no `/`, leading dot or `..` leaves the folder; doctor checks only that an id is there, so for an id of any other form the sentence is not written, and the brief says so. Its text goes into no tracked file (code, a comment, a test name), no commit message, no row, no proposed node's title or source and no report: the author and the reviewers write the ask in their own words, at class level. That this write does not prompt is measured only in an interactive session, under `bypassPermissions` (Claude Code 2.1.327) (not by a test: cycle 50).");
@@ -420,7 +423,7 @@ test("plugin: the closing weighs each lesson the cycle met for what the project 
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
   holds("skills/cycle/report-formats.md", "**Lessons for the product** (step 1): a lesson is an incident, a slip, a correction of the user's, a peer session's report from another project or an outside review that changed how the cycle is run. When it is met, at any step, the orchestrator adds it at once as one line to `lessons.md` in the state dir (`paths.stateDir`: under `.git/`, never tracked): the cycle, what happened, what it changed. Never only in the agent host's memory notes or a brief, which no other project's orchestrator reads. A line, and the node made from it, holds a generic shape only: a correction of the user's by its date, never their words; a peer session as `a peer session, <date>`; no other project's name or paths, no person, no memory note's text. Step 1 weighs every line the file holds, an earlier cycle's too, and the memory notes changed since the start, once: one that would change what the project ships becomes a node naming that file or command; one local to this project (its machine, its paths, its operator) gets a declined line under `### Lessons` saying why. A lesson a node or a shipped line already holds is named with it, not weighed again. Each line weighed leaves the file; one met after step 1 waits there for the next closing.");
   // Step 1 makes the node: a lesson outside its list would be one of the things that do not become a node.
-  const skill = read("skills/cycle/SKILL.md");
+  const skill = read("skills/cycle/full.md");
   const step1 = skill.split("\n").find((l) => l.startsWith("1. **Graph:**")) ?? "";
   assert.ok(step1.includes("each brief rule or lesson [the report](report-formats.md) sends to a node, becomes a node"), step1);
   assert.ok(skill.indexOf(step1) > skill.indexOf("## 3. End of cycle"), "step 1 of the closing");
@@ -435,7 +438,7 @@ test("plugin: a reviewer whose call fails, times out or brings no report is retr
   // Cycles 50 to 64 recorded no such call, so nothing but these sentences stands before the first one.
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
   const has = (/** @type {string} */ file, /** @type {string} */ part) => assert.ok(read(file).includes(part), `${file}: ${part}`);
-  has("skills/cycle/SKILL.md", " A reviewer not run, security work's path table: finding-schema.md, Rounds.");
+  has("skills/cycle/full.md", " A reviewer not run, security work's path table: finding-schema.md, Rounds.");
   const rule = "- **A reviewer that did not run:** one whose call fails, times out or comes back with no report is called once more on the same brief; nothing again, it is recorded as not run, never as a reviewer with no findings, and its round is not clean. Not run in round 1, it starts fresh in round 2 on the whole change, not the fix diff, and its findings count as round 2's. Not run in the last round, it is lost ([task-brief.md](task-brief.md), Lost or waiting): one more try once the other tasks have landed or stopped, and not run again, the task stops and does not land. The end-of-task line names the reviewers completed and not run, and the commit says it after the count: `Review-Rounds: 2 · not run: security` is a round-1 miss that round 2 made up for.";
   holds("skills/cycle/finding-schema.md", rule);
   const schema = read("skills/cycle/finding-schema.md");
@@ -451,29 +454,29 @@ test("plugin: a reviewer whose call fails, times out or brings no report is retr
 });
 
 test("plugin: each review and closing step has one owner file, named in report-formats.md's Owners and linked from the others", () => {
-  // Node closing-skill-text-design-decision: the closing's rules were patched across SKILL.md, push.md and
+  // Node closing-skill-text-design-decision: the closing's rules were patched across full.md, push.md and
   // report-formats.md (cycle 66's lows); one table says which file holds each step's rules, and each file points to it.
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
   const formats = read("skills/cycle/report-formats.md");
   const owners = formats.slice(formats.indexOf("## Owners"), formats.indexOf("## Cycle plan"));
   const rows = owners.split("\n").filter((l) => l.startsWith("| Section") || l.startsWith("| After"));
-  assert.deepEqual(rows.map((l) => /\[(\S+\.md)\]/.exec(l.split("|")[2])?.[1]), ["SKILL.md", "finding-schema.md", "SKILL.md", undefined, "push.md", "handover.md"], owners);
-  // Every step of sections 2 and 3 has a row: steps 8 to 10 stay in SKILL.md.
+  assert.deepEqual(rows.map((l) => /\[(\S+\.md)\]/.exec(l.split("|")[2])?.[1]), ["full.md", "finding-schema.md", "full.md", undefined, "push.md", "handover.md"], owners);
+  // Every step of sections 2 and 3 has a row: steps 8 to 10 stay in full.md.
   assert.match(rows[0], /^\| Section 2, steps 1 to 6 and 8 to 10:/);
-  assert.match(rows[3], /\| SKILL\.md, section 3 \(step 3 also shows the bypasses: at a run's end its form is push\.md's, A run of cycles\), and here:/);
-  // A step with two homes names both: the push's order in SKILL.md and its question at the seam in handover.md; the wake's commands in task-brief.md.
-  assert.match(rows[4], /SKILL\.md, section 3, step 7 holds the step's order .*handover\.md, A push waiting under `ask`, holds the question at the seam/);
+  assert.match(rows[3], /\| full\.md, section 3 \(step 3 also shows the bypasses: at a run's end its form is push\.md's, A run of cycles\), and here:/);
+  // A step with two homes names both: the push's order in full.md and its question at the seam in handover.md; the wake's commands in task-brief.md.
+  assert.match(rows[4], /full\.md, section 3, step 7 holds the step's order .*handover\.md, A push waiting under `ask`, holds the question at the seam/);
   assert.match(rows[5], /the wake process's start and stop commands are task-brief\.md's, The machine stays awake/);
   assert.ok(read("skills/cycle/task-brief.md").includes("It is stopped by the recorded PID at a closing that is a seam, never one inside a run of cycles ([handover.md](handover.md))"), "task-brief.md's wake stop follows handover.md's");
-  holds("skills/cycle/SKILL.md", "Step owners: [report-formats.md](report-formats.md), Owners.");
-  assert.ok(read("skills/cycle/push.md").split("\n")[2].startsWith("This file owns every rule of the push (SKILL.md section 3, step 7)"), "push.md's owner line");
+  holds("skills/cycle/full.md", "Step owners: [report-formats.md](report-formats.md), Owners.");
+  assert.ok(read("skills/cycle/push.md").split("\n")[2].startsWith("This file owns every rule of the push (full.md section 3, step 7)"), "push.md's owner line");
   assert.ok(read("skills/cycle/handover.md").split("\n")[2].startsWith("This file owns what follows the closing: the seam, the wake stop and the context step"), "handover.md's owner line");
-  // The rules the room for that line moved out of SKILL.md stand in their owner, and the ones cycle 66 found gone are back.
+  // The rules the room for that line moved out of full.md stand in their owner, and the ones cycle 66 found gone are back.
   holds("skills/cycle/finding-schema.md", "- **Security work:** the path table replaces the round limit: list every way to reach the protected state first.");
-  assert.ok(read("skills/cycle/SKILL.md").includes("Detail goes to the graph node (`commitMsg.style` `terse`: no prose body)."), "the terse body rule");
+  assert.ok(read("skills/cycle/full.md").includes("Detail goes to the graph node (`commitMsg.style` `terse`: no prose body)."), "the terse body rule");
   assert.ok(read("scripts/ennyn.mjs").includes("a mutant in a file that is not JavaScript or JSON stays out of the count unless --check parses it;"), "mutate's help says --check before the run");
   // Room left for one more line under the 8,000-byte cut.
-  assert.ok(Buffer.byteLength(read("skills/cycle/SKILL.md")) <= 8000, "SKILL.md within Codex's 8,000-byte cut");
+  assert.ok(Buffer.byteLength(read("skills/cycle/full.md")) <= 8000, "full.md within Codex's 8,000-byte cut");
 });
 
 test("plugin: the goal's limits are said where init writes the goal: no milestone question, the key after the graph, the exempt kinds, the served count", () => {
@@ -491,7 +494,7 @@ test("plugin: the goal's limits are said where init writes the goal: no mileston
 
 test("plugin: a cycle's waits cost no agent: the long runs are the orchestrator's, a large author hands over, and two cycles share the four slots", () => {
   const brief = read("skills/cycle/task-brief.md");
-  const skill = read("skills/cycle/SKILL.md");
+  const skill = read("skills/cycle/full.md");
   const row = (/** @type {string} */ name) => brief.split("\n").find((l) => l.startsWith(`| **${name}** |`)) ?? "";
   const holds = (/** @type {string} */ text, /** @type {string[]} */ says) => { for (const s of says) assert.ok(text.includes(s), s); };
   // No run is dropped: each of the three is named where the author stops and where the orchestrator starts.
@@ -514,24 +517,24 @@ test("plugin: a cycle's waits cost no agent: the long runs are the orchestrator'
   holds(skill, ["what was done, what is next, the half owed,"]);
 });
 
-test("plugin: a run of one named node or fix: SKILL.md points to one-task.md, which keeps section 2 and section 3 whole and leaves out section 1's slots", () => {
-  // SKILL.md stands at Codex's 8,000-byte cut, so the run's text is a file beside it. Each rule is pinned as its whole line.
-  const skill = read("skills/cycle/SKILL.md");
+test("plugin: a run of one named node or fix: full.md points to one-task.md, which keeps section 2 and section 3 whole and leaves out section 1's slots", () => {
+  // full.md stands at Codex's 8,000-byte cut, so the run's text is a file beside it. Each rule is pinned as its whole line.
+  const skill = read("skills/cycle/full.md");
   const lines = read("skills/cycle/one-task.md").split("\n");
   assert.ok(skill.split("\n").includes("A node or fix asked for alone: [one-task.md](one-task.md)."), "the pointer");
   for (const line of [
-    "**When:** the request, or the skill's arguments, name one graph node or describe one fix. Claude Code adds the arguments to the skill's text as a last line `ARGUMENTS: …`, so a runner in a terminal names the node it runs: the skill's command, then the node's id. Nothing named, or a cycle asked for: section 1 of `SKILL.md`.",
+    "**When:** the request, or the skill's arguments, name one graph node or describe one fix. Claude Code adds the arguments to the skill's text as a last line `ARGUMENTS: …`, so a runner in a terminal names the node it runs: the skill's command, then the node's id. Nothing named, or a cycle asked for: section 1 of `full.md`.",
     "**A cycle open** on this clone, started and not closed (this session runs it, or `ennyn.mjs worktrees` lists a worktree marked with a number past the handoff's last cycle): the run does not start, and says so. In that cycle's session a fix in words becomes a node at its closing (section 3, step 1); from another session nothing is written.",
     "**Start** as section 1 does: `ennyn.mjs doctor` shows no ✗ (else stop); the config, the handoff and the graph are read in one turn; `ennyn.mjs leftovers --start` notes HEAD.",
     "**A node named:** an open node of the graph. Done, or no such id: stop and say so; never take a near id for it. Not ready (a `needs` not done, a closed gate): say why, and go on only on the user's plain yes. Held (it holds `[NEEDS CLARIFICATION: …]`: doctor's `doctor.held` line at the start names it, and `ennyn.mjs core`, or `ennyn.mjs mechanization` for a flagged node, gives its question on stderr): no yes takes it as it stands; ask the question, and go on only once the answer has replaced the marker ([report-formats.md](report-formats.md), **An ask of the user**).",
     "**A fix in words:** an open node that already asks for it is the task; else write it first as a node at the end of the list, dated (`graph.fields.since`), its source `the user, <YYYY-MM-DD>: a request`, never their sentence ([report-formats.md](report-formats.md), **An ask of the user**). A request that can be read two ways gets `[NEEDS CLARIFICATION: <the question>]` in the node instead of a guess, and the question goes to the user: no pick takes the node until the answer, written as the node's ask, replaces the marker. The reviewers check the change against a node's ask, and the rows and the closing name it.",
     "**Nobody to ask** (a runner in a terminal): where this file asks, the run stops and says why.",
     "**The task** runs in a fresh agent on a common brief and a task brief, as a task of a cycle does, in a marked worktree ([task-brief.md](task-brief.md)); on a restart the consolidated brief replaces the task brief and the common brief stays. The session is the orchestrator: the plan, step 7, the verdicts, the failure count, the landing. The session that reruns a verdict's numbers and lands the commit is not the one that wrote it, and a restart takes a fresh agent anyway. A host with no subagents: as task-brief.md says.",
-    "**Protocol:** section 2 of `SKILL.md`, every step, split between the agent and the session as in a cycle.",
+    "**Protocol:** section 2 of `full.md`, every step, split between the agent and the session as in a cycle.",
     "**Its number:** the run is a cycle of one task. It takes the next number after the handoff's last cycle, and the next cycle follows it. That number is every row's `cycle`, the rows' ids (`c<N>-t1-…`), the worktree mark (`ennyn:<N>`) and `ennyn.mjs convergence --cycle <N>`, so the command counts this run's rows and no other's. Under the last cycle's number, the counts of a closed cycle would change.",
     "**A fix's defect** is one row of round 0: its code is older than the run's start, so `pre-existing`, with `bornIn` ([report-formats.md](report-formats.md)), and `caughtBy` what reproduced it. A node that asks for something new has no such row.",
     "**Plan,** these lines: `**One task:** [node id, value and cost; for a fix, the node written for it] — impact table: [required/not needed + why] — checks: [tests, mutation, reviewers]`, then the cycle plan's `**Update:**`, `**Security:**` and `**Agent mode:**` lines as [report-formats.md](report-formats.md) writes them.",
-    "**Closing:** section 3 of `SKILL.md`, every step: graph, handoff, convergence, retire lessons, security checks, budget, push. The handoff names the run (cycle N, one task, its node) and keeps the next step and the half owed (section 1) for the next cycle.",
+    "**Closing:** section 3 of `full.md`, every step: graph, handoff, convergence, retire lessons, security checks, budget, push. The handoff names the run (cycle N, one task, its node) and keeps the next step and the half owed (section 1) for the next cycle.",
     "**Left out:** section 1's slots (core, mechanization, legacy audit), the picks that fill them, and the cycle plan's `**Discovery:**`, `**Tasks:**` and `**Empty slots:**` lines.",
     "**Budget:** `ennyn.mjs budget --record` without `--security-audit`: the run has no audit slot. The record counts as a cycle toward `security.everyCycles`, so work done brings the security audit nearer; when `ennyn.mjs audit` says it is due, the report says the next cycle with an audit slot holds it.",
     "**Report:** as [report-formats.md](report-formats.md) gives a cycle's: `**Task 1 done:**` or `**Task 1 stopped:**`, then `## Cycle complete` with `### Done` holding result 1 and `### Audit` reading `none: one task`, with the security audit's answer when it is due.",
@@ -541,8 +544,8 @@ test("plugin: a run of one named node or fix: SKILL.md points to one-task.md, wh
   // Two briefs, as a cycle's task: a restart replaces the task brief, so the run's Paths, Protocol, Commands and Rules stay.
   assert.ok(read("skills/cycle/task-brief.md").split("\n").includes("**The consolidated brief** replaces the task's brief; the common brief stays."));
   // Asked in words, a model picks a skill by its listing: the description names the run.
-  assert.match(frontMatter(skill)?.get("description") ?? "", /, or to run one named node or fix alone\.$/);
-  // Read from SKILL.md, not copied: a step section 3 gains, or a slot section 1 gains, fails here until the run decides it.
+  assert.match(frontMatter(read("skills/cycle/SKILL.md"))?.get("description") ?? "", /, or to run one named node or fix alone\.$/);
+  // Read from full.md, not copied: a step section 3 gains, or a slot section 1 gains, fails here until the run decides it.
   const closing = lines.find((l) => l.startsWith("**Closing:**")) ?? "";
   const steps = [...(skill.split("## 3. End of cycle")[1] ?? "").matchAll(/^\d+\. \*\*([^*:]+):?\*\*/gm)].map((m) => m[1].toLowerCase());
   assert.ok(steps.length >= 7, steps.join(", "));
@@ -570,7 +573,7 @@ const treeFiles = (root, folder) =>
 
 test("plugin: the closing reads the candidates and the waiting list once convergence has written its rows and class node, and the skill holds their text as data", () => {
   // Step 3 appends the cycle's rows and makes the recurring class a node: a slot count read before it is the graph before the closing.
-  const closing = read("skills/cycle/SKILL.md").split("## 3. End of cycle")[1] ?? "";
+  const closing = read("skills/cycle/full.md").split("## 3. End of cycle")[1] ?? "";
   const steps = closing.split("\n").filter((l) => /^\d+\. \*\*/.test(l));
   const at = steps.findIndex((l) => l.includes("[thin-graph.md](thin-graph.md)"));
   const convergence = steps.findIndex((l) => l.startsWith("3. **Convergence:**"));
@@ -600,9 +603,85 @@ test("plugin: a skill links every file of its tree beside its SKILL.md, and ever
   for (const { path, name } of skills) {
     const folder = `skills/${name}`;
     const files = treeFiles(ROOT, folder);
-    assert.deepEqual(linked(read(path)), files.filter((f) => f !== path).map((f) => posix.relative(folder, f)).sort(), path);
+    const beside = files.filter((f) => f !== path).map((f) => posix.relative(folder, f)).sort();
+    if (name === "cycle") {
+      // Two loops, one read (cycle.depth): full.md names every on-demand file of its own, and the skill names full.md,
+      // its brief, and the files of the full loop it reads on a condition.
+      assert.deepEqual(linked(read(`${folder}/full.md`)), beside.filter((f) => f !== "full.md" && f !== "core-brief.md"), "full.md");
+      assert.deepEqual(linked(read(path)), ["core-brief.md", "full.md", "impact-table.md", "push.md"], path);
+    } else assert.deepEqual(linked(read(path)), beside, path);
     for (const f of files) for (const target of linked(read(f))) assert.ok(existsSync(join(ROOT, dirname(f), target)), `${f}: ${target}`);
   }
+});
+
+test("plugin: the cycle skill reads cycle.depth first: full leads to full.md, core or no key stays, and core's must-read text stays within half of the full loop's", () => {
+  const skill = read("skills/cycle/SKILL.md");
+  const body = skill.split("\n# Cycle\n")[1] ?? "";
+  assert.equal(body.trimStart().split("\n")[0], "First read `cycle.depth` in `.ennyn/config.json`. `full`: follow [full.md](full.md); nothing below applies. `core`, or no such key: this file is the whole cycle, and a file it links is read only on the condition stated there.");
+  assert.equal(DEFAULTS.cycle.depth, "core", "the default the skill takes with no key");
+  assert.ok(skill.split("\n").includes("**Depth:** core (`cycle.depth`: `full` runs the longer loop)"), "the plan names the depth");
+  // The full loop's must-read pair was 47.4 KB when core became the default; core's stays within half.
+  const bytes = ["SKILL.md", "core-brief.md"].reduce((n, f) => n + statSync(join(ROOT, "skills/cycle", f)).size, 0);
+  assert.ok(bytes <= 23700, `core reads ${bytes} bytes`);
+});
+
+test("plugin: the core cycle keeps the safety lines of the full loop, each as its whole line", () => {
+  const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
+  const skill = "skills/cycle/SKILL.md";
+  const brief = "skills/cycle/core-brief.md";
+  holds(skill, "- **Push** only on the user's yes in the same exchange, or under `push.mode: after-closing` when `push-check` exits 0. Never on an earlier or a standing yes.");
+  holds(skill, `- **Loosening a gate:** ask the user; \`${LOOSENING_LINE} <key>\` only on their plain yes for that key; a task agent stops and reports the keys.`);
+  holds(skill, "- Never report an unrun test, command or check as done: write `not applicable` or `unmeasured`.");
+  holds(skill, "- No sentence of the user, quoted, translated or retold, in a tracked file or a commit message. A node from a request has the source `the user, <YYYY-MM-DD>: a request`.");
+  holds(skill, "- Every worktree is made with `git worktree add --lock --reason ennyn:<cycle> …` and removed only by `ennyn.mjs worktrees --remove`, never by hand.");
+  holds(skill, "- Leftovers are reported, each a question for the user, and never deleted unasked.");
+  // An agent sees its brief alone: the lines that bind it stand there too.
+  holds(brief, "A commit refused for loosening a gate: do not write the approval line, retry or reword around the gate. Report the keys and why the task needs them; the session asks the user.");
+  holds(brief, "- Never report a command as run that was not run.");
+  holds(brief, "- Stop only a process you started, by its PID: never by a name, a filter or a port.");
+  holds(brief, "- A probe text that holds a deletion (`rm`, `find -delete`, `git clean`) runs only in a container or as a throwaway user, never in a shell on the host.");
+  holds(brief, "- Never write `git push` in a command, not even toward a local test repository.");
+  holds(brief, "- No sentence of the user in a file, a commit message, a test name or a report.");
+  // The push comes last: the worktrees and the checks before push-check, the journal closed before the push.
+  const closing = read(skill).split("## 3. Closing")[1] ?? "";
+  const order = ["`ennyn.mjs leftovers`", "`ennyn.mjs bypass --from", "`ennyn.mjs worktrees --remove`", "`ennyn.mjs push-check`", "`ennyn.mjs journal close`", "7. **Push.**"].map((s) => closing.indexOf(s));
+  assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])), `the closing's order: ${order.join(", ")}`);
+});
+
+test("plugin: the core cycle says what it does with no recorded run, no test command, a flagged node, a sensitive path and a low finding", () => {
+  const holds = (/** @type {string} */ file, /** @type {string} */ part) => assert.ok(read(file).includes(part), `${file}: ${part}`);
+  const skill = "skills/cycle/SKILL.md";
+  const brief = "skills/cycle/core-brief.md";
+  // The main branch moves on a recorded run: an untracked link leaves the run unrecorded, and landed refuses after the move.
+  holds(skill, "Move the main branch only once it said the run is recorded, then `ennyn.mjs journal task <id> --step landed`; refused, or no fast command: [core-brief.md](core-brief.md), Landing.");
+  holds(brief, "`/node_modules` with no slash after it, in the clone's `.git/info/exclude`: a rule ending in a slash matches a folder, never a link to one, and a run beside an untracked link is not recorded");
+  holds(brief, "- **`landed` refuses:** it can be asked only after the move.");
+  // A refusal one whole run does not clear, a red one too, has one way out; a main checkout that is not clean records no run.
+  holds(brief, "Anything else, a red whole run too: with nothing staged, `git reset --keep <the commit before the move>` on the main branch, then mend and land again, or `--step stopped`.");
+  holds(brief, "- **Before the move** `git status --short` in the main checkout is empty, else no later run there is recorded: commit what is the cycle's own, ask about the rest, move nothing yet.");
+  holds(skill, "seen failing first (`fastTest` `none`: core-brief.md);");
+  // Exit 78 is a command not set, never a red run.
+  holds(skill, "Exit 78 is no command set, never red");
+  holds(brief, "- **`commands.fastTest` is `{ \"none\": \"<why>\" }`:** no new test, no fast run and no mutation pass; the report gives the reason, and the brief's gate still proves the change.");
+  holds(brief, "- **`commands.fastTest` is not set:** the handoff's command, else ask the user; never red.");
+  holds(brief, "- **`ennyn.mjs test` exits 78 at the closing:**");
+  // The run made is the one push-check names.
+  holds(skill, "It names a run, fast or whole: make that one, once, with `ennyn.mjs test`, then ask it again.");
+  // A flagged node has no slot of its own here: the command that picks one fills a free place.
+  holds(skill, "Fewer ready than places: `ennyn.mjs mechanization` fills one; a ready need of `planner.goal` flagged `mechanization: true`, which `core` never picks, takes one too.");
+  // A graph of a few hundred nodes is hundreds of thousands of tokens: the commands read it, the session reads its picks.
+  holds(skill, "of the graph only the picked nodes, never all of it.");
+  holds(skill, "external requests, or a sensitive path (core-brief.md lists them)");
+  for (const part of ["agent and plugin setup", "git hooks", "CI files", "package manifests, locks", "build and script files", "env files, keys", "Ennyn's own config and metrics log", "`.gitattributes`", "`.gitmodules`", "a symlink", "`review.impactRequiredGlobs`", "init marked risky", "`security.ci.paths`", "`security.deps.paths`"]) assert.ok((read(brief).split("\n").find((l) => l.startsWith("**Sensitive paths:**")) ?? "").includes(part), part);
+  holds(brief, "Every 🔴, 🟠 and 🟡 goes to the same author in one message");
+  assert.doesNotMatch(read(brief), /All findings go/);
+});
+
+test("plugin: a file core can reach never sends a core project into the full loop", () => {
+  const holds = (/** @type {string} */ file, /** @type {string} */ part) => assert.ok(read(file).includes(part), `${file}: ${part}`);
+  holds("skills/cycle/handover.md", "After routes 2 and 3 the session starts with the cycle skill, whichever loop `cycle.depth` names, as any session does;");
+  for (const f of ["push.md", "handover.md"]) holds(`skills/cycle/${f}`, "Under `cycle.depth: core` the cycle is [SKILL.md](SKILL.md)'s: this file's own steps are followed; a section or step of full.md it points to is not run.");
+  holds("skills/cycle/impact-table.md", "Under `cycle.depth: core` only the five rows below are answered, on the paths `review.impactRequiredGlobs` names; the smallest-change row is the full loop's.");
 });
 
 test("plugin: the machine stays awake on one wake process tied to the session's PID, recorded, stopped by that PID at the closing while the PID still runs it", () => {
@@ -612,7 +691,7 @@ test("plugin: the machine stays awake on one wake process tied to the session's 
   const holds = (/** @type {string} */ file, /** @type {string} */ line) => assert.ok(read(file).split("\n").includes(line), `${file}: ${line}`);
   const bullet = "- **The machine stays awake** from the first agent on, by one wake process for the run, tied to the session's process so it ends with it, never with a limit (`-t`: cycle 30's ran out mid-cycle). macOS, where a Bash call's `$PPID` is the session's `claude` (measured in a terminal runner; an interactive session's is unmeasured): `pmset -g assertions | grep -qE \"on behalf of (.*\\(pid $PPID\\)|Process ID $PPID)\\$\" || { caffeinate -i -s -w \"$PPID\" </dev/null >/dev/null 2>&1 & echo $! > <state dir>/wake.pid; echo \"caffeinate -i -s -w $PPID\" > <state dir>/wake.cmd; }`. A session already held awake (a runner's `caffeinate`, a hand hold, a wake an earlier start left) starts none and records none. The record is in the state dir (`paths.stateDir`), where every run on this clone finds it, and holds only the PID this start's `$!` gave. The call returns at once and the process keeps no pipe of it. It is stopped by the recorded PID at a closing that is a seam, never one inside a run of cycles ([handover.md](handover.md)), when the run stops, and before a later session that takes the run over starts its own, only while that PID still runs the recorded command (after a restart it may be another's), and the record goes: `pid=$(cat <state dir>/wake.pid) && [ \"$(ps -o command= -p \"$pid\")\" = \"$(cat <state dir>/wake.cmd)\" ] && kill \"$pid\"; rm -f <state dir>/wake.pid <state dir>/wake.cmd`, a form the kill hook passes. Linux (`systemd-inhibit`) and Windows (`SetThreadExecutionState`) take the same rule; no form is measured there.";
   holds("skills/cycle/task-brief.md", bullet);
-  // The closing reads handover.md (section 3, step 7): the stop is found there, SKILL.md stays under its cut.
+  // The closing reads handover.md (section 3, step 7): the stop is found there, full.md stays under its cut.
   holds("skills/cycle/handover.md", "Before the last message of a closing that is a seam, never one inside a run (above), the run's wake process is stopped by its recorded PID: [task-brief.md](task-brief.md), **The machine stays awake**.");
   // The stop is a form the kill hook lets through: one it refused would leave the wake process running.
   const spans = [...bullet.matchAll(/`([^`]+)`/g)].map((m) => m[1].replaceAll("<state dir>", "/repo/.git/ennyn"));
@@ -665,7 +744,7 @@ test("plugin: the snapshot script in task-brief.md keeps an unfinished tree in a
 });
 
 test("plugin: the cycle's worktrees: the closing removes the marked ones before the push, and the brief's squash commits in Claude Code's shell", () => {
-  const push = String(read("skills/cycle/SKILL.md").split("## 3. End of cycle")[1]?.split("\n").find((l) => l.startsWith("7. **Push:**")));
+  const push = String(read("skills/cycle/full.md").split("## 3. End of cycle")[1]?.split("\n").find((l) => l.startsWith("7. **Push:**")));
   assert.ok(push.indexOf("`ennyn.mjs worktrees --remove`") > 0 && push.indexOf("`ennyn.mjs worktrees --remove`") < push.indexOf("`ennyn.mjs push-check`"), push);
   // Claude Code's shell sets GIT_EDITOR=true: a commit that waits for its message aborts there (cycle 19).
   const squash = /`(git reset --soft \$\(git merge-base HEAD <base branch>\) && git commit[^`]*)`/.exec(read("skills/cycle/task-brief.md"))?.[1];
@@ -1578,7 +1657,7 @@ test("plugin: SECURITY.md's principals and boundaries hold: each guard names a f
   const schema = read("skills/cycle/finding-schema.md");
   assert.ok(schema.indexOf(schemaLine) > schema.indexOf("**A backstop is judged against habit") && schema.indexOf(schemaLine) < schema.indexOf("## Quotes"), "beside the backstop rule, before the quotes");
   // The audit reads the schema: the cycle's audit row sends its findings there.
-  assert.ok(read("skills/cycle/SKILL.md").split("\n").some((l) => l.startsWith("| Legacy audit ×1 |") && l.includes("Security audit:") && l.includes("Findings: [finding-schema.md](finding-schema.md)")), "the security audit's findings follow the schema");
+  assert.ok(read("skills/cycle/full.md").split("\n").some((l) => l.startsWith("| Legacy audit ×1 |") && l.includes("Security audit:") && l.includes("Findings: [finding-schema.md](finding-schema.md)")), "the security audit's findings follow the schema");
   assert.ok(section.includes("an effect only the user can cause on their own machine, with an input they set themselves, crosses no boundary and is a robustness note, not a security finding; a value a tracked file sets is the input of that file's writer."), "SECURITY.md says the same rule");
   // Who set the input decides, not its kind: the user's row sends a value a tracked file sets to the rows of that file's writer.
   const user = body.find((r) => r[0] === "The user") ?? [];

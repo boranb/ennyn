@@ -3,7 +3,7 @@
  * are written here as a table: each dimension a closing step meets (an earlier push waiting or not, how the push is
  * answered, the wake record, the journal, the whole run, the rows file) with its values, and for every value the
  * file that owns the step and the sentence or clause there that answers it, word for word. The test fails when a
- * value has no line, when a line is gone or reworded, or when a line leaves the file (or SKILL.md's section 3)
+ * value has no line, when a line is gone or reworded, or when a line leaves the file (or full.md's section 3)
  * that owns it. Nothing here reads meaning: a line that is there but says the wrong thing passes.
  *
  * The states come from the records of the closings of cycles 61 to 65 and from the nodes: `seen` names the
@@ -29,8 +29,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = "plugin/skills/cycle/";
-/** SKILL.md is read from its closing on: a line elsewhere in it is not the closing's. */
-const SKILL = "SKILL.md";
+/** full.md is read from its closing on: a line elsewhere in it is not the closing's. */
+const SKILL = "full.md";
 const SECTION = "## 3. End of cycle";
 
 /** Each dimension of the closing and the states it takes. A state the table drops fails as one with no line. */
@@ -113,7 +113,7 @@ const CASES = [
   ] },
 ];
 
-/** A file's text as the lines are matched: `**` dropped; SKILL.md from its closing on. @param {string} file @param {string} raw */
+/** A file's text as the lines are matched: `**` dropped; full.md from its closing on. @param {string} file @param {string} raw */
 function closingText(file, raw) {
   const text = raw.replaceAll("**", "");
   if (file !== SKILL) return text;
@@ -156,7 +156,7 @@ test("closing cases: every state of the closing has a line in the skill file tha
   assert.deepEqual(wrong, [], `\n${wrong.join("\n")}`);
 });
 
-test("closing cases control: a state with no case, a case with no line or outside the table, a line gone, reworded or moved out of SKILL.md's closing are each reported", () => {
+test("closing cases control: a state with no case, a case with no line or outside the table, a line gone, reworded or moved out of full.md's closing are each reported", () => {
   const real = new Map(Object.values(CASES).flatMap((c) => c.says.map(([f]) => [f, readSkill(f)])));
   /** @param {Record<string, (t: string) => string>} edits @param {Case[]} [cases] @param {Record<string, string[]>} [dims] */
   const run = (edits, cases = CASES, dims = DIMENSIONS) => open(cases, (f) => (edits[f] ?? ((t) => t))(real.get(f) ?? ""), dims);
@@ -178,9 +178,9 @@ test("closing cases control: a state with no case, a case with no line or outsid
   assert.ok(has(run({ "push.md": (t) => t.replace(`**${line}**`, "") }), "earlier push / waiting: push.md no longer holds"));
   // A line reworded by one word.
   assert.ok(has(run({ "report-formats.md": (t) => t.replace("and runs it again, before convergence", "and runs it again, after convergence") }), "rows file / refused: report-formats.md no longer holds"));
-  // A line of SKILL.md moved out of its closing section.
+  // A line of full.md moved out of its closing section.
   const step = "before it, each `new:` class joins the registry or links to an entry";
-  assert.ok(has(run({ [SKILL]: (t) => `${step}\n${t.replace(step, "")}` }), "rows file / a new: class: SKILL.md no longer holds"));
-  // SKILL.md with no closing section holds none of its lines.
-  assert.ok(has(run({ [SKILL]: (t) => t.replace(SECTION, "## 3. Afterwards") }), "whole run / red: SKILL.md no longer holds"));
+  assert.ok(has(run({ [SKILL]: (t) => `${step}\n${t.replace(step, "")}` }), "rows file / a new: class: full.md no longer holds"));
+  // full.md with no closing section holds none of its lines.
+  assert.ok(has(run({ [SKILL]: (t) => t.replace(SECTION, "## 3. Afterwards") }), "whole run / red: full.md no longer holds"));
 });

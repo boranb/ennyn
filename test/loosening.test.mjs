@@ -137,6 +137,17 @@ test("loosening corpus: a tightening or neutral edit names no key", () => {
   assert.deepEqual(loosenedKeys(eff({ commitMsg: { style: "normal" }, security: { everyCycles: 0 } }), eff({ commitMsg: { style: "terse" }, security: { everyCycles: 9 } })), [], "0 is off: any number is tighter");
 });
 
+test("loosening: cycle.depth loosens from full to core, written or by the key taken out; a project that never set it moves nothing", () => {
+  const at = (/** @type {string} */ depth) => eff({ cycle: { depth } });
+  assert.deepEqual(loosenedKeys(at("full"), at("core")), ["cycle.depth"]);
+  assert.deepEqual(loosenedKeys(at("full"), eff({})), ["cycle.depth"], "the key taken out is the default, core");
+  assert.deepEqual(loosenedKeys(at("core"), at("full")), []);
+  assert.deepEqual(loosenedKeys(eff({}), at("full")), []);
+  assert.deepEqual(loosenedKeys(eff({}), eff({})), [], "never set: an update asks nothing");
+  assert.deepEqual(loosenedKeys(eff({}), at("core")), [], "the default written out");
+  assert.deepEqual(loosenedKeys(at("core"), eff({})), []);
+});
+
 test("loosening corpus: each way a value loosens names its key, and only its key", () => {
   /** @type {[string, (c: any) => void][]} */
   const reject = [

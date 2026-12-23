@@ -2,7 +2,7 @@
 
 Asked for one task alone, the cycle takes it under the same protocol and closes with the same report: no slots, no mechanization task, no legacy audit.
 
-**When:** the request, or the skill's arguments, name one graph node or describe one fix. Claude Code adds the arguments to the skill's text as a last line `ARGUMENTS: …`, so a runner in a terminal names the node it runs: the skill's command, then the node's id. Nothing named, or a cycle asked for: section 1 of `SKILL.md`.
+**When:** the request, or the skill's arguments, name one graph node or describe one fix. Claude Code adds the arguments to the skill's text as a last line `ARGUMENTS: …`, so a runner in a terminal names the node it runs: the skill's command, then the node's id. Nothing named, or a cycle asked for: section 1 of `full.md`.
 
 **A cycle open** on this clone, started and not closed (this session runs it, or `ennyn.mjs worktrees` lists a worktree marked with a number past the handoff's last cycle): the run does not start, and says so. In that cycle's session a fix in words becomes a node at its closing (section 3, step 1); from another session nothing is written.
 
@@ -18,7 +18,7 @@ Asked for one task alone, the cycle takes it under the same protocol and closes 
 
 **A runner in a terminal** keeps its turn while the agent works: task-brief.md, What the orchestrator keeps, **Its turn**.
 
-**Protocol:** section 2 of `SKILL.md`, every step, split between the agent and the session as in a cycle.
+**Protocol:** section 2 of `full.md`, every step, split between the agent and the session as in a cycle.
 
 **Its number:** the run is a cycle of one task. It takes the next number after the handoff's last cycle, and the next cycle follows it. That number is every row's `cycle`, the rows' ids (`c<N>-t1-…`), the worktree mark (`ennyn:<N>`) and `ennyn.mjs convergence --cycle <N>`, so the command counts this run's rows and no other's. Under the last cycle's number, the counts of a closed cycle would change.
 
@@ -26,7 +26,7 @@ Asked for one task alone, the cycle takes it under the same protocol and closes 
 
 **Plan,** these lines: `**One task:** [node id, value and cost; for a fix, the node written for it] — impact table: [required/not needed + why] — checks: [tests, mutation, reviewers]`, then the cycle plan's `**Update:**`, `**Security:**` and `**Agent mode:**` lines as [report-formats.md](report-formats.md) writes them.
 
-**Closing:** section 3 of `SKILL.md`, every step: graph, handoff, convergence, retire lessons, security checks, budget, push. The handoff names the run (cycle N, one task, its node) and keeps the next step and the half owed (section 1) for the next cycle.
+**Closing:** section 3 of `full.md`, every step: graph, handoff, convergence, retire lessons, security checks, budget, push. The handoff names the run (cycle N, one task, its node) and keeps the next step and the half owed (section 1) for the next cycle.
 
 **Budget:** `ennyn.mjs budget --record` without `--security-audit`: the run has no audit slot. The record counts as a cycle toward `security.everyCycles`, so work done brings the security audit nearer; when `ennyn.mjs audit` says it is due, the report says the next cycle with an audit slot holds it.
 

@@ -20,7 +20,7 @@ import { settledView } from "./settled.mjs";
  * file, so it waits on no one's word. Every other closed gate is an item the user must start (skills/init/graph.md).
  */
 export const BESIDE = "beside";
-/** The core slots of a cycle; one more when no mechanization node is ready (SKILL.md section 1). */
+/** The core slots of a cycle; one more when no mechanization node is ready (skills/cycle/full.md, section 1). */
 export const CORE_SLOTS = 2;
 /** The most candidates a thin graph proposes at once. */
 export const CANDIDATES_MAX = 5;

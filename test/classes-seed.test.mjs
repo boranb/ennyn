@@ -74,7 +74,7 @@ test("class registry: the header says the file is data and the seed is judgement
 });
 
 test("class registry: the skill files name the registry, and no catalog of classes is left", () => {
-  for (const path of ["plugin/skills/cycle/SKILL.md", "plugin/skills/cycle/finding-schema.md", "plugin/skills/cycle/report-formats.md"]) {
+  for (const path of ["plugin/skills/cycle/full.md", "plugin/skills/cycle/finding-schema.md", "plugin/skills/cycle/report-formats.md"]) {
     const text = read(path);
     assert.match(text, /\bregistry\b/, path);
     assert.ok(!/catalog id/.test(text), `${path} names a catalog id`);
@@ -82,7 +82,7 @@ test("class registry: the skill files name the registry, and no catalog of class
 });
 
 test("class registry: each reader is told where the ids and the source values are, and what a close writes", () => {
-  assert.match(String(read("plugin/skills/cycle/SKILL.md").split("\n").find((l) => l.includes("**Record findings**"))), /\[finding-schema\.md\]\(finding-schema\.md\)/);
+  assert.match(String(read("plugin/skills/cycle/full.md").split("\n").find((l) => l.includes("**Record findings**"))), /\[finding-schema\.md\]\(finding-schema\.md\)/);
   assert.match(String(read("plugin/skills/cycle/finding-schema.md").split("\n").find((l) => l.startsWith("| Class |"))), /ennyn\.mjs classes/);
   const close = String(read("plugin/skills/cycle/report-formats.md").split("\n").find((l) => l.startsWith("**Classes at the close:**")));
   assert.match(close, /both/i, "both branches write the name");
