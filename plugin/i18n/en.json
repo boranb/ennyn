@@ -1310,6 +1310,8 @@
   "fixProof.baseLoad": "at {base} the file does not load, or ended before its tests did ({error})",
   "fixProof.baseNone": "no test ran at {base}",
   "fixProof.baseUnclear": "at {base} it fails, but not by a test's own code: {first} ({failure})",
+  "fixProof.fork": "The base run is on {base}, where HEAD parted from {tip} (--base went on since, and that is not the fix's)",
+  "fixProof.baseUnmatched": "at {base} {first} fails by its own code, but no test of that name passes on the fix",
   "fixProof.baseExit": "at {base} its run ended with exit {exit} and no failed test",
   "fixProof.baseMissing": "none fails at {base}, but tests that pass on the fix did not run there: {n}, the first: {first}",
   "fixProof.otherDeps": "unmeasured: {base} declares other dependencies than the ones installed for the fix ({list})",

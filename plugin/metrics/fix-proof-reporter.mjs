@@ -10,18 +10,19 @@
  * (`t.before`) failed, which node reports as the test's code (test/fix-proof.test.mjs "a hook that fails inside a test"):
  * the error's stack passes through node's TestHook, or a subtest failed in a hook with the same message. A hook whose
  * error shows neither (no subtest, thrown under more calls than a stack keeps) still reads as the test's own.
+ * A suite whose own body failed is `suiteBody`.
  */
 
 import { resolve } from "node:path";
 
 /** @typedef {{ name: string, kind: "pass" | "fail" | "skip" | "todo", bare: boolean, failure: string | null }} Row */
-/** @typedef {{ nesting: number, name: string, file?: string, skip?: string | boolean, todo?: string | boolean, message?: string, details?: { type?: string, error?: { failureType?: string, message?: string, cause?: { message?: string, stack?: string } | string } } }} EventData */
+/** @typedef {{ nesting: number, name: string, file?: string, line?: number, column?: number, skip?: string | boolean, todo?: string | boolean, message?: string, details?: { type?: string, error?: { failureType?: string, message?: string, cause?: { message?: string, stack?: string } | string } } }} EventData */
 
 /** The most of the file's stderr kept: it only words a reason. */
 const STDERR_KEPT = 64 * 1024;
 const HOOK_FRAME = /\bTestHook\.run \(node:internal\/test_runner\//;
-/** Whether an event is node's own entry for the file. @param {EventData} data */
-const ofFile = (data) => data.nesting === 0 && data.file !== undefined && resolve(data.name) === resolve(data.file);
+/** Whether an event is node's own entry for the file, which stands at its first character, as no test so named does. @param {EventData} data */
+const ofFile = (data) => data.nesting === 0 && data.file !== undefined && (data.line ?? 1) === 1 && (data.column ?? 1) === 1 && resolve(data.name) === resolve(data.file);
 const marked = (/** @type {string | boolean | undefined} */ v) => v !== undefined && v !== false;
 
 /** @param {EventData} data */
@@ -35,6 +36,7 @@ function failureOf(data, below) {
   const error = data.details?.error;
   const type = error?.failureType ?? "unknown";
   if (type !== "testCodeFailure") return type;
+  if (data.details?.type === "suite") return "suiteBody";
   const stack = typeof error?.cause === "object" ? error.cause?.stack : undefined;
   return HOOK_FRAME.test(stack ?? "") || below.includes(messageOf(data)) ? "hookFailed" : type;
 }

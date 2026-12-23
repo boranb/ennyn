@@ -364,6 +364,111 @@ test("fix-proof: a runner that wraps each file in an entry of its own is read as
   assert.equal(proofOf(fix, fix).verdict, "weak");
 });
 
+test("fix-proof: a link that collides with a folder of files the fix deletes or changes lets nothing outside be touched", () => {
+  for (const [link, folder] of [["test", "Test"], ["Test", "test"]]) {
+    const p = project();
+    const outside = join(p.root, "outside");
+    mkdirSync(join(outside, "sub"), { recursive: true });
+    const held = ["gone.mjs", "helper.mjs", "sub/deep.mjs"];
+    for (const f of held) writeFileSync(join(outside, f), "mine\n");
+    p.commit({ "src/add.mjs": BROKEN });
+    // Written to the index: on a disk that folds case the work tree cannot hold both names.
+    const git_ = (/** @type {string[]} */ ...args) => git(["-c", "core.ignorecase=false", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], { cwd: p.dir });
+    const blob = (/** @type {string} */ text) => {
+      writeFileSync(join(p.root, "blob"), text);
+      return git_("hash-object", "-w", join(p.root, "blob"));
+    };
+    /** @param {Record<string, string>} files @param {string} [mode] */
+    const add = (files, mode = "100644") => {
+      for (const [f, text] of Object.entries(files)) git_("update-index", "--add", "--cacheinfo", `${mode},${blob(text)},${f}`);
+    };
+    const commit = (/** @type {string[]} */ ...parent) => git_("commit-tree", git_("write-tree"), "-m", "change", ...parent.flatMap((c) => ["-p", c]));
+    add({ [link]: outside }, "120000");
+    add(Object.fromEntries(held.map((f) => [`${folder}/${f}`, "export const x = 1;\n"])));
+    const base = commit();
+    git_("update-index", "--force-remove", `${folder}/gone.mjs`);
+    add({ [`${folder}/helper.mjs`]: "export const x = 2;\n", [`${folder}/sub/deep.mjs`]: "export const x = 2;\n", "src/add.mjs": FIXED, "other/add.test.mjs": adds('test("adds", () => assert.equal(add(1, 2), 3));') });
+    git_("update-ref", "HEAD", commit(base));
+    const { res, by } = verdicts(p, base);
+    assert.deepEqual(readdirSync(outside, { recursive: true }).map(String).sort(), ["gone.mjs", "helper.mjs", "sub", join("sub", "deep.mjs")]);
+    for (const f of held) assert.equal(readFileSync(join(outside, f), "utf8"), "mine\n", f);
+    // The disk holds both names, and the fix is measured, or it folds them, and git refuses the second one.
+    const folds = existsSync(join(p.root, "OUTSIDE"));
+    assert.deepEqual(by, { "other/add.test.mjs": folds ? "inconclusive" : "proven" });
+    if (folds) assert.match(res.files[0].reason, /could not be checked out/);
+    assert.deepEqual(res.support, folds ? [] : [`${folder}/gone.mjs`, `${folder}/helper.mjs`, `${folder}/sub/deep.mjs`]);
+    assert.deepEqual(readdirSync(p.tmp).filter((f) => f.startsWith("ennyn-")), []);
+  }
+});
+
+test("fix-proof: the base run is on the commit the fix starts from, not where the base went since", () => {
+  const p = project();
+  const fork = p.commit({ "src/add.mjs": FIXED, "test/helper.mjs": "export const want = 3;\n" });
+  git(["checkout", "-q", "-b", "fix"], { cwd: p.dir });
+  p.commit({ "test/add.test.mjs": `import { want } from "./helper.mjs";\n${adds('test("adds", () => assert.equal(add(1, 2), want));')}` });
+  git(["checkout", "-q", "main"], { cwd: p.dir });
+  const tip = p.commit({ "test/helper.mjs": "export const want = 4;\n" });
+  git(["checkout", "-q", "fix"], { cwd: p.dir });
+  const { res, by } = verdicts(p, "main");
+  assert.deepEqual(by, { "test/add.test.mjs": "weak" });
+  assert.deepEqual([res.base, res.named], [fork, tip]);
+  assert.match(p.run(["--base", "main"]).stderr, new RegExp(`^The base run is on ${fork.slice(0, 12)}, where HEAD parted from ${tip.slice(0, 12)} `, "m"));
+  assert.equal(p.run(["--base", fork]).stderr, "");
+});
+
+test("fix-proof: a test named by its own path is the same test in both trees; one with no namesake that passes on the fix is told so", () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  const own = "() => assert.equal(add(1, 2), 3)";
+  // Spelt apart, so this file names no place of this repository (test/guards.mjs NOT_GATES).
+  const here = ["import", "meta", "url"].join(".");
+  p.commit({
+    "src/add.mjs": FIXED,
+    "test/url.test.mjs": adds(`test("at " + ${here}, ${own});`),
+    "test/path.test.mjs": `import { fileURLToPath } from "node:url";\n${adds(`test(fileURLToPath(${here}), ${own});\ntest(process.cwd(), ${own});`)}`,
+    "test/given.test.mjs": adds(`test(String(process.env.PWD), ${own});`),
+    "test/other.test.mjs": adds(`test("sum " + add(1, 2), ${own});`),
+  });
+  const { res, by } = verdicts(p, base);
+  assert.deepEqual(by, { "test/given.test.mjs": "proven", "test/other.test.mjs": "inconclusive", "test/path.test.mjs": "proven", "test/url.test.mjs": "proven" });
+  assert.match(res.files.find((/** @type {any} */ f) => f.file === "test/other.test.mjs").reason, /^at [0-9a-f]{12} sum -1 fails by its own code, but no test of that name passes on the fix$/);
+});
+
+test("fix-proof: a long run of spaces in a file of the tests' folders is read in one pass", () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  const head = p.commit({ "test/wide.mjs": `// from${" ".repeat(200_000)}x\n` });
+  const start = process.hrtime.bigint();
+  assert.deepEqual(changedTests(p.dir, base, head, TEST_RE).tests, []);
+  assert.ok(process.hrtime.bigint() - start < 5_000_000_000n, "read in under 5 s");
+});
+
+test("fix-proof: the sweep leaves a live run's worktree, and one a person locked for another reason", () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  p.commit({ "src/add.mjs": FIXED, "test/add.test.mjs": adds('test("adds", () => assert.equal(add(1, 2), 3));') });
+  const dead = spawnSync(process.execPath, ["-e", "0"]).pid;
+  const stale = (/** @type {string} */ reason) => {
+    const at = join(mkdtempSync(join(p.tmp, "ennyn-fix-proof-")), "wt");
+    git(["worktree", "add", "-q", "--detach", "--no-checkout", "--lock", "--reason", reason, at, base], { cwd: p.dir });
+    return at;
+  };
+  const gone = stale(`ennyn-fix-proof ${dead}`);
+  const kept = [stale(`ennyn-fix-proof ${process.pid}`), stale("mine"), stale(`mine: ennyn-fix-proof ${dead}`)];
+  assert.match(p.run(["--base", base]).stdout, /^proven /);
+  const list = git(["worktree", "list", "--porcelain"], { cwd: p.dir });
+  assert.ok(!existsSync(gone) && !list.includes(gone), "the dead run's worktree is gone");
+  for (const at of kept) assert.ok(existsSync(at) && list.includes(at), at);
+});
+
+test("fix-proof: a test file with braces in its name runs; a .tsx one node cannot load is inconclusive", () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  const own = adds('test("adds", () => assert.equal(add(1, 2), 3));');
+  p.commit({ "src/add.mjs": FIXED, "test/{a,b}.test.mjs": own, "test/{1..3}.test.mjs": own, "test/x.test.tsx": own });
+  assert.deepEqual(verdicts(p, base).by, { "test/{1..3}.test.mjs": "proven", "test/{a,b}.test.mjs": "proven", "test/x.test.tsx": "inconclusive" });
+});
+
 /** @param {ReturnType<typeof project>} p @param {string} base */
 const verdicts = (p, base) => {
   const r = p.run(["--base", base, "--json"]);
@@ -461,8 +566,8 @@ test("fix-proof: only a test's own failure that the fix passes is a proof; a tes
   assert.deepEqual(says(ran([row("a", "fail")])), ["proven", "fixProof.proven"]);
   assert.deepEqual(says(ran([row("a", "fail", "unhandledRejection")])), ["proven", "fixProof.proven"]);
   for (const failure of ["testTimeoutFailure", "hookFailed", "cancelledByParent", "subtestsFailed", "unknown"]) assert.deepEqual(says(ran([row("a", "fail", failure)])), ["inconclusive", "fixProof.baseUnclear"], failure);
-  // b was skipped on the fix, so its failure at the base proves nothing.
-  assert.deepEqual(says(ran([row("a", "pass"), row("b", "fail")])), ["inconclusive", "fixProof.baseUnclear"]);
+  // b was skipped on the fix, so its failure at the base proves nothing, and is told as what it is: the test's own.
+  assert.deepEqual(says(ran([row("a", "pass"), row("b", "fail")])), ["inconclusive", "fixProof.baseUnmatched"]);
   assert.deepEqual(says(ran([row("a", "pass"), row("c", "todo", "testCodeFailure")])), ["weak", "fixProof.weak"]);
   assert.deepEqual(says(ran([row("a", "pass")], 1)), ["inconclusive", "fixProof.baseExit"]);
   assert.deepEqual(says(ran([row("a", "skip")])), ["inconclusive", "fixProof.baseNone"]);

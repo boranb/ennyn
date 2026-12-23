@@ -1310,6 +1310,8 @@
   "fixProof.baseLoad": "{base} üzerinde dosya yüklenmiyor ya da testleri bitmeden sona erdi ({error})",
   "fixProof.baseNone": "{base} üzerinde hiç test çalışmadı",
   "fixProof.baseUnclear": "{base} üzerinde düşüyor, ama bir testin kendi kodundan değil: {first} ({failure})",
+  "fixProof.fork": "Taban koşusu {base} üzerinde: HEAD, {tip} ile orada ayrılıyor (--base o günden beri ilerlemiş, bu düzeltmenin değişikliği değil)",
+  "fixProof.baseUnmatched": "{base} üzerinde {first} kendi kodundan düşüyor, ama düzeltmede o adla geçen bir test yok",
   "fixProof.baseExit": "{base} üzerinde çalışma, düşen test olmadan {exit} çıkış koduyla bitti",
   "fixProof.baseMissing": "{base} üzerinde düşen yok, ama düzeltmede geçip orada çalışmayan test var: {n}, ilki: {first}",
   "fixProof.otherDeps": "ölçülmedi: {base}, düzeltme için kurulu olanlardan başka bağımlılıklar bildiriyor ({list})",

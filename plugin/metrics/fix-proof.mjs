@@ -10,8 +10,10 @@
  * Both trees are temporary linked worktrees of the commits, so nothing uncommitted is read and the caller's files are
  * never written. The tests' own files (helpers, fixtures) the fix changed go into the base with them: an old fixture
  * under a new test would fail it, and read as a proof. They are known by metrics.testRe, by a test's name and by the folder
- * names tests keep them in (TEST_FOLDER, SPEC_FOLDER); data kept elsewhere cannot be told from the product's. git puts them
- * there, so a link in the base is replaced and never written through. An installed node_modules is no part of a commit:
+ * names tests keep them in (TEST_FOLDER, SPEC_FOLDER); data kept elsewhere cannot be told from the product's. They are
+ * put into the index of a tree that is still empty, and git writes that index out once: nothing is replaced on the disk or
+ * removed from it, so a link the base tracks is never followed, and two names the disk cannot tell apart end the checkout
+ * (no verdict). An installed node_modules is no part of a commit:
  * each tree gets a node_modules folder of its own that links the packages of the top one, so what a test writes beside them
  * stays in its tree, unless a link there leads out of it (a workspace's package), which would run the fix's code at the
  * base. One installed folder cannot hold two sets of versions, so where the base declares other dependencies than the fix,
@@ -26,6 +28,7 @@
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import { LEAKY, sweepStale } from "../checks/commit-replay.mjs";
 import { gone } from "../core/files.mjs";
 import { argBatches, blobAt, git, gitError, gitMaybe, gitRun } from "../core/git.mjs";
@@ -55,12 +58,12 @@ const SPEC_FOLDER = /^(?!(.*\/)?(src|lib|app)\/)(.*\/)?(specs?|snapshots?)\//i;
 /** A file named as a test, by its ending: `test-*.js` and `test.js` name product files too. */
 const NAMED_TEST = /[^/](\.spec|[._-]test)\.[cm]?[jt]sx?$/;
 /** Code that loads node's runner. */
-const USES_RUNNER = /\b(from|import|require)\s*\(?\s*["']node:test["']/;
+const USES_RUNNER = /\b(from|import|require)\s*(?:\(\s*)?["']node:test["']/;
 const MANIFEST = /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/;
 const DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions", "pnpm"];
 /** A failure of the test's own code, by node's failureType. */
 const OWN_FAILURES = new Set(["testCodeFailure", "uncaughtException", "unhandledRejection"]);
-/** The project's checkout hooks do not run in a temporary tree. */
+/** The project's hooks do not run in a temporary tree. */
 const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
 /** Loaded before the tests when HEAD holds it and no other file is named: Ennyn's own setup of its tests. */
 const PRELOAD = "test/hermetic.mjs";
@@ -73,23 +76,17 @@ const names = (/** @type {string} */ z) => z.split("\0").filter(Boolean);
  * (NAMED_TEST) or importing node:test. `notRun`: other code in the tests' folders, which may be a helper or a
  * runner that starts a whole suite, so it is named and never started. `support`: every file of the tests, which go into
  * the base; `removed`: the ones the fix deleted, which leave it. `dependencies`: the package manifests and lock files
- * that declare other dependencies than the base's. Read from the merge base, so what only the base's side changed is no
- * change of the fix; the dependencies from the base itself, since one installed folder serves both.
+ * that declare other dependencies than the base's. `base` is the commit the fix starts from (forkOf).
  * @param {string} cwd @param {string} base @param {string} head full hashes @param {string} testRe metrics.testRe
  */
 export function changedTests(cwd, base, head, testRe) {
   const re = new RegExp(testRe);
-  /** Each changed path and whether HEAD holds it. @param {string} from @returns {Map<string, boolean>} */
-  const changed = (from) => {
-    const fields = names(git(["diff", "--name-status", "--no-renames", "--diff-filter=AMTD", "-z", from, head, "--"], { cwd, walk: true }));
-    return new Map(Array.from({ length: fields.length / 2 }, (_, i) => [fields[2 * i + 1], fields[2 * i] !== "D"]));
-  };
-  const fork = gitMaybe(["merge-base", base, head], { cwd, absent: [1], walk: true }) ?? base;
-  const now = changed(base);
-  const own = fork === base ? now : changed(fork);
+  const fields = names(git(["diff", "--name-status", "--no-renames", "--diff-filter=AMTD", "-z", base, head, "--"], { cwd, walk: true }));
+  /** Each changed path and whether HEAD holds it. @type {Map<string, boolean>} */
+  const now = new Map(Array.from({ length: fields.length / 2 }, (_, i) => [fields[2 * i + 1], fields[2 * i] !== "D"]));
   // A folder at the top (test/helper.mjs) matches a pattern written with a slash before it (/test/) too.
   const ofTests = (/** @type {string} */ f) => re.test(f) || re.test(`/${f}`) || [NAMED_TEST, TEST_FOLDER, SPEC_FOLDER].some((r) => r.test(f));
-  const files = [...now.keys()].filter((f) => own.has(f) && ofTests(f));
+  const files = [...now.keys()].filter(ofTests);
   const support = files.filter((f) => now.get(f));
   const code = support.filter((f) => RUNNABLE.test(f) && !SUPPORT.test(f));
   const isTest = (/** @type {string} */ f) => {
@@ -136,6 +133,8 @@ export function proofOf(fix, base) {
   const failed = rows.filter((r) => r.kind === "fail");
   const own = failed.filter((r) => OWN_FAILURES.has(r.failure ?? "") && passed.has(r.name)).map((r) => r.name);
   if (own.length) return { verdict: "proven", reason: { key: "fixProof.proven", vars: { n: own.length, total: passed.size, first: own[0] } }, failedAtBase: own };
+  const unmatched = failed.find((r) => OWN_FAILURES.has(r.failure ?? ""));
+  if (unmatched) return inconclusive({ key: "fixProof.baseUnmatched", vars: { first: unmatched.name } });
   if (failed.length) return inconclusive({ key: "fixProof.baseUnclear", vars: { first: failed[0].name, failure: failed[0].failure ?? "" } });
   if (base.exit !== 0) return inconclusive({ key: "fixProof.baseExit", vars: { exit: String(base.exit) } });
   const there = new Set(rows.filter((r) => r.kind === "pass").map((r) => r.name));
@@ -191,12 +190,19 @@ function installed(cwd) {
 }
 
 /**
+ * The commit the base run is on: where `head` parted from `base`, so what only the base's side did since is not read as
+ * the fix's; `base` itself when the two share no commit.
+ * @param {string} cwd @param {string} base @param {string} head full hashes
+ */
+export const forkOf = (cwd, base, head) => gitMaybe(["merge-base", base, head], { cwd, absent: [1], walk: true }) ?? base;
+
+/**
  * Every test file judged. `files`: the ones to run, from the top; none given, changedTests picks them. A git that fails
  * while the files are picked throws; a tree that cannot be made leaves every file inconclusive.
  * @param {{ cwd: string, base: string, head: string, testRe: string, files?: string[] | null, preload?: string | null, env?: NodeJS.ProcessEnv, limitMs?: number, onResult?: (r: FileProof) => void }} opts
- *   `base`, `head`: full hashes; `preload`: what node's --import loads before the tests, in each tree (none given: PRELOAD, when `head` holds it)
+ *   `base`, `head`: full hashes, `base` the commit to run on (forkOf); `preload`: what node's --import loads before the tests, in each tree (none given: PRELOAD, when `head` holds it)
  * @returns {Promise<{ base: string, head: string, files: FileProof[], support: string[], notRun: string[], notLinked: string | null, notRemoved: { path: string, error: string }[] }>}
- *   `support`: the other files of the tests the fix changed or deleted, the same in the base; `notRun`: changed code of the tests' folders that is no test by its name or text (changedTests; none with `files`);
+ *   `support`: the other files of the tests the fix changed or deleted, put in at the base; `notRun`: changed code of the tests' folders that is no test by its name or text (changedTests; none with `files`);
  *   `notLinked`: the link that kept node_modules out of the trees; `notRemoved`: worktrees still there or registered
  */
 export async function fixProof({ cwd, base, head, testRe, files = null, preload = null, env = process.env, limitMs = RUN_LIMIT_MS, onResult = () => {} }) {
@@ -255,6 +261,8 @@ export async function fixProof({ cwd, base, head, testRe, files = null, preload 
   process.on("exit", onExit);
 
   let notLinked = null;
+  /** @type {string[]} */
+  let placed = [];
   /** @type {Reason | null} */
   let otherDeps = null;
   try {
@@ -270,15 +278,17 @@ export async function fixProof({ cwd, base, head, testRe, files = null, preload 
       const modules = installed(cwd);
       notLinked = modules.leads;
       if (modules.path !== null && dependencies.length) otherDeps = { key: "fixProof.otherDeps", vars: { list: dependencies.join(", ") } };
-      /** @param {string} commit @param {string} key @param {string[]} put @param {string[]} [drop] */
-      const make = (commit, key, put, drop = []) => {
+      /** @param {string} commit @param {string} key @param {string[]} put paths that are as `head` has them, gone ones too */
+      const make = (commit, key, put) => {
         try {
           const tree = { dir: mkdtempSync(join(tmpdir(), `${LOCK_REASON}-`)), wt: "" };
           tree.wt = join(tree.dir, "wt");
           trees.push(tree);
-          run([...NO_HOOKS, "worktree", "add", "--detach", "--lock", "--reason", `${LOCK_REASON} ${process.pid}`, tree.wt, commit], cwd, own);
-          for (const some of argBatches(drop)) run([...NO_HOOKS, "rm", "-q", "-f", "--", ...some], tree.wt, own);
-          for (const some of argBatches(put)) run([...NO_HOOKS, "checkout", head, "--", ...some], tree.wt, own);
+          run([...NO_HOOKS, "worktree", "add", "--no-checkout", "--detach", "--lock", "--reason", `${LOCK_REASON} ${process.pid}`, tree.wt, commit], cwd, own);
+          run([...NO_HOOKS, "read-tree", commit], tree.wt, own);
+          for (const some of argBatches(put)) run([...NO_HOOKS, "reset", "-q", head, "--", ...some], tree.wt, own);
+          // With no --force: a file or link already there is refused, never replaced.
+          run([...NO_HOOKS, "checkout-index", "-a", "-u"], tree.wt, own);
           if (modules.path !== null && !there(join(tree.wt, "node_modules"))) {
             for (const at of modules.packages) {
               const link = join(tree.wt, "node_modules", at);
@@ -292,8 +302,11 @@ export async function fixProof({ cwd, base, head, testRe, files = null, preload 
           return null;
         }
       };
-      baseTree = make(base, "fixProof.noBase", [...new Set([...support, ...runnable])], removed);
-      if (baseTree) fixTree = make(head, "fixProof.noFix", []);
+      baseTree = make(base, "fixProof.noBase", [...new Set([...support, ...removed, ...runnable])]);
+      if (baseTree) {
+        placed = [...support, ...removed].filter((f) => !chosen.includes(f)).sort();
+        fixTree = make(head, "fixProof.noFix", []);
+      }
     }
     for (const file of chosen) {
       if (!atHead.has(file)) say(file, inconclusive({ key: "fixProof.notAtHead" }));
@@ -311,7 +324,7 @@ export async function fixProof({ cwd, base, head, testRe, files = null, preload 
     release();
     cleanUp();
   }
-  return { base, head, files: results, support: [...support, ...removed].filter((f) => !chosen.includes(f)).sort(), notRun: files ? [] : notRun, notLinked, notRemoved };
+  return { base, head, files: results, support: placed, notRun: files ? [] : notRun, notLinked, notRemoved };
 }
 
 /** @param {string} path */
@@ -361,8 +374,8 @@ async function runFile({ dir, wt }, file, side, { nodeArgs, env, limitMs, onChil
   const report = join(dir, "report.json");
   rmSync(report, { force: true });
   // node reads a file argument as a glob: each character that opens a pattern stands in brackets. `./`: no name is an
-  // option or a negation.
-  const literal = `./${file.replace(/[[\]{}()*?]/g, "[$&]")}`;
+  // option or a negation. A `{` with a comma after it opens a list even there: a range that holds it stands for it.
+  const literal = `./${file.replace(/[[\]{}()*?]/g, (c) => (c === "{" ? "[z-|]" : `[${c}]`))}`;
   const args = [...nodeArgs, "--test", `--test-reporter=${REPORTER}`, `--test-reporter-destination=${report}`, literal];
   // Under a test run's own mark (fix-proof run by a test), node --test would run no file.
   const childEnv = { ...env };
@@ -372,7 +385,11 @@ async function runFile({ dir, wt }, file, side, { nodeArgs, env, limitMs, onChil
     if (r.timedOut) return { unread: { key: "fixProof.timeout", vars: { side, s: limitMs / 1000 } } };
     if (r.error) throw new Error(r.error);
     try {
-      return { .../** @type {{ rows: Row[], stderr: string }} */ (JSON.parse(readFileSync(report, "utf8"))), exit: r.exit };
+      const { rows, stderr } = /** @type {{ rows: Row[], stderr: string }} */ (JSON.parse(readFileSync(report, "utf8")));
+      // A test may be named by its own path: the tree's, in each spelling, the longest first as one may hold another.
+      const real = realpathSync(wt);
+      const spelt = [wt, real, pathToFileURL(wt).href, pathToFileURL(real).href].sort((a, b) => b.length - a.length);
+      return { rows: rows.map((row) => ({ ...row, name: spelt.reduce((name, at) => name.replaceAll(at, "."), row.name) })), stderr, exit: r.exit };
     } catch (e) {
       // No report: node stopped before the run, and its own words say more than the missing file.
       return { unread: { key: "fixProof.noReport", vars: { side, error: gone(e) || e instanceof SyntaxError ? errorLine({ stderr: r.tail }) : firstLine(e) } } };

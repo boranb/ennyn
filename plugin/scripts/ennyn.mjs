@@ -53,7 +53,7 @@ import { recordWrite, uninstall, writtenPath } from "../setup/uninstall.mjs";
 import { costRecord, instructionBudget, readBudgets, recordBudget, recordedAt, previousBudget, replacedAt } from "../setup/budget.mjs";
 import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJournal, runMutants, summarizeMutants } from "../metrics/mutation.mjs";
 import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs";
-import { RUN_LIMIT_MS, fixProof } from "../metrics/fix-proof.mjs";
+import { RUN_LIMIT_MS, fixProof, forkOf } from "../metrics/fix-proof.mjs";
 import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
 import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, WHO_MAX, kindOf, lockDir, lockStats, readLockLog, roomThresholds, runLocked, whoOf } from "../core/heavy-lock.mjs";
 import { CORPUS_PATH, KINDS as READ_KINDS, RELEASE_READERS, captureScreen, changedIds, lastReads, loadCorpus, parseAnswers, parseCorpus, parsePicked, pickCases, readFirstRead, recordFirstRead, scoreAnswers } from "../metrics/first-read.mjs";
@@ -172,7 +172,8 @@ Commands:
   fix-proof --base <rev> [--tests <file>...] [--import <file>] [--json]
                                                     whether a fix's tests prove it: each test file the commits since <rev> add or change (or --tests)
                                                     runs with node --test on HEAD and on <rev> with HEAD's version of the tests put in, in temporary
-                                                    worktrees removed afterwards; uncommitted work is not read. proven: a test fails at <rev> and passes
+                                                    worktrees removed afterwards; where the two parted when <rev> went on since, and says so.
+                                                    Uncommitted work is not read. proven: a test fails at <rev> and passes
                                                     on HEAD; weak: they pass at <rev> too; inconclusive, never proven: anything else (no checkout, a file
                                                     that does not load, no test ran, over ${RUN_LIMIT_MS / 60_000} minutes, HEAD's own run failing, other dependencies declared at
                                                     <rev>). --import: loaded before the tests in each worktree, as node's own (./test/hermetic.mjs when
@@ -3023,21 +3024,24 @@ const COMMANDS = {
       return inside.split(sep).join("/");
     };
     const files = opts.tests === undefined ? null : [...new Set([String(opts.tests), ...positional].map(named))];
-    let base;
+    let tip;
     try {
-      base = commitOf(cwd, rev);
+      tip = commitOf(cwd, rev);
     } catch (e) {
       err(`✗ ${tShown("fixProof.noCommit", { rev, error: oneLineOf(e) }, lang)}`);
       if (gitMaybe(["rev-parse", "--is-shallow-repository"], { cwd, absent: [] }) === "true") err(t("fixProof.shallow", {}, lang));
       return 1;
     }
+    const head = commitOf(cwd, "HEAD");
+    const base = forkOf(cwd, tip, head);
     const short = base.slice(0, 12);
+    if (!opts.json && base !== tip) err(t("fixProof.fork", { base: short, tip: tip.slice(0, 12) }, lang));
     const reasonOf = (/** @type {import("../metrics/fix-proof.mjs").FileProof} */ { reason: { key, vars = {} } }) =>
       tShown(key, { base: short, ...vars, ...(vars.side ? { side: { shown: t(`fixProof.side.${vars.side}`, {}, lang) } } : {}) }, lang);
     const res = await fixProof({
       cwd,
       base,
-      head: commitOf(cwd, "HEAD"),
+      head,
       testRe,
       files,
       preload,
@@ -3045,7 +3049,7 @@ const COMMANDS = {
     });
     const count = (/** @type {string} */ v) => res.files.filter((r) => r.verdict === v).length;
     const summary = { files: res.files.length, proven: count("proven"), weak: count("weak"), inconclusive: count("inconclusive") };
-    if (opts.json) out(jsonShown({ base, head: res.head, files: res.files.map((r) => ({ file: r.file, verdict: r.verdict, reason: reasonOf(r), failedAtBase: r.failedAtBase })), support: res.support, notRun: res.notRun, summary }));
+    if (opts.json) out(jsonShown({ base, named: tip, head, files: res.files.map((r) => ({ file: r.file, verdict: r.verdict, reason: reasonOf(r), failedAtBase: r.failedAtBase })), support: res.support, notRun: res.notRun, summary }));
     else if (!summary.files) out(t("fixProof.none", { base: short }, lang));
     else out(t(summary.inconclusive ? "fixProof.summaryUnmeasured" : "fixProof.summary", { ...summary, base: short }, lang));
     if (!opts.json && res.files.length && res.support.length) err(tShown("fixProof.support", { files: res.support }, lang));
