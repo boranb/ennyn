@@ -414,6 +414,25 @@ test("fix-proof: the base run is on the commit the fix starts from, not where th
   assert.deepEqual([res.base, res.named], [fork, tip]);
   assert.match(p.run(["--base", "main"]).stderr, new RegExp(`^The base run is on ${fork.slice(0, 12)}, where HEAD parted from ${tip.slice(0, 12)} `, "m"));
   assert.equal(p.run(["--base", fork]).stderr, "");
+  // A clone too shallow to hold that commit gives no verdict: the tip would read the base's own change as the fix's.
+  const cut = join(p.root, "cut");
+  git(["clone", "-q", "--depth", "1", "--no-single-branch", "--branch", "fix", `file://${p.dir}`, cut], { cwd: p.root });
+  const far = spawnSync(process.execPath, [CLI, "fix-proof", "--base", "origin/main"], { cwd: cut, env: p.env, encoding: "utf8" });
+  assert.deepEqual([far.status, far.stdout], [1, ""]);
+  assert.match(far.stderr, /shallow.*parted.*--unshallow/);
+});
+
+test("fix-proof: a fixture whose name git stores with its accent apart goes into the base like any other", () => {
+  const p = project();
+  const name = "test/fixtures/cafe\u0301.txt";
+  const as = (/** @type {string} */ v) => git(["config", "core.precomposeunicode", v], { cwd: p.dir });
+  as("false");
+  const base = p.commit({ "src/add.mjs": FIXED, [name]: "4" });
+  p.commit({ [name]: "3", "test/add.test.mjs": `import { readFileSync } from "node:fs";\n${adds(`test("adds", () => assert.equal(add(1, 2), Number(readFileSync(${JSON.stringify(name)}, "utf8"))));`)}` });
+  assert.ok(git(["ls-files", "-z"], { cwd: p.dir }).includes(name));
+  // What git sets for a repository made on macOS: an argument's accents are joined before it is matched.
+  as("true");
+  assert.deepEqual(verdicts(p, base).by, { "test/add.test.mjs": "weak" });
 });
 
 test("fix-proof: a test named by its own path is the same test in both trees; one with no namesake that passes on the fix is told so", () => {

@@ -65,6 +65,8 @@ const DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencie
 const OWN_FAILURES = new Set(["testCodeFailure", "uncaughtException", "unhandledRejection"]);
 /** The project's hooks do not run in a temporary tree. */
 const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+/** Paths matched as git stores them: on macOS it joins an argument's accents first, and a name kept apart then matches nothing. */
+const AS_STORED = ["-c", "core.precomposeunicode=false"];
 /** Loaded before the tests when HEAD holds it and no other file is named: Ennyn's own setup of its tests. */
 const PRELOAD = "test/hermetic.mjs";
 
@@ -191,10 +193,11 @@ function installed(cwd) {
 
 /**
  * The commit the base run is on: where `head` parted from `base`, so what only the base's side did since is not read as
- * the fix's; `base` itself when the two share no commit.
+ * the fix's; `base` itself when the two share no commit, null when a shallow clone may only lack the one they share.
  * @param {string} cwd @param {string} base @param {string} head full hashes
  */
-export const forkOf = (cwd, base, head) => gitMaybe(["merge-base", base, head], { cwd, absent: [1], walk: true }) ?? base;
+export const forkOf = (cwd, base, head) =>
+  gitMaybe(["merge-base", base, head], { cwd, absent: [1], walk: true }) ?? (git(["rev-parse", "--is-shallow-repository"], { cwd }) === "true" ? null : base);
 
 /**
  * Every test file judged. `files`: the ones to run, from the top; none given, changedTests picks them. A git that fails
@@ -214,7 +217,7 @@ export async function fixProof({ cwd, base, head, testRe, files = null, preload 
   const imported = preload ?? (blobAt(cwd, head, PRELOAD) === null ? null : `./${PRELOAD}`);
   const nodeArgs = imported === null ? [] : ["--import", imported];
   // Entries of HEAD by the exact name: a pathspec also lists what a folder of that name holds.
-  const atHead = new Set(argBatches(chosen).flatMap((some) => names(git(["ls-tree", "--full-tree", "-r", "--name-only", "-z", head, "--", ...some], { cwd }))));
+  const atHead = new Set(argBatches(chosen).flatMap((some) => names(git([...AS_STORED, "ls-tree", "--full-tree", "-r", "--name-only", "-z", head, "--", ...some], { cwd }))));
   /** @type {FileProof[]} */
   const results = [];
   const say = (/** @type {string} */ file, /** @type {ReturnType<typeof proofOf>} */ r) => {
@@ -286,7 +289,7 @@ export async function fixProof({ cwd, base, head, testRe, files = null, preload 
           trees.push(tree);
           run([...NO_HOOKS, "worktree", "add", "--no-checkout", "--detach", "--lock", "--reason", `${LOCK_REASON} ${process.pid}`, tree.wt, commit], cwd, own);
           run([...NO_HOOKS, "read-tree", commit], tree.wt, own);
-          for (const some of argBatches(put)) run([...NO_HOOKS, "reset", "-q", head, "--", ...some], tree.wt, own);
+          for (const some of argBatches(put)) run([...NO_HOOKS, ...AS_STORED, "reset", "-q", head, "--", ...some], tree.wt, own);
           // With no --force: a file or link already there is refused, never replaced.
           run([...NO_HOOKS, "checkout-index", "-a", "-u"], tree.wt, own);
           if (modules.path !== null && !there(join(tree.wt, "node_modules"))) {

@@ -177,8 +177,8 @@ Commands:
                                                     on HEAD; weak: they pass at <rev> too; inconclusive, never proven: anything else (no checkout, a file
                                                     that does not load, no test ran, over ${RUN_LIMIT_MS / 60_000} minutes, HEAD's own run failing, other dependencies declared at
                                                     <rev>). --import: loaded before the tests in each worktree, as node's own (./test/hermetic.mjs when
-                                                    HEAD holds it). Information only: exit 0 whatever the verdicts, 1 when <rev> names no commit, git
-                                                    failed or a worktree could not be removed
+                                                    HEAD holds it). Information only: exit 0 whatever the verdicts, 1 when <rev> names no commit, a shallow
+                                                    clone lacks where the two parted, git failed or a worktree could not be removed
   push-check [--tested <rev>]                       warn when too many commits are unpushed; fetch, and say what the push needs (a green fast or whole
                                                     run recorded on HEAD's tree) and whether it asks the user (push.mode); exit 0 only when the cycle
                                                     may push by itself (after-closing), 3 when what the push needs is met and the user is asked, 1 when
@@ -3034,6 +3034,10 @@ const COMMANDS = {
     }
     const head = commitOf(cwd, "HEAD");
     const base = forkOf(cwd, tip, head);
+    if (base === null) {
+      err(`✗ ${tShown("fixProof.noFork", { rev }, lang)}`);
+      return 1;
+    }
     const short = base.slice(0, 12);
     if (!opts.json && base !== tip) err(t("fixProof.fork", { base: short, tip: tip.slice(0, 12) }, lang));
     const reasonOf = (/** @type {import("../metrics/fix-proof.mjs").FileProof} */ { reason: { key, vars = {} } }) =>

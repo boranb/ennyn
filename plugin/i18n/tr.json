@@ -1319,6 +1319,7 @@
   "fixProof.none": "{base} sonrasında eklenen ya da değişen test dosyası yok: düzeltmeyi kanıtlayacak bir şey yok.",
   "fixProof.summary": "Düzeltme kanıtı, taban {base}, test dosyası: {files}, kanıtlı {proven}, zayıf {weak}, belirsiz 0.",
   "fixProof.summaryUnmeasured": "Düzeltme kanıtı, taban {base}, test dosyası: {files}, kanıtlı {proven}, zayıf {weak}, belirsiz {inconclusive} (ölçülmedi, kanıtlı değil).",
+  "fixProof.noFork": "Bu klon sığ, HEAD ile --base \"{rev}\" değerinin ayrıldığı commit'i tutmuyor: git fetch --unshallow geçmişin kalanını getirir",
   "fixProof.noCommit": "--base \"{rev}\" burada bir commit göstermiyor: {error}",
   "fixProof.notLinked": "node_modules worktree'lere bağlanmadı: {name} dışarı çıkıyor ya da okunamadı; projenin kendi kodu, iki tarafta da aynısı olabilir",
   "fixProof.notRemoved": "geçici worktree {path} kaldırılamadı: {error}. Sonraki fix-proof yeniden dener",

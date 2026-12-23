@@ -1319,6 +1319,7 @@
   "fixProof.none": "No test file was added or changed since {base}: nothing to prove the fix with.",
   "fixProof.summary": "Fix proof against {base}, test files: {files}, proven {proven}, weak {weak}, inconclusive 0.",
   "fixProof.summaryUnmeasured": "Fix proof against {base}, test files: {files}, proven {proven}, weak {weak}, inconclusive {inconclusive} (unmeasured, not proven).",
+  "fixProof.noFork": "This clone is shallow and does not hold the commit where HEAD and --base \"{rev}\" parted: git fetch --unshallow brings the rest of its history",
   "fixProof.noCommit": "--base \"{rev}\" names no commit here: {error}",
   "fixProof.notLinked": "node_modules was not linked into the worktrees: {name} leads out of it or could not be read, and may be this project's own code, the same on both sides",
   "fixProof.notRemoved": "the temporary worktree {path} could not be removed: {error}. The next fix-proof tries again",
