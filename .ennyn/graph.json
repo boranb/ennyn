@@ -4728,6 +4728,17 @@
       "needs": [],
       "source": "cycle 101, landing of the core cycle: measured",
       "since": 101
+    },
+    {
+      "id": "probe-stays-in-its-folder",
+      "title": "a reviewer's probe script whose helper failed to load ran on in the main checkout and made two files there (cycle 101): the brief said temporary folders only, and nothing held it. First step: one line in the brief texts (core-brief.md, task-brief.md): a probe script begins with set -eu, enters its mktemp folder by absolute path or exits, and the session reads git status of the main checkout after each agent",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "cycle 101, review of fix-proof: measured",
+      "since": 101
     }
   ],
   "done": [
