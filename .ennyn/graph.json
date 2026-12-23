@@ -4717,6 +4717,17 @@
       "needs": [],
       "source": "the user, 2026-12-22: a request; measured here the same day (24 GB Mac, 12 CPUs): 13 GB of 460 free, pressure level 2 with 35% memory free, so the lock's thresholds all passed; swap 6.9 of 8 GB used, swap files added through the day",
       "since": 100
+    },
+    {
+      "id": "test-stop-leaves-run",
+      "title": "ennyn test, stopped by a signal to its own PID, ends while the run under it (npm, the runner, its test files) goes on: seen in cycle 101, a fast run under a heavy-job lock was sent SIGTERM, the lock was released and the tests ran on beside the next job until each was stopped by hand. plugin/scripts/ennyn.mjs runs the command with spawnSync, so no handler can pass the signal on. First step: run it as ennyn lock does (its own group, the signal passed on, the group gone before the exit), with a test that a stop of ennyn test leaves no process of the run",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "gates",
+      "needs": [],
+      "source": "cycle 101, landing of the core cycle: measured",
+      "since": 101
     }
   ],
   "done": [
