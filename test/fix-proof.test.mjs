@@ -1,455 +1,471 @@
+// `ennyn fix-proof`: each verdict on a real repository with real node --test runs, what it leaves behind, and its usage.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DEFAULTS } from "../plugin/core/config.mjs";
 import { git } from "../plugin/core/git.mjs";
-import { changedTests, fixProof, isTestFile, judge, readRun } from "../plugin/metrics/fix-proof.mjs";
-import { EVENTS, VERDICTS, classify } from "../plugin/metrics/fix-proof-events.mjs";
-import fixProofReporter from "../plugin/metrics/fix-proof-reporter.mjs";
+import { changedTests, fixProof, proofOf } from "../plugin/metrics/fix-proof.mjs";
+import reporter from "../plugin/metrics/fix-proof-reporter.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "plugin", "scripts", "ennyn.mjs");
-const ID = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+const TEST_RE = DEFAULTS.metrics.testRe;
+const HEAD_LINES = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\n';
+const BROKEN = "export const add = (a, b) => a - b;\n";
+const FIXED = "export const add = (a, b) => a + b;\nexport const sum = add;\n";
 
-function repo() {
-  const dir = mkdtempSync(join(tmpdir(), "en-fix-proof-"));
+/** A repository of its own, with a temporary folder of its own for what the command makes. */
+function project() {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "en-proof-")));
+  const dir = join(root, "repo");
+  const tmp = join(root, "tmp");
+  mkdirSync(dir);
+  mkdirSync(tmp);
   git(["init", "-q", "-b", "main"], { cwd: dir });
-  /** @param {Record<string, string | null>} files null: removed */
+  /** @param {Record<string, string>} files @returns {string} the commit */
   const commit = (files) => {
-    for (const [p, text] of Object.entries(files)) {
-      if (text === null) git(["rm", "-q", "--", p], { cwd: dir });
-      else {
-        mkdirSync(dirname(join(dir, p)), { recursive: true });
-        writeFileSync(join(dir, p), text);
-        git(["add", "--", p], { cwd: dir });
-      }
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
     }
-    git([...ID, "commit", "-q", "-m", "chore: x"], { cwd: dir });
+    git(["add", "-A"], { cwd: dir });
+    git(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "change"], { cwd: dir });
     return git(["rev-parse", "HEAD"], { cwd: dir });
   };
-  return { dir, commit };
+  const env = { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp };
+  /** @param {string[]} args @param {string} [from] */
+  const run = (args, from = "") => {
+    const r = spawnSync(process.execPath, [CLI, "fix-proof", ...args], { cwd: join(dir, from), env, encoding: "utf8" });
+    return { code: r.status, stdout: r.stdout, stderr: r.stderr };
+  };
+  /** Nothing of the command is left: no folder of its trees, no worktree registered, no change in the repository. */
+  const clean = () => {
+    assert.deepEqual(readdirSync(tmp).filter((f) => f.startsWith("ennyn-")), []);
+    assert.equal(git(["worktree", "list", "--porcelain"], { cwd: dir }).match(/^worktree /gm)?.length, 1);
+    assert.equal(git(["status", "--porcelain"], { cwd: dir }), "");
+  };
+  return { root, dir, tmp, env, commit, run, clean };
 }
 
-const T = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\n';
-/** The worktrees git lists for `dir`, the main one included. @param {string} dir */
-const worktrees = (dir) => git(["worktree", "list", "--porcelain"], { cwd: dir }).split("\n").filter((l) => l.startsWith("worktree ")).length;
-const room = () => mkdtempSync(join(tmpdir(), "en-fix-proof-tmp-"));
-/** Whether a process is gone, waited for up to 5 s. @param {number} pid */
-async function goneSoon(pid) {
-  const gone = () => {
+/** Whether a process ends within 5 s. @param {number} pid */
+async function ends(pid) {
+  for (let i = 0; i < 50; i++) {
     try {
       process.kill(pid, 0);
-      return false;
     } catch (e) {
       return /** @type {NodeJS.ErrnoException} */ (e).code === "ESRCH";
     }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
+/** @param {string} body */
+const adds = (body) => `import { add } from "../src/add.mjs";\n${HEAD_LINES}${body}\n`;
+
+test("fix-proof: proven, weak and each inconclusive kind, one line a file and a summary; --json says the same; nothing is left", () => {
+  const p = project();
+  const base = p.commit({
+    "src/add.mjs": BROKEN,
+    "test/old.test.mjs": adds('test("old", () => assert.equal(add(0, 0), 0));'),
+    "test/__fixtures__/want.json": "1",
+    "test/helper.mjs": "export const want = 1;\n",
+  });
+  p.commit({
+    "src/add.mjs": FIXED,
+    "test/proven.test.mjs": adds('test("zero", () => assert.equal(add(0, 0), 0));\ntest("group", async (t) => { await t.test("adds", () => assert.equal(add(1, 2), 3)); });'),
+    "test/weak.test.mjs": adds('test("zero", () => assert.equal(add(0, 0), 0));'),
+    // The old fixture and helper under these tests would fail them at the base, with nothing of the fix read.
+    "test/fixture.test.mjs": `import { readFileSync } from "node:fs";\nimport { want } from "./helper.mjs";\n${HEAD_LINES}test("wanted", () => assert.equal(Number(readFileSync("test/__fixtures__/want.json", "utf8")) + want, 4));\n`,
+    "test/__fixtures__/want.json": "2",
+    "test/helper.mjs": "export const want = 2;\n",
+    "test/a [b] (c).test.mjs": adds('test("odd name", () => assert.equal(add(1, 2), 3));'),
+    "test/load.test.mjs": `import { sum } from "../src/add.mjs";\n${HEAD_LINES}test("sum", () => assert.equal(sum(1, 2), 3));\n`,
+    "test/none.test.mjs": "export {};\n",
+    "test/skipped.test.mjs": adds('test("later", { skip: true }, () => assert.equal(add(1, 2), 3));\ntest("todo", { todo: true }, () => assert.equal(add(1, 2), 3));'),
+    "test/red.test.mjs": adds('test("red", () => assert.equal(add(1, 2), 4));'),
+    "test/hook.test.mjs": adds('import { before, describe, it } from "node:test";\ndescribe("s", () => { before(() => assert.equal(add(1, 2), 3)); it("x", () => {}); });'),
+    "test/early.test.mjs": adds('test("a", () => {});\nif (add(1, 2) !== 3) process.exit(3);'),
+  });
+  const want = {
+    "test/a [b] (c).test.mjs": ["proven", /1 of 1, the first: odd name$/],
+    "test/early.test.mjs": ["inconclusive", /does not load, or ended before its tests did/],
+    "test/fixture.test.mjs": ["weak", /passes at [0-9a-f]{12} too, tests: 1$/],
+    "test/hook.test.mjs": ["inconclusive", /not by a test's own code: s > x \(cancelledByParent\)$/],
+    "test/load.test.mjs": ["inconclusive", /does not load.*SyntaxError: .*'sum'/],
+    "test/none.test.mjs": ["inconclusive", /^no test ran on the fix$/],
+    "test/proven.test.mjs": ["proven", /tests: 1 of 3, the first: group > adds$/],
+    "test/red.test.mjs": ["inconclusive", /^the fix does not pass it: red$/],
+    "test/skipped.test.mjs": ["inconclusive", /^no test ran on the fix$/],
+    "test/weak.test.mjs": ["weak", /tests: 1$/],
   };
-  for (let i = 0; i < 50 && !gone(); i++) await new Promise((done) => setTimeout(done, 100));
-  return gone();
-}
-/** A base whose lib lacks setup() and feature(), and a fix that adds them and the test file `body`. @param {string} body */
-function lacking(body) {
-  const r = repo();
-  const base = r.commit({ "lib.mjs": "export const x = 0;\n" });
-  r.commit({ "lib.mjs": "export const x = 0;\nexport const setup = () => 1;\nexport const feature = () => 1;\n", "test/p.test.mjs": body });
-  return { ...r, base };
-}
-// The fixture's own place, spelt apart so this file names no place of this repository (test/guards.mjs NOT_GATES).
-const HERE = ["import", "meta", "url"].join(".");
-const L = `${T}import { describe, before } from "node:test";\nimport * as lib from "../lib.mjs";\n`;
-
-/** A base with a bug in add, and a fix that mends it with tests of each kind. */
-function fixed() {
-  const r = repo();
-  const base = r.commit({
-    "lib.mjs": "export const add = (a, b) => a - b;\nexport const one = () => 1;\n",
-    "test/helper.mjs": "export const h = 1;\n",
-    "test/one.test.mjs": `${T}import { one } from "../lib.mjs";\ntest("one", () => assert.equal(one(), 1));\n`,
-    "test/gone.test.mjs": `${T}test("gone", () => {});\n`,
-  });
-  r.commit({
-    "lib.mjs": "export const add = (a, b) => a + b;\nexport const one = () => 1;\nexport const two = () => 2;\n",
-    "test/add.test.mjs": `${T}import { add } from "../lib.mjs";\ntest("add", () => assert.equal(add(1, 2), 3));\n`,
-    "test/one.test.mjs": `${T}import { one } from "../lib.mjs";\ntest("one", () => assert.equal(one(), 1));\ntest("one again", () => assert.equal(one(), 1));\n`,
-    "test/two.test.mjs": `${T}import { two } from "../lib.mjs";\ntest("two", () => assert.equal(two(), 2));\n`,
-    "test/red.test.mjs": `${T}test("red", () => assert.equal(1, 2));\n`,
-    "test/helper.mjs": "export const h = 2;\n",
-    "src/test-runs.mjs": "export const x = 1;\n",
-    "test/gone.test.mjs": null,
-  });
-  return { ...r, base };
-}
-
-test("fix-proof: a test that fails at the base and passes on the fix is proven, one that passes at both weak, the rest inconclusive", async () => {
-  const r = fixed();
-  const tmp = room();
-  const res = await fixProof({ cwd: r.dir, base: r.base, tmp });
-  assert.equal(res.baseError, null);
-  assert.equal(res.runner, "plain");
-  assert.deepEqual(res.files, [
-    { file: "test/add.test.mjs", verdict: "proven", reason: "provenRun" },
-    { file: "test/one.test.mjs", verdict: "weak", reason: "passesAtBase" },
-    { file: "test/red.test.mjs", verdict: "inconclusive", reason: "fixFails" },
-    // two() is not at the base: the file does not load there, which proves nothing.
-    { file: "test/two.test.mjs", verdict: "inconclusive", reason: "base:noTest" },
+  const json = p.run(["--base", base, "--json"]);
+  assert.deepEqual([json.code, json.stderr], [0, ""]);
+  const res = JSON.parse(json.stdout);
+  assert.deepEqual(Object.fromEntries(res.files.map((/** @type {any} */ f) => [f.file, f.verdict])), Object.fromEntries(Object.entries(want).map(([f, [v]]) => [f, v])));
+  for (const f of res.files) assert.match(f.reason, /** @type {any} */ (want)[f.file][1], f.file);
+  assert.deepEqual(res.summary, { files: 10, proven: 2, weak: 2, inconclusive: 6 });
+  assert.equal(res.base, base);
+  assert.deepEqual(res.files.find((/** @type {any} */ f) => f.file === "test/proven.test.mjs").failedAtBase, ["group > adds"]);
+  p.clean();
+  const text = p.run(["--base", base]);
+  assert.equal(text.code, 0);
+  assert.deepEqual(text.stdout.trimEnd().split("\n"), [
+    ...res.files.map((/** @type {any} */ f) => `${f.verdict}  ${f.file}: ${f.reason}`),
+    `Fix proof against ${base.slice(0, 12)}, test files: 10, proven 2, weak 2, inconclusive 6 (unmeasured, not proven).`,
   ]);
-  // Both temporary worktrees are gone, registration and folder.
-  assert.equal(worktrees(r.dir), 1);
-  assert.deepEqual(readdirSync(tmp), []);
+  p.clean();
 });
 
-test("fix-proof: the changed test files are those added or changed by name, never a helper, a production file or a deleted one", () => {
-  const r = fixed();
-  assert.deepEqual(changedTests(r.dir, r.base), ["test/add.test.mjs", "test/one.test.mjs", "test/red.test.mjs", "test/two.test.mjs"]);
-  for (const f of ["a.test.js", "x/b-test.cjs", "c_test.mjs", "test/d.test.mjs"]) assert.ok(isTestFile(f), f);
-  for (const f of ["test/helper.mjs", "plugin/checks/test-runs.mjs", "test.mjs", "test-a.mjs", ".test.mjs", "a.test.ts", "a.test.mjs.orig"]) assert.ok(!isTestFile(f), f);
+test("fix-proof: --tests takes files from where the command stands, changed or not; one HEAD lacks or node cannot run is inconclusive", () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN, "test/old.test.mjs": adds('test("old", () => assert.equal(add(0, 0), 0));'), "test/x_test.py": "\n", ".ennyn/config.json": '{ "language": "tr" }' });
+  p.commit({ "src/add.mjs": FIXED });
+  assert.match(p.run(["--base", base]).stdout, /^\S+ sonrasında eklenen ya da değişen test dosyası yok/);
+  writeFileSync(join(p.dir, "test", "new.test.mjs"), "\n");
+  const r = p.run(["--base", "HEAD~1", "--tests", "old.test.mjs", "new.test.mjs", "x_test.py", "../test/old.test.mjs"], "test");
+  assert.equal(r.code, 0, r.stderr);
+  const lines = r.stdout.trimEnd().split("\n");
+  assert.equal(lines.length, 4);
+  assert.match(lines[0], /^zayıf {2}test\/old\.test\.mjs: /);
+  assert.match(lines[1], /^belirsiz {2}test\/new\.test\.mjs: HEAD'de böyle bir dosya yok/);
+  assert.match(lines[2], /^belirsiz {2}test\/x_test\.py: JavaScript/);
+  assert.match(lines[3], /kanıtlı 0, zayıf 1, belirsiz 2/);
+  rmSync(join(p.dir, "test", "new.test.mjs"));
+  p.clean();
 });
 
-test("fix-proof: the verdict rule: only a base run that failed and a fix run that passed is proven", () => {
-  const pass = { outcome: /** @type {const} */ ("pass"), why: "" };
-  const fail = { outcome: /** @type {const} */ ("fail"), why: "" };
-  const unrun = (/** @type {string} */ why) => ({ outcome: /** @type {const} */ ("unrun"), why });
-  assert.deepEqual(judge(fail, pass), { verdict: "proven", reason: "provenRun" });
-  assert.deepEqual(judge(pass, pass), { verdict: "weak", reason: "passesAtBase" });
-  // The table gives each pair's verdict, an unrun side's cause as its reason: no unrun side is ever weak or proven.
-  for (const [b, x] of [[unrun("a"), pass], [pass, unrun("b")], [unrun("a"), unrun("b")], [fail, unrun("b")], [pass, fail]]) assert.equal(judge(b, x).verdict, "inconclusive", `${b.outcome} ${x.outcome}`);
-  assert.deepEqual(judge(unrun("noTest"), pass), { verdict: "inconclusive", reason: "base:noTest" });
-  assert.deepEqual(judge(unrun("timeout"), pass), { verdict: "inconclusive", reason: "base:timeout" });
-  assert.deepEqual(judge(fail, fail), { verdict: "inconclusive", reason: "fixFails" });
-  assert.deepEqual(judge(fail, unrun("noTest")), { verdict: "inconclusive", reason: "fix:noTest" });
-  assert.deepEqual(judge(pass, unrun("exitOutside")), { verdict: "inconclusive", reason: "fix:exitOutside" });
-  assert.deepEqual(judge(unrun("a"), unrun("b")), { verdict: "inconclusive", reason: "fix:b" });
+test("fix-proof: usage errors exit 2; a --base that names no commit exits 1", () => {
+  const p = project();
+  p.commit({ "a.test.mjs": "\n" });
+  for (const args of [[], ["--base", ""], ["--base=-x"], ["--base", "HEAD", "a.test.mjs"], ["--base", "HEAD", "--tests"], ["--base", "HEAD", "--tests="], ["--base", "HEAD", "--tests", "../x.test.mjs"]]) assert.equal(p.run(args).code, 2, args.join(" "));
+  const bad = p.run(["--base", "nosuch"]);
+  assert.deepEqual([bad.code, bad.stdout], [1, ""]);
+  assert.match(bad.stderr, /^✗ --base "nosuch" names no commit here/);
+  assert.doesNotMatch(bad.stderr, /shallow/);
+  // Past a shallow clone's history: the same, with what to do.
+  const base = git(["rev-parse", "HEAD"], { cwd: p.dir });
+  p.commit({ "a.test.mjs": "// 2\n" });
+  const cut = join(p.root, "cut");
+  git(["clone", "-q", "--depth", "1", `file://${p.dir}`, cut], { cwd: p.root });
+  const past = spawnSync(process.execPath, [CLI, "fix-proof", "--base", base], { cwd: cut, env: p.env, encoding: "utf8" });
+  assert.equal(past.status, 1);
+  assert.match(past.stderr, /names no commit here.*\n.*shallow/);
 });
 
-test("fix-proof: a run is read from the reporter's lines: the file's own entry is no test, a test's time limit and an exit outside a test are unrun", () => {
-  const line = (/** @type {object} */ e) => `${JSON.stringify({ nesting: 0, failureType: null, ...e })}\n`;
-  const ok = { exit: 0, timedOut: false };
-  const red = { exit: 1, timedOut: false };
-  const f = "test/a.test.mjs";
-  assert.deepEqual(readRun(red, line({ type: "fail", name: f, failureType: "testCodeFailure" }), f), { outcome: "unrun", why: "noTest" });
-  assert.deepEqual(readRun(red, "", f), { outcome: "unrun", why: "noTest" });
-  assert.deepEqual(readRun(red, line({ type: "fail", name: "t", failureType: "testCodeFailure" }), f), { outcome: "fail", why: "" });
-  assert.deepEqual(readRun(ok, line({ type: "pass", name: "t" }), f), { outcome: "pass", why: "" });
-  assert.deepEqual(readRun(red, line({ type: "pass", name: "t" }), f), { outcome: "unrun", why: "exitOutside" });
-  assert.deepEqual(readRun(red, line({ type: "fail", name: "t", failureType: "testTimeoutFailure" }), f), { outcome: "unrun", why: "testTimeout" });
-  assert.deepEqual(readRun({ exit: null, timedOut: true }, line({ type: "pass", name: "t" }), f), { outcome: "unrun", why: "timeout" });
-  assert.deepEqual(readRun({ exit: null, timedOut: false, error: "spawn ENOENT" }, "", f), { outcome: "unrun", why: "noStart" });
-  // An older runner wraps each file in an entry of its own, the tests one level down.
-  assert.deepEqual(readRun(ok, line({ type: "pass", name: "t", nesting: 1 }) + line({ type: "pass", name: f }), f), { outcome: "pass", why: "" });
-  assert.deepEqual(readRun(red, line({ type: "fail", name: "t", nesting: 1, failureType: "testCodeFailure" }) + line({ type: "fail", name: f, failureType: "subtestsFailed" }), f), { outcome: "fail", why: "" });
+test("fix-proof: only the fix's side of a base that moved on is read", () => {
+  const p = project();
+  p.commit({ "src/add.mjs": BROKEN, "test/both.test.mjs": "// 1\n" });
+  git(["checkout", "-q", "-b", "fix"], { cwd: p.dir });
+  p.commit({ "src/add.mjs": FIXED, "test/add.test.mjs": adds('test("adds", () => assert.equal(add(1, 2), 3));') });
+  git(["checkout", "-q", "main"], { cwd: p.dir });
+  p.commit({ "test/both.test.mjs": "// 2\n" });
+  git(["checkout", "-q", "fix"], { cwd: p.dir });
+  const res = JSON.parse(p.run(["--base", "main", "--json"]).stdout);
+  assert.deepEqual(res.files.map((/** @type {any} */ f) => [f.file, f.verdict]), [["test/add.test.mjs", "proven"]]);
 });
 
-test("fix-proof: a run past its time limit is stopped with the processes it started, inconclusive, and the worktrees go", async () => {
-  const r = repo();
-  const base = r.commit({ "lib.mjs": "export const x = 1;\n" });
-  // It never finishes loading, so the runner's own per-test limit never applies: only the run's limit stops it. The
-  // file runs in a child of the runner's own process, whose id it writes down.
-  r.commit({ "test/slow.test.mjs": `${T}import { writeFileSync } from "node:fs";\nwriteFileSync(process.env.EN_FIX_PROOF_PID, String(process.pid));\nawait new Promise((done) => setTimeout(done, 120_000));\ntest("slow", () => {});\n` });
-  const tmp = room();
-  const pidFile = join(room(), "pid");
-  const res = await fixProof({ cwd: r.dir, base, tmp, limitMs: 3000, env: { ...process.env, EN_FIX_PROOF_PID: pidFile } });
-  assert.deepEqual(res.files, [{ file: "test/slow.test.mjs", verdict: "inconclusive", reason: "fix:timeout" }]);
-  const pid = Number(readFileSync(pidFile, "utf8"));
-  const gone = () => {
-    try {
-      process.kill(pid, 0);
-      return false;
-    } catch (e) {
-      return /** @type {NodeJS.ErrnoException} */ (e).code === "ESRCH";
-    }
+test("fix-proof: a base git cannot check out leaves every file inconclusive at exit 0, and no worktree", () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  p.commit({ "src/add.mjs": FIXED, "test/add.test.mjs": adds('test("adds", () => assert.equal(add(1, 2), 3));') });
+  const blob = git(["rev-parse", `${base}:src/add.mjs`], { cwd: p.dir });
+  rmSync(join(p.dir, ".git", "objects", blob.slice(0, 2), blob.slice(2)), { force: true });
+  const r = p.run(["--base", base]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^inconclusive {2}test\/add\.test\.mjs: unmeasured: [0-9a-f]{12} could not be checked out/);
+  p.clean();
+});
+
+test("fix-proof: a run past its limit is stopped and inconclusive", async () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  const head = p.commit({ "src/add.mjs": FIXED, "test/add.test.mjs": adds('test("adds", async () => { if (add(1, 2) !== 3) await new Promise((r) => setTimeout(r, 600_000)); });') });
+  const res = await fixProof({ cwd: p.dir, base, head, testRe: TEST_RE, limitMs: 5000 });
+  assert.deepEqual(res.files.map((f) => [f.verdict, f.reason]), [["inconclusive", { key: "fixProof.timeout", vars: { side: "base", s: 5 } }]]);
+  p.clean();
+});
+
+test("fix-proof: a file that hangs as it loads is stopped with its process; a call that throws takes the worktrees with it", async () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  const pidFile = join(p.root, "pid");
+  const head = p.commit({ "test/slow.test.mjs": `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nawait new Promise((r) => setTimeout(r, 120_000));\n` });
+  const res = await fixProof({ cwd: p.dir, base, head, testRe: TEST_RE, limitMs: 5000 });
+  assert.deepEqual(res.files.map((f) => f.reason), [{ key: "fixProof.timeout", vars: { side: "fix", s: 5 } }]);
+  assert.ok(await ends(Number(readFileSync(pidFile, "utf8"))), "the test file's process still runs");
+  p.clean();
+  const before = new Set(readdirSync(tmpdir()));
+  const fault = () => {
+    throw new Error("stand-in fault");
   };
-  for (let i = 0; i < 50 && !gone(); i++) await new Promise((done) => setTimeout(done, 100));
-  assert.ok(gone(), `the test file's process ${pid} still runs`);
-  assert.equal(worktrees(r.dir), 1);
-  assert.deepEqual(readdirSync(tmp), []);
+  await assert.rejects(fixProof({ cwd: p.dir, base, head, testRe: TEST_RE, limitMs: 5000, onResult: fault }), /stand-in fault/);
+  p.clean();
+  assert.deepEqual(readdirSync(tmpdir()).filter((f) => f.startsWith("ennyn-fix-proof-") && !before.has(f)), []);
 });
 
-test("fix-proof: a run that throws takes the worktrees with it", async () => {
-  const r = fixed();
-  const tmp = room();
-  await assert.rejects(
-    fixProof({
-      cwd: r.dir,
-      base: r.base,
-      tmp,
-      run: () => {
-        throw new Error("stand-in fault");
-      },
-    }),
-    /stand-in fault/,
-  );
-  assert.equal(worktrees(r.dir), 1);
-  assert.deepEqual(readdirSync(tmp), []);
+test("fix-proof: a link in the base where the fix has a folder is replaced, never written through; the project's hooks do not run", () => {
+  const p = project();
+  const outside = join(p.root, "outside");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "add.test.mjs"), "mine\n");
+  symlinkSync(outside, join(p.dir, "test"));
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  rmSync(join(p.dir, "test"));
+  p.commit({ "src/add.mjs": FIXED, "test/add.test.mjs": adds('test("adds", () => assert.equal(add(1, 2), 3));') });
+  const hook = join(p.dir, ".git", "hooks", "post-checkout");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\ntouch '${join(p.root, "hook-ran")}'\n`, { mode: 0o755 });
+  assert.match(p.run(["--base", base]).stdout, /^proven /);
+  assert.equal(readFileSync(join(outside, "add.test.mjs"), "utf8"), "mine\n");
+  assert.equal(existsSync(join(p.root, "hook-ran")), false);
+  p.clean();
 });
 
-test("fix-proof: a base that is no commit here, or past a shallow clone's history, is inconclusive for every file, and nothing is checked out", async () => {
-  const r = fixed();
-  const tmp = room();
-  const unknown = await fixProof({ cwd: r.dir, base: "no-such-rev", tests: ["test/add.test.mjs"], tmp });
-  assert.equal(unknown.baseError, "unknown");
-  assert.deepEqual(unknown.files, [{ file: "test/add.test.mjs", verdict: "inconclusive", reason: "base:unknown" }]);
-  // A name read as an option is no commit either.
-  assert.equal((await fixProof({ cwd: r.dir, base: "--all", tmp })).baseError, "unknown");
-  assert.deepEqual((await fixProof({ cwd: r.dir, base: "no-such-rev", tmp })).files, []);
-  const shallow = mkdtempSync(join(tmpdir(), "en-fix-proof-shallow-"));
-  git(["clone", "-q", "--depth", "1", `file://${r.dir}`, shallow], { cwd: tmp });
-  const cut = await fixProof({ cwd: shallow, base: r.base, tmp });
-  assert.equal(cut.baseError, "shallow");
-  assert.equal(worktrees(r.dir), 1);
-  assert.deepEqual(readdirSync(tmp), []);
-  rmSync(shallow, { recursive: true, force: true });
-});
-
-test("fix-proof: files named with --tests: outside the repository, not JavaScript or not in HEAD are inconclusive, said", async () => {
-  const r = fixed();
-  const res = await fixProof({ cwd: r.dir, base: r.base, tests: ["../x.test.mjs", "notes.md", "test/none.test.mjs", "test/add.test.mjs", "test/add.test.mjs"], tmp: room() });
-  assert.deepEqual(res.files, [
-    { file: "../x.test.mjs", verdict: "inconclusive", reason: "outside" },
-    { file: "notes.md", verdict: "inconclusive", reason: "notJs" },
-    { file: "test/none.test.mjs", verdict: "inconclusive", reason: "notInHead" },
-    { file: "test/add.test.mjs", verdict: "proven", reason: "provenRun" },
-  ]);
-});
-
-test("fix-proof: a hook or a suite body that fails at the base, with no test body failing, is inconclusive, never proven", async () => {
-  const tmp = room();
-  const hook = lacking(`${L}before(() => lib.setup());\ntest("a", () => assert.equal(1, 1));\ntest("b", () => assert.equal(1, 1));\n`);
-  assert.deepEqual((await fixProof({ cwd: hook.dir, base: hook.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "inconclusive", reason: "base:hookOrSuite" }]);
-  const suite = lacking(`${L}describe("s", () => {\n  const v = lib.setup();\n  test("a", () => assert.equal(v, 1));\n});\ntest("other", () => {});\n`);
-  assert.deepEqual((await fixProof({ cwd: suite.dir, base: suite.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "inconclusive", reason: "base:hookOrSuite" }]);
-  const line = (/** @type {object} */ e) => `${JSON.stringify({ nesting: 0, kind: "test", todo: false, skip: false, failureType: null, ...e })}\n`;
-  const f = "test/p.test.mjs";
-  const red = { exit: 1, timedOut: false };
-  // A parent failing through its subtest: the subtest's own failure counts.
-  assert.deepEqual(readRun(red, line({ type: "fail", name: "child", nesting: 1, failureType: "testCodeFailure" }) + line({ type: "fail", name: "parent", failureType: "subtestsFailed" }), f), { outcome: "fail", why: "" });
-  assert.deepEqual(readRun(red, line({ type: "fail", name: "in", nesting: 1, failureType: "testCodeFailure" }) + line({ type: "fail", name: "s", kind: "suite", failureType: "subtestsFailed" }), f), { outcome: "fail", why: "" });
-  assert.deepEqual(readRun(red, line({ type: "fail", name: "a", failureType: "hookFailed" }), f), { outcome: "unrun", why: "hookOrSuite" });
-  assert.deepEqual(readRun(red, line({ type: "fail", name: "a", failureType: "cancelledByParent" }), f), { outcome: "unrun", why: "hookOrSuite" });
-  assert.deepEqual(readRun({ exit: 0, timedOut: false }, line({ type: "fail", name: "s", kind: "suite", failureType: "testCodeFailure" }) + line({ type: "pass", name: "t" }), f), { outcome: "unrun", why: "hookOrSuite" });
-});
-
-test("fix-proof: a todo test that fails fails nothing, as the runner counts it", async () => {
-  const tmp = room();
-  const atBase = lacking(`${L}test("todo", { todo: true }, () => assert.equal(lib.feature?.(), 1));\ntest("ok", () => {});\n`);
-  assert.deepEqual((await fixProof({ cwd: atBase.dir, base: atBase.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "weak", reason: "passesAtBase" }]);
-  const both = lacking(`${L}test("todo", { todo: "later" }, () => assert.equal(2, 1));\ntest("ok", () => assert.equal(lib.feature?.(), 1));\n`);
-  assert.deepEqual((await fixProof({ cwd: both.dir, base: both.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "proven", reason: "provenRun" }]);
-});
-
-test("fix-proof: a fixture or helper the fix changed is put in at the base too, so a fix of the test side alone is not proven", async () => {
-  const r = repo();
-  const base = r.commit({
-    "lib.mjs": "export const add = (a, b) => a + b;\n",
-    "test/fixtures/case.json": '{"a":1,"b":2,"sum":4}\n',
-    "test/old.json": "{}\n",
+test("fix-proof: a link in the base at a test's or a helper's own path, or at the folder of data alone, is replaced and what it names left as it was", () => {
+  const p = project();
+  const victim = join(p.root, "victim");
+  const outside = join(p.root, "outside");
+  writeFileSync(victim, "mine\n");
+  mkdirSync(outside);
+  mkdirSync(join(p.dir, "test"));
+  const links = { "test/add.test.mjs": victim, "test/helper.mjs": victim, "test/data": outside };
+  for (const [at, to] of Object.entries(links)) symlinkSync(to, join(p.dir, at));
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  for (const at of Object.keys(links)) rmSync(join(p.dir, at));
+  p.commit({
+    "src/add.mjs": FIXED,
+    "test/helper.mjs": "export const three = 3;\n",
+    "test/data/x.json": "3",
+    "test/add.test.mjs": `import { readFileSync } from "node:fs";\nimport { three } from "./helper.mjs";\n${adds('test("data", () => assert.equal(readFileSync("test/data/x.json", "utf8"), "3"));\ntest("adds", () => assert.equal(add(1, 2), three));')}`,
   });
-  r.commit({
-    "test/fixtures/case.json": '{"a":1,"b":2,"sum":3}\n',
-    "test/old.json": null,
-    "test/add.test.mjs": `${T}import { existsSync, readFileSync } from "node:fs";\nimport { add } from "../lib.mjs";\nconst c = JSON.parse(readFileSync(new URL("./fixtures/case.json", ${HERE}), "utf8"));\ntest("add", () => assert.equal(add(c.a, c.b), c.sum));\ntest("old gone", () => assert.ok(!existsSync(new URL("./old.json", ${HERE}))));\n`,
+  assert.match(git(["diff", "--no-renames", "--name-status", base, "HEAD"], { cwd: p.dir }), /^T\ttest\/add\.test\.mjs$/m);
+  const r = p.run(["--base", base]);
+  assert.match(r.stdout, /^proven {2}test\/add\.test\.mjs: .*tests: 1 of 2, the first: adds$/m);
+  assert.match(r.stderr, /^Put in at the base with the tests, as HEAD holds them: test\/data, test\/data\/x\.json, test\/helper\.mjs$/m);
+  assert.equal(readFileSync(victim, "utf8"), "mine\n");
+  assert.deepEqual(readdirSync(outside), []);
+  p.clean();
+});
+
+test("fix-proof: installed dependencies are linked into both trees and kept; a workspace's own package keeps them out, said", () => {
+  const p = project();
+  const base = p.commit({ ".gitignore": "node_modules\n", "src/add.mjs": BROKEN });
+  p.commit({ "src/add.mjs": FIXED, "test/add.test.mjs": `import three from "three";\n${adds('test("adds", () => assert.equal(add(1, 2), three));')}` });
+  const dep = join(p.dir, "node_modules", "three");
+  mkdirSync(dep, { recursive: true });
+  writeFileSync(join(dep, "package.json"), '{ "main": "index.js" }');
+  writeFileSync(join(dep, "index.js"), "module.exports = 3;\n");
+  const linked = p.run(["--base", base]);
+  assert.match(linked.stdout, /^proven /);
+  assert.equal(linked.stderr, "");
+  assert.deepEqual(readdirSync(dep).sort(), ["index.js", "package.json"]);
+  mkdirSync(join(p.dir, "node_modules", "@own"));
+  symlinkSync(join(p.dir, "src"), join(p.dir, "node_modules", "@own", "src"));
+  const kept = p.run(["--base", base]);
+  assert.match(kept.stdout, /^inconclusive /);
+  assert.match(kept.stderr, /^node_modules was not linked into the worktrees: @own\/src /);
+  p.clean();
+});
+
+test("fix-proof: --import, or HEAD's test/hermetic.mjs without it, is loaded before the tests on both sides", () => {
+  for (const [file, args] of /** @type {[string, string[]][]} */ ([["test/setup.mjs", ["--import", "./test/setup.mjs"]], ["test/hermetic.mjs", []]])) {
+    const p = project();
+    const base = p.commit({ "src/add.mjs": BROKEN });
+    p.commit({
+      "src/add.mjs": FIXED,
+      [file]: "globalThis.three = 3;\n",
+      "test/add.test.mjs": adds('test("setup", () => assert.equal(globalThis.three, 3));\ntest("adds", () => assert.equal(add(1, 2), 3));'),
+    });
+    assert.match(p.run(["--base", base, ...args]).stdout, /^proven .*tests: 1 of 2, the first: adds$/m, file);
+  }
+});
+
+test("fix-proof: a signal stops the run and removes the worktrees; one a killed run left goes at the next run", { skip: process.platform === "win32" }, async () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  const started = join(p.root, "started");
+  p.commit({ "src/add.mjs": FIXED, "test/add.test.mjs": `import { writeFileSync } from "node:fs";\n${adds(`test("waits", async () => { if (process.env.EN_PROOF_WAIT) { writeFileSync(${JSON.stringify(started)}, String(process.pid)); await new Promise((r) => setTimeout(r, 600_000)); } assert.equal(add(1, 2), 3); });`)}` });
+  for (const signal of /** @type {const} */ (["SIGTERM", "SIGINT", "SIGKILL"])) {
+    rmSync(started, { force: true });
+    const child = spawn(process.execPath, [CLI, "fix-proof", "--base", base], { cwd: p.dir, env: { ...p.env, EN_PROOF_WAIT: "1" }, stdio: "ignore" });
+    const ended = new Promise((r) => child.on("close", (_, s) => r(s)));
+    while (!existsSync(started) || readFileSync(started, "utf8") === "") await new Promise((r) => setTimeout(r, 50));
+    child.kill(signal);
+    assert.equal(await ended, signal);
+    const pid = Number(readFileSync(started, "utf8"));
+    // SIGKILL leaves the test's own process: ended here by the PID it wrote.
+    if (signal === "SIGKILL") process.kill(pid, "SIGKILL");
+    else p.clean();
+    assert.ok(await ends(pid), `${signal}: the test's process ${pid} still runs`);
+  }
+  assert.equal(git(["worktree", "list", "--porcelain"], { cwd: p.dir }).match(/^worktree /gm)?.length, 3);
+  assert.match(p.run(["--base", base]).stdout, /^proven /);
+  p.clean();
+});
+
+test("fix-proof: a hook or a suite's body that fails at the base, or a todo test that does, proves nothing; a test beside them still decides", () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  const more = 'import { before, beforeEach, describe } from "node:test";\nconst check = () => assert.equal(add(1, 2), 3);\n';
+  p.commit({
+    "src/add.mjs": FIXED,
+    "test/before.test.mjs": adds(`${more}before(check);\ntest("a", () => {});\ntest("b", () => {});`),
+    "test/each.test.mjs": adds(`${more}describe("s", () => { beforeEach(check); test("a", () => {}); });\ntest("other", () => {});`),
+    "test/suite.test.mjs": adds(`${more}describe("s", () => { check(); test("a", () => {}); });\ntest("other", () => {});`),
+    "test/todo.test.mjs": adds(`${more}test("todo", { todo: true }, check);\ntest("ok", () => {});`),
+    "test/beside.test.mjs": adds(`${more}test("todo", { todo: "later" }, () => assert.equal(1, 2));\ntest("skip", { skip: true }, () => {});\ntest("ok", check);`),
   });
-  const res = await fixProof({ cwd: r.dir, base, tmp: room() });
-  assert.deepEqual(res.files, [{ file: "test/add.test.mjs", verdict: "weak", reason: "passesAtBase" }]);
-  assert.deepEqual(res.support, ["test/fixtures/case.json", "test/old.json"]);
-  const cli = spawnSync(process.execPath, [CLI, "fix-proof", "--base", base], { cwd: r.dir, encoding: "utf8" });
-  assert.match(cli.stdout, /^put in at the base with the tests, as HEAD holds them \(2, .*\): test\/fixtures\/case\.json, test\/old\.json$/m);
+  assert.deepEqual(verdicts(p, base).by, { "test/before.test.mjs": "inconclusive", "test/beside.test.mjs": "proven", "test/each.test.mjs": "inconclusive", "test/suite.test.mjs": "inconclusive", "test/todo.test.mjs": "weak" });
 });
 
-for (const sig of /** @type {const} */ (["SIGTERM", "SIGINT"])) {
-  test(`fix-proof: ${sig} to the command stops the running test's processes and removes the worktrees and the temporary folder`, async () => {
-    const r = repo();
-    const base = r.commit({ "lib.mjs": "export const x = 0;\n" });
-    const pidFile = join(room(), "pid");
-    r.commit({ "test/slow.test.mjs": `${T}import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nawait new Promise((done) => setTimeout(done, 60_000));\ntest("slow", () => {});\n` });
-    const tmp = room();
-    const cli = spawn(process.execPath, [CLI, "fix-proof", "--base", base], { cwd: r.dir, env: { ...process.env, TMPDIR: tmp }, stdio: "ignore" });
-    for (let i = 0; i < 300 && !existsSync(pidFile); i++) await new Promise((done) => setTimeout(done, 100));
-    const pid = Number(readFileSync(pidFile, "utf8"));
-    const ended = new Promise((done) => cli.on("exit", (code, signal) => done(signal)));
-    cli.kill(sig);
-    assert.equal(await ended, sig);
-    assert.ok(await goneSoon(pid), `the test process ${pid} still runs`);
-    assert.equal(worktrees(r.dir), 1);
-    assert.deepEqual(readdirSync(tmp), []);
+test("fix-proof: a test is known by its name in any folder; a folder that only sounds like tests under src/ holds the product's code", () => {
+  const p = project();
+  const base = p.commit({ "src/specs/add.mjs": BROKEN, "src/snapshots/add.mjs": BROKEN, "src/gone.test.mjs": "\n" });
+  rmSync(join(p.dir, "src", "gone.test.mjs"));
+  const own = (/** @type {string} */ folder) => adds('test("adds", () => assert.equal(add(1, 2), 3));').replace("../src/add.mjs", `./${folder}/add.mjs`);
+  const head = p.commit({
+    "src/specs/add.mjs": FIXED,
+    "src/snapshots/add.mjs": FIXED,
+    "src/a-test.mjs": own("specs"),
+    "src/b_test.mjs": own("snapshots"),
+    // git reads a leading ":" as pathspec magic, unless told the name is a name; Windows holds no such file.
+    ...(process.platform === "win32" ? {} : { ":a.test.mjs": own("src/specs") }),
+    "src/test-runs.mjs": "export {};\n",
+    "src/test.mjs": "export {};\n",
+    "src/a.test.mjs.orig": "\n",
+    "spec/helper.mjs": "export {};\n",
   });
-}
-
-test("fix-proof: the CLI says each file and a summary, --json the same, and exits 0 whatever the verdicts", () => {
-  const r = fixed();
-  const cli = (/** @type {string[]} */ ...args) => spawnSync(process.execPath, [CLI, "fix-proof", ...args], { cwd: r.dir, encoding: "utf8" });
-  const text = cli("--base", r.base);
-  assert.equal(text.status, 0, text.stderr);
-  const lines = text.stdout.trim().split("\n");
-  // Before the summary: the helper the fix changed, and the test file it deleted, put in at the base.
-  const [support] = lines.splice(4, 1);
-  assert.match(support, /^put in at the base with the tests, as HEAD holds them \(2, .*\): test\/gone\.test\.mjs, test\/helper\.mjs$/);
-  assert.equal(lines.length, 5);
-  assert.match(lines[0], /^proven test\/add\.test\.mjs: fails at the base and passes on the fix$/);
-  assert.match(lines[1], /^weak test\/one\.test\.mjs: passes at the base too/);
-  assert.match(lines[2], /^inconclusive test\/red\.test\.mjs: fails on the fix itself$/);
-  assert.match(lines[3], /^inconclusive test\/two\.test\.mjs: the run at the base: no test ran/);
-  assert.match(lines[4], /^fix-proof: 4 test files against .*: 1 proven, 1 weak, 2 inconclusive .*runner: node --test \(/);
-  const json = cli("--base", r.base, "--json");
-  assert.equal(json.status, 0, json.stderr);
-  const parsed = JSON.parse(json.stdout);
-  assert.deepEqual(parsed.counts, { proven: 1, weak: 1, inconclusive: 2 });
-  assert.deepEqual(parsed.files.map((/** @type {{ verdict: string }} */ f) => f.verdict), ["proven", "weak", "inconclusive", "inconclusive"]);
-  const unknown = cli("--base", "no-such-rev");
-  assert.equal(unknown.status, 0, unknown.stderr);
-  assert.match(unknown.stdout, /^the base: no-such-rev is no commit in this repository; every file is inconclusive\nfix-proof: the test files changed since no-such-rev cannot be listed/);
-  assert.equal(cli().status, 2);
-  assert.equal(cli("--base", r.base, "--tests").status, 2);
-  assert.equal(cli("--base", r.base, "test/add.test.mjs").status, 2);
-  assert.equal(worktrees(r.dir), 1);
+  const { res, by } = verdicts(p, base);
+  assert.deepEqual(by, { ...(process.platform === "win32" ? {} : { ":a.test.mjs": "proven" }), "src/a-test.mjs": "proven", "src/b_test.mjs": "proven" });
+  assert.deepEqual(res.notRun, ["spec/helper.mjs"]);
+  const { support, removed } = changedTests(p.dir, base, head, TEST_RE);
+  assert.deepEqual([support.filter((f) => f !== ":a.test.mjs"), removed], [["spec/helper.mjs", "src/a-test.mjs", "src/a.test.mjs.orig", "src/b_test.mjs"], ["src/gone.test.mjs"]]);
 });
 
-test("fix-proof: a run in which every test is skipped or todo ran nothing: inconclusive on either side, never weak", async () => {
-  const tmp = room();
-  const skipped = lacking(`${L}test("a", { skip: true }, () => lib.feature());\ntest("b", { todo: "later" }, () => lib.feature());\n`);
-  assert.deepEqual((await fixProof({ cwd: skipped.dir, base: skipped.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "inconclusive", reason: "fix:allSkipped" }]);
-  // A test that ran beside them still decides: the todo one at the base fails nothing.
-  const some = lacking(`${L}test("a", { skip: true }, () => {});\ntest("ok", () => assert.equal(lib.feature?.(), 1));\n`);
-  assert.deepEqual((await fixProof({ cwd: some.dir, base: some.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "proven", reason: "provenRun" }]);
-  const line = (/** @type {object} */ e) => `${JSON.stringify({ nesting: 0, kind: "test", todo: false, skip: false, failureType: null, ...e })}\n`;
-  const ok = { exit: 0, timedOut: false };
-  const red = { exit: 1, timedOut: false };
-  const f = "test/p.test.mjs";
-  assert.deepEqual(readRun(ok, line({ type: "pass", name: "a", skip: true }) + line({ type: "pass", name: "b", todo: true }), f), { outcome: "unrun", why: "allSkipped" });
-  assert.deepEqual(readRun(red, line({ type: "fail", name: "a", todo: true, failureType: "testCodeFailure" }), f), { outcome: "unrun", why: "allSkipped" });
-  // A file's own failure outside any test, with nothing but skipped tests before it, proves nothing either.
-  assert.deepEqual(readRun(red, line({ type: "pass", name: "a", skip: true }) + line({ type: "fail", name: f, failureType: "testCodeFailure" }), f), { outcome: "unrun", why: "allSkipped" });
-  assert.deepEqual(judge({ outcome: "pass", why: "" }, { outcome: "unrun", why: "allSkipped" }), { verdict: "inconclusive", reason: "fix:allSkipped" });
-  const cli = spawnSync(process.execPath, [CLI, "fix-proof", "--base", skipped.base], { cwd: skipped.dir, encoding: "utf8" });
-  assert.match(cli.stdout, /^inconclusive test\/p\.test\.mjs: the run on the fix: every test was skipped or marked todo$/m);
-});
-
-test("fix-proof: a subtest a hook stopped at the base is no failure that proves anything: inconclusive", async () => {
-  const tmp = room();
-  const nested = lacking(`${L}import { beforeEach } from "node:test";\ndescribe("s", () => {\n  beforeEach(() => lib.setup());\n  test("a", () => assert.equal(1, 1));\n});\ntest("other", () => assert.equal(1, 1));\n`);
-  assert.deepEqual((await fixProof({ cwd: nested.dir, base: nested.base, tmp })).files, [{ file: "test/p.test.mjs", verdict: "inconclusive", reason: "base:hookOrSuite" }]);
-  const line = (/** @type {object} */ e) => `${JSON.stringify({ nesting: 0, kind: "test", todo: false, skip: false, failureType: null, ...e })}\n`;
-  const f = "test/p.test.mjs";
-  const red = { exit: 1, timedOut: false };
-  // The stopped subtest, its parent that failed through it, and a sibling test that passed.
-  const stopped = line({ type: "fail", name: "child", nesting: 1, failureType: "hookFailed" }) + line({ type: "fail", name: "parent", failureType: "subtestsFailed" }) + line({ type: "pass", name: "sibling" });
-  assert.deepEqual(readRun(red, stopped, f), { outcome: "unrun", why: "hookOrSuite" });
-  assert.deepEqual(readRun(red, stopped.replace("hookFailed", "cancelledByParent"), f), { outcome: "unrun", why: "hookOrSuite" });
-  // Alone, a parent that failed through its subtests is no test that ran, and not a stop of its own.
-  assert.deepEqual(readRun(red, line({ type: "fail", name: "parent", failureType: "subtestsFailed" }), f), { outcome: "unrun", why: "noTest" });
-});
-
-test("fix-proof: the events table and the verdict table are frozen, and the reporter and readRun read the same classes", async () => {
-  assert.ok(Object.isFrozen(EVENTS) && Object.isFrozen(VERDICTS) && Object.isFrozen(VERDICTS.pass) && Object.isFrozen(VERDICTS.pass.fail));
-  const e = (/** @type {object} */ o) => ({ type: "fail", kind: "test", todo: false, skip: false, failureType: null, ...o });
-  const cases = /** @type {[object, string][]} */ ([
-    [e({ type: "pass" }), "passed"],
-    [e({ type: "pass", skip: true }), "skipped"],
-    [e({ type: "pass", todo: true }), "skipped"],
-    [e({ type: "pass", kind: "suite" }), "container"],
-    [e({ failureType: "testCodeFailure" }), "failed"],
-    [e({ failureType: "testCodeFailure", todo: true }), "skipped"],
-    [e({ failureType: "testTimeoutFailure" }), "timedOut"],
-    [e({ failureType: "hookFailed" }), "stopped"],
-    [e({ failureType: "hookFailed", todo: true }), "stopped"],
-    [e({ failureType: "cancelledByParent" }), "stopped"],
-    [e({ kind: "suite", failureType: "testCodeFailure" }), "stopped"],
-    [e({ kind: "suite", failureType: "subtestsFailed" }), "container"],
-    [e({ failureType: "subtestsFailed" }), "container"],
-  ]);
-  for (const [ev, cls] of cases) assert.equal(classify(/** @type {never} */ (ev)), cls, JSON.stringify(ev));
-  // The reporter writes down what its class says and nothing else.
-  const data = (/** @type {string} */ name, /** @type {object} */ more = {}) => ({ name, nesting: 1, details: { type: "test" }, ...more });
-  const events = [
-    { type: "test:pass", data: data("ran") },
-    { type: "test:pass", data: data("s", { details: { type: "suite" } }) },
-    { type: "test:pass", data: data("later", { skip: "why" }) },
-    { type: "test:fail", data: data("parent", { details: { type: "test", error: { failureType: "subtestsFailed" } } }) },
-    { type: "test:fail", data: data("hooked", { details: { type: "test", error: { failureType: "hookFailed" } } }) },
-    { type: "test:start", data: data("x") },
-  ];
-  const written = [];
-  for await (const l of fixProofReporter((async function* () { yield* events; })())) written.push(JSON.parse(l).name);
-  assert.deepEqual(written, ["ran", "later", "hooked"]);
-});
-
-/** A repository for the base's own links: `commit` stages everything, a removed link too; `outside` is the escape target, in its own temporary folder. */
-function linked() {
-  const r = repo();
-  const outside = mkdtempSync(join(tmpdir(), "en-fix-proof-outside-"));
-  const commit = (/** @type {Record<string, string>} */ files) => {
-    for (const [p, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(r.dir, p)), { recursive: true });
-      writeFileSync(join(r.dir, p), text);
-    }
-    git(["add", "-A"], { cwd: r.dir });
-    git([...ID, "commit", "-q", "-m", "chore: x"], { cwd: r.dir });
-    return git(["rev-parse", "HEAD"], { cwd: r.dir });
+test("fix-proof: a runner that wraps each file in an entry of its own is read as one that does not", async () => {
+  // Written by hand from a note of cycle 96 on older runners, not recorded from one.
+  /** @param {string} type @param {string} name @param {number} nesting @param {string} [failureType] */
+  const event = (type, name, nesting, failureType) => ({ type, data: { name, nesting, file: "test/a.test.mjs", details: { type: "test", ...(failureType ? { error: { failureType } } : {}) } } });
+  const file = "test/a.test.mjs";
+  /** @param {string} end @param {string} [failure] @param {string} [outer] */
+  const read = async (end, failure, outer) => {
+    const events = [event("test:start", file, 0), event("test:start", "t", 1), event(end, "t", 1, failure), event(end, file, 0, outer)];
+    let text = "";
+    for await (const part of reporter((async function* () { yield* events; })())) text += part;
+    return { ...JSON.parse(text), exit: failure ? 1 : 0 };
   };
-  const link = (/** @type {string} */ to, /** @type {string} */ at) => {
-    mkdirSync(dirname(join(r.dir, at)), { recursive: true });
-    symlinkSync(to, join(r.dir, at));
-  };
-  return { dir: r.dir, outside, commit, link };
-}
-
-test("fix-proof: a link the base tracks at a test's folder is refused: nothing outside the base worktree is made", async () => {
-  const r = linked();
-  r.link(r.outside, "test");
-  const base = r.commit({ "lib.mjs": "export const x = 1;\n" });
-  unlinkSync(join(r.dir, "test"));
-  r.commit({ "test/p.test.mjs": `${T}test("p", () => {});\n`, "test/fixtures/data.json": "{}\n" });
-  const res = await fixProof({ cwd: r.dir, base, tmp: room() });
-  assert.deepEqual(res.files, [{ file: "test/p.test.mjs", verdict: "inconclusive", reason: "base:link" }]);
-  assert.deepEqual(res.support, []);
-  assert.deepEqual(readdirSync(r.outside), []);
-  assert.equal(worktrees(r.dir), 1);
-  // A link the base tracks at the folder of a support file alone: the base is not HEAD's test side, so the test elsewhere is not judged.
-  const s = linked();
-  s.link(s.outside, "test");
-  const sbase = s.commit({ "lib.mjs": "export const x = 1;\n" });
-  unlinkSync(join(s.dir, "test"));
-  s.commit({ "src/q.test.mjs": `${T}test("q", () => {});\n`, "test/data.json": "{}\n" });
-  const sres = await fixProof({ cwd: s.dir, base: sbase, tmp: room() });
-  assert.deepEqual(sres.files, [{ file: "src/q.test.mjs", verdict: "inconclusive", reason: "base:link" }]);
-  assert.deepEqual(sres.support, []);
-  assert.deepEqual(readdirSync(s.outside), []);
+  const fix = await read("test:pass");
+  const base = await read("test:fail", "testCodeFailure", "subtestsFailed");
+  assert.deepEqual([proofOf(fix, base).verdict, proofOf(fix, base).failedAtBase], ["proven", ["t"]]);
+  assert.equal(proofOf(fix, fix).verdict, "weak");
 });
 
-test("fix-proof: a link the base tracks at a test's own path is unlinked, never written through", async () => {
-  const r = linked();
-  const victim = join(r.outside, "victim.txt");
-  writeFileSync(victim, "ORIGINAL\n");
-  r.link(victim, "test/p.test.mjs");
-  const base = r.commit({ "lib.mjs": "export const x = 1;\n" });
-  unlinkSync(join(r.dir, "test", "p.test.mjs"));
-  r.commit({ "test/p.test.mjs": `${T}test("p", () => {});\n` });
-  const res = await fixProof({ cwd: r.dir, base, tmp: room() });
-  assert.equal(readFileSync(victim, "utf8"), "ORIGINAL\n");
-  assert.deepEqual(res.files, [{ file: "test/p.test.mjs", verdict: "weak", reason: "passesAtBase" }]);
-  // The support file's leaf too.
-  const s = linked();
-  const victim2 = join(s.outside, "victim.txt");
-  writeFileSync(victim2, "ORIGINAL\n");
-  s.link(victim2, "test/helper.mjs");
-  const sbase = s.commit({ "lib.mjs": "export const x = 1;\n" });
-  unlinkSync(join(s.dir, "test", "helper.mjs"));
-  s.commit({ "test/helper.mjs": "export const h = 2;\n", "test/p.test.mjs": `${T}test("p", () => {});\n` });
-  const sres = await fixProof({ cwd: s.dir, base: sbase, tmp: room() });
-  assert.equal(readFileSync(victim2, "utf8"), "ORIGINAL\n");
-  assert.deepEqual(sres.support, ["test/helper.mjs"]);
-  assert.ok(!lstatSync(victim2).isSymbolicLink());
+/** @param {ReturnType<typeof project>} p @param {string} base */
+const verdicts = (p, base) => {
+  const r = p.run(["--base", base, "--json"]);
+  assert.equal(r.code, 0, r.stderr);
+  const res = JSON.parse(r.stdout);
+  return { res, by: Object.fromEntries(res.files.map((/** @type {any} */ f) => [f.file, f.verdict])) };
+};
+
+test("fix-proof: a file of a tests' folder that imports node:test is run whatever its name; a helper there is not run, and named", () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  const own = 'test("adds", () => assert.equal(add(1, 2), 3));';
+  p.commit({ "src/add.mjs": FIXED, "test/a.mjs": adds(own), "__tests__/a.mjs": adds(own), "tests/a.mjs": adds(own), "test/run.mjs": 'throw new Error("run");\n', "pkg/test/helper.mjs": "export const x = 1;\n" });
+  const { res, by } = verdicts(p, base);
+  assert.deepEqual(by, { "__tests__/a.mjs": "proven", "test/a.mjs": "proven", "tests/a.mjs": "proven" });
+  assert.deepEqual(res.notRun, ["pkg/test/helper.mjs", "test/run.mjs"]);
+  assert.match(p.run(["--base", base]).stderr, /not run: pkg\/test\/helper\.mjs, test\/run\.mjs/);
+  p.clean();
 });
 
-test("fix-proof: a test whose type changed (a link turned into a file) is a changed test, not dropped", () => {
-  const r = linked();
-  const target = join(r.outside, "real.test.mjs");
-  writeFileSync(target, `${T}test("p", () => {});\n`);
-  r.link(target, "test/p.test.mjs");
-  const base = r.commit({ "lib.mjs": "export const x = 1;\n" });
-  unlinkSync(join(r.dir, "test", "p.test.mjs"));
-  r.commit({ "test/p.test.mjs": `${T}test("p", () => assert.equal(1, 1));\n` });
-  assert.match(git(["diff", "--no-renames", "--name-status", base, "HEAD"], { cwd: r.dir }), /^T\t/);
-  assert.deepEqual(changedTests(r.dir, base), ["test/p.test.mjs"]);
+test("fix-proof: data and helpers in any folder a project keeps its tests' files in go into the base, so they prove nothing", () => {
+  for (const folder of ["tests/fixtures", "tests/helpers", "test-utils", "__mocks__", "__snapshots__", "fixtures", "testdata"]) {
+    const p = project();
+    const file = `${folder}/want.txt`;
+    const base = p.commit({ [file]: "1" });
+    p.commit({ [file]: "2", "tests/a.test.mjs": `import { readFileSync } from "node:fs";\n${HEAD_LINES}test("want", () => assert.equal(readFileSync(${JSON.stringify(file)}, "utf8"), "2"));\n` });
+    assert.deepEqual(verdicts(p, base).by, { "tests/a.test.mjs": "weak" }, folder);
+  }
+});
+
+test("fix-proof: a fixture the fix deletes is gone from the base too", () => {
+  const p = project();
+  const base = p.commit({ "test/__fixtures__/old.txt": "1", "test/__fixtures__/kept.txt": "1" });
+  rmSync(join(p.dir, "test", "__fixtures__", "old.txt"));
+  p.commit({ "test/a.test.mjs": `import { readdirSync } from "node:fs";\n${HEAD_LINES}test("list", () => assert.deepEqual(readdirSync("test/__fixtures__"), ["kept.txt"]));\n` });
+  assert.deepEqual(verdicts(p, base).by, { "test/a.test.mjs": "weak" });
+});
+
+test("fix-proof: installed dependencies the base does not declare leave it inconclusive; a new version of the project alone does not", () => {
+  const p = project();
+  const lock = (/** @type {string} */ v, /** @type {string} */ dep) => JSON.stringify({ name: "x", version: v, packages: { "": { version: v }, "node_modules/three": { version: dep } } });
+  const pkg = (/** @type {string} */ v, /** @type {string} */ dep) => JSON.stringify({ name: "x", version: v, dependencies: { three: dep } });
+  const text = `import three from "three";\n${HEAD_LINES}test("three", () => assert.equal(three, 3));\n`;
+  const first = p.commit({ ".gitignore": "node_modules\n", "package.json": pkg("1.0.0", "1.0.0"), "package-lock.json": lock("1.0.0", "1.0.0") });
+  const second = p.commit({ "package.json": pkg("1.0.0", "2.0.0"), "package-lock.json": lock("1.0.0", "2.0.0") });
+  p.commit({ "package.json": pkg("1.0.1", "2.0.0"), "package-lock.json": lock("1.0.1", "2.0.0"), "test/three.test.mjs": text });
+  mkdirSync(join(p.dir, "node_modules", "three"), { recursive: true });
+  writeFileSync(join(p.dir, "node_modules", "three", "index.js"), "module.exports = 3;\n");
+  const { res, by } = verdicts(p, first);
+  assert.deepEqual(by, { "test/three.test.mjs": "inconclusive" });
+  assert.match(res.files[0].reason, /package-lock\.json, package\.json/);
+  assert.deepEqual(verdicts(p, second).by, { "test/three.test.mjs": "weak" });
+});
+
+test("fix-proof: what a test writes in node_modules stays in its own tree", () => {
+  const p = project();
+  const base = p.commit({ ".gitignore": "node_modules\n", "src/add.mjs": BROKEN });
+  p.commit({ "src/add.mjs": FIXED, "test/a.test.mjs": `import { mkdirSync } from "node:fs";\nimport three from "three";\nimport four from "@s/four";\n${HEAD_LINES}test("scratch", () => { mkdirSync("node_modules/.scratch"); mkdirSync("node_modules/@s/.scratch"); mkdirSync("node_modules/.cache/x", { recursive: true }); assert.equal(three + four, 7); });\n` });
+  for (const [name, n] of [["three", 3], ["@s/four", 4]]) {
+    mkdirSync(join(p.dir, "node_modules", String(name)), { recursive: true });
+    writeFileSync(join(p.dir, "node_modules", String(name), "index.js"), `module.exports = ${n};\n`);
+  }
+  mkdirSync(join(p.dir, "node_modules", ".cache"));
+  assert.deepEqual(verdicts(p, base).by, { "test/a.test.mjs": "weak" });
+  assert.deepEqual(readdirSync(join(p.dir, "node_modules")).sort(), [".cache", "@s", "three"]);
+  assert.deepEqual(readdirSync(join(p.dir, "node_modules", ".cache")), []);
+  assert.deepEqual(readdirSync(join(p.dir, "node_modules", "@s", "four")), ["index.js"]);
+  p.clean();
+});
+
+test("fix-proof: a hook that fails inside a test is no failure of the test's own code", () => {
+  const p = project();
+  const base = p.commit({ "src/add.mjs": BROKEN });
+  const check = "if (add(1, 2) !== 3) throw new Error('hook');";
+  const deep = `const deep = (n) => { if (n) return deep(n - 1); ${check} };`;
+  p.commit({
+    "src/add.mjs": FIXED,
+    "test/sync.test.mjs": adds(`test("t", async (t) => { t.before(() => { ${check} }); await t.test("sub", () => {}); });`),
+    "test/async.test.mjs": adds(`test("t", async (t) => { t.before(async () => { await 1; ${check} }); await t.test("sub", () => {}); });`),
+    "test/alone.test.mjs": adds(`test("t", async (t) => { t.before(() => { ${check} }); });`),
+    "test/deep.test.mjs": adds(`${deep}\ntest("t", async (t) => { t.before(() => deep(20)); await t.test("sub", () => {}); });`),
+    "test/own.test.mjs": adds(`test("t", async (t) => { t.before(() => {}); ${check} });`),
+  });
+  assert.deepEqual(verdicts(p, base).by, { "test/alone.test.mjs": "inconclusive", "test/async.test.mjs": "inconclusive", "test/deep.test.mjs": "inconclusive", "test/own.test.mjs": "proven", "test/sync.test.mjs": "inconclusive" });
+});
+
+test("fix-proof: only a test's own failure that the fix passes is a proof; a test that did not run at the base is no weak one", () => {
+  /** @param {string} name @param {"pass" | "fail" | "skip" | "todo"} kind @param {string | null} [failure] */
+  const row = (name, kind, failure = kind === "fail" ? "testCodeFailure" : null) => ({ name, kind, failure, bare: false });
+  /** @param {ReturnType<typeof row>[]} rows @param {number} [exit] */
+  const ran = (rows, exit = rows.some((r) => r.kind === "fail") ? 1 : 0) => ({ rows, exit, stderr: "" });
+  const fix = ran([row("a", "pass"), row("b", "skip"), row("c", "todo")]);
+  /** @param {Parameters<typeof proofOf>[1]} base */
+  const says = (base) => [proofOf(fix, base).verdict, proofOf(fix, base).reason.key];
+  assert.deepEqual(says(ran([row("a", "fail")])), ["proven", "fixProof.proven"]);
+  assert.deepEqual(says(ran([row("a", "fail", "unhandledRejection")])), ["proven", "fixProof.proven"]);
+  for (const failure of ["testTimeoutFailure", "hookFailed", "cancelledByParent", "subtestsFailed", "unknown"]) assert.deepEqual(says(ran([row("a", "fail", failure)])), ["inconclusive", "fixProof.baseUnclear"], failure);
+  // b was skipped on the fix, so its failure at the base proves nothing.
+  assert.deepEqual(says(ran([row("a", "pass"), row("b", "fail")])), ["inconclusive", "fixProof.baseUnclear"]);
+  assert.deepEqual(says(ran([row("a", "pass"), row("c", "todo", "testCodeFailure")])), ["weak", "fixProof.weak"]);
+  assert.deepEqual(says(ran([row("a", "pass")], 1)), ["inconclusive", "fixProof.baseExit"]);
+  assert.deepEqual(says(ran([row("a", "skip")])), ["inconclusive", "fixProof.baseNone"]);
+  assert.deepEqual(says(ran([row("d", "pass")])), ["inconclusive", "fixProof.baseMissing"]);
+  assert.equal(proofOf(ran([row("a", "pass")], 1), ran([row("a", "fail")])).reason.key, "fixProof.fixExit");
 });

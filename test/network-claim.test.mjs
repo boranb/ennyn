@@ -325,6 +325,7 @@ const ALLOWED = [
   { file: "plugin/checks/deps.mjs", kind: "word", key: "submodule", count: 1, why: "a kind of index entry a path goes through" },
   { file: "plugin/core/git.mjs", kind: "word", key: "submodule", count: 2, why: "a kind of index entry (mode 160000)" },
   { file: "plugin/plan/audit.mjs", kind: "word", key: "submodule", count: 1, why: "the name of an audit rule" },
+  { file: "plugin/metrics/fix-proof.mjs", kind: "word", key: "pnpm", count: 1, why: "a package.json key, compared between two commits; nothing is started" },
   { file: "plugin/checks/ci.mjs", kind: "word", key: "fetch", count: 1, why: "the CI reader's list of git subcommands a workflow runs; it reads workflow text" },
   { file: "plugin/checks/ci.mjs", kind: "word", key: "pull", count: 1, why: "the CI reader's words, read in workflow text" },
   { file: "plugin/checks/ci.mjs", kind: "word", key: "clone", count: 3, why: "the CI reader's words, read in workflow text" },

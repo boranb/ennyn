@@ -93,21 +93,22 @@ export function replayThrewFile(at, cwd) {
     return false;
   }
 }
-/** What would point a git call or the hook at another repository or index than the replay's. */
-const LEAKY = ["ENNYN_REPLAY_THREW", "GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "ENNYN_HOOK_INDEX"];
+/** What would point a git call or the hook at another repository or index than the replay's (or metrics/fix-proof.mjs's trees). */
+export const LEAKY = ["ENNYN_REPLAY_THREW", "GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "ENNYN_HOOK_INDEX"];
 
 const LOCK_REASON = "ennyn-replay";
 const STALE_DIR = /^ennyn-replay-[^/\\]+$/;
 
 /**
- * Removes this module's own worktrees a replay killed before its cleanup left: registered, locked with LOCK_REASON and a
- * process id that is no running process (`kill(pid, 0)` says ESRCH), at a path `<ennyn-replay-*>/wt`. Each goes with
+ * Removes the worktrees a replay (or `ennyn fix-proof`, with its own `reason` and `folder`) killed before its cleanup
+ * left: registered, locked with that reason and a process id that is no running process (`kill(pid, 0)` says ESRCH), at a
+ * path `<ennyn-replay-*>/wt`. Each goes with
  * `worktree remove` (which also unregisters one whose folder is gone) and its temporary folder; anything else, a live
  * replay's among them, is left. A failure leaves that one for the next replay, and so does a list git cannot tell
  * apart (core/git.mjs worktreeList).
- * @param {string} cwd @param {NodeJS.ProcessEnv} env
+ * @param {string} cwd @param {NodeJS.ProcessEnv} env @param {string} [reason] @param {RegExp} [folder] the name of the folder that holds `wt`
  */
-function sweepStale(cwd, env) {
+export function sweepStale(cwd, env, reason = LOCK_REASON, folder = STALE_DIR) {
   let list;
   try {
     list = worktreeList(cwd, { env });
@@ -116,9 +117,9 @@ function sweepStale(cwd, env) {
   }
   if ("refused" in list) return;
   for (const { path, locked } of list.worktrees) {
-    const pid = Number(new RegExp(`^${LOCK_REASON} (\\d+)$`).exec(locked ?? "")?.[1]);
+    const pid = Number(new RegExp(`^${reason} (\\d+)$`).exec(locked ?? "")?.[1]);
     // A name holding a byte that is not UTF-8 is none this module made (mkdtemp), and Node would pass U+FFFD for it.
-    if (!pid || /\p{Cs}/u.test(path) || basename(path) !== "wt" || !STALE_DIR.test(basename(dirname(path)))) continue;
+    if (!pid || /\p{Cs}/u.test(path) || basename(path) !== "wt" || !folder.test(basename(dirname(path)))) continue;
     try {
       process.kill(pid, 0);
       continue;

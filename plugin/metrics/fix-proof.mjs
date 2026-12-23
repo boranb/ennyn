@@ -1,363 +1,383 @@
 /**
- * `ennyn fix-proof`: whether a fix's tests prove it. Each test file the commits since a base add or change (or the
- * files named) runs twice, each time in a temporary worktree of its own: once at HEAD, the fix as committed, and
- * once at the base with the test files put in as HEAD holds them, the code left as the base has it. A file is
- * proven when it fails at the base and passes on the fix; weak when it passes at the base too, so the fix is not
- * what it tests; inconclusive when either run could not say (no test ran, a time limit, a run that failed outside a
- * test, the fix's own run failing, a base that cannot be checked out). Inconclusive is never proven. The command
- * informs and gates nothing: it exits 0 whatever it finds.
+ * Whether a fix's tests prove the fix (`ennyn fix-proof`): each test file runs on the fix (HEAD's commit) and on the base
+ * with the fix's version of the tests put in. `proven`: a test that passes on the fix fails at the base. `weak`: every
+ * test that passes on the fix passes at the base too. Anything else is `inconclusive`, with why.
  *
- * How a file runs: the project names no command for one test file (`commands.fastTest` and `commands.wholeTest`
- * run whole suites, and package.json's `test` script runs `node test/run.mjs`, a wrapper for the whole suite), so
- * it runs under Node's test runner, as Ennyn's own `test/` files run: `node --test --test-timeout=<limit> <file>`,
- * with `--import ./test/hermetic.mjs` when HEAD's tree holds that file. Only JavaScript test files are run; a file
- * of another kind is inconclusive, said. Installed dependencies are not in a new worktree, so a test that needs
- * them fails on the fix too and reads inconclusive.
+ * What counts as a failure at the base is narrow: a test whose own code failed (an assertion, a throw, a rejection). A
+ * file that does not load, a hook that failed, a test cancelled or out of time, a process that ended early say nothing
+ * of the fix. Each run is read from node's test events (metrics/fix-proof-reporter.mjs), never from its exit code alone.
  *
- * Which files count: what `git diff --no-renames --name-status <base> HEAD` lists as added or changed (a rename
- * counts as added), whose name ends as a test file's in Node's own patterns (`*.test.js`, `*-test.mjs`,
- * `*_test.cjs`). Node's other patterns are left out: `test-*.js` and `test.js` name production files too
- * (Ennyn's own `plugin/checks/test-runs.mjs`), and so does any file under a `test/` folder, a helper beside the
- * tests (`test/guards.mjs`): such a file is not run. `--tests` names any file. What the fix changed on the test side
- * besides the tests (`metrics.testRe`: a fixture, a helper) is put in at the base as HEAD holds them (supportPaths), so a
- * fix of a fixture alone reads weak, not proven; the command names those files.
- * Changes not committed are not read: both runs are on commits.
+ * Both trees are temporary linked worktrees of the commits, so nothing uncommitted is read and the caller's files are
+ * never written. The tests' own files (helpers, fixtures) the fix changed go into the base with them: an old fixture
+ * under a new test would fail it, and read as a proof. They are known by metrics.testRe, by a test's name and by the folder
+ * names tests keep them in (TEST_FOLDER, SPEC_FOLDER); data kept elsewhere cannot be told from the product's. git puts them
+ * there, so a link in the base is replaced and never written through. An installed node_modules is no part of a commit:
+ * each tree gets a node_modules folder of its own that links the packages of the top one, so what a test writes beside them
+ * stays in its tree, unless a link there leads out of it (a workspace's package), which would run the fix's code at the
+ * base. One installed folder cannot hold two sets of versions, so where the base declares other dependencies than the fix,
+ * no verdict is given.
+ *
+ * The worktrees go before the call ends, and on a signal; one a killed run left goes at the next run (its lock names
+ * its process, checks/commit-replay.mjs sweepStale). Limits: a test runs once on each side, so a flaky one can read as
+ * proven; the files run one after another in the same two trees; only the top's node_modules is linked, so a test that
+ * needs a package installed in a folder below is inconclusive; what a test writes inside a linked package is written there.
  */
 
-import { spawn } from "node:child_process";
-import { closeSync, constants, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { DEFAULTS } from "../core/config.mjs";
-import { gone, linkBelow } from "../core/files.mjs";
-import { blobAt, git, gitError, gitMaybe, gitRun, stopTree } from "../core/git.mjs";
-import { EVENTS, VERDICTS, classify } from "./fix-proof-events.mjs";
+import { dirname, join, sep } from "node:path";
+import { LEAKY, sweepStale } from "../checks/commit-replay.mjs";
+import { gone } from "../core/files.mjs";
+import { argBatches, blobAt, git, gitError, gitMaybe, gitRun } from "../core/git.mjs";
+import { unshownEscaped } from "../core/i18n.mjs";
+import { killGroup, quote, runCommand } from "./mutation.mjs";
 
-/** The most a run of one test file may take, at the base or on the fix; past it the file is inconclusive. */
-export const RUN_LIMIT_MS = 600_000;
+/** @typedef {import("./fix-proof-reporter.mjs").Row} Row */
+/** @typedef {{ key: string, vars?: Record<string, string | number> }} Reason a message of the catalog */
+/** @typedef {"proven" | "weak" | "inconclusive"} Verdict */
+/** @typedef {{ file: string, verdict: Verdict, reason: Reason, failedAtBase: string[] }} FileProof */
+/** @typedef {{ rows: Row[], stderr: string, exit: number | null } | { unread: Reason }} TestRun */
+/** @typedef {{ dir: string, wt: string }} Tree */
 
-const REPORTER = fileURLToPath(new URL("./fix-proof-reporter.mjs", import.meta.url));
+/** How long one file may run on one side, in ms: past it the run is stopped and the file is inconclusive. */
+export const RUN_LIMIT_MS = 10 * 60 * 1000;
+const LOCK_REASON = "ennyn-fix-proof";
+const STALE_DIR = /^ennyn-fix-proof-[^/\\]+$/;
+const REPORTER = new URL("./fix-proof-reporter.mjs", import.meta.url).href;
+/** What `node --test` can run. */
+const RUNNABLE = /\.[cm]?[jt]sx?$/;
+/** Files the tests read, no test of their own. */
+const SUPPORT = /(^|\/)__(fixtures|mocks|snapshots)__\//;
+/** Folders that hold tests and what they read, at any depth. */
+const TEST_FOLDER = /(^|\/)(__[a-z]+__|tests?|fixtures?|mocks?|test[-_]?(utils?|helpers?|data|support|fixtures?))\//i;
+/** The same by a name a product uses too, so not below its source folder (src/specs/ may be what it sells). */
+const SPEC_FOLDER = /^(?!(.*\/)?(src|lib|app)\/)(.*\/)?(specs?|snapshots?)\//i;
+/** A file named as a test, by its ending: `test-*.js` and `test.js` name product files too. */
+const NAMED_TEST = /[^/](\.spec|[._-]test)\.[cm]?[jt]sx?$/;
+/** Code that loads node's runner. */
+const USES_RUNNER = /\b(from|import|require)\s*\(?\s*["']node:test["']/;
+const MANIFEST = /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/;
+const DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions", "pnpm"];
+/** A failure of the test's own code, by node's failureType. */
+const OWN_FAILURES = new Set(["testCodeFailure", "uncaughtException", "unhandledRejection"]);
+/** The project's checkout hooks do not run in a temporary tree. */
+const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+/** Loaded before the tests when HEAD holds it and no other file is named: Ennyn's own setup of its tests. */
+const PRELOAD = "test/hermetic.mjs";
 
-/** A test file's name as Node's test runner matches it, by its ending only (the module's header says why). */
-const TEST_NAME = /[^/][._-]test\.(?:c|m)?js$/;
-
-/** @param {string} path a path from the top, `/`-separated */
-export const isTestFile = (path) => TEST_NAME.test(path);
-
-/**
- * The verdict from the two runs.
- * @param {RunResult} base @param {RunResult} fix
- * @returns {{ verdict: "proven" | "weak" | "inconclusive", reason: string }}
- * @typedef {{ outcome: "pass" | "fail" | "unrun", why: string }} RunResult
- */
-export function judge(base, fix) {
-  const row = VERDICTS[fix.outcome][base.outcome];
-  const unrun = fix.outcome === "unrun" ? `fix:${fix.why}` : `base:${base.why}`;
-  return { verdict: /** @type {"proven" | "weak" | "inconclusive"} */ (row.verdict), reason: row.why === "run" ? unrun : row.why };
-}
-
-/**
- * What one run of the runner said, from the reporter's lines, each classed by the events table (fix-proof-events.mjs):
- * no test ran (nothing but the file's own entry, which Node reports when the file cannot load, or only tests marked
- * skip or todo: `allSkipped`), a test that hit its time limit, a test that failed, an exit that is not 0 with no
- * test failing (the process ended outside a test), else a pass. A run where a hook or a suite stopped tests and no
- * test body failed is unrun (`hookOrSuite`): never a failing test, and never a pass, since tests were left unrun.
- * @param {{ exit: number | null, timedOut: boolean, error?: string }} run @param {string} lines @param {string} file
- * @returns {RunResult}
- */
-export function readRun(run, lines, file) {
-  if (run.error) return { outcome: "unrun", why: "noStart" };
-  if (run.timedOut) return { outcome: "unrun", why: "timeout" };
-  const tally = { ran: 0, skipped: 0, failed: 0, timeouts: 0, stopped: 0 };
-  for (const line of lines.split("\n")) {
-    if (!line) continue;
-    let e;
-    try {
-      e = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    // The file's own entry: Node names it by the path it was given (an older runner wraps every file in one). Its
-    // failure counts only once a test ran; before that it is the file that did not load, or failed outside a test.
-    if (e.nesting === 0 && (e.name === file || e.name === resolve(file))) {
-      if (e.type === "fail" && tally.ran === 0) continue;
-      if (e.type === "pass") continue;
-    }
-    const row = /** @type {Record<string, number | boolean>} */ (EVENTS[classify(e)]);
-    for (const k of /** @type {const} */ (["ran", "skipped", "failed", "timeouts", "stopped"])) tally[k] += Number(row[k] ?? 0);
-  }
-  if (!tally.ran) return { outcome: "unrun", why: tally.stopped ? "hookOrSuite" : tally.skipped ? "allSkipped" : "noTest" };
-  if (tally.timeouts) return { outcome: "unrun", why: "testTimeout" };
-  if (tally.failed) return { outcome: "fail", why: "" };
-  // A hook or suite that failed left tests unrun: no pass.
-  if (tally.stopped) return { outcome: "unrun", why: "hookOrSuite" };
-  if (run.exit !== 0) return { outcome: "unrun", why: "exitOutside" };
-  return { outcome: "pass", why: "" };
-}
+const firstLine = (/** @type {unknown} */ e) => String(/** @type {{ stderr?: unknown }} */ (e)?.stderr || /** @type {Error} */ (e)?.message || e).trim().split("\n")[0];
+const names = (/** @type {string} */ z) => z.split("\0").filter(Boolean);
 
 /**
- * The test files the commits since `base` add or change, as HEAD holds them.
- * @param {string} top @param {string} base a commit id
+ * What the commits since `base` change of the tests, still different from it. `tests`: the files to run, named as tests
+ * (NAMED_TEST) or importing node:test. `notRun`: other code in the tests' folders, which may be a helper or a
+ * runner that starts a whole suite, so it is named and never started. `support`: every file of the tests, which go into
+ * the base; `removed`: the ones the fix deleted, which leave it. `dependencies`: the package manifests and lock files
+ * that declare other dependencies than the base's. Read from the merge base, so what only the base's side changed is no
+ * change of the fix; the dependencies from the base itself, since one installed folder serves both.
+ * @param {string} cwd @param {string} base @param {string} head full hashes @param {string} testRe metrics.testRe
  */
-export function changedTests(top, base) {
-  return changedPaths(top, base)
-    .filter((c) => c.status !== "D" && isTestFile(c.path))
-    .map((c) => c.path);
-}
-
-/**
- * Every path the commits since `base` add (A), change (M) or delete (D), a rename as a delete and an add. A path
- * whose type changed (T: a link turned into a file, or back) is changed, as M.
- * @param {string} top @param {string} base a commit id
- * @returns {{ status: "A" | "M" | "D", path: string }[]}
- */
-function changedPaths(top, base) {
-  const listed = git(["diff", "--no-renames", "--name-status", "-z", base, "HEAD"], { cwd: top, walk: true }).split("\0");
-  /** @type {{ status: "A" | "M" | "D", path: string }[]} */
-  const out = [];
-  for (let i = 0; i + 1 < listed.length; i += 2) {
-    const [status, path] = [listed[i], listed[i + 1]];
-    if (status === "A" || status === "M" || status === "D") out.push({ status, path });
-    else if (status === "T") out.push({ status: "M", path });
-  }
-  return out;
-}
-
-/**
- * Puts `bytes` at `rel` below the base worktree `tree` (null: removes what is there), as the base commit's own
- * links must not lead a write out of it: a link at a parent component of `rel` (linkBelow, core/files.mjs) refuses
- * the path (`"link"`, nothing made or removed), and a link at the leaf is unlinked, never written through.
- * writeState (core/files.mjs) writes text, which would change a binary fixture, and refuses a leaf link instead.
- * An error of the disk (a file where a folder goes, a folder at the name) throws, for the caller to say.
- * @param {string} tree @param {string} rel `/`-separated @param {Buffer | null} bytes
- * @returns {"put" | "link"}
- */
-function putIn(tree, rel, bytes) {
-  const at = join(tree, ...rel.split("/"));
-  if (linkBelow(tree, at, { last: false })) return "link";
-  if (bytes === null) {
-    rmSync(at, { force: true });
-    return "put";
-  }
-  mkdirSync(dirname(at), { recursive: true });
-  try {
-    if (lstatSync(at).isSymbolicLink()) unlinkSync(at);
-  } catch (e) {
-    if (!gone(e)) throw e;
-  }
-  const fd = openSync(at, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | (constants.O_NOFOLLOW ?? 0), 0o644);
-  try {
-    writeFileSync(fd, bytes);
-  } finally {
-    closeSync(fd);
-  }
-  return "put";
-}
-
-/**
- * The test-side files the commits since `base` change besides `tests`: each path `testRe` (`metrics.testRe`) matches,
- * read with a `/` in front so a folder at the top (`test/fixtures/a.json`) matches `/test/` as one lower down does. They
- * are put in at the base as HEAD holds them (a deleted one deleted there too), so a fixture or helper the fix changed
- * is the fix's on both sides and only the code differs.
- * @param {string} top @param {string} base @param {RegExp} testRe @param {string[]} tests
- */
-export function supportPaths(top, base, testRe, tests) {
-  return changedPaths(top, base).filter((c) => !tests.includes(c.path) && testRe.test(`/${c.path}`));
-}
-
-/**
- * How a test file runs, read from HEAD's tree.
- * @param {string} top
- * @returns {{ args: string[], why: string }}
- */
-export function runnerFor(top) {
-  // ls-tree answers "not there" with no line: a git that fails throws, never reads as no such file.
-  const hermetic = git(["ls-tree", "--name-only", "HEAD", "--", "test/hermetic.mjs"], { cwd: top }) === "test/hermetic.mjs";
-  return hermetic ? { args: ["--import", "./test/hermetic.mjs"], why: "hermetic" } : { args: [], why: "plain" };
-}
-
-/**
- * Runs one test file in `tree` under Node's test runner, in a process group of its own that goes at the limit. On
- * Node 22.23.4 the runner's own `--test-timeout` already stops a file's process at that limit, a file that hangs at
- * its load too (and an `--import` loads in the file's process, not the runner's): the timer is the stop for a runner
- * that hangs itself, which no test makes happen (not by a test: cycle 96).
- * @param {{ tree: string, file: string, pre: string[], out: string, limitMs: number, env: NodeJS.ProcessEnv, onChild?: (pid: number | null) => void }} o
- *   `onChild`: the running child's id, null once it ended (what a signal to this process stops)
- * @returns {Promise<{ exit: number | null, timedOut: boolean, error?: string }>}
- */
-function runFile({ tree, file, pre, out, limitMs, env, onChild = () => {} }) {
-  const args = ["--test", `--test-timeout=${limitMs}`, ...pre, "--test-reporter", pathToFileURL(REPORTER).href, "--test-reporter-destination", out, file];
-  return new Promise((done) => {
-    const child = spawn(process.execPath, args, { cwd: tree, env: runEnv(env), detached: process.platform !== "win32", stdio: "ignore" });
-    onChild(child.pid ?? null);
-    let timedOut = false;
-    const stop = () => stopGroup(child.pid);
-    const timer = setTimeout(() => {
-      timedOut = true;
-      stop();
-    }, limitMs);
-    child.on("error", (e) => {
-      clearTimeout(timer);
-      onChild(null);
-      done({ exit: null, timedOut, error: e.message });
-    });
-    child.on("exit", (code) => {
-      clearTimeout(timer);
-      // What the tests left running goes with the group.
-      stop();
-      onChild(null);
-      done({ exit: code, timedOut });
-    });
-  });
-}
-
-/** Stops a run's process group (on Windows its tree). @param {number | null | undefined} pid */
-function stopGroup(pid) {
-  if (pid === undefined || pid === null) return;
-  try {
-    if (process.platform === "win32") stopTree(pid);
-    else process.kill(-pid, "SIGKILL");
-  } catch {
-    // Already gone.
-  }
-}
-
-/** The environment of a run: nothing of a git hook's or of an enclosing test runner's. @param {NodeJS.ProcessEnv} env */
-function runEnv(env) {
-  const out = { ...env };
-  for (const k of ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR", "NODE_TEST_CONTEXT"]) delete out[k];
-  return out;
-}
-
-/**
- * @param {{ cwd: string, base: string, tests?: string[] | null, limitMs?: number, tmp?: string, env?: NodeJS.ProcessEnv, run?: typeof runFile, testRe?: RegExp }} o
- *   `tests`: paths from `cwd`, instead of the changed files; `run`: what runs one file (a test's stand-in); `testRe`:
- *   `metrics.testRe`, the test-side paths put in at the base with the tests (supportPaths)
- * @returns {Promise<{ base: string, baseId: string | null, head: string, runner: string, baseError: string | null, support: string[], files: { file: string, verdict: "proven" | "weak" | "inconclusive", reason: string }[] }>}
- */
-export async function fixProof({ cwd, base, tests = null, limitMs = RUN_LIMIT_MS, tmp = tmpdir(), env = process.env, run = runFile, testRe = new RegExp(DEFAULTS.metrics.testRe) }) {
-  const top = git(["rev-parse", "--show-toplevel"], { cwd });
-  const head = git(["rev-parse", "--verify", "HEAD^{commit}"], { cwd: top });
-  // A name that starts with a dash would be read as an option: no commit is named so.
-  const baseId = base.startsWith("-") ? null : gitMaybe(["rev-parse", "--verify", "-q", `${base}^{commit}`], { cwd: top, absent: [1] });
-  const runner = runnerFor(top);
-  /** @type {string | null} */
-  let baseError = null;
-  if (baseId === null) baseError = gitMaybe(["rev-parse", "--is-shallow-repository"], { cwd: top, absent: [] }) === "true" ? "shallow" : "unknown";
-  /** @type {string[]} */
-  let files;
-  if (tests) {
-    // From the working directory as the disk spells it, as git spells the top (a temporary folder under /var is
-    // /private/var to both on macOS).
-    const here = realpathSync.native(cwd);
-    files = [...new Set(tests.map((p) => relative(top, resolve(here, p)).split(sep).join("/")))];
-  } else files = baseId === null ? [] : changedTests(top, baseId);
-  /** @type {{ file: string, verdict: "proven" | "weak" | "inconclusive", reason: string }[]} */
-  const results = [];
-  const runnable = [];
-  for (const file of files) {
-    if (file === "" || file.startsWith("../") || file === ".." || isAbsolute(file)) results.push({ file, verdict: "inconclusive", reason: "outside" });
-    else if (baseError) results.push({ file, verdict: "inconclusive", reason: `base:${baseError}` });
-    else if (!/\.(?:c|m)?js$/.test(file)) results.push({ file, verdict: "inconclusive", reason: "notJs" });
-    else {
-      const bytes = blobAt(top, head, file);
-      if (!Buffer.isBuffer(bytes)) results.push({ file, verdict: "inconclusive", reason: "notInHead" });
-      else runnable.push({ file, bytes });
-    }
-  }
-  /** @type {string[]} */
-  const support = [];
-  if (!runnable.length) return { base, baseId, head, runner: runner.why, baseError, support, files: order(files, results) };
-  const changed = supportPaths(top, /** @type {string} */ (baseId), testRe, runnable.map((f) => f.file));
-  const room = mkdtempSync(join(tmp, "ennyn-fix-proof-"));
-  const trees = { base: join(room, "base"), fix: join(room, "fix") };
-  /** @type {string[]} */
-  const added = [];
-  /** @type {number | null} */
-  let child = null;
-  let cleaned = false;
-  // Synchronous, so a signal's handler can run it whole before the process ends.
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    for (const tree of added) gitRun(["worktree", "remove", "--force", "--force", tree], { cwd: top });
-    rmSync(room, { recursive: true, force: true });
-    if (added.length) gitRun(["worktree", "prune"], { cwd: top });
+export function changedTests(cwd, base, head, testRe) {
+  const re = new RegExp(testRe);
+  /** Each changed path and whether HEAD holds it. @param {string} from @returns {Map<string, boolean>} */
+  const changed = (from) => {
+    const fields = names(git(["diff", "--name-status", "--no-renames", "--diff-filter=AMTD", "-z", from, head, "--"], { cwd, walk: true }));
+    return new Map(Array.from({ length: fields.length / 2 }, (_, i) => [fields[2 * i + 1], fields[2 * i] !== "D"]));
   };
-  // A signal (the heavy lock's SIGTERM at its limit, a terminal's SIGINT) stops the running test's group and removes
-  // the worktrees, then ends the process by that signal, as plugin/metrics/mutation.mjs does. SIGKILL leaves them.
-  const signals = /** @type {NodeJS.Signals[]} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
+  const fork = gitMaybe(["merge-base", base, head], { cwd, absent: [1], walk: true }) ?? base;
+  const now = changed(base);
+  const own = fork === base ? now : changed(fork);
+  // A folder at the top (test/helper.mjs) matches a pattern written with a slash before it (/test/) too.
+  const ofTests = (/** @type {string} */ f) => re.test(f) || re.test(`/${f}`) || [NAMED_TEST, TEST_FOLDER, SPEC_FOLDER].some((r) => r.test(f));
+  const files = [...now.keys()].filter((f) => own.has(f) && ofTests(f));
+  const support = files.filter((f) => now.get(f));
+  const code = support.filter((f) => RUNNABLE.test(f) && !SUPPORT.test(f));
+  const isTest = (/** @type {string} */ f) => {
+    if (NAMED_TEST.test(f)) return true;
+    const text = blobAt(cwd, head, f);
+    return Buffer.isBuffer(text) && USES_RUNNER.test(text.toString("utf8"));
+  };
+  const tests = code.filter(isTest);
+  const dependencies = [...now.keys()].filter((f) => !ofTests(f) && MANIFEST.test(f) && declared(cwd, base, f) !== declared(cwd, head, f));
+  return { tests, notRun: code.filter((f) => !tests.includes(f)), support, removed: files.filter((f) => !now.get(f)), dependencies };
+}
+
+/**
+ * What a package manifest or lock file says of dependencies, as text to compare: a new version of the project alone
+ * changes none. One that is no JSON is compared whole.
+ * @param {string} cwd @param {string} rev @param {string} path
+ */
+function declared(cwd, rev, path) {
+  const text = String(blobAt(cwd, rev, path) ?? "{}");
+  try {
+    const all = JSON.parse(text);
+    if (path.endsWith("package.json")) return JSON.stringify(DEPENDENCY_KEYS.map((k) => all[k] ?? null));
+    const { version: _, ...lock } = all;
+    if (lock.packages?.[""]) delete lock.packages[""].version;
+    return JSON.stringify(lock);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * The verdict of one file from its two runs.
+ * @param {TestRun} fix @param {TestRun} base
+ * @returns {{ verdict: Verdict, reason: Reason, failedAtBase: string[] }}
+ */
+export function proofOf(fix, base) {
+  const onFix = fixProblem(fix);
+  if (onFix) return inconclusive(onFix);
+  const passed = new Set(/** @type {{ rows: Row[] }} */ (fix).rows.filter((r) => r.kind === "pass" && !r.bare).map((r) => r.name));
+  if ("unread" in base) return inconclusive(base.unread);
+  if (base.rows.some((r) => r.bare && r.kind === "fail")) return inconclusive({ key: "fixProof.baseLoad", vars: { error: errorLine(base) } });
+  const rows = base.rows.filter((r) => !r.bare);
+  if (!rows.some((r) => r.kind === "pass" || r.kind === "fail")) return inconclusive({ key: "fixProof.baseNone" });
+  const failed = rows.filter((r) => r.kind === "fail");
+  const own = failed.filter((r) => OWN_FAILURES.has(r.failure ?? "") && passed.has(r.name)).map((r) => r.name);
+  if (own.length) return { verdict: "proven", reason: { key: "fixProof.proven", vars: { n: own.length, total: passed.size, first: own[0] } }, failedAtBase: own };
+  if (failed.length) return inconclusive({ key: "fixProof.baseUnclear", vars: { first: failed[0].name, failure: failed[0].failure ?? "" } });
+  if (base.exit !== 0) return inconclusive({ key: "fixProof.baseExit", vars: { exit: String(base.exit) } });
+  const there = new Set(rows.filter((r) => r.kind === "pass").map((r) => r.name));
+  const missing = [...passed].filter((n) => !there.has(n));
+  if (missing.length) return inconclusive({ key: "fixProof.baseMissing", vars: { n: missing.length, first: missing[0] } });
+  return { verdict: "weak", reason: { key: "fixProof.weak", vars: { n: passed.size } }, failedAtBase: [] };
+}
+
+/** @param {Reason} reason @returns {{ verdict: Verdict, reason: Reason, failedAtBase: string[] }} */
+const inconclusive = (reason) => ({ verdict: "inconclusive", reason, failedAtBase: [] });
+
+/** Why the fix's own run is no ground for a verdict, or null. @param {TestRun} run @returns {Reason | null} */
+function fixProblem(run) {
+  if ("unread" in run) return run.unread;
+  if (run.rows.some((r) => r.bare && r.kind === "fail")) return { key: "fixProof.fixLoad", vars: { error: errorLine(run) } };
+  const failed = run.rows.find((r) => r.kind === "fail");
+  if (failed) return { key: "fixProof.fixFails", vars: { first: failed.name } };
+  if (run.exit !== 0) return { key: "fixProof.fixExit", vars: { exit: String(run.exit), error: errorLine(run) } };
+  return run.rows.some((r) => r.kind === "pass" && !r.bare) ? null : { key: "fixProof.fixNone" };
+}
+
+/** The line of a run's stderr that names its error, else its first. @param {{ stderr: string }} run */
+function errorLine({ stderr }) {
+  const lines = stderr.split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.find((l) => /^(\w*Error|node:)\b.*: /.test(l)) ?? lines[0] ?? "-";
+}
+
+/**
+ * The top's installed node_modules, and its packages, when both trees may use it; `leads`: a link in it that leads out of it, so it is not used.
+ * One that cannot be read is not used either: the fix's own run then says what it lacks.
+ * @param {string} cwd @returns {{ path: string | null, packages: string[], leads: string | null }}
+ */
+function installed(cwd) {
+  const none = { path: null, packages: [], leads: null };
+  try {
+    const real = realpathSync(join(cwd, "node_modules"));
+    const list = (/** @type {string} */ at) => readdirSync(join(real, at), { withFileTypes: true });
+    const entries = list("").flatMap((e) => (e.name.startsWith("@") && e.isDirectory() ? list(e.name).map((s) => ({ at: `${e.name}/${s.name}`, link: s.isSymbolicLink() })) : [{ at: e.name, link: e.isSymbolicLink() }]));
+    for (const { at, link } of entries) {
+      if (!link) continue;
+      try {
+        if (!realpathSync(join(real, at)).startsWith(real + sep)) return { ...none, leads: at };
+      } catch (e) {
+        // A link to nothing runs no code.
+        if (!gone(e)) return { ...none, leads: at };
+      }
+    }
+    // A tool's own folder there (.cache, .vite) is state, no package; .bin holds the packages' programs.
+    return { path: real, packages: entries.map((e) => e.at).filter((at) => at === ".bin" || !/(^|\/)\./.test(at)), leads: null };
+  } catch (e) {
+    return gone(e) ? none : { ...none, leads: firstLine(e) };
+  }
+}
+
+/**
+ * Every test file judged. `files`: the ones to run, from the top; none given, changedTests picks them. A git that fails
+ * while the files are picked throws; a tree that cannot be made leaves every file inconclusive.
+ * @param {{ cwd: string, base: string, head: string, testRe: string, files?: string[] | null, preload?: string | null, env?: NodeJS.ProcessEnv, limitMs?: number, onResult?: (r: FileProof) => void }} opts
+ *   `base`, `head`: full hashes; `preload`: what node's --import loads before the tests, in each tree (none given: PRELOAD, when `head` holds it)
+ * @returns {Promise<{ base: string, head: string, files: FileProof[], support: string[], notRun: string[], notLinked: string | null, notRemoved: { path: string, error: string }[] }>}
+ *   `support`: the other files of the tests the fix changed or deleted, the same in the base; `notRun`: changed code of the tests' folders that is no test by its name or text (changedTests; none with `files`);
+ *   `notLinked`: the link that kept node_modules out of the trees; `notRemoved`: worktrees still there or registered
+ */
+export async function fixProof({ cwd, base, head, testRe, files = null, preload = null, env = process.env, limitMs = RUN_LIMIT_MS, onResult = () => {} }) {
+  /** @type {NodeJS.ProcessEnv} */
+  const own = { ...env };
+  for (const k of LEAKY) delete own[k];
+  const { tests, notRun, support, removed, dependencies } = changedTests(cwd, base, head, testRe);
+  const chosen = files ?? tests;
+  const imported = preload ?? (blobAt(cwd, head, PRELOAD) === null ? null : `./${PRELOAD}`);
+  const nodeArgs = imported === null ? [] : ["--import", imported];
+  // Entries of HEAD by the exact name: a pathspec also lists what a folder of that name holds.
+  const atHead = new Set(argBatches(chosen).flatMap((some) => names(git(["ls-tree", "--full-tree", "-r", "--name-only", "-z", head, "--", ...some], { cwd }))));
+  /** @type {FileProof[]} */
+  const results = [];
+  const say = (/** @type {string} */ file, /** @type {ReturnType<typeof proofOf>} */ r) => {
+    const proof = { file, ...r };
+    results.push(proof);
+    onResult(proof);
+  };
+  /** @type {Tree[]} */
+  const trees = [];
+  /** @type {import("node:child_process").ChildProcess | null} */
+  let child = null;
+  /** @type {{ path: string, error: string }[]} */
+  const notRemoved = [];
+  const cleanUp = () => {
+    if (child) killGroup(child.pid, true);
+    for (const tree of trees.splice(0)) {
+      const error = removeTree(cwd, tree, own);
+      if (error !== null) notRemoved.push({ path: tree.wt, error });
+    }
+  };
+  // The process ending mid-run (a closed pipe, a signal) takes the running test and both trees with it.
+  const onExit = () => {
+    cleanUp();
+    for (const { path, error } of notRemoved) {
+      try {
+        writeSync(2, `${unshownEscaped(`${path}: ${error}`)}\n`);
+      } catch {
+        // No stderr: the next run's sweep still finds it.
+      }
+    }
+  };
   /** @param {NodeJS.Signals} sig */
   const onSignal = (sig) => {
+    release();
+    onExit();
+    process.kill(process.pid, sig);
+  };
+  const signals = /** @type {NodeJS.Signals[]} */ (["SIGINT", "SIGTERM", "SIGHUP"]);
+  const release = () => {
     for (const s of signals) process.off(s, onSignal);
-    stopGroup(child);
-    try {
-      cleanup();
-    } finally {
-      process.kill(process.pid, sig);
-    }
+    process.off("exit", onExit);
   };
   for (const s of signals) process.on(s, onSignal);
+  process.on("exit", onExit);
+
+  let notLinked = null;
+  /** @type {Reason | null} */
+  let otherDeps = null;
   try {
-    for (const [name, rev] of /** @type {const} */ ([["fix", head], ["base", baseId]])) {
-      // A commit that is here and still cannot be checked out is a fault of git or the machine: the command fails.
-      const args = ["worktree", "add", "--detach", "--quiet", trees[name], /** @type {string} */ (rev)];
-      const r = gitRun(args, { cwd: top, walk: true });
-      if (r.error || r.status !== 0) throw gitError(args, r);
-      added.push(trees[name]);
-    }
-    // The test-side files the fix changed, as HEAD holds them, before the tests: a test's own bytes win. One the base's
-    // own link would lead out of the worktree is refused (putIn): the base is then not HEAD's test side, so no verdict.
-    let refused = false;
-    for (const c of changed) {
-      const bytes = c.status === "D" ? null : blobAt(top, head, c.path);
-      if (bytes !== null && !Buffer.isBuffer(bytes)) continue;
-      try {
-        if (putIn(trees.base, c.path, bytes) === "link") {
-          refused = true;
-          continue;
-        }
-        support.push(c.path);
-      } catch {
-        // Not put in: the base holds a file where its folder goes, or a folder at its name; said by its absence.
-      }
-    }
-    /** @type {typeof runnable} */
-    const copied = [];
-    for (const f of runnable) {
-      try {
-        if (refused || putIn(trees.base, f.file, f.bytes) === "link") results.push({ file: f.file, verdict: "inconclusive", reason: "base:link" });
-        else copied.push(f);
-      } catch {
-        // The base holds a file where the test's folder goes, or a folder at its name.
-        results.push({ file: f.file, verdict: "inconclusive", reason: "base:copy" });
-      }
-    }
-    let n = 0;
-    for (const f of copied) {
-      /** @type {Record<string, RunResult>} */
-      const seen = {};
-      for (const name of /** @type {const} */ (["fix", "base"])) {
-        const out = join(room, `run-${n++}.jsonl`);
-        const ran = await run({ tree: trees[name], file: f.file, pre: runner.args, out, limitMs, env, onChild: (pid) => (child = pid) });
-        let lines = "";
+    const runnable = chosen.filter((f) => atHead.has(f) && RUNNABLE.test(f));
+    /** @type {Reason | null} */
+    let noTree = null;
+    /** @type {Tree | null} */
+    let fixTree = null;
+    /** @type {Tree | null} */
+    let baseTree = null;
+    if (runnable.length) {
+      sweepStale(cwd, own, LOCK_REASON, STALE_DIR);
+      const modules = installed(cwd);
+      notLinked = modules.leads;
+      if (modules.path !== null && dependencies.length) otherDeps = { key: "fixProof.otherDeps", vars: { list: dependencies.join(", ") } };
+      /** @param {string} commit @param {string} key @param {string[]} put @param {string[]} [drop] */
+      const make = (commit, key, put, drop = []) => {
         try {
-          lines = readFileSync(out, "utf8");
+          const tree = { dir: mkdtempSync(join(tmpdir(), `${LOCK_REASON}-`)), wt: "" };
+          tree.wt = join(tree.dir, "wt");
+          trees.push(tree);
+          run([...NO_HOOKS, "worktree", "add", "--detach", "--lock", "--reason", `${LOCK_REASON} ${process.pid}`, tree.wt, commit], cwd, own);
+          for (const some of argBatches(drop)) run([...NO_HOOKS, "rm", "-q", "-f", "--", ...some], tree.wt, own);
+          for (const some of argBatches(put)) run([...NO_HOOKS, "checkout", head, "--", ...some], tree.wt, own);
+          if (modules.path !== null && !there(join(tree.wt, "node_modules"))) {
+            for (const at of modules.packages) {
+              const link = join(tree.wt, "node_modules", at);
+              mkdirSync(dirname(link), { recursive: true });
+              symlinkSync(join(modules.path, at), link, "junction");
+            }
+          }
+          return tree;
         } catch (e) {
-          // No file written: no test ran. One that is there and cannot be read fails the command, never reads as none.
-          if (!gone(e)) throw e;
+          noTree = { key, vars: { error: firstLine(e) } };
+          return null;
         }
-        seen[name] = readRun(ran, lines, f.file);
-      }
-      results.push({ file: f.file, ...judge(seen.base, seen.fix) });
+      };
+      baseTree = make(base, "fixProof.noBase", [...new Set([...support, ...runnable])], removed);
+      if (baseTree) fixTree = make(head, "fixProof.noFix", []);
     }
-    return { base, baseId, head, runner: runner.why, baseError, support, files: order(files, results) };
+    for (const file of chosen) {
+      if (!atHead.has(file)) say(file, inconclusive({ key: "fixProof.notAtHead" }));
+      else if (!RUNNABLE.test(file)) say(file, inconclusive({ key: "fixProof.notRunnable" }));
+      else if (noTree || !fixTree || !baseTree) say(file, inconclusive(noTree ?? { key: "fixProof.noFix", vars: { error: "-" } }));
+      else {
+        const opts = { nodeArgs, env: own, limitMs, onChild: (/** @type {typeof child} */ c) => (child = c) };
+        const fix = await runFile(fixTree, file, "fix", opts);
+        // A fix that does not pass its own test, or a base with other dependencies, decides the verdict with no second run.
+        if (fixProblem(fix)) say(file, proofOf(fix, fix));
+        else say(file, otherDeps ? inconclusive(otherDeps) : proofOf(fix, await runFile(baseTree, file, "base", opts)));
+      }
+    }
   } finally {
-    for (const s of signals) process.off(s, onSignal);
-    cleanup();
+    release();
+    cleanUp();
+  }
+  return { base, head, files: results, support: [...support, ...removed].filter((f) => !chosen.includes(f)).sort(), notRun: files ? [] : notRun, notLinked, notRemoved };
+}
+
+/** @param {string} path */
+function there(path) {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (e) {
+    if (gone(e)) return false;
+    throw e;
   }
 }
 
-/** The results in the order the files were listed. @template {{ file: string }} T @param {string[]} files @param {T[]} results */
-const order = (files, results) => files.map((f) => /** @type {T} */ (results.find((r) => r.file === f)));
+/** A git call that throws with git's message when it fails. @param {string[]} args @param {string} cwd @param {NodeJS.ProcessEnv} env */
+function run(args, cwd, env) {
+  const r = gitRun(args, { cwd, env, walk: true });
+  if (r.error || r.status !== 0) throw gitError(args, r);
+}
+
+/**
+ * The worktree and its folder gone; null, or why not. Neither git nor rmSync walks into the links to the installed packages.
+ * @param {string} cwd @param {Tree} tree @param {NodeJS.ProcessEnv} env
+ */
+function removeTree(cwd, { dir, wt }, env) {
+  /** @type {string | null} */
+  let error = null;
+  if (there(wt)) {
+    const args = ["worktree", "remove", "--force", "--force", wt];
+    const r = gitRun(args, { cwd, env, walk: true });
+    if (r.error || r.status !== 0) error = firstLine(gitError(args, r));
+  }
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  } catch (e) {
+    error ??= firstLine(e);
+  }
+  return error;
+}
+
+/**
+ * One file run in one tree with node --test.
+ * @param {Tree} tree @param {string} file @param {"fix" | "base"} side
+ * @param {{ nodeArgs: string[], env: NodeJS.ProcessEnv, limitMs: number, onChild: (c: import("node:child_process").ChildProcess | null) => void }} opts
+ * @returns {Promise<TestRun>}
+ */
+async function runFile({ dir, wt }, file, side, { nodeArgs, env, limitMs, onChild }) {
+  const report = join(dir, "report.json");
+  rmSync(report, { force: true });
+  // node reads a file argument as a glob: each character that opens a pattern stands in brackets. `./`: no name is an
+  // option or a negation.
+  const literal = `./${file.replace(/[[\]{}()*?]/g, "[$&]")}`;
+  const args = [...nodeArgs, "--test", `--test-reporter=${REPORTER}`, `--test-reporter-destination=${report}`, literal];
+  // Under a test run's own mark (fix-proof run by a test), node --test would run no file.
+  const childEnv = { ...env };
+  delete childEnv.NODE_TEST_CONTEXT;
+  try {
+    const r = await runCommand([process.execPath, ...args].map(quote).join(" "), { cwd: wt, env: childEnv, timeoutMs: limitMs, onChild });
+    if (r.timedOut) return { unread: { key: "fixProof.timeout", vars: { side, s: limitMs / 1000 } } };
+    if (r.error) throw new Error(r.error);
+    try {
+      return { .../** @type {{ rows: Row[], stderr: string }} */ (JSON.parse(readFileSync(report, "utf8"))), exit: r.exit };
+    } catch (e) {
+      // No report: node stopped before the run, and its own words say more than the missing file.
+      return { unread: { key: "fixProof.noReport", vars: { side, error: gone(e) || e instanceof SyntaxError ? errorLine({ stderr: r.tail }) : firstLine(e) } } };
+    }
+  } catch (e) {
+    return { unread: { key: "fixProof.noReport", vars: { side, error: firstLine(e) } } };
+  }
+}

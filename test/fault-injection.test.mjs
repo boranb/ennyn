@@ -574,9 +574,17 @@ const CASES = [
   { args: ["budget", "--record", "--security-audit"], writes: true },
   { args: ["mutate", ".git/mutants.json", "--command", `${NODE} .git/check.mjs`], writes: true },
   { args: ["mutate", "--restore"], writes: true },
-  // The test files changed since the first commit, each run on HEAD and at that commit in a worktree of its own: a git
-  // that fails fails the command, never turns into a verdict.
-  { args: ["fix-proof", "--base", FIRST], writes: true },
+  // A proven fix: a worktree that fails leaves it unmeasured, never proven, and one that cannot be removed fails the
+  // command. Text only: --json says "unmeasured" on the line after the verdict's, which a judge of lines cannot join.
+  {
+    args: ["fix-proof", "--base", FIRST],
+    writes: true,
+    setup: (repo) => {
+      put(repo, { "test/late.test.js": 'import { test } from "node:test";\nimport { existsSync } from "node:fs";\ntest("late", () => { if (!existsSync("late.txt")) throw new Error("not yet"); });\n', "late.txt": "\n" });
+      git(["add", "test/late.test.js", "late.txt"], { cwd: repo });
+      git(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "fix: late"], { cwd: repo });
+    },
+  },
   { args: ["fix-proof", "--base", FIRST, "--json"], writes: true },
   // The fetch writes the copy's git dir. Ahead of its upstream by a commit that changes code: the record holds no run.
   { args: ["push-check"], writes: true },

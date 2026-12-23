@@ -169,12 +169,15 @@ Commands:
                                                     a mutant in a file that is not JavaScript or JSON stays out of the count unless --check parses it;
                                                     give --check's {file} unquoted: Ennyn quotes it
   mutate --restore [--force]                        put back a file that a mutate run killed outright left mutated
-  fix-proof --base <rev> [--tests <file>...] [--json]
-                                                    whether the fix's tests prove it: each test file the commits since <rev> add or change (or the files
-                                                    named) runs on HEAD and at <rev> with the file put in as HEAD holds it, each in a temporary worktree:
-                                                    proven (fails at <rev>, passes on HEAD), weak (passes at <rev> too), inconclusive (a run that could not
-                                                    say: no test ran, a time limit of ${RUN_LIMIT_MS / 60_000} minutes, the fix's own run failing, a base not here);
-                                                    information only: exit 0 whatever the verdicts
+  fix-proof --base <rev> [--tests <file>...] [--import <file>] [--json]
+                                                    whether a fix's tests prove it: each test file the commits since <rev> add or change (or --tests)
+                                                    runs with node --test on HEAD and on <rev> with HEAD's version of the tests put in, in temporary
+                                                    worktrees removed afterwards; uncommitted work is not read. proven: a test fails at <rev> and passes
+                                                    on HEAD; weak: they pass at <rev> too; inconclusive, never proven: anything else (no checkout, a file
+                                                    that does not load, no test ran, over ${RUN_LIMIT_MS / 60_000} minutes, HEAD's own run failing, other dependencies declared at
+                                                    <rev>). --import: loaded before the tests in each worktree, as node's own (./test/hermetic.mjs when
+                                                    HEAD holds it). Information only: exit 0 whatever the verdicts, 1 when <rev> names no commit, git
+                                                    failed or a worktree could not be removed
   push-check [--tested <rev>]                       warn when too many commits are unpushed; fetch, and say what the push needs (a green fast or whole
                                                     run recorded on HEAD's tree) and whether it asks the user (push.mode); exit 0 only when the cycle
                                                     may push by itself (after-closing), 3 when what the push needs is met and the user is asked, 1 when
@@ -2995,40 +2998,61 @@ const COMMANDS = {
     return runLocked({ command, args: rest, limitMs: Math.round(minutes * 60_000), say, thresholds: room.thresholds, who, kind });
   },
 
-  /**
-   * `fix-proof --base <rev> [--tests <file>...]`: one line per test file, its verdict and why, then a summary that
-   * names the runner (metrics/fix-proof.mjs). Exit 0 whatever the verdicts: it informs, and gates nothing yet.
-   */
   async "fix-proof"(args) {
-    const { opts, positional, help } = parseArgs(args, { options: ["base"], flags: ["tests", "json"], positional: Infinity });
+    const { positional, opts, help } = parseArgs(args, { positional: Infinity, options: ["base", "tests", "import"], flags: ["json"] });
     if (help) return helpOut("fix-proof");
-    const base = strOpt(opts.base);
-    if (base === null) throw new UsageError("fix-proof needs --base, the commit the fix's tests run against");
-    if (positional.length && !opts.tests) throw new UsageError(`unexpected argument "${positional[0]}"`);
-    if (opts.tests && !positional.length) throw new UsageError("--tests needs a test file, one or more");
+    const rev = strOpt(opts.base);
+    if (rev === null) throw new UsageError("fix-proof needs --base, the commit before the fix");
+    if (rev.startsWith("-")) throw new UsageError(`--base takes a revision, not ${inQuotes(rev)}`);
+    const preload = strOpt(opts.import);
+    if (opts.import !== undefined && preload === null) throw new UsageError("--import needs a file or a package");
+    if (opts.tests === undefined && positional.length) throw new UsageError(`unexpected argument "${positional[0]}"`);
     const cwd = projectDir();
     const cfg = config(cwd);
     const lang = cfg.language;
     /** @type {string[]} */
     const problems = [];
-    const { re } = pathPatterns(cfg, problems);
+    const { testRe } = pathPatterns(cfg, problems);
     for (const p of problems) err(unshownEscaped(p));
-    const res = await fixProof({ cwd: process.cwd(), base, tests: opts.tests ? positional : null, testRe: re.test });
-    const counts = { proven: 0, weak: 0, inconclusive: 0 };
-    for (const f of res.files) counts[f.verdict]++;
-    if (opts.json) return (out(jsonShown({ ...res, counts })), 0);
-    const why = (/** @type {string} */ reason) => {
-      const [side, cause] = reason.split(":");
-      if (cause === undefined) return t(`fixProof.why.${side}`, {}, lang);
-      return t("fixProof.run", { side: t(`fixProof.side.${side}`, {}, lang), cause: t(`fixProof.cause.${cause}`, { base: res.baseId?.slice(0, 10) ?? base }, lang) }, lang);
+    // Names read from where the command stands; git and node take them from the top, with "/".
+    const top = realpathSync(cwd);
+    const here = realpathSync(process.cwd());
+    const named = (/** @type {string} */ given) => {
+      const inside = relative(top, resolve(here, given));
+      if (given === "" || inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) throw new UsageError(`--tests takes files of this repository, not ${inQuotes(given)}`);
+      return inside.split(sep).join("/");
     };
-    for (const f of res.files) out(tShown("fixProof.line", { verdict: t(`fixProof.verdict.${f.verdict}`, {}, lang), file: [f.file], why: { shown: why(f.reason) } }, lang));
-    const runner = t(`fixProof.runner.${res.runner}`, {}, lang);
-    if (res.support.length) out(tShown("fixProof.support", { n: res.support.length, files: res.support }, lang));
-    if (res.baseError) out(t("fixProof.baseError", { cause: t(`fixProof.cause.${res.baseError}`, { base }, lang) }, lang));
-    if (!res.files.length) out(tShown(res.baseError ? "fixProof.unlisted" : "fixProof.none", { base: [base], runner: { shown: runner } }, lang));
-    else out(tShown("fixProof.summary", { n: res.files.length, base: [base], ...counts, runner: { shown: runner } }, lang));
-    return 0;
+    const files = opts.tests === undefined ? null : [...new Set([String(opts.tests), ...positional].map(named))];
+    let base;
+    try {
+      base = commitOf(cwd, rev);
+    } catch (e) {
+      err(`✗ ${tShown("fixProof.noCommit", { rev, error: oneLineOf(e) }, lang)}`);
+      if (gitMaybe(["rev-parse", "--is-shallow-repository"], { cwd, absent: [] }) === "true") err(t("fixProof.shallow", {}, lang));
+      return 1;
+    }
+    const short = base.slice(0, 12);
+    const reasonOf = (/** @type {import("../metrics/fix-proof.mjs").FileProof} */ { reason: { key, vars = {} } }) =>
+      tShown(key, { base: short, ...vars, ...(vars.side ? { side: { shown: t(`fixProof.side.${vars.side}`, {}, lang) } } : {}) }, lang);
+    const res = await fixProof({
+      cwd,
+      base,
+      head: commitOf(cwd, "HEAD"),
+      testRe,
+      files,
+      preload,
+      onResult: (r) => (opts.json ? undefined : out(tShown("fixProof.line", { verdict: { shown: t(`fixProof.verdict.${r.verdict}`, {}, lang) }, file: r.file, reason: { shown: reasonOf(r) } }, lang))),
+    });
+    const count = (/** @type {string} */ v) => res.files.filter((r) => r.verdict === v).length;
+    const summary = { files: res.files.length, proven: count("proven"), weak: count("weak"), inconclusive: count("inconclusive") };
+    if (opts.json) out(jsonShown({ base, head: res.head, files: res.files.map((r) => ({ file: r.file, verdict: r.verdict, reason: reasonOf(r), failedAtBase: r.failedAtBase })), support: res.support, notRun: res.notRun, summary }));
+    else if (!summary.files) out(t("fixProof.none", { base: short }, lang));
+    else out(t(summary.inconclusive ? "fixProof.summaryUnmeasured" : "fixProof.summary", { ...summary, base: short }, lang));
+    if (!opts.json && res.files.length && res.support.length) err(tShown("fixProof.support", { files: res.support }, lang));
+    if (!opts.json && res.notRun.length) err(tShown("fixProof.notRun", { list: res.notRun }, lang));
+    if (res.notLinked !== null) err(tShown("fixProof.notLinked", { name: res.notLinked }, lang));
+    for (const { path, error } of res.notRemoved) err(`✗ ${tShown("fixProof.notRemoved", { path, error }, lang)}`);
+    return res.notRemoved.length ? 1 : 0;
   },
 
   worktrees(args) {

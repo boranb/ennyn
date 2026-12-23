@@ -167,8 +167,8 @@ export function journalPath(cwd, stateDir) {
   return join(dir, `mutate-${tree}.json`);
 }
 
-/** @param {string} s */
-const quote = (s) => (process.platform === "win32" ? `"${s.replace(/"/g, '""')}"` : `'${s.replace(/'/g, `'\\''`)}'`);
+/** One word of a shell command. @param {string} s */
+export const quote = (s) => (process.platform === "win32" ? `"${s.replace(/"/g, '""')}"` : `'${s.replace(/'/g, `'\\''`)}'`);
 
 /**
  * The command's whole process group: the shell, the test processes, and whatever they left running. On Windows
@@ -177,7 +177,7 @@ const quote = (s) => (process.platform === "win32" ? `"${s.replace(/"/g, '""')}"
  * @param {boolean} running
  * @returns {boolean} false: the shell is still running STOP_LIMIT after the stop
  */
-function killGroup(pid, running) {
+export function killGroup(pid, running) {
   if (pid === undefined) return true;
   try {
     if (process.platform === "win32") return !running || stopTree(pid);
@@ -206,16 +206,16 @@ const afterStillRunning = (still, back) =>
 
 /**
  * @param {string} command run by the shell
- * @param {{ cwd: string, timeoutMs?: number | null, onChild?: (c: import("node:child_process").ChildProcess | null) => void, stop?: (pid: number | undefined) => boolean }} opts
+ * @param {{ cwd: string, env?: NodeJS.ProcessEnv, timeoutMs?: number | null, onChild?: (c: import("node:child_process").ChildProcess | null) => void, stop?: (pid: number | undefined) => boolean }} opts
  *   `stop`: what stops the command at its timeout, true once it is gone (a test's stand-in; killGroup)
  * @returns {Promise<CommandRun>} rejects with a MutationError when the command is still running after its stop
  *   (`stillRunning: true`; runMutants adds what became of the file)
  */
-export function runCommand(command, { cwd, timeoutMs = null, onChild = () => {}, stop = (pid) => killGroup(pid, true) }) {
+export function runCommand(command, { cwd, env = process.env, timeoutMs = null, onChild = () => {}, stop = (pid) => killGroup(pid, true) }) {
   return new Promise((done, refuse) => {
     const start = Date.now();
     // Its own process group, so a timeout, a signal or the end of the run stops the test processes too.
-    const child = spawn(command, { cwd, shell: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, { cwd, env, shell: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
     onChild(child);
     let tail = "";
     const keep = (/** @type {Buffer} */ d) => (tail = (tail + d.toString("utf8")).slice(-4000));
