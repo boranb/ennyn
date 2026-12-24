@@ -4920,6 +4920,17 @@
       "gate": "beside",
       "title": "private-list-expected: low findings left, in order. (a) the missing-list line says the commit goes on even when another rule refuses it (c52-t2-code-r1-01): it says nothing of the outcome, as the unread line does. (b) doctor's missing-list line names the clone by its absolute path, and its unread line carries the read error with the list's absolute path (c52-t2-sec-r1-01, -02; commit-check's unread line is older and the same): both name the list as the config spells it and no machine path. (c) a state dir that is a plain file or a dangling link reads as no list (core/files.mjs gone() on ENOENT and ENOTDIR), so it is said as missing, not unread, and a hand commit-check exits 0 (c52-t2-sec-r1-03, older than the task, 89017b5): an unread state dir is said as unread. Closes beside hygiene-names-from-state-dir-lows: the same shower",
       "source": "cycle 2026-11-23 (52) review of private-list-expected, round 1"
+    },
+    {
+      "id": "runner-reference-pin-refresh",
+      "title": "the reference run stops on every new advisory for a package the pinned actions/runner brings in: on 2026-12-24 two NuGet advisories published in December failed the restore during a release's night runs, after the whole run had passed, and the failure text keeps only the restore's last five lines. First step: pin actions/runner v2.339.1 (System.Text.Json and Cryptography.Pkcs at 10.0.16), take the record again and empty audit-suppress.targets; and run test:reference first of the release's runs, before the whole suite",
+      "status": "planned",
+      "value": "medium",
+      "cost": "S",
+      "cluster": "method",
+      "needs": [],
+      "source": "release 0.1.4, the reference run: measured",
+      "since": 101
     }
   ],
   "done": [
