@@ -20,7 +20,7 @@
  * internals to that name) is restored in a container that may reach NuGet, built in one that reaches nothing, and run
  * in a third that reaches nothing, each with no capabilities and a read-only root, the volume read-only for the run:
  * it gets the texts on stdin and gives the readings back on stdout. NuGet's audit stays on; audit-suppress.targets
- * names the two advisories of the runner's own pins, so any other fails the restore. The test
+ * names the four advisories of the packages the runner's pins bring in, so any other fails the restore. The test
  * (test/reference.test.mjs) reads the record and needs neither docker nor the network.
  *
  * Each cell is a workflow's text. GitHub's reading (`github`): `yaml` the document as the reader gives it (a mapping
@@ -383,7 +383,7 @@ export function readAll(cells) {
     if (docker(["volume", "create", volume]).status !== 0) throw new Error(`docker volume create ${volume} failed`);
     // Only the restore reaches the network (NuGet, in locked mode); the build and the probe reach nothing. Every
     // container has no capabilities and a read-only root. NuGet's audit stays on: audit-suppress.targets names
-    // the two advisories of the runner's own pins, so a new one fails the build.
+    // the four advisories of the packages the runner's pins bring in, so a new one fails the build.
     const box = ["--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only", "--tmpfs", "/tmp", "-e", "HOME=/tmp", "-e", "DOTNET_CLI_HOME=/tmp", "-e", "NUGET_PACKAGES=/work/nuget", ...env];
     const suppress = "-p:CustomBeforeMicrosoftCommonTargets=/work/probe/audit-suppress.targets";
     const restored = docker(["run", "--rm", "-i", ...box, "-v", `${volume}:/work`, PARSER.image, "sh", "-c", `cd /work && tar --no-same-owner -xf - && cd probe && dotnet restore --locked-mode ${suppress}`], { input: tar.stdout, encoding: "buffer" });
