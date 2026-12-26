@@ -38,13 +38,17 @@ const WRITES_NOTHING = {
   },
 };
 
-/** A folder for one test: a home with an empty global git configuration, and the environment that points there. */
+/**
+ * A folder for one test: a home whose global git configuration only keeps automatic maintenance off, as test/hermetic.mjs
+ * does (the remote's receive-pack starts one, whose objects/maintenance.lock read as a new path under load), and the
+ * environment that points there.
+ */
 function lab() {
   const root = mkdtempSync(join(tmpdir(), "en-push-"));
   const home = join(root, "home");
   mkdirSync(home);
   const global = join(home, "gitconfig");
-  writeFileSync(global, "");
+  writeFileSync(global, "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n[receive]\n\tautoGc = false\n");
   /** @type {Record<string, string | undefined>} */
   const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), GIT_CONFIG_GLOBAL: global, LANG: "C", ...evalGitEnv() };
   return { root, global, env };
