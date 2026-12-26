@@ -1316,6 +1316,7 @@
   "fixProof.baseMissing": "none fails at {base}, but tests that pass on the fix did not run there: {n}, the first: {first}",
   "fixProof.otherDeps": "unmeasured: {base} declares other dependencies than the ones installed for the fix ({list})",
   "fixProof.notRun": "Changed code of the tests' folders that is not named as a test and does not import node:test was not run: {list}. Name a file with --tests to run it",
+  "fixProof.noneNode": "No test file that node --test can run was added or changed since {base}: the fix is unmeasured, not proven. Changed files of the tests it cannot run: {files}.",
   "fixProof.none": "No test file was added or changed since {base}: nothing to prove the fix with.",
   "fixProof.summary": "Fix proof against {base}, test files: {files}, proven {proven}, weak {weak}, inconclusive 0.",
   "fixProof.summaryUnmeasured": "Fix proof against {base}, test files: {files}, proven {proven}, weak {weak}, inconclusive {inconclusive} (unmeasured, not proven).",

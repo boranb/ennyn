@@ -3053,7 +3053,8 @@ const COMMANDS = {
     });
     const count = (/** @type {string} */ v) => res.files.filter((r) => r.verdict === v).length;
     const summary = { files: res.files.length, proven: count("proven"), weak: count("weak"), inconclusive: count("inconclusive") };
-    if (opts.json) out(jsonShown({ base, named: tip, head, files: res.files.map((r) => ({ file: r.file, verdict: r.verdict, reason: reasonOf(r), failedAtBase: r.failedAtBase })), support: res.support, notRun: res.notRun, summary }));
+    if (opts.json) out(jsonShown({ base, named: tip, head, files: res.files.map((r) => ({ file: r.file, verdict: r.verdict, reason: reasonOf(r), failedAtBase: r.failedAtBase })), support: res.support, notRun: res.notRun, notNode: res.notNode, summary }));
+    else if (!summary.files && res.notNode.length) out(tShown("fixProof.noneNode", { base: short, files: res.notNode }, lang));
     else if (!summary.files) out(t("fixProof.none", { base: short }, lang));
     else out(t(summary.inconclusive ? "fixProof.summaryUnmeasured" : "fixProof.summary", { ...summary, base: short }, lang));
     if (!opts.json && res.files.length && res.support.length) err(tShown("fixProof.support", { files: res.support }, lang));

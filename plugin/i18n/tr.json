@@ -1316,6 +1316,7 @@
   "fixProof.baseMissing": "{base} üzerinde düşen yok, ama düzeltmede geçip orada çalışmayan test var: {n}, ilki: {first}",
   "fixProof.otherDeps": "ölçülmedi: {base}, düzeltme için kurulu olanlardan başka bağımlılıklar bildiriyor ({list})",
   "fixProof.notRun": "Test klasörlerinde değişen, adı test adı olmayan ve node:test'i içe almayan kod çalıştırılmadı: {list}. Çalıştırmak için dosyayı --tests ile verin",
+  "fixProof.noneNode": "{base} sonrasında node --test'in çalıştırabileceği bir test dosyası eklenmedi ya da değişmedi: düzeltme ölçülmedi, kanıtlı değil. Testlerin değişen, çalıştıramadığı dosyaları: {files}.",
   "fixProof.none": "{base} sonrasında eklenen ya da değişen test dosyası yok: düzeltmeyi kanıtlayacak bir şey yok.",
   "fixProof.summary": "Düzeltme kanıtı, taban {base}, test dosyası: {files}, kanıtlı {proven}, zayıf {weak}, belirsiz 0.",
   "fixProof.summaryUnmeasured": "Düzeltme kanıtı, taban {base}, test dosyası: {files}, kanıtlı {proven}, zayıf {weak}, belirsiz {inconclusive} (ölçülmedi, kanıtlı değil).",

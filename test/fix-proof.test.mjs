@@ -508,6 +508,19 @@ test("fix-proof: a file of a tests' folder that imports node:test is run whateve
   p.clean();
 });
 
+test("fix-proof: changed tests node cannot run are named, never told as no change of the tests", () => {
+  const p = project();
+  const base = p.commit({ "src/add.py": "x = 1\n" });
+  p.commit({ "src/add.py": "x = 2\n", "tests/test_add.py": "assert True\n" });
+  const r = p.run(["--base", base]);
+  assert.equal(r.code, 0);
+  assert.match(r.stdout, /^No test file that node --test can run was added or changed since [0-9a-f]{12}.*: tests\/test_add\.py\.\n$/);
+  assert.deepEqual(JSON.parse(p.run(["--base", base, "--json"]).stdout).notNode, ["tests/test_add.py"]);
+  const none = p.commit({ "src/add.py": "x = 3\n" });
+  assert.match(p.run(["--base", `${none}~1`]).stdout, /^No test file was added or changed since /);
+  p.clean();
+});
+
 test("fix-proof: data and helpers in any folder a project keeps its tests' files in go into the base, so they prove nothing", () => {
   for (const folder of ["tests/fixtures", "tests/helpers", "test-utils", "__mocks__", "__snapshots__", "fixtures", "testdata"]) {
     const p = project();

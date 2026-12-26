@@ -204,7 +204,7 @@ export const forkOf = (cwd, base, head) =>
  * while the files are picked throws; a tree that cannot be made leaves every file inconclusive.
  * @param {{ cwd: string, base: string, head: string, testRe: string, files?: string[] | null, preload?: string | null, env?: NodeJS.ProcessEnv, limitMs?: number, onResult?: (r: FileProof) => void }} opts
  *   `base`, `head`: full hashes, `base` the commit to run on (forkOf); `preload`: what node's --import loads before the tests, in each tree (none given: PRELOAD, when `head` holds it)
- * @returns {Promise<{ base: string, head: string, files: FileProof[], support: string[], notRun: string[], notLinked: string | null, notRemoved: { path: string, error: string }[] }>}
+ * @returns {Promise<{ base: string, head: string, files: FileProof[], support: string[], notRun: string[], notNode: string[], notLinked: string | null, notRemoved: { path: string, error: string }[] }>}
  *   `support`: the other files of the tests the fix changed or deleted, put in at the base; `notRun`: changed code of the tests' folders that is no test by its name or text (changedTests; none with `files`);
  *   `notLinked`: the link that kept node_modules out of the trees; `notRemoved`: worktrees still there or registered
  */
@@ -327,7 +327,7 @@ export async function fixProof({ cwd, base, head, testRe, files = null, preload 
     release();
     cleanUp();
   }
-  return { base, head, files: results, support: placed, notRun: files ? [] : notRun, notLinked, notRemoved };
+  return { base, head, files: results, support: placed, notRun: files ? [] : notRun, notNode: files ? [] : support.filter((f) => !RUNNABLE.test(f)), notLinked, notRemoved };
 }
 
 /** @param {string} path */
