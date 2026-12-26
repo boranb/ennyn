@@ -674,6 +674,11 @@ test("plugin: the core cycle says what it does with no recorded run, no test com
   holds(skill, "external requests, or a sensitive path (core-brief.md lists them)");
   for (const part of ["agent and plugin setup", "git hooks", "CI files", "package manifests, locks", "build and script files", "env files, keys", "Ennyn's own config and metrics log", "`.gitattributes`", "`.gitmodules`", "a symlink", "`review.impactRequiredGlobs`", "init marked risky", "`security.ci.paths`", "`security.deps.paths`"]) assert.ok((read(brief).split("\n").find((l) => l.startsWith("**Sensitive paths:**")) ?? "").includes(part), part);
   holds(brief, "Every 🔴, 🟠 and 🟡 goes to the same author in one message");
+  // An open cycle's start record is not written over, and a cycle another session runs is not ended for it.
+  holds(skill, "An open cycle in `ennyn.mjs status`: this session's goes on; any other: start nothing, ask the user.");
+  // `core` reads only the goal's needs, and core writes no ledger row that would exempt a serious defect's node.
+  holds(skill, "with `planner.goal` set, a 🔴/🟠 one joins the goal's `needs`");
+  holds(brief, "- **A task with no commit of its own** (an audit, a measurement): `ennyn.mjs journal task <id> --step closed --reason \"<result>\"`, never `landed`.");
   assert.doesNotMatch(read(brief), /All findings go/);
 });
 

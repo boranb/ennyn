@@ -995,6 +995,14 @@ test("hook follows the plugin: uninstalled with --keep-data, and the version del
   assert.match(passed.stderr, /\(--keep-data\), and Claude Code has since deleted that version, so the commit message is not checked/);
   const hook = realpathSync(join(dir, ".git", "hooks", "commit-msg"));
   assert.ok(passed.stderr.includes(`To remove this hook: rm "${hook}"`) || passed.stderr.includes(`To remove this hook: rm "${join(dir, ".git", "hooks", "commit-msg")}"`), passed.stderr);
+  // A hook an older Ennyn wrote may have no such step: it refuses every commit, so doctor says stale, not that commits go through.
+  const now = readFileSync(hook, "utf8");
+  writeFileSync(hook, now.replace(/^  if \[ -n "\$root" \] && [^]*?^  fi\n/m, ""));
+  assert.notEqual(readFileSync(hook, "utf8"), now, "the step was there");
+  assert.equal(commit(dir, "feat: refused by the older hook").status, 1);
+  assert.equal(idleReason(hookStatus(dir)), "stale");
+  assert.deepEqual(await keys(), ["doctor.hookPluginStale"]);
+  writeFileSync(hook, now);
   // Each fact taken away in turn: the commit is refused as before, and doctor says stale.
   /** @type {[string, () => void, () => void][]} */
   const facts = [

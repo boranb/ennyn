@@ -50,7 +50,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
  * @type {{ file: string, at: string, number: string, why: string }[]}
  */
 const ALLOW = [
-  { file: "plugin/skills/cycle/SKILL.md", at: "in 40 lines at most", number: "40 lines", why: "a cap the closing keeps, not a measurement" },
+  { file: "plugin/skills/cycle/SKILL.md", at: "at most 40 lines", number: "40 lines", why: "a cap the closing keeps, not a measurement" },
   { file: "plugin/skills/init/SKILL.md", at: "a security audit every 3 cycles", number: "3 cycles", why: "a default the setup step proposes (security.everyCycles), not a measurement" },
   { file: "plugin/skills/init/SKILL.md", at: "refused under 1% of its package's", number: "1%", why: "a default the setup step proposes (security.deps.minShare), not a measurement" },
   { file: "plugin/skills/init/graph.md", at: "5 to 15 open nodes", number: "15 open nodes", why: "a size the first graph aims at, not a measurement" },

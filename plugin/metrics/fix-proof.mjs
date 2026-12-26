@@ -57,6 +57,8 @@ const TEST_FOLDER = /(^|\/)(__[a-z]+__|tests?|fixtures?|mocks?|test[-_]?(utils?|
 const SPEC_FOLDER = /^(?!(.*\/)?(src|lib|app)\/)(.*\/)?(specs?|snapshots?)\//i;
 /** A file named as a test, by its ending: `test-*.js` and `test.js` name product files too. */
 const NAMED_TEST = /[^/](\.spec|[._-]test)\.[cm]?[jt]sx?$/;
+/** A test file by the name its own language's runner looks for, which node cannot run: named as unmeasured wherever it is, and never put into the base for its name alone, since a product's script can be called so. */
+export const OTHER_TEST = /(^|\/)(test_[^/]+|tests?)\.py$|(^|\/)Test[A-Z][^/]*\.(java|kt|scala|groovy)$|[^/]_(test|spec)\.(py|go|rb|exs|dart|cc|cpp)$|[^/](Tests?|Spec)\.(java|kt|scala|groovy|cs|swift|php)$/;
 /** Code that loads node's runner. */
 const USES_RUNNER = /\b(from|import|require)\s*(?:\(\s*)?["']node:test["']/;
 const MANIFEST = /(^|\/)(package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/;
@@ -77,7 +79,8 @@ const names = (/** @type {string} */ z) => z.split("\0").filter(Boolean);
  * What the commits since `base` change of the tests, still different from it. `tests`: the files to run, named as tests
  * (NAMED_TEST) or importing node:test. `notRun`: other code in the tests' folders, which may be a helper or a
  * runner that starts a whole suite, so it is named and never started. `support`: every file of the tests, which go into
- * the base; `removed`: the ones the fix deleted, which leave it. `dependencies`: the package manifests and lock files
+ * the base; `removed`: the ones the fix deleted, which leave it.
+ * `notNode`: changed files node cannot run that are kept with the tests or named as another language's (OTHER_TEST). `dependencies`: the package manifests and lock files
  * that declare other dependencies than the base's. `base` is the commit the fix starts from (forkOf).
  * @param {string} cwd @param {string} base @param {string} head full hashes @param {string} testRe metrics.testRe
  */
@@ -98,7 +101,7 @@ export function changedTests(cwd, base, head, testRe) {
   };
   const tests = code.filter(isTest);
   const dependencies = [...now.keys()].filter((f) => !ofTests(f) && MANIFEST.test(f) && declared(cwd, base, f) !== declared(cwd, head, f));
-  return { tests, notRun: code.filter((f) => !tests.includes(f)), support, removed: files.filter((f) => !now.get(f)), dependencies };
+  return { tests, notRun: code.filter((f) => !tests.includes(f)), support, removed: files.filter((f) => !now.get(f)), notNode: [...now.keys()].filter((f) => now.get(f) && !RUNNABLE.test(f) && (ofTests(f) || OTHER_TEST.test(f))), dependencies };
 }
 
 /**
@@ -212,7 +215,7 @@ export async function fixProof({ cwd, base, head, testRe, files = null, preload 
   /** @type {NodeJS.ProcessEnv} */
   const own = { ...env };
   for (const k of LEAKY) delete own[k];
-  const { tests, notRun, support, removed, dependencies } = changedTests(cwd, base, head, testRe);
+  const { tests, notRun, support, removed, notNode, dependencies } = changedTests(cwd, base, head, testRe);
   const chosen = files ?? tests;
   const imported = preload ?? (blobAt(cwd, head, PRELOAD) === null ? null : `./${PRELOAD}`);
   const nodeArgs = imported === null ? [] : ["--import", imported];
@@ -327,7 +330,7 @@ export async function fixProof({ cwd, base, head, testRe, files = null, preload 
     release();
     cleanUp();
   }
-  return { base, head, files: results, support: placed, notRun: files ? [] : notRun, notNode: files ? [] : support.filter((f) => !RUNNABLE.test(f)), notLinked, notRemoved };
+  return { base, head, files: results, support: placed, notRun: files ? [] : notRun, notNode: files ? [] : notNode, notLinked, notRemoved };
 }
 
 /** @param {string} path */

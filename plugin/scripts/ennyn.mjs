@@ -53,7 +53,7 @@ import { recordWrite, uninstall, writtenPath } from "../setup/uninstall.mjs";
 import { costRecord, instructionBudget, readBudgets, recordBudget, recordedAt, previousBudget, replacedAt } from "../setup/budget.mjs";
 import { journalPath, MAX_TIMEOUT_MS, MutationError, parseMutants, restoreJournal, runMutants, summarizeMutants } from "../metrics/mutation.mjs";
 import { markedWorktrees, removeWorktree, verdict } from "../plan/worktrees.mjs";
-import { RUN_LIMIT_MS, fixProof, forkOf } from "../metrics/fix-proof.mjs";
+import { OTHER_TEST, RUN_LIMIT_MS, fixProof, forkOf } from "../metrics/fix-proof.mjs";
 import { CHECK_MS, MAX_DEPTH, badFolder, watchFolders } from "../plan/watch.mjs";
 import { DEFAULT_LIMIT_MIN, MAX_LIMIT_MIN, ROOM_DEFAULTS, ROOM_KNOBS, STOPPED_EXIT, WHO_MAX, kindOf, lockDir, lockStats, readLockLog, roomThresholds, runLocked, whoOf } from "../core/heavy-lock.mjs";
 import { CORPUS_PATH, KINDS as READ_KINDS, RELEASE_READERS, captureScreen, changedIds, lastReads, loadCorpus, parseAnswers, parseCorpus, parsePicked, pickCases, readFirstRead, recordFirstRead, scoreAnswers } from "../metrics/first-read.mjs";
@@ -3058,6 +3058,8 @@ const COMMANDS = {
     else if (!summary.files) out(t("fixProof.none", { base: short }, lang));
     else out(t(summary.inconclusive ? "fixProof.summaryUnmeasured" : "fixProof.summary", { ...summary, base: short }, lang));
     if (!opts.json && res.files.length && res.support.length) err(tShown("fixProof.support", { files: res.support }, lang));
+    const others = res.notNode.filter((f) => OTHER_TEST.test(f));
+    if (!opts.json && res.files.length && others.length) err(tShown("fixProof.notNode", { files: others }, lang));
     if (!opts.json && res.notRun.length) err(tShown("fixProof.notRun", { list: res.notRun }, lang));
     if (res.notLinked !== null) err(tShown("fixProof.notLinked", { name: res.notLinked }, lang));
     for (const { path, error } of res.notRemoved) err(`✗ ${tShown("fixProof.notRemoved", { path, error }, lang)}`);

@@ -124,7 +124,7 @@ test("fix-proof: --tests takes files from where the command stands, changed or n
   const p = project();
   const base = p.commit({ "src/add.mjs": BROKEN, "test/old.test.mjs": adds('test("old", () => assert.equal(add(0, 0), 0));'), "test/x_test.py": "\n", ".ennyn/config.json": '{ "language": "tr" }' });
   p.commit({ "src/add.mjs": FIXED });
-  assert.match(p.run(["--base", base]).stdout, /^\S+ sonrasında eklenen ya da değişen test dosyası yok/);
+  assert.match(p.run(["--base", base]).stdout, /^\S+ sonrasında adı ya da klasörü test olan, eklenmiş ya da değişmiş bir dosya yok/);
   writeFileSync(join(p.dir, "test", "new.test.mjs"), "\n");
   const r = p.run(["--base", "HEAD~1", "--tests", "old.test.mjs", "new.test.mjs", "x_test.py", "../test/old.test.mjs"], "test");
   assert.equal(r.code, 0, r.stderr);
@@ -516,8 +516,24 @@ test("fix-proof: changed tests node cannot run are named, never told as no chang
   assert.equal(r.code, 0);
   assert.match(r.stdout, /^No test file that node --test can run was added or changed since [0-9a-f]{12}.*: tests\/test_add\.py\.\n$/);
   assert.deepEqual(JSON.parse(p.run(["--base", base, "--json"]).stdout).notNode, ["tests/test_add.py"]);
+  // Beside the code, in other languages' own names, and with a test node runs in the same fix.
+  const beside = p.commit({ "src/add.py": "x = 4\n", "test_add.py": "1\n", "pkg/add_test.go": "1\n", "src/AddTest.java": "1\n", "spec_helper.rb": "1\n", "src/contest.py": "1\n", "app/tests.py": "1\n", "src/TestSub.java": "1\n", "src/Testing.java": "1\n" });
+  assert.deepEqual(JSON.parse(p.run(["--base", `${beside}~1`, "--json"]).stdout).notNode, ["app/tests.py", "pkg/add_test.go", "src/AddTest.java", "src/TestSub.java", "test_add.py"]);
+  const mixed = p.commit({ "test/m.test.mjs": `${HEAD_LINES}test("m", () => assert.ok(true));\n`, "tests/test_add.py": "assert 1\n" });
+  assert.match(p.run(["--base", `${mixed}~1`]).stderr, /node --test cannot run, unmeasured: tests\/test_add\.py$/m);
   const none = p.commit({ "src/add.py": "x = 3\n" });
-  assert.match(p.run(["--base", `${none}~1`]).stdout, /^No test file was added or changed since /);
+  assert.match(p.run(["--base", `${none}~1`]).stdout, /^No file named or kept as a test was added or changed since /);
+  p.clean();
+});
+
+test("fix-proof: a script of the product that only sounds like another language's test stays as the base has it", () => {
+  const p = project();
+  const runs = `import { readFileSync } from "node:fs";\n${HEAD_LINES}test("reads", () => assert.match(readFileSync("tools/test_runner.py", "utf8"), /new/));\n`;
+  const base = p.commit({ "tools/test_runner.py": "old\n" });
+  p.commit({ "tools/test_runner.py": "new\n", "test/runner.test.mjs": runs });
+  const { res, by } = verdicts(p, base);
+  assert.deepEqual(by, { "test/runner.test.mjs": "proven" });
+  assert.deepEqual([res.support, res.notNode], [[], ["tools/test_runner.py"]]);
   p.clean();
 });
 

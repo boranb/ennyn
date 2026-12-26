@@ -873,7 +873,9 @@ export function hookStatus(cwd, env = process.env) {
   const late = counts && hooksKind === "husky" && stubsTracked(dir) ? path : null;
   const read = printed?.id ? blockRecord(printed.id, cwd, env) : null;
   const data = state === "ennyn" ? quoted(/** @type {string} */ (text), "data") : (read?.data ?? null);
-  const kept = read?.record ?? (data !== null ? readRecord(data) : null);
+  const found = read?.record ?? (data !== null ? readRecord(data) : null);
+  // A hook an older Ennyn wrote may hold no step for an uninstalled plugin: it refuses every commit, whatever is shown now.
+  const kept = found?.problem === "removed" && state === "ennyn" && !(/** @type {string} */ (text).includes("lists no install of the plugin")) ? { root: found.root, problem: /** @type {const} */ ("noCli") } : found;
   // No record: the plugin session's version, where the hook would take it (sessionRoot).
   const session = read === null && data !== null && kept?.problem === "none" ? sessionRoot(data, env) : null;
   const record = session !== null ? { root: session, problem: null } : kept;
